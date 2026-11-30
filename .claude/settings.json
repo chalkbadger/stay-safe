@@ -4,17 +4,5 @@
     "allow": [
       "WebFetch"
     ]
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "true"
-          }
-        ]
-      }
-    ]
   }
 }
