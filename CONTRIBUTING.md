@@ -58,6 +58,16 @@ point from `origin/main`. To choose a different base, run
 `STAY_SAFE_EVIDENCE_BASE=<commit> python3 check_tests.py` with the commit ID.
 Editing only a test reference preserves the existing wording.
 
+Give new behavior its own claim when a reader could accept it on its own, worded as
+what they can tell from the report; the evidence bullets under it are the technical
+cases that show it. Append bullets to an existing claim only for detail of that
+claim's behavior ([claim rule](https://github.com/chalkbadger/wirth/blob/main/docs/product.md#contracts)).
+Contract text names no observed Codex or Claude Code version. The version, inputs
+and result of a run go in `harnesses/codex.md` or `harnesses/claude-code.md`, and the
+bullet says what I see, such as "I see that Claude Code skipped such a hook in our
+test". A minimum version the docs state, such as "needs Claude Code v2.1.332 or
+later", may stay.
+
 stay-safe's Python code has no comments or docstrings, and the development tests
 fail on any. Put what a comment would say here instead:
 
