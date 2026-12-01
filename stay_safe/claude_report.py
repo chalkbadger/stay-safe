@@ -17,7 +17,7 @@ SCOPE = [
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured. Their matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
-    "stay-safe's program list.",
+    "stay-safe's program list. The startup-hook advice also names the exact standalone commands `true` and `pwd`.",
 ]
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
@@ -294,8 +294,18 @@ def scope(risk):
                  if value in ("broad: every command", "every address", "every domain", HTTP)), None)
 
 
-def place(record):
-    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']})"
+STARTUP_CHOICES = {
+    "true": ("success-only placeholder", "The standard `true` command returns success without printing anything. "
+             "You can keep this placeholder or remove it."),
+    "pwd": ("working directory for Claude", "The standard `pwd` command prints the working directory. "
+            "Keep it if you want Claude to receive that directory at session start. Removing it drops that input."),
+}
+
+
+def place(record, project):
+    choice = STARTUP_CHOICES.get(record.get("startup_command")) if project else None
+    detail = f", {choice[0]}" if choice else ""
+    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']}{detail})"
 
 
 def subject(record):
@@ -306,6 +316,13 @@ def where(record):
     return f"hook {record['position']} of matcher group {record['group']} under `hooks.{record['event']}`"
 
 
+def startup_choice(record):
+    choice = STARTUP_CHOICES.get(record.get("startup_command"))
+    effect = choice[1] if choice else ("This command's purpose is unknown. Keep it to retain the automation, "
+                                      "or remove it to stop this entry from starting it.")
+    return f"- For {where(record)}: {effect}"
+
+
 def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
@@ -313,7 +330,7 @@ def series(items, last):
 def hook_headline(rule, facts, cloud):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
-    places = series([f"on {place(record)}" for record in running], " and ")
+    places = series([f"on {place(record, facts['project'])}" for record in running], " and ")
     if rule == "configured_program":
         count = "a command hook" if len(running) == 1 else f"{len(running)} command hooks"
         lead = f"This file's `hooks` setting runs {count} on your computer: {places}."
@@ -460,6 +477,24 @@ def hook_advice(rule, details, path):
     if details["project"]:
         check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
     why = WHY[rule, HTTP] if rule == "network_access" else WHY[rule]
+    if details["project"] and rule == "configured_program":
+        startup = [record for record in running if record["event"] == "SessionStart"]
+        if startup:
+            choices = "\n".join(startup_choice(record) for record in startup)
+            what = f"Choose which startup action to keep.\n\n{choices}"
+            if len(startup) < len(running):
+                what += "\n\nKeep the other command hooks if you want the automation they provide."
+            if len(startup) > 1:
+                remaining = len(startup) - 1
+                noun = "command" if remaining == 1 else "commands"
+                change += f" Removing one leaves {remaining} other startup {noun} listed in this finding."
+            verify = ("Preview the edit before saving. It should remove only the chosen entry and preserve the "
+                      "other hooks and permissions. If the file has changed since this scan, rerun first. "
+                      "To undo, restore the removed entry in its original position. Rerun stay-safe to check the result.")
+            if len(startup) == len(running) and all(record.get("startup_command") for record in startup):
+                check = f"*Check:* {verify}"
+            else:
+                check += f" {verify}"
     return what, change, check, why
 
 
