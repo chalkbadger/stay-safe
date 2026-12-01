@@ -421,8 +421,12 @@ def handler_record(event, group, position, handler):
     else:
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
     background = kind == "command" and (handler.get("async") is True or handler.get("asyncRewake") is True)
-    return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
-            "if_state": condition, "exec": "args" in handler}
+    record = {"event": event, "group": group, "position": position, "kind": kind, "background": background,
+              "if_state": condition, "exec": "args" in handler}
+    if (event == "SessionStart" and kind == "command" and handler.keys() == {"type", "command"}
+            and handler["command"] in ("true", "pwd")):
+        record["startup_command"] = handler["command"]
+    return record
 
 
 def supported(record):

@@ -45,11 +45,11 @@ change suggested for that configuration.
 
 ## Claude Code project hook
 
-Suppose your project's `.claude/settings.json` defines a single `SessionStart` command hook. Run the [quickstart](../README.md#run-it-yourself) from that project. The report names the file in its introduction and identifies the hook by event and position. It withholds the command. Here is the edit from that finding:
+Suppose your repository has two startup hooks. The first uses the standard `true` command. It returns success and prints nothing. The second uses `pwd` to give Claude the working directory. You can keep both or remove the placeholder and keep the directory.
 
-> *Change it:* in `.claude/settings.json`, remove hook 1 of matcher group 1 under `hooks.SessionStart` using a text editor.
+For that edit, remove just the first handler in the first matcher group under `hooks.SessionStart` in `.claude/settings.json`. Preview the change before saving. When you rerun the [quickstart](../README.md#run-it-yourself), the directory hook should still appear, now first in its group. To undo the edit, put the removed handler back in its original position.
 
-If you intend to keep the hook, read its command and any script it calls before deciding whether to trust it.
+Other startup commands can have effects the report cannot identify. The finding still names the entry to remove if you choose to stop that automation.
 
 ## The order of findings
 
