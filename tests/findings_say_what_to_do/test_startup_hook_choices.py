@@ -25,6 +25,9 @@ class StartupHookChoicesTests(ConfigCase):
         original = json.dumps(settings)
         self.settings.write_text(original)
         before = self.report()
+        overview = before.split("## Claude Code findings", 1)[0]
+        self.assertIn("success-only placeholder", overview)
+        self.assertIn("working directory for Claude", overview)
         actions = ("returns success without printing anything", "prints the working directory")
         for index, action in enumerate(actions):
             with self.subTest(action=action):
