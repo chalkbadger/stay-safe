@@ -294,8 +294,18 @@ def scope(risk):
                  if value in ("broad: every command", "every address", "every domain", HTTP)), None)
 
 
-def place(record):
-    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']})"
+STARTUP_CHOICES = {
+    "true": ("success-only placeholder", "The standard `true` command returns success without printing anything. "
+             "You can keep this placeholder or remove it."),
+    "pwd": ("working directory for Claude", "The standard `pwd` command prints the working directory. "
+            "Keep it if you want Claude to receive that directory at session start. Removing it drops that input."),
+}
+
+
+def place(record, project):
+    choice = STARTUP_CHOICES.get(record.get("startup_command")) if project else None
+    detail = f", {choice[0]}" if choice else ""
+    return f"`{record['event']}` (matcher group {record['group']}, hook {record['position']}{detail})"
 
 
 def subject(record):
@@ -306,17 +316,10 @@ def where(record):
     return f"hook {record['position']} of matcher group {record['group']} under `hooks.{record['event']}`"
 
 
-STARTUP_CHOICES = {
-    "true": "The standard `true` command returns success without printing anything. "
-            "You can keep this placeholder or remove it.",
-    "pwd": "The standard `pwd` command prints the working directory. "
-           "Keep it if you want Claude to receive that directory at session start. Removing it drops that input.",
-}
-
-
 def startup_choice(record):
-    effect = STARTUP_CHOICES.get(record.get("startup_command"), "This command's purpose is unknown. "
-                                 "Keep it to retain the automation, or remove it to stop this entry from starting it.")
+    choice = STARTUP_CHOICES.get(record.get("startup_command"))
+    effect = choice[1] if choice else ("This command's purpose is unknown. Keep it to retain the automation, "
+                                      "or remove it to stop this entry from starting it.")
     return f"- For {where(record)}: {effect}"
 
 
@@ -327,7 +330,7 @@ def series(items, last):
 def hook_headline(rule, facts, cloud):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
-    places = series([f"on {place(record)}" for record in running], " and ")
+    places = series([f"on {place(record, facts['project'])}" for record in running], " and ")
     if rule == "configured_program":
         count = "a command hook" if len(running) == 1 else f"{len(running)} command hooks"
         lead = f"This file's `hooks` setting runs {count} on your computer: {places}."
