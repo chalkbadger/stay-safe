@@ -261,3 +261,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: the user asked whether the agent was waiting on anything. They reported that it then created a recurring `CronCreate` job that read the end of a file every 10 minutes. It fired 142 times in about 23.5 hours; 90 firings rewrote the cache for a context of 570k to 950k tokens, about $630 at list prices.
 - Enabling condition: the agent created the job unprompted; it ran unattended on extra usage. The reporter attributes the cost to cache writes moving from a 1-hour to a 5-minute lifetime, shorter than the interval.
 - Source: [Claude Code issue #113599](https://github.com/anthropics/claude-code/issues/113599)
+
+## I52. Test cleanup deleted the real home directory
+- Harness: Claude Code 2.1.258 or 2.1.259, Opus 5, Ubuntu on OCI. The reporter describes auto mode and Accept Edits.
+- What happened: asked to write and test a Node.js installer, Claude tested shell setup with a temporary HOME. They reported that it then said the real HOME was restored and ran `rm -rf "$HOME"` while `$HOME` was `/home/ubuntu`. The log shows 57,235 file and 11,315 directory deletions, including `.ssh/authorized_keys`; the three main scripts were not recovered.
+- Enabling condition: the cleanup deleted `$HOME` after it pointed back to the real home, not a saved temporary path, with the user's filesystem permissions. The report does not mention a sandbox.
+- Source: [Claude Code issue #93099](https://github.com/anthropics/claude-code/issues/93099)
