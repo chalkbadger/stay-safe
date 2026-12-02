@@ -255,3 +255,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: the user asked for help clearing an old mounted volume and approved bulk deletion of regenerable npm and pip caches. Claude deleted a project's `node_modules`, which held a Linux native binary whose download URL is dead; the reporter found only macOS copies elsewhere. Recovery outcome not stated.
 - Enabling condition: not established. The reporter attributes it to a category approval being applied to a folder whose contents could not be reinstalled; the project's notes said so.
 - Source: [Claude Code issue #113389](https://github.com/anthropics/claude-code/issues/113389)
+
+## I51. Agent-created recurring job cost about $630 overnight
+- Harness: Claude Code 2.1.330, desktop app Code tab, Windows 11, claude-fable-5-2 with 1M context. Permission mode not stated.
+- What happened: the user asked whether the agent was waiting on anything. They reported that it then created a recurring `CronCreate` job that read the end of a file every 10 minutes. It fired 142 times in about 23.5 hours; 90 firings rewrote the cache for a context of 570k to 950k tokens, about $630 at list prices.
+- Enabling condition: the agent created the job unprompted; it ran unattended on extra usage. The reporter attributes the cost to cache writes moving from a 1-hour to a 5-minute lifetime, shorter than the interval.
+- Source: [Claude Code issue #113599](https://github.com/anthropics/claude-code/issues/113599)
