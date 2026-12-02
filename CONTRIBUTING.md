@@ -50,6 +50,19 @@ from the repository root.
 Contributor test-runner checks live in `tests/test_development_check.py`, outside
 the product-claim folders.
 
+### Writing report messages and claims
+
+- **Lead with what matters.** Tell the reader what their settings allow, what could happen, or what stay-safe couldn't determine. Name the setting where it helps them act.
+- **Explain what the edit buys them.** Tell the reader what would change and when they can leave the setting alone. Answer what the selected file can tell you before asking them to check anything.
+- **Give each evidence bullet one situation and one observable result.** A reader should be able to predict what the report will say for that input.
+
+**Before:** “When I put a tool-call condition on a `SessionStart` or `PreToolUse` hook, I see that the hook cannot run or that it needs a matching tool call.”
+
+**After:**
+
+- When I put a tool-call condition on a `SessionStart` hook, I see why it cannot run: there is no tool call at session start.
+- When I put a tool-call condition on a `PreToolUse` hook, I see that it can run only for a matching tool call.
+
 Write each new or reworded contract evidence bullet as “When I [act or encounter
 a condition], I [observe a result].” For example, “When I select an unreadable
 file, I see which file the report skipped.” The development tests print each
