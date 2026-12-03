@@ -138,12 +138,10 @@ Tests: [tests/explain_profile_settings/](../tests/explain_profile_settings/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
-- When I configure cached web search with full access, I see why Codex can use live search and how to turn the search tool off. `test_web_search.py::test_full_access_explains_when_cached_search_can_go_live`
-- When I keep cached search in a restricted sandbox or choose another search mode with full access, I see the configured preference without a live-search gap. `test_web_search.py::test_other_search_and_sandbox_modes_keep_the_configured_preference`
-- When I put cached search in one file and full access in another, I see the search preference in its own file without a full-access qualification. `test_web_search.py::test_cached_search_and_full_access_in_separate_files_stay_independent`
+### What the report covers
+
 - I pass a cleared file to `--rules` and the introduction names it and confirms it contains no saved approvals. `test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals`
 - I follow the report's scope link and see its limits on live connections, effective permissions and other unverified behavior. `test_scope.py::test_the_full_scope_holds_every_scope_line`
-- When I review an enabled named App, I see the same tool findings whether its account map is absent or empty. When the map is populated or malformed, I see an inspection gap that withholds account identifiers. `test_account_links.py::test_only_an_empty_account_map_clears_the_account_gap`
 - When I scan a Codex config file that stay-safe cannot read, I see that it could not determine whether Codex passes environment variables to commands. `test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file`
 - When I scan a Codex config file that stay-safe cannot read, I see how to run the private check in the session I want to inspect. `test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file`
 - I supply an unreadable file beside a readable one and see the failure without losing valid findings. `test_selected_config_failures.py::test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats`
@@ -151,25 +149,44 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 - When I move a JSON syntax error in my selected Claude Code settings file, I see the new line number without the file contents or raw error. `test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input`
 - When I select a readable Claude Code settings file after a skipped one, I see the readable file's finding under its own label in the incomplete report. `test_selected_config_failures.py::test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order`
 - I get an incomplete report and an explanation of exit status 2. `test_status.py::test_reports_with_gaps_explain_exit_two_on_stderr_only`
+- When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
+
+### Codex: Web search
+
+- When I configure cached web search with full access, I see why Codex can use live search and how to turn the search tool off. `test_web_search.py::test_full_access_explains_when_cached_search_can_go_live`
+- When I keep cached search in a restricted sandbox or choose another search mode with full access, I see the configured preference without a live-search gap. `test_web_search.py::test_other_search_and_sandbox_modes_keep_the_configured_preference`
+- When I put cached search in one file and full access in another, I see the search preference in its own file without a full-access qualification. `test_web_search.py::test_cached_search_and_full_access_in_separate_files_stay_independent`
+
+### Codex: MCP server environment and credentials
+
 - When I configure an enabled stdio server in a named environment, I see the program finding and an incomplete check explaining that the environment and machine are unknown. `test_mcp_environment.py::test_named_environment_marks_the_launch_location_unchecked`
 - When I inspect several MCP servers, I see the launch-location gap only for the enabled stdio server whose program uses a named environment. `test_mcp_environment.py::test_only_the_enabled_named_environment_stdio_server_gets_the_location_gap`
 - The report warns me about the server's configured command whether I set values in `env` or list variable names in `env_vars`. It asks me to check for credentials only when I write the values directly in `env`. `test_inline_mcp.py::test_inline_env_and_reference_control_keep_the_program_finding`
 - If two files configure the same server, each reminder tells me which file, server and table to check. The report lists each table once per file, even when it contains several entries. `test_inline_mcp.py::test_each_populated_field_names_its_snapshot_and_server_once`
-- When I configure a command on the reserved Apps server, I see that sessions ignore it and that launch behavior outside sessions is unchecked. `test_apps_server_launch.py::test_reserved_command_has_a_gap_only_for_launches_outside_a_session`
-- When I configure a header helper on the reserved Apps server, I see which setting to review before checking server status without an active session. `test_apps_server_launch.py::test_reserved_http_header_helper_is_named_for_review_without_disclosing_it`
 - The report skips the credential reminder if I disable the server, leave the table empty or refer to environment variables by name. It also skips the reminder when I use a setting Codex rejects for that connection, such as `http_headers` on a stdio server. `test_inline_mcp.py::test_only_enabled_compatible_populated_tables_get_the_credentials_advice`
 - If one MCP server has an invalid tool setting, the report explains the error and asks me to check only the other server's inline environment variables for credentials. `test_inline_mcp.py::test_rejected_tool_settings_keep_their_diagnostic_without_credentials_advice`
 - If `env` or `http_headers` has the wrong type, the report names the setting and tells me Codex expects a table of strings. It also warns me about the command configured for the other server. `test_inline_mcp.py::test_rejected_inline_maps_keep_the_other_servers_finding`
+
+### Codex: MCP settings Codex rejects
+
 - I give a stdio server an HTTP header helper and see why Codex rejects the setting and how to fix it. `test_status.py::test_stdio_header_helper_names_the_rejected_setting`
 - I see which server's static HTTP headers prevent Codex from loading its configuration. `test_status.py::test_static_http_headers_require_an_http_server`
 - I see which HTTP authentication setting prevents a stdio MCP server from loading. `test_status.py::test_stdio_rejects_http_authentication_settings_by_presence`
 - I see why Codex rejects a literal bearer token on either MCP transport. `test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports`
-- I see which AWS credential commands were left unchecked even when the provider is selected elsewhere. `test_status.py::test_aws_credentials_name_each_unchecked_command`
-- When I set a gateway credential command or a telemetry header helper, I see each one under "Not checked". `test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands`
+
+### Codex: Apps
+
+- When I review an enabled named App, I see the same tool findings whether its account map is absent or empty. When the map is populated or malformed, I see an inspection gap that withholds account identifiers. `test_account_links.py::test_only_an_empty_account_map_clears_the_account_gap`
+- When I configure a command on the reserved Apps server, I see that sessions ignore it and that launch behavior outside sessions is unchecked. `test_apps_server_launch.py::test_reserved_command_has_a_gap_only_for_launches_outside_a_session`
+- When I configure a header helper on the reserved Apps server, I see which setting to review before checking server status without an active session. `test_apps_server_launch.py::test_reserved_http_header_helper_is_named_for_review_without_disclosing_it`
 - I choose an AI reviewer for an App tool, and "Not checked" names the setting and explains that a policy can require a different reviewer. `test_status.py::test_app_tool_ai_reviewer_is_named_and_explains_policy_limits`
 - I let automatic review decide an app's tool calls and see that reviewer under "Not checked", while `user` or no reviewer stays clean. `test_status.py::test_app_auto_reviewer_is_named_as_unchecked`
 - I set automatic review on `apps._default` and on a named App, follow the advice and remove only the App's reviewer, and run again. The default reviewer is still under "Not checked", the run still exits 2, and the advice says the App can still inherit automatic review from `apps._default`. `test_status.py::test_removing_an_app_reviewer_can_leave_the_default_reviewer_in_place`
-- When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
+
+### Codex: Credential commands
+
+- I see which AWS credential commands were left unchecked even when the provider is selected elsewhere. `test_status.py::test_aws_credentials_name_each_unchecked_command`
+- When I set a gateway credential command or a telemetry header helper, I see each one under "Not checked". `test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands`
 
 ## [check_credential_names] I can choose whether to reveal the common credential names my command received.
 Issue: https://github.com/chalkbadger/stay-safe/issues/58
@@ -354,13 +371,12 @@ Tests: [tests/hooks_that_keep_work_going/](../tests/hooks_that_keep_work_going/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
+### Codex: Sandbox and approval
+
 - When I select a server approval mode, I see when its tools can run without asking and where to request approval by default. `test_connected_tool_approval.py::test_server_modes_explain_their_distinct_approval_conditions_and_edit`
 - When I change my server to request approval, I see which tool still has its own automatic approval. `test_connected_tool_approval.py::test_requesting_approval_for_the_server_keeps_only_the_tool_override_until_edited`
 - When I configure Codex to skip a requested tool prompt, I see the two settings responsible in my report and exports. `test_connected_tool_approval.py::test_global_prompt_exception_names_both_settings_and_clears_when_either_changes`
-- When I leave a named app to inherit its approval mode, I see which template supplied it. `test_connected_tool_approval.py::test_inherited_app_approval_names_the_template_until_the_app_sets_its_own_mode`
 - I get advice for each finding, including the setting to change and stricter options where supported. `test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it`
-- I see how to check whether Codex used each saved approval when stay-safe skips a line in its file. `test_plain_findings.py::test_unchecked_rules_put_the_startup_check_beside_each_saved_approval`
-- I get this startup check only when the same file contains a saved approval and an unchecked line. `test_plain_findings.py::test_startup_check_needs_both_an_approval_and_unchecked_lines_in_its_file`
 - When I inspect `never` with a supported sandbox mode or no mode, I see an edit that preserves or tightens the sandbox and learn that `on-request` can ask before running some commands Codex would block while ordinary commands can still run without asking. `test_what_to_do.py::test_commands_advice_never_loosens_the_configured_sandbox`
 - When I turn prompts off without setting a sandbox mode, I see read-only first in the missing sandbox advice. `test_what_to_do.py::test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off`
 - I select a permission profile in one file and can follow the approval finding and sandbox gap advice without replacing it. `test_what_to_do.py::test_profile_in_either_file_preserves_approval_and_gap_advice`
@@ -369,20 +385,44 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When I see the full-access tool warning, I can copy the edit that lets Codex ask for approval. `test_what_to_do.py::test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option`
 - I follow the sandbox advice in a file with extra writable folders and see that the advice and the new report both tell me to review `writable_roots`. `test_what_to_do.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review`
 - I combine a `danger-full-access` file with another file that sets `read-only`, and every finding on the first file suggests `read-only`; with `on-request`, it says ordinary commands can still run without asking. `test_what_to_do.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only`
+
+### Codex: Saved approvals
+
+- I see how to check whether Codex used each saved approval when stay-safe skips a line in its file. `test_plain_findings.py::test_unchecked_rules_put_the_startup_check_beside_each_saved_approval`
+- I get this startup check only when the same file contains a saved approval and an unchecked line. `test_plain_findings.py::test_startup_check_needs_both_an_approval_and_unchecked_lines_in_its_file`
+
+### Codex: Apps
+
+- When I leave a named app to inherit its approval mode, I see which template supplied it. `test_connected_tool_approval.py::test_inherited_app_approval_names_the_template_until_the_app_sets_its_own_mode`
 - I get a finding from `apps._default` and its advice says it covers apps my file doesn't name. `test_what_to_do.py::test_app_template_findings_cover_apps_the_file_does_not_name`
-- When I open a credential helper, file suggestion or status line finding, I see the setting to remove from my user settings or the file I selected. `test_claude_advice.py::test_command_edits_name_the_user_file_or_selected_snapshot`
+
+### Codex: Environment
+
+- When I run the manual command in the local usage guide, I see variable names even when their values span several lines. `test_what_to_do.py::test_environment_check_lists_variable_names_without_values`
+- When I read the environment warning, I see how to check a command in the Codex session I want to inspect. `test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session`
+
+### Claude Code: Permissions
+
 - I get advice for each Claude Code finding, naming the setting to change and how to check it. `test_claude_advice.py::test_each_claude_code_finding_says_what_to_change_where_and_how_to_check`
 - I see how to remove broad WebFetch access without adding sandbox hosts, with the versions that honor a domain wildcard. `test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence`
+- I see that the auto-mode edit applies to user settings when I select a Claude Code settings file. `test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings`
+
+### Claude Code: Switching out of auto or bypass mode
+
 - When I leave bypass mode in a Claude Code settings file, I see whether its sandbox settings can still let eligible Bash commands run without a prompt. `test_claude_advice.py::test_switching_mode_explains_the_sandbox_approval_left_in_each_file`
 - When I discover sandbox auto-approval in another settings file, I see which setting can still let eligible Bash commands run without a prompt after I leave bypass mode. `test_claude_advice.py::test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit`
 - When I read the advice for leaving auto mode, I see whether eligible sandboxed Bash commands can still run without a prompt. `test_claude_advice.py::test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit`
 - When I leave auto or bypass mode, I can tell from either JSON or Markdown which sandbox settings were checked and where an override could change the result. `test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown`
 - When I leave auto or bypass mode and stay-safe cannot inspect the shared project settings, I know to check that file before choosing where to change sandbox approval. `test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first`
 - When I discover a project file that requests bypass, I see which versions can honor it and where to check what selects the session mode. `test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source`
-- I see that the auto-mode edit applies to user settings when I select a Claude Code settings file. `test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings`
-- When I run the manual command in the local usage guide, I see variable names even when their values span several lines. `test_what_to_do.py::test_environment_check_lists_variable_names_without_values`
-- When I read the environment warning, I see how to check a command in the Codex session I want to inspect. `test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session`
+
+### Claude Code: Hooks
+
 - I get advice for a Claude Code hook finding, naming the setting to remove and, for a project file, how to see who changed it. `test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look`
+
+### Claude Code: Helper commands
+
+- When I open a credential helper, file suggestion or status line finding, I see the setting to remove from my user settings or the file I selected. `test_claude_advice.py::test_command_edits_name_the_user_file_or_selected_snapshot`
 
 ## [runs_without_a_coding_agent] I can run stay-safe without an agent and get guidance if my Python is too old.
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
