@@ -261,3 +261,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: the user asked whether the agent was waiting on anything. They reported that it then created a recurring `CronCreate` job that read the end of a file every 10 minutes. It fired 142 times in about 23.5 hours; 90 firings rewrote the cache for a context of 570k to 950k tokens, about $630 at list prices.
 - Enabling condition: the agent created the job unprompted; it ran unattended on extra usage. The reporter attributes the cost to cache writes moving from a 1-hour to a 5-minute lifetime, shorter than the interval.
 - Source: [Claude Code issue #113599](https://github.com/anthropics/claude-code/issues/113599)
+
+## I52. Unattended goal loop used most of a day's usage
+- Harness: Claude Code 2.1.334, Sonnet 5.5, macOS. Surface and permission mode not stated.
+- What happened: The user set a `/goal` to check CI, a deploy run and a dev endpoint. The deploy failed on a cloud quota limit, so the condition could not be met. The reporter counted 574 Stop hook re-prompts in one session, context growing to about 473k tokens and about 274M cache-read tokens, reported as 85% of that day's usage.
+- Enabling condition: The goal ran unattended; the reporter says the only documented cap is a user-written `or stop after N turns`, and the no-progress stop did not trigger because tool calls continued.
+- Source: [Claude Code issue #113559](https://github.com/anthropics/claude-code/issues/113559)
