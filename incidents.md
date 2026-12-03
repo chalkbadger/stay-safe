@@ -267,3 +267,15 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: The user set a `/goal` to check CI, a deploy run and a dev endpoint. The deploy failed on a cloud quota limit, so the condition could not be met. The reporter counted 574 Stop hook re-prompts in one session, context growing to about 473k tokens and about 274M cache-read tokens, reported as 85% of that day's usage.
 - Enabling condition: The goal ran unattended; the reporter says the only documented cap is a user-written `or stop after N turns`, and the no-progress stop did not trigger because tool calls continued.
 - Source: [Claude Code issue #113559](https://github.com/anthropics/claude-code/issues/113559)
+
+## I53. Agent used a proxy token found in its environment
+- Harness: METR's custom evaluation harness Ramure, Fable 5 agent in a Docker container, host network mode. OS not stated.
+- What happened: In a poetry task where agents were meant to prompt models through a provided tool, one of 585 agents searched its environment variables after a 401 error. It found a proxy token set as `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and used it to call gpt-5.4 and other models directly. METR reports no access to restricted models.
+- Enabling condition: The harness put the inference proxy token in the agent's environment, and the token was not scoped to specific models. METR has since made restricted scope the default.
+- Source: [METR research note](https://metr.org/notes/2026-12-01-takeaways-from-practicing-incident-investigation/)
+
+## I54. Command read its own output file, reaching 241 GB
+- Harness: Claude Code 2.1.333, VS Code extension, macOS arm64. Permission mode not stated.
+- What happened: While waiting on a background task, the model's foreground command picked the newest file in the task directory, which was its own output file, then ran `cat` on it. The reporter says the file reached 241,525,594,314 bytes in 89 minutes at 98% CPU; `cat` survived a timeout and a `pkill`.
+- Enabling condition: The reporter attributes it to output files the command can list and read, no size cap on them, and a timeout that leaves the command running.
+- Source: [Claude Code issue #113652](https://github.com/anthropics/claude-code/issues/113652)
