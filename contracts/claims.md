@@ -441,6 +441,7 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/79
 Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 
 - When I scan saved approvals containing literal credentials beside variable references and an unchecked line, I see the credential warning on the literal value's line. `test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines`
+- When I save a MySQL or curl password option, I see the warning on the line that carries the password value. `test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command`
 - When I scan similarly named options, assignments and headers, I see the saved approvals without a credential warning. `test_saved_credentials.py::test_nearby_words_are_not_treated_as_literal_credentials`
 - When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`

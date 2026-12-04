@@ -15,16 +15,25 @@ PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python
 
 
 def has_saved_credential(words):
+    program = words[0]
     for index, word in enumerate(words):
+        if word == "--":
+            program = None
         header, colon, body = word.partition(":")
         if colon and header.lower() == "authorization" and BEARER.fullmatch(body.strip()):
             return True
         name, equals, value = word.partition("=")
-        if word == "--password" and index + 1 < len(words):
+        if program == "mysql" and word.startswith("-p"):
+            value = word[2:]
+        elif program == "curl" and word == "-u" and index + 1 < len(words):
+            user, separator, value = words[index + 1].partition(":")
+            if not separator or not user:
+                continue
+        elif program and program != "mysql" and word == "--password" and index + 1 < len(words):
             value = words[index + 1]
             if value.startswith("-"):
                 continue
-        elif not equals or (name != "--password" and not CREDENTIAL_ASSIGNMENT.fullmatch(name)):
+        elif not equals or (not (program and name == "--password") and not CREDENTIAL_ASSIGNMENT.fullmatch(name)):
             continue
         if value and not any(c in value for c in "$`") and not re.fullmatch(r"%[A-Za-z_][A-Za-z_0-9]*%", value):
             return True
