@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,43 @@ def first_quote(text):
 
 
 class ReadmeTests(unittest.TestCase):
+    def test_local_request_commands_select_codex_claude_or_both_without_uvx(self):
+        readme = (ROOT / "README.md").read_text()
+        request = readme.split("```text\n", 1)[1].split("```", 1)[0]
+        source = [line for line in request.splitlines() if line.startswith("python3 ")]
+        self.assertEqual(len(source), 1, "A reader with Python and no uvx needs the local request's source command")
+        fallback = [line for line in request.splitlines() if line.startswith("uvx ")]
+        self.assertEqual(len(fallback), 1, "The local request needs its optional uvx command")
+        source, fallback = source[0], fallback[0]
+        self.assertIn(f"```sh\n{fallback}\n```", (ROOT / "docs/usage.md").read_text())
+        choices = re.findall(r"--agent (?:codex|claude)(?: --agent (?:codex|claude))?", " ".join(request.split()))
+        expected = {"--agent codex": ["Codex"], "--agent claude": ["Claude Code"],
+                    "--agent codex --agent claude": ["Codex", "Claude Code"]}
+        self.assertCountEqual(choices, expected.keys())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home, project, binaries = root / "home", root / "a different project", root / "bin"
+            (home / ".codex").mkdir(parents=True)
+            (home / ".claude").mkdir()
+            (home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}')
+            (home / ".codex/config.toml").write_text('notify = ["fixture-notifier"]\n')
+            (project / ".claude").mkdir(parents=True)
+            hook = {"type": "command", "command": "fixture-hook"}
+            (project / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}))
+            binaries.mkdir()
+            (binaries / "python3").symlink_to(sys.executable)
+            env = {"HOME": str(home), "PATH": str(binaries), "TMPDIR": tmp}
+            argv = [str(ROOT / "stay_safe") if a == "/actual/path/to/stay_safe" else a for a in shlex.split(source)]
+            for flags in choices:
+                with self.subTest(flags=flags):
+                    run = subprocess.run(argv + shlex.split(flags), cwd=project, env=env,
+                                         text=True, capture_output=True, timeout=30)
+                    headings = re.findall(r"^# (.+?) configuration diagnostic$", run.stdout, re.M)
+                    self.assertEqual(headings, expected[flags])
+                    self.assertEqual("hook 1 of matcher group 1 under `hooks.SessionStart`" in run.stdout, "Claude Code" in headings)
+                    self.assertEqual("Your `notify` setting" in run.stdout, "Codex" in headings)
+                    self.assertEqual(run.returncode, 2 if "Codex" in headings else 0, run.stderr)
+
     def test_git_and_zip_quickstarts_report_the_hook_in_my_project(self):
         readme = (ROOT / "README.md").read_text()
         usage = (ROOT / "docs/usage.md").read_text()

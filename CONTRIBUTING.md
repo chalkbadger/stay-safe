@@ -47,6 +47,24 @@ development virtual environment. Before the first run, install the build tools
 with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
 This checks test-folder package markers before running unittest discovery.
 
+### Testing the first run
+
+Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
+README commands. The hosted checks also run the optional uv command from the
+copied request against the wheel under review.
+
+When the local request or its download changes, paste it unchanged into fresh
+local Codex and Claude Code chats. Use a disposable project with a recognizable
+Claude hook and a separate test home with a recognizable Codex setting.
+Record the scanner revision, the reports and settings that appeared, and its
+exit status. A download error has no scanner status.
+
+Use [the first-run cases](https://github.com/chalkbadger/stay-safe/issues/396)
+to choose the setups. Include a blocked download without uvx. Try an official
+checkout, and an unrelated project with no scanner. In the latter, give the chat
+the pinned ZIP only after it asks, then check that it scans the original project.
+Run the hosted Claude request separately when that route changes.
+
 ## Development and review
 
 Follow [the workflow](https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md).
