@@ -40,10 +40,17 @@ govern attribution and corrections. [@weiks](https://github.com/weiks) is
 stay-safe's accepting owner; [acceptance](https://github.com/chalkbadger/wirth/blob/main/docs/product.md#acceptance)
 defines what the merge accepts.
 
+## Development tests
+
+Git is required for the development tests. Run `python3 check_tests.py` in a
+development virtual environment. Before the first run, install the build tools
+with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
+This checks test-folder package markers before running unittest discovery.
+
 ## Development and review
 
 Follow [the workflow](https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md).
-Run the [development tests](README.md#develop) and
+Run the [development tests](#development-tests) and
 [`wirth validate`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#local-contract-validation)
 from the repository root.
 

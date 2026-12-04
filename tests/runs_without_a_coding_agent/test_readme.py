@@ -33,8 +33,13 @@ class ReadmeTests(unittest.TestCase):
         blocks = re.findall(r"^```sh\n(.*?)^```$", readme + "\n" + usage, re.M | re.S)
         clone, = [block for block in blocks if " fetch " in block]
         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]
-        archive_command, = re.findall(r"^```sh\n(.*?)^```$", zip_section, re.M | re.S)
+        archive_command, = re.findall(r"^```sh\n(.*?)^```$", readme, re.M | re.S)
+        self.assertIn(archive_command, zip_section)
         revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/([0-9a-f]{40})\.zip", zip_section)
+        local_request = readme.split("```text\n", 1)[1].split("```", 1)[0]
+        pinned_zip = f"https://github.com/chalkbadger/stay-safe/archive/{revision}.zip"
+        self.assertIn(pinned_zip, local_request)
+        self.assertIn(f"]({pinned_zip})", readme)
         self.assertIn(revision, clone)
         self.assertIn(revision, archive_command)
         candidate = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -136,4 +141,4 @@ class ReadmeTests(unittest.TestCase):
         full = COMMIT_LINK.sub("<commit>/", first_quote(example))
         self.assertEqual([full], [COMMIT_LINK.sub("<commit>/", item) for item in finding_items(run.stdout)])
         excerpt = COMMIT_LINK.sub("<commit>/", first_quote(readme))
-        self.assertEqual(excerpt, "\n\n".join(full.split("\n\n")[:2]))
+        self.assertEqual(excerpt, re.match(r"^\*\*.+?\*\*", full).group())
