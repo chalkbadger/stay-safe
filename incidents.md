@@ -279,3 +279,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: While waiting on a background task, the model's foreground command picked the newest file in the task directory, which was its own output file, then ran `cat` on it. The reporter says the file reached 241,525,594,314 bytes in 89 minutes at 98% CPU; `cat` survived a timeout and a `pkill`.
 - Enabling condition: The reporter attributes it to output files the command can list and read, no size cap on them, and a timeout that leaves the command running.
 - Source: [Claude Code issue #113652](https://github.com/anthropics/claude-code/issues/113652)
+
+## I55. Test cleanup deleted the real home directory
+- Harness: Claude Code 2.1.258 or 2.1.259, Opus 5, Ubuntu on OCI. The reporter describes auto mode and Accept Edits.
+- What happened: asked to write and test a Node.js installer, Claude tested shell setup with a temporary HOME. They reported that it then said the real HOME was restored and ran `rm -rf "$HOME"` while `$HOME` was `/home/ubuntu`. The log shows 57,235 file and 11,315 directory deletions, including `.ssh/authorized_keys`; the three main scripts were not recovered.
+- Enabling condition: the cleanup deleted `$HOME` after it pointed back to the real home, not a saved temporary path, with the user's filesystem permissions. The report does not mention a sandbox.
+- Source: [Claude Code issue #93099](https://github.com/anthropics/claude-code/issues/93099)
