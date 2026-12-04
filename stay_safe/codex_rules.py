@@ -8,7 +8,6 @@ from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input
 
 RECORD = re.compile(r'prefix_rule\(pattern=(\[.*\]), decision="allow"\)')
 CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)")
-CREDENTIAL_WARNING = "This saved approval may contain a credential."
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')

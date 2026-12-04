@@ -440,6 +440,7 @@ Tests: [tests/keep_local_settings_local/](../tests/keep_local_settings_local/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/79
 Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 
+- When I read a flagged approval in a complete or incomplete rules file, I see its line and possible credential first, followed by what can override the approval. `test_saved_credentials.py::test_credential_headline_comes_first_and_keeps_qualifications_in_each_report`
 - When I scan saved approvals containing literal credentials beside variable references and an unchecked line, I see the credential warning on the literal value's line. `test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines`
 - When I save a MySQL or curl password option, I see the warning on the line that carries the password value. `test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command`
 - When I scan similarly named options, assignments and headers, I see the saved approvals without a credential warning. `test_saved_credentials.py::test_nearby_words_are_not_treated_as_literal_credentials`

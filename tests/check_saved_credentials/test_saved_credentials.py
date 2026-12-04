@@ -10,7 +10,7 @@ from stay_safe.report import inspect
 from tests.support import ConfigCase, REPORT
 
 
-WARNING = "This saved approval may contain a credential."
+WARNING = "may contain a credential."
 
 
 def record(words):
@@ -108,6 +108,34 @@ class SavedCredentialTests(ConfigCase):
                             self.assertNotIn("Review line 2 locally", output)
                         for private in (program, secret, mysql_password, curl_password, user):
                             self.assertNotIn(private, output + err)
+
+    def test_credential_headline_comes_first_and_keeps_qualifications_in_each_report(self):
+        prefix = "\n" + record(["db", "--password", "apricot"]) + record(["git", "status"])
+        headline = "The saved approval on line 2 may contain a credential."
+        for incomplete in (False, True):
+            path = self.config(prefix + ("unknown record\n" if incomplete else ""), "local.rules")
+            for fmt in ("terminal", "markdown", "saved", "json", "sarif"):
+                with self.subTest(incomplete=incomplete, fmt=fmt), patch("stay_safe.save.ROOT", self.root):
+                    flags = [] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
+                    status, output, _ = self.run_cli(["--rules", str(path), *flags], fmt == "terminal")
+                    self.assertEqual(status, 2 if incomplete else 0)
+                    if fmt == "json":
+                        messages = [risk["explanation"] for risk in json.loads(output)["risks"]]
+                    elif fmt == "sarif":
+                        messages = [r["message"]["text"] for r in json.loads(output)["runs"][0]["results"]]
+                    else:
+                        if fmt == "saved":
+                            output = re.sub(r"<[^>]*>", "", (self.root / REPORT).read_text(encoding="utf-8"))
+                        blocks = re.split(r"(?m)^(?:### )?Finding \d+\n+", output)[1:]
+                        messages = [b.split("\n", 1)[0].replace("**", "") for b in blocks]
+                    self.assertEqual(len(messages), 2)
+                    flagged, ordinary = messages
+                    self.assertTrue(flagged.startswith(headline + " "), flagged)
+                    self.assertEqual(flagged.count(WARNING), 1)
+                    self.assertIn("outside the sandbox without asking", flagged)
+                    self.assertIn("override", flagged)
+                    self.assertEqual("couldn't check every rule" in flagged, incomplete)
+                    self.assertNotIn(WARNING, ordinary)
 
     def test_unrecognized_values_leave_the_ordinary_saved_approval_visible(self):
         path = self.config(record(["db", "--password", "$DB_PASSWORD"]), "local.rules")
