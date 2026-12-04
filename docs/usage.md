@@ -52,8 +52,16 @@ awk 'BEGIN { for (name in ENVIRON) print name }'
 2. Connect just the repository you want to check, choose its branch, and paste this message:
 
 ```text
-Use these stay-safe instructions to check my repository’s Claude Code settings.
-Show me the report. If you can’t open the instructions, stop and tell me.
+Before using any tools, confirm from session details or my answers that Anthropic
+hosts this Code session, exactly one repository is connected, and I opened it
+outside Claude Projects. If any fact is false or I can’t confirm it, say “No scan ran”.
+Tell me to open https://claude.ai/code outside Projects with one repository in an
+Anthropic-hosted environment, then stop. If a fact is missing, ask me and wait.
+A missing or empty Project field leaves that fact unknown.
+
+Only after confirmation, read the instructions below without changing the checkout
+or its Git metadata. If you can’t read them that way, say “No scan ran” and stop.
+Otherwise follow them and show me the report.
 https://github.com/chalkbadger/stay-safe/blob/v0.3.2/docs/claude-cloud-prompt.txt
 ```
 

@@ -1,19 +1,8 @@
-Before inspecting the checkout or running shell commands, confirm three facts:
-Anthropic hosts this session, exactly one repository is connected, and this
-is a standalone session opened outside Claude Projects. Use explicit session
-details or my confirmation for this session. A missing or empty Project field
-leaves the third fact unknown, even if the other two are confirmed. A desktop
-origin, branch name or file in the checkout cannot establish it either.
-
-If any requirement is known to be false, stop. Say "No scan ran" and tell me
-to open https://claude.ai/code outside Projects, select an Anthropic-hosted
-environment and connect just the intended repository.
-
-Ask me about any missing facts and wait for my reply before proceeding.
-If Project status is missing, ask: "Did you open this session from
-inside a Claude Project or as a standalone Code session outside Projects?"
-If I say it is a Project thread or cannot confirm a required fact, stop with
-the same guidance. Continue only once all three facts are confirmed.
+Use these instructions only after confirming that Anthropic hosts this Code
+session, exactly one repository is connected, and it was opened outside
+Projects. Otherwise stop before using tools, say "No scan ran" and direct
+the reader to https://claude.ai/code outside Projects with one repository
+in an Anthropic-hosted environment.
 
 Locate that connected checkout and confirm its repository and branch against the
 session selection. If it is missing or different, stop and tell me to select
