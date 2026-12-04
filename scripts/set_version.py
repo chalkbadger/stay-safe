@@ -13,9 +13,10 @@ PINS = (
     re.compile(r"\bpublished " + NUMBER + r" package\b"),
     re.compile(r"\bVersion " + NUMBER + r" checks\b"),
 )
-CLOUD_GUIDE = re.compile(r"github\.com/chalkbadger/stay-safe/blob/v" + NUMBER + r"/docs/claude-cloud-prompt\.txt\b")
-FILES = {"pyproject.toml": (PROJECT,), "README.md": PINS, "docs/usage.md": (*PINS, CLOUD_GUIDE), "docs/claude-cloud-prompt.txt": PINS}
-EXPECTED = {"pyproject.toml": 1, "README.md": 3, "docs/usage.md": 5, "docs/claude-cloud-prompt.txt": 1}
+GUIDE = re.compile(r"github\.com/chalkbadger/stay-safe/blob/v" + NUMBER +
+                  r"/docs/(?:usage\.md#local-scan-recovery|claude-cloud-prompt\.txt)\b")
+FILES = {"pyproject.toml": (PROJECT,), "README.md": (*PINS, GUIDE), "docs/usage.md": (*PINS, GUIDE), "docs/claude-cloud-prompt.txt": PINS}
+EXPECTED = {"pyproject.toml": 1, "README.md": 4, "docs/usage.md": 5, "docs/claude-cloud-prompt.txt": 1}
 
 
 def pins(root=ROOT):

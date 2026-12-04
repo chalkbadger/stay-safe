@@ -20,7 +20,7 @@ scratch=$(cd -P "${TMPDIR:-/tmp}" && pwd -P) ||
 case "$scratch/" in "$root/"*) stop_scan "Choose temporary storage outside the checkout." ;; esac
 scanner=$(mktemp -d "$scratch/stay-safe.XXXXXXXX") ||
   stop_scan "Use an environment with writable temporary storage."
-revision=v0.3.2
+revision=refs/tags/v0.3.2
 git -C "$scanner" init -q &&
   git -C "$scanner" fetch -q --depth=1 https://github.com/chalkbadger/stay-safe.git "$revision" &&
   git -C "$scanner" checkout -q --detach FETCH_HEAD ||

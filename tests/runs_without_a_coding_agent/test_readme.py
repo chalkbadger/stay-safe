@@ -74,6 +74,8 @@ class ReadmeTests(unittest.TestCase):
         local_request = readme.split("```text\n", 1)[1].split("```", 1)[0]
         pinned_zip = f"https://github.com/chalkbadger/stay-safe/archive/refs/tags/v{revision}.zip"
         self.assertIn(pinned_zip, local_request)
+        self.assertIn(f"https://github.com/chalkbadger/stay-safe/blob/v{revision}/docs/usage.md#local-scan-recovery",
+                      local_request)
         self.assertIn(f"]({pinned_zip})", readme)
         self.assertIn(revision, clone)
         self.assertIn(revision, archive_command)
@@ -123,9 +125,7 @@ class ReadmeTests(unittest.TestCase):
         prompt = (ROOT / COMMIT_LINK.sub("", links[0], count=1)).read_text()
         command = prompt[prompt.index("stop_scan()"):prompt.index("\n\nShow the scanner")]
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        command, count = re.subn(r"^revision=(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$", "revision=" + head,
-                                 command, flags=re.M)
-        self.assertEqual(count, 1)
+        version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             bins = root / "bin"
@@ -151,11 +151,19 @@ class ReadmeTests(unittest.TestCase):
             blocked = scan()
             self.assertEqual((blocked.returncode, blocked.stdout), (1, ""))
             self.assertIn("No scan ran. The pinned scanner is unavailable", blocked.stderr)
-            subprocess.run(["git", "config", "--global", f"url.{ROOT.as_uri()}.insteadOf",
+            upstream = root / "upstream.git"
+            subprocess.run(["git", "clone", "--bare", "--no-tags", "--depth=1", ROOT.as_uri(), str(upstream)],
+                           env=env, check=True, timeout=30)
+            subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/heads/v{version}", head], env=env, check=True)
+            subprocess.run(["git", "config", "--global", f"url.{upstream.as_uri()}.insteadOf",
                             "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True)
             (project / ".claude").mkdir()
             settings = project / ".claude/settings.json"
             settings.write_text('{"permissions":{"allow":["WebFetch"]}}')
+            branch_only = scan()
+            self.assertEqual((branch_only.returncode, branch_only.stdout), (1, ""))
+            self.assertIn("No scan ran. The pinned scanner is unavailable", branch_only.stderr)
+            subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/tags/v{version}", head], env=env, check=True)
             good = scan()
             self.assertEqual(good.returncode, 0, good.stderr)
             self.assertIn("WebFetch allow rule", good.stdout)

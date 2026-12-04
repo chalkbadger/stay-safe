@@ -105,7 +105,7 @@ you actually installed instead.
 
 ## Other ways to run
 
-Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent. From the official stay-safe checkout, use `python3 -I -B ./stay_safe` directly. If you have uv installed, you can run the published release from any project:
+Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent. If you have uv installed, you can run the published release from any project:
 
 ```sh
 uvx --python 3.11 stay-safe@0.3.2
