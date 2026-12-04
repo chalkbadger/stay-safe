@@ -3,13 +3,35 @@ import os
 import re
 import stat
 
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
+from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input
 
 
 RECORD = re.compile(r'prefix_rule\(pattern=(\[.*\]), decision="allow"\)')
+CREDENTIAL_ASSIGNMENT = re.compile(r"(?:[A-Z_][A-Z0-9_]*_)?(?:TOKEN|SECRET)")
+CREDENTIAL_WARNING = "This saved approval may contain a credential."
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')
+
+
+def has_saved_credential(words):
+    for index, word in enumerate(words):
+        name, equals, value = word.partition("=")
+        if word == "--password" and index + 1 < len(words):
+            value = words[index + 1]
+            if value.startswith("-"):
+                continue
+        elif equals and (name == "--password" or CREDENTIAL_ASSIGNMENT.fullmatch(name)):
+            pass
+        elif word.partition(":")[0].lower() == "authorization":
+            if BEARER.fullmatch(word.partition(":")[2].strip()):
+                return True
+            continue
+        else:
+            continue
+        if value and not any(c in value for c in "$`") and not re.fullmatch(r"%[A-Za-z_][A-Za-z_0-9]*%", value):
+            return True
+    return False
 
 
 def declaration(line):
@@ -59,7 +81,10 @@ def read_file(path, source, *, discovered=False):
         observations = [f'program: {name}' for name in PROGRAMS if name == pattern[0]] + [f'tokens: {len(pattern)}']
         if len(pattern) == 1:
             observations.append('broad: one-token prefix')
-        reader.add(['prefix_rule', str(index)], 'saved approval', observations, {'saved_approval': True})
+        facts = {'saved_approval': True}
+        if has_saved_credential(pattern):
+            facts['saved_credential'] = True
+        reader.add(['prefix_rule', str(index)], 'saved approval', observations, facts)
     return reader.entries, sorted(reader.gaps)
 
 

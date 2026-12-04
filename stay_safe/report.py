@@ -11,7 +11,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
-from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import CREDENTIAL_WARNING, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link, resource
@@ -80,6 +80,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             if entry["facts"].get("inherits_app_approval"):
                 risk["configured_evidence"].append("tool approval inherited from apps._default")
             risk["explanation"] = " ".join(tool_approval_copy(risk)).replace("`", "")
+        if entry["facts"].get("saved_credential"):
+            risk["credential_warning"] = CREDENTIAL_WARNING
+            risk["explanation"] += " " + CREDENTIAL_WARNING
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -1021,6 +1024,11 @@ def finding(risk, files=None, contexts=None):
                "If this approval applies, matching commands may run outside the sandbox without asking you."
                "\n\n*What to check:* Look for a rules error when you start Codex. "
                "If you see one, Codex didn't use any of your saved approvals.")
+    if "credential_warning" in risk:
+        why = risk["credential_warning"] + " " + why
+        step = (f"*What to do:* Review line {keys[1]} locally before sharing the rules file. If it contains a "
+                "credential, delete that saved approval. If the file was shared, replace the credential with "
+                "its provider. Another saved approval can still allow the same command.")
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
     if "{line}" in headline:
