@@ -125,3 +125,68 @@ latest push replaces the
 link that run in the PR. Follow the procedure when no check ran on the latest push,
 for example while a fork PR waits for approval. In stay-safe's checkout, the
 procedure's commands are the development tests and `wirth validate`.
+
+## Merging
+
+[@NirajBhattarai](https://github.com/NirajBhattarai) may merge PRs under the
+rules below. [@weiks](https://github.com/weiks) remains stay-safe's accepting
+owner and merges everything else.
+
+### Before any merge
+
+- **An issue records the scope.** The PR links it. Any owner decision the change
+  depends on is recorded in the issue or PR before the code is pushed.
+- **The branch is in `chalkbadger/stay-safe`, not a fork,** so checks run without approval.
+- **All required checks pass on the PR's latest push.** A cancelled or skipped
+  test job is rerun, not waved through.
+- **A Wirth review ran on the latest push.** If you push after the review, run it again.
+- **Every finding is closed in the PR.** Each one is fixed and re-reviewed, or
+  deferred to a linked issue, or marked for the owner. "Fixed, not re-reviewed"
+  is not closed.
+- **The description matches the latest push:** what changed, what it leaves out,
+  and `Refs` rather than `Closes` when the issue's Success items are not all met.
+
+### You merge without the owner
+
+- Documentation, including `harnesses/` rows that cite a pinned source.
+- Tests that add evidence for an existing claim.
+- Development tooling and CI fixes that change no report output.
+- A fix for one situation under an existing claim, where the issue already says
+  what the report should show.
+- A claim change that meets the [claim rules](#claim-changes) below.
+
+Keep these to one issue per PR and under about 200 changed lines. Larger work
+is split or goes to the owner.
+
+### Claim changes
+
+You may merge a PR that adds or rewords a claim or its evidence in `contracts/`
+when the originating issue states the result the claim promises.
+
+- List every claim added, reworded, or removed under **Claims** in the PR
+  description, with the old and new sentence for each reworded one.
+- The owner reads these after merge, in a daily summary. A claim the owner
+  disagrees with is corrected in a follow-up PR.
+
+The owner still merges a PR that removes a claim, narrows what an existing claim
+promises, or adds a claim the issue did not ask for.
+
+### The owner merges
+
+- A change to what the report shows for settings that already produce a finding
+  or gap, in any format (terminal, Markdown, HTML, JSON, SARIF).
+- A new finding kind, a new agent or settings surface, or a change to exit status.
+- Anything that touches what stay-safe withholds from the report.
+- Releases, workflows under `.github/`, and this file.
+- Any PR with a finding marked for the owner, or one where you are unsure which
+  list applies.
+
+Request review from @weiks on these, and say in one line what decision is needed.
+
+### After you merge
+
+- Close or update the issue, including any Success items left open.
+- If `main` fails its checks after your merge, revert first and fix in a new PR.
+
+The owner gets a daily summary of these merges. A merge outside these rules is
+reverted and redone through the owner.
