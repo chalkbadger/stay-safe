@@ -102,6 +102,7 @@ Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes
 
 - When I scan a Codex settings or rules file with or without `--save`, I find its contents, permissions and modification time unchanged. `test_inspected_setup.py::test_inspection_leaves_inspected_files_unchanged_and_adds_no_files`
 - When I run `python3 -B -m stay_safe` without `--save` before saving my first report, I find no files added or changed by the scan. `test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced`
+- When I scan without `--save` after saving a report, I find my saved `stay-safe-report.html` unchanged. `test_save.py::test_plain_scan_preserves_an_existing_saved_report`
 - When I run the checkout with `--save`, I find just one new or replaced file, `stay-safe-report.html` in the checkout folder. `test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced`
 - When I use `--save` and `stay-safe-report.html` is a symbolic link, I find the report in place of the link and the file it pointed to unchanged. `test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced`
 - When I use `--save` and stay-safe cannot write the report file, I see "Could not save stay-safe-report.html" and the full report, with no command to open it. `test_save.py::test_when_the_report_cannot_be_written_one_line_says_so_then_the_markdown_report_follows`
@@ -127,6 +128,10 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 - When I get no Codex findings, I see a reminder that a scan with no matches can still miss risks. `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
 - When I get no Codex findings but a setting could not be checked, I still see the reason under "Not checked". `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
 - When I read the default Codex report in my terminal, I see plain text with the source URLs written out. `test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld`
+
+### Saved reports for both agents
+
+- When I follow a finding title in a saved report for Codex and Claude Code, I reach the named setting in the section for that agent. `test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
