@@ -49,12 +49,12 @@ jobs:
         run: |
           /usr/bin/python3 -I -B -c 'import sys; print(sys.version); assert sys.version_info[:2] == (3, 9)'
           /usr/bin/python3 -B -m unittest tests.runs_without_a_coding_agent.test_readme.ReadmeTests.test_git_and_zip_quickstarts_report_the_hook_in_my_project
-      - name: Run the local chat request’s uv fallback from a project using the wheel under review
+      - name: Run the usage guide’s uv command from a project using the wheel under review
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.11'
         run: |
           python -m pip install uv
           python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/wheels"
-          command=$(sed -n '/^```text$/,/^```$/p' README.md | grep '^uvx ')
+          command=$(grep '^uvx --python .* stay-safe@' docs/usage.md)
           project="$RUNNER_TEMP/Claude project"
           mkdir -p "$project/.claude" "$RUNNER_TEMP/empty-home"
           echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}' > "$project/.claude/settings.json"

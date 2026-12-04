@@ -129,6 +129,32 @@ class OverviewTests(OverviewCase):
         page = (checkout / REPORT).read_text()
         self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "3"])
 
+    def test_combined_saved_report_links_each_title_to_one_detail_for_its_agent(self):
+        home = agent_home(self.root, codex=QUIET.replace("on-request", "never").replace("read-only", "danger-full-access"),
+                          claude='{"permissions":{"defaultMode":"default"},"apiKeyHelper":"fixture-helper"}')
+        checkout = copy_checkout(self.root / "checkout")
+        run = run_checkout(checkout, "--agent", "codex", "--agent", "claude", "--save",
+                           cwd=home, env={"HOME": str(home)})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        page = (checkout / REPORT).read_text(encoding="utf-8")
+        codex, claude = page.split("<h1>Claude Code configuration diagnostic</h1>")
+        all_ids = Targets(page).ids
+        for html, prefix, expected in (
+            (codex, "finding-", [("sandbox", "unrestricted_filesystem"), ("commands", "commands_without_prompts"),
+                                 ("prompt", "automatic_tools")]),
+            (claude, "claude-code-finding-", [("credential", "apiKeyHelper")]),
+        ):
+            part = Targets(html)
+            links = re.findall(r'<a href="#((?:claude-code-)?finding-\d+)">(.*?)</a>', html)
+            self.assertEqual(len(links), len(expected))
+            for number, ((key, label), (word, evidence)) in enumerate(zip(links, expected), 1):
+                with self.subTest(key=key):
+                    self.assertEqual(key, f"{prefix}{number}")
+                    self.assertIn(word, label)
+                    self.assertEqual(all_ids.count(key), 1)
+                    self.assertIn(key, part.ids)
+                    self.assertIn(evidence, part.text[key])
+
     def test_every_finding_appears_once_in_policy_order_with_matching_details(self):
         report = self.report(EVERY_GROUP, CHANNELS, CHANNELS, rules=APPROVALS)
         markdown = render(report, "markdown")

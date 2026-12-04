@@ -32,10 +32,7 @@ class ReadmeTests(unittest.TestCase):
         request = readme.split("```text\n", 1)[1].split("```", 1)[0]
         source = [line for line in request.splitlines() if line.startswith("python3 ")]
         self.assertEqual(len(source), 1, "A reader with Python and no uvx needs the local request's source command")
-        fallback = [line for line in request.splitlines() if line.startswith("uvx ")]
-        self.assertEqual(len(fallback), 1, "The local request needs its optional uvx command")
-        source, fallback = source[0], fallback[0]
-        self.assertIn(f"```sh\n{fallback}\n```", (ROOT / "docs/usage.md").read_text())
+        source = source[0]
         choices = re.findall(r"--agent (?:codex|claude)(?: --agent (?:codex|claude))?", " ".join(request.split()))
         expected = {"--agent codex": ["Codex"], "--agent claude": ["Claude Code"],
                     "--agent codex --agent claude": ["Codex", "Claude Code"]}
@@ -67,21 +64,20 @@ class ReadmeTests(unittest.TestCase):
     def test_git_and_zip_quickstarts_report_the_hook_in_my_project(self):
         readme = (ROOT / "README.md").read_text()
         usage = (ROOT / "docs/usage.md").read_text()
-        usage = usage.split("### Source preview\n", 1)[1].split("### Tagged release\n", 1)[0]
+        usage = usage.split("### Tagged release\n", 1)[1].split("\n## Options", 1)[0]
         blocks = re.findall(r"^```sh\n(.*?)^```$", readme + "\n" + usage, re.M | re.S)
         clone, = [block for block in blocks if " fetch " in block]
         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]
         archive_command, = re.findall(r"^```sh\n(.*?)^```$", readme, re.M | re.S)
         self.assertIn(archive_command, zip_section)
-        revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/([0-9a-f]{40})\.zip", zip_section)
+        revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/refs/tags/v(\d+\.\d+\.\d+)\.zip", zip_section)
         local_request = readme.split("```text\n", 1)[1].split("```", 1)[0]
-        pinned_zip = f"https://github.com/chalkbadger/stay-safe/archive/{revision}.zip"
+        pinned_zip = f"https://github.com/chalkbadger/stay-safe/archive/refs/tags/v{revision}.zip"
         self.assertIn(pinned_zip, local_request)
         self.assertIn(f"]({pinned_zip})", readme)
         self.assertIn(revision, clone)
         self.assertIn(revision, archive_command)
         candidate = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        clone = clone.replace(revision, candidate)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             home = root / "home"
@@ -92,7 +88,10 @@ class ReadmeTests(unittest.TestCase):
             binaries.mkdir()
             (binaries / "python3").symlink_to(sys.executable)
             env["PATH"] = str(binaries) + os.pathsep + os.environ["PATH"]
-            subprocess.run(["git", "config", "--global", f"url.{ROOT.as_uri()}.insteadOf",
+            upstream = root / "upstream.git"
+            subprocess.run(["git", "clone", "--bare", "--shared", str(ROOT), str(upstream)], env=env, check=True)
+            subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/tags/v{revision}", candidate], env=env, check=True)
+            subprocess.run(["git", "config", "--global", f"url.{upstream.as_uri()}.insteadOf",
                             "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True, timeout=10)
             downloads = home / "Downloads"
             downloads.mkdir()

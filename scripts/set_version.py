@@ -8,13 +8,13 @@ NUMBER = r"(\d+\.\d+\.\d+)"
 VERSION = re.compile(NUMBER + r"\Z")
 PROJECT = re.compile(r'^version = "' + NUMBER + r'"$', re.MULTILINE)
 PINS = (
-    re.compile(r"(?<!blob/)\bv" + NUMBER + r"\b"),
+    re.compile(r"\bv" + NUMBER + r"\b"),
     re.compile(r"\bstay-safe[-@/]" + NUMBER + r"\b"),
     re.compile(r"\bpublished " + NUMBER + r" package\b"),
     re.compile(r"\bVersion " + NUMBER + r" checks\b"),
 )
-FILES = {"pyproject.toml": (PROJECT,), "README.md": PINS, "docs/usage.md": PINS}
-EXPECTED = {"pyproject.toml": 1, "README.md": 1, "docs/usage.md": 7}
+FILES = {"pyproject.toml": (PROJECT,), "README.md": PINS, "docs/usage.md": PINS, "docs/claude-cloud-prompt.txt": PINS}
+EXPECTED = {"pyproject.toml": 1, "README.md": 3, "docs/usage.md": 5, "docs/claude-cloud-prompt.txt": 1}
 
 
 def pins(root=ROOT):

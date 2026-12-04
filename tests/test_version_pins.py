@@ -41,8 +41,8 @@ class VersionPinTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, copy / name)
             readme = copy / "README.md"
             current = self.project_version()
-            prompt_package = f"stay-safe@{current}"
-            text = readme.read_text(encoding="utf-8").replace(prompt_package, "stay-safe@0.0.1")
+            zip_pin = f"refs/tags/v{current}.zip"
+            text = readme.read_text(encoding="utf-8").replace(zip_pin, "refs/tags/v0.0.1.zip", 1)
             readme.write_text(text, encoding="utf-8")
             wrong = set_version.problems(current, copy)
             self.assertEqual(len(wrong), 1)

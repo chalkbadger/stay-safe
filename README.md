@@ -13,31 +13,22 @@ stay-safe reads your settings and explains what to keep or change. It doesn’t 
 In ChatGPT, choose **Code → New chat**. No project is needed for Codex user settings. For local Claude Code, open the project you want to check. Copy this request into the chat. For both reports, add “Check both agents.”
 
 ```text
-Run stay-safe for my agent. Confirm your shell is on my computer or stop.
-Stay in this folder.
-Use the official chalkbadger/stay-safe checkout here (verify its remote and
-tracked stay_safe package), or use this ZIP. In Downloads or my attachment, use
-only this revision, zipped or extracted. Extract outside my project.
-https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip
+Run stay-safe for my agent. Confirm your shell is on my computer or stop. Stay in this project.
+Use this official ZIP, extracted outside my project:
+https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip
+You can use a local copy of this revision. For a checkout, verify its official remote and tracked scanner.
+If the download is blocked, try an already authorized GitHub connection as described at https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#local-scan-recovery.
+If you need my ZIP, give me its download link and ask for its local path. Continue here when I reply.
 
-Add --agent codex for Codex, --agent claude for Claude Code, or
---agent codex --agent claude if I ask for both. Run:
+Run this once, adding --agent codex for Codex, --agent claude for Claude Code, or --agent codex --agent claude for both:
 python3 -I -B "/actual/path/to/stay_safe"
-
-If the download is blocked, try an authorized GitHub connection:
-https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#local-scan-recovery
-If source is unavailable, add the same flags to this installed uvx command:
-uvx --python 3.11 stay-safe@0.3.1
-If you need my ZIP, ask for its local path.
-
-Run the scanner once. Show every report it prints unchanged as Markdown, even at exit 2.
-Under "Agent's own report", give the exit status or say why no scan ran.
+Show every report unchanged as Markdown, even at exit 2. Under "Agent's own report", give the exit status or say why no scan ran.
 Don’t open auth files, run configured commands, or change my project or settings.
 ```
 
 <a name="get-the-scanner-through-a-github-connection"></a>
 
-**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip) and leave it in Downloads. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
+**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip) and leave it in Downloads. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
 
 A report with exit `2` means the scan ran and lists what it couldn’t check.
 
@@ -49,7 +40,7 @@ A report with exit `2` means the scan ran and lists what it couldn’t check.
 On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project you want to check, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-27a67af786dbe2875514f5d6fb2ae09054fad78a/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
 ```
 
 [Other ways to run, including Git and uv](docs/usage.md#other-ways-to-run)

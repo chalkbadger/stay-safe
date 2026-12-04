@@ -51,7 +51,7 @@ This checks test-folder package markers before running unittest discovery.
 
 Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
 README commands. The hosted checks also run the optional uv command from the
-copied request against the wheel under review.
+usage guide against the wheel under review.
 
 When the local request or its download changes, paste it unchanged into fresh
 local Codex and Claude Code chats. Use a disposable project with a recognizable

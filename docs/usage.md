@@ -12,7 +12,7 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
 For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
 
@@ -54,14 +54,14 @@ awk 'BEGIN { for (name in ENVIRON) print name }'
 ```text
 Use these stay-safe instructions to check my repository’s Claude Code settings.
 Show me the report. If you can’t open the instructions, stop and tell me.
-https://github.com/chalkbadger/stay-safe/blob/e76a306f0040d2b74249f52479167827d2c976e8/docs/claude-cloud-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/v0.3.2/docs/claude-cloud-prompt.txt
 ```
 
-Claude uses a preview of stay-safe to read the settings. If you change a setting, paste the same message again to see what changed.
+Claude uses the released scanner to read the settings. If you change a setting, paste the same message again to see what changed.
 
 ## Python setup
 
-This checkout and the Git and ZIP preview below run on Python 3.9 or newer. The published 0.3.1 release needs Python 3.11 or newer. In a terminal, check the Python you will use:
+The released scanner runs on Python 3.9 or newer. In a terminal, check the Python you will use:
 
 ```sh
 python3 --version
@@ -100,54 +100,30 @@ you actually installed instead.
 Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent. From the official stay-safe checkout, use `python3 -I -B ./stay_safe` directly. If you have uv installed, you can run the published release from any project:
 
 ```sh
-uvx --python 3.11 stay-safe@0.3.1
+uvx --python 3.11 stay-safe@0.3.2
 ```
 
-### Source preview
-
-These Git and ZIP commands use a pinned revision with Python 3.9 support.
+### Tagged release
 
 #### With Git
 
 ```sh
 scanner_dir=$(mktemp -d) &&
   git -C "$scanner_dir" init --quiet &&
-  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git 27a67af786dbe2875514f5d6fb2ae09054fad78a &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.2 &&
   git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
   python3 -I -B "$scanner_dir/stay_safe"
 ```
 
 #### Without Git
 
-[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip) and extract it in your Downloads folder. From your project, run:
+[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip) and extract it in Downloads. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-27a67af786dbe2875514f5d6fb2ae09054fad78a/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
 ```
 
-If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
-
-### Tagged release
-
-The 0.3.1 release requires Python 3.11 or newer.
-
-#### With Git
-
-```sh
-scanner_dir=$(mktemp -d) &&
-  git clone --quiet --branch v0.3.1 https://github.com/chalkbadger/stay-safe.git "$scanner_dir/stay-safe" &&
-  python3 -I -B "$scanner_dir/stay-safe/stay_safe"
-```
-
-#### Without Git
-
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it in your Downloads folder. From your project, run:
-
-```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.1/stay_safe"
-```
-
-If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
+If you extracted the ZIP elsewhere, use its absolute path.
 
 ## Options
 
@@ -297,7 +273,7 @@ for what accompanies a report with gaps.
 
 Use this route only if the chat can read the public repository and save files to a local temporary folder. No private repository or settings file needs to go through GitHub.
 
-1. Read the Git tree of `chalkbadger/stay-safe` at the exact commit in the ZIP URL from the copied request. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
+1. Read the Git tree of `chalkbadger/stay-safe` at the commit identified by the release tag in the ZIP link. Resolve that tag to its full commit ID before copying files. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
 2. Check each file against its blob ID in that tree before executing any code. Git hashes the bytes of `blob `, the decimal file size, a NUL byte, and the file content with SHA-1. Then replace the literal `$Format:%H$` line in `stay_safe/release.txt` with that full commit ID, as Git does when creating the ZIP. Keep the final newline.
 3. From the original working directory, run the Python command in the [local chat request](../README.md#ask-codex-or-claude-code) with the path to the temporary copy and the selected agent flag. If any file is unavailable or fails verification, discard the temporary copy.
 
@@ -305,22 +281,4 @@ If you have no GitHub connection, [download the pinned ZIP](#without-git) in you
 
 ## If the agent cannot download
 
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
-
-For Python 3.9 or 3.10, use the [source preview](#source-preview) instead.
-
-In your local project session, replace `ARCHIVE_PATH` with the ZIP’s full path and paste this prompt:
-
-```text
-First identify where your tools run and confirm you can see my intended project,
-environment, and the ZIP at "ARCHIVE_PATH". If any is unavailable, stop and explain.
-Extract the ZIP into a new temporary folder outside my project. From my project's
-working directory, run python3 -I -B "/absolute/path/to/extracted/stay_safe",
-substituting the actual path to the stay_safe package folder. Use Python 3.11 or
-newer. If Python is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
-and let me install it. Show the report exactly as printed and its exit status,
-then your notes under "Agent's own report". Don't open auth files, run configured
-commands, or change files outside the temporary folder.
-```
-
-The report marks its commit “(release archive)”. See [release provenance](report.md#the-commit-and-release-archives).
+[Download the release ZIP](#without-git) on the computer where your local agent runs. Reply with the ZIP’s full path in the same chat. The agent should continue from your original project. The report identifies its commit as a release archive. [How the scanner identifies its source](report.md#the-commit-and-release-archives).
