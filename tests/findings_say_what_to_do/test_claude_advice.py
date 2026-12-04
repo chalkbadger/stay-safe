@@ -181,6 +181,22 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual([row["observations"] for row in after["catalog"]
                           if row["id"] == "settings-2:sandbox.autoAllowBashIfSandboxed"], [["true"]])
 
+        user_settings["permissions"]["allow"] = ["Bash"]
+        user_settings["sandbox"] = {"autoAllowBashIfSandboxed": True, "enabled": True}
+        (home / ".claude/settings.json").write_text(json.dumps(user_settings))
+        shared = folder / "settings.json"
+        shared.write_text('{"sandbox":{"enabled":true}}')
+        advice = report()["risks"][0]["advice"]
+        self.assertIn("in `~/.claude/settings.json`", advice)
+        self.assertNotIn("in `.claude/settings.json`", advice)
+
+        shared.write_text("{")
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+        unchecked = json.loads(run.stdout)
+        self.assertEqual(run.returncode, 2)
+        self.assertTrue(any("settings-2" in gap and "JSON" in gap for gap in unchecked["inspection_gaps"]))
+        self.assertNotIn("autoAllowBashIfSandboxed", unchecked["risks"][0]["advice"])
+
     def test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on(self):
         home = agent_home(self.root)
         for rule, enabled, auto in (("Bash(*)", True, True), ("Bash", True, False), ("Bash", False, True),

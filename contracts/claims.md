@@ -479,8 +479,8 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 ### Claude Code: Permissions
 
-- When I remove a broad Bash allowance, I see where to turn off the sandbox approval that would still let eligible commands run without asking. `test_claude_advice.py::test_bash_allowance_edit_names_the_remaining_sandbox_approval`
-- When my settings already use regular sandbox permission checks, I see how to remove my broad Bash allowance without an unnecessary sandbox edit. `test_claude_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on`
+- When I review a broad Bash allowance, I see where to turn off the sandbox approval that could still let eligible commands run without asking after I remove the rule. `test_claude_advice.py::test_bash_allowance_edit_names_the_remaining_sandbox_approval`
+- When I set sandboxed Bash commands to use regular permission checks, I see how to remove my broad Bash allowance without an unnecessary sandbox edit. `test_claude_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on`
 - When I select my Bash allowance and sandbox settings as separate files, I see advice for the allowance based only on its own file. `test_claude_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice`
 - When I remove a Bash or WebFetch allow rule, I see that other rules can still allow the action. `test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance`
 - I get advice for each Claude Code finding, naming the setting to change and how to check it. `test_claude_advice.py::test_each_claude_code_finding_says_what_to_change_where_and_how_to_check`
