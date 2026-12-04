@@ -1,6 +1,6 @@
 import re
 
-from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -588,7 +588,11 @@ def headline(risk, facts):
             lead += (" Claude Code can use this helper without a trust prompt in `claude -p` or when a parent "
                      "folder's trust extends to this folder.")
         return lead
-    return HEADLINES[risk["rule"], scope(risk)]
+    lead = HEADLINES[risk["rule"], scope(risk)]
+    if CREDENTIAL_NOTE in observations:
+        number = risk["entry"].rsplit(".", 1)[1]
+        return f"Rule {number} in permissions.allow may contain a credential. {lead}"
+    return lead
 
 
 def competing_rule_note(source, competing_rules, discovered):
@@ -770,6 +774,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             change = "*Change it:* If another setting or startup flag selects bypass, change that source."
         check = (f"*Check:* Look for `defaultMode` under `permissions` in {path}. A `--permission-mode` flag or "
                  "managed settings can still choose another mode.")
+    elif CREDENTIAL_NOTE in risk["configured_evidence"]:
+        what = (f"Review rule {number} in `permissions.allow` in {path} locally. If it contains a credential, "
+                "remove that rule before sharing the file. Removing it withdraws this shortcut. "
+                "If the file was already shared, replace the credential as well.")
+        return title, f"{lead} Anyone who can read the file could copy the stored value.", FINDINGS[rule]["how"], f"*What to do:* {what}"
     else:
         change = (f"*Change it:* rule {number} of `permissions.allow` in {path}, or ask Claude Code: \"Show me rule "
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
