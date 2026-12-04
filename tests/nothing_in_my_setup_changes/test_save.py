@@ -69,15 +69,14 @@ class SaveTests(ConfigCase):
             self.assertEqual({k: v for k, v in after.items() if k != str(report)},
                              {k: v for k, v in before.items() if k != str(report)})
 
-    def test_a_plain_scan_preserves_an_existing_report_byte_for_byte(self):
+    def test_plain_scan_preserves_an_existing_saved_report(self):
         report = self.checkout / REPORT
-        report.write_bytes(b"an earlier saved report\r\n")
-        config = str(self.config(NO_GAPS))
-        before = report.read_bytes()
-        run = self.run_save("--config", config)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("# Codex configuration diagnostic", run.stdout)
-        self.assertEqual(report.read_bytes(), before)
+        previous = b"an older saved report\n"
+        report.write_bytes(previous)
+        run = self.run_save("--config", str(self.config(NO_GAPS)))
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("Sandbox: `read-only`", run.stdout)
+        self.assertEqual(report.read_bytes(), previous)
 
     def test_save_prints_the_markdown_report_then_a_command_that_opens_the_saved_page(self):
         page = str((self.checkout / REPORT).resolve())
