@@ -7,7 +7,7 @@ from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input
 
 
 RECORD = re.compile(r'prefix_rule\(pattern=(\[.*\]), decision="allow"\)')
-CREDENTIAL_ASSIGNMENT = re.compile(r"(?:[A-Z_][A-Z0-9_]*_)?(?:TOKEN|SECRET)")
+CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)")
 CREDENTIAL_WARNING = "This saved approval may contain a credential."
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
@@ -16,18 +16,15 @@ PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python
 
 def has_saved_credential(words):
     for index, word in enumerate(words):
+        header, colon, body = word.partition(":")
+        if colon and header.lower() == "authorization" and BEARER.fullmatch(body.strip()):
+            return True
         name, equals, value = word.partition("=")
         if word == "--password" and index + 1 < len(words):
             value = words[index + 1]
             if value.startswith("-"):
                 continue
-        elif equals and (name == "--password" or CREDENTIAL_ASSIGNMENT.fullmatch(name)):
-            pass
-        elif word.partition(":")[0].lower() == "authorization":
-            if BEARER.fullmatch(word.partition(":")[2].strip()):
-                return True
-            continue
-        else:
+        elif not equals or (name != "--password" and not CREDENTIAL_ASSIGNMENT.fullmatch(name)):
             continue
         if value and not any(c in value for c in "$`") and not re.fullmatch(r"%[A-Za-z_][A-Za-z_0-9]*%", value):
             return True

@@ -21,10 +21,10 @@ class SavedCredentialTests(ConfigCase):
         for words, slot in ((["db", "--password", "{}"], 2), (["db", "--password={}"], 1),
                             (["curl", "-H", "Authorization: Bearer {}"], 2),
                             (["env", "APP_TOKEN={}"], 1), (["env", "SERVICE_SECRET={}"], 1),
-                            (["TOKEN={}", "task"], 0)):
+                            (["TOKEN={}", "task"], 0), (["env", "_TOKEN={}"], 1)):
             with self.subTest(words=words):
                 rows = []
-                for value in ("apricot", "$CREDENTIAL", "${CREDENTIAL}", ""):
+                for value in ("apricot", "$CREDENTIAL", "${CREDENTIAL}", "%CREDENTIAL%", ""):
                     args = words.copy()
                     args[slot] = words[slot].format(value)
                     rows.append(record(args))
@@ -33,7 +33,7 @@ class SavedCredentialTests(ConfigCase):
                 self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]],
                                  ["rules-1:prefix_rule.2"])
                 self.assertEqual([e["id"] for e in report["catalog"]],
-                                 [f"rules-1:prefix_rule.{line}" for line in range(2, 6)])
+                                 [f"rules-1:prefix_rule.{line}" for line in range(2, 7)])
                 self.assertIn("rules-1: Rules contain lines that are not inspected.", report["inspection_gaps"])
 
     def test_nearby_words_are_not_treated_as_literal_credentials(self):
@@ -54,7 +54,9 @@ class SavedCredentialTests(ConfigCase):
     def test_reports_identify_the_matching_line_without_disclosing_its_command_or_value(self):
         secret, program = "orchard-private-79", "private-client-79"
         (self.root / "rules").mkdir()
-        path = self.config("\n" + record([program, "--password", secret]), "rules/default.rules")
+        self.config('approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}\n')
+        path = self.config("\n" + record([program, "--password", "$EXAMPLE"]) + record([program, "--password", secret]),
+                           "rules/default.rules")
         with patch.dict(os.environ, {"CODEX_HOME": str(self.root)}), patch("stay_safe.save.ROOT", self.root):
             for fmt, flags in (("terminal", []), ("markdown", ["--format", "markdown"]),
                                ("json", ["--format", "json"]), ("sarif", ["--format", "sarif"]), ("saved", ["--save"])):
@@ -63,12 +65,21 @@ class SavedCredentialTests(ConfigCase):
                         args = ["--rules", str(path)] if selected else ["--agent", "codex"]
                         status, output, err = self.run_cli(args + flags, fmt == "terminal")
                         if fmt == "saved":
-                            output += (self.root / REPORT).read_text(encoding="utf-8")
-                            self.assertIn(WARNING, (self.root / REPORT).read_text(encoding="utf-8"))
-                        if selected:
-                            self.assertEqual(status, 0, err)
-                        self.assertIn(WARNING, output)
-                        self.assertIn("rules-1:prefix_rule.2", output)
+                            output = (self.root / REPORT).read_text(encoding="utf-8")
+                        self.assertEqual(status, 0, err)
+                        if fmt == "json":
+                            warned = [r["entry"] for r in json.loads(output)["risks"] if WARNING in r["explanation"]]
+                            self.assertEqual(warned, ["rules-1:prefix_rule.3"])
+                        elif fmt == "sarif":
+                            run, = json.loads(output)["runs"]
+                            warned = [r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
+                                      for r in run["results"] if WARNING in r["message"]["text"]]
+                            self.assertEqual(warned, ["rules-1:prefix_rule.3"])
+                        else:
+                            self.assertIn(WARNING, output)
+                            self.assertIn("Review line 3 locally", output)
+                            self.assertNotIn("Review line 2 locally", output)
+                        self.assertIn("rules-1:prefix_rule.3", output)
                         self.assertNotIn(program, output + err)
                         self.assertNotIn(secret, output + err)
 
