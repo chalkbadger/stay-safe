@@ -225,18 +225,20 @@ class ClaudeSettingsTests(ConfigCase):
                                 "they were not evaluated."])
 
     def test_ask_and_deny_rules_and_uncovered_settings_are_gaps(self):
-        entries, gaps = self.read({"permissions": {"defaultMode": "plan", "allow": ["Bash"], "deny": ["Bash(rm *)"],
-                                                   "additionalDirectories": ["/seed-private-path"]},
-                                   "hooks": {"PreToolUse": []}, "env": {"TOKEN": "seed-secret"},
-                                   "seed-private-key": 1, "theme": "dark", "model": "opus"})
-        self.assertEqual(self.catalog(entries)["sandbox.enabled"], (["false (default)"], set()))
-        self.assertEqual(gaps, sorted([
-            "settings-1: permissions contains fields outside reader coverage; their values were withheld.",
-            "settings-1: permissions.deny contains rules that can take precedence over allow. Their matches were not checked.",
-            "settings-1: Settings outside reader coverage were not evaluated: env and other fields whose "
-            "names were withheld.",
-        ]))
-        self.assertNotIn("seed-", json.dumps([entries, gaps]))
+        for kind in ("ask", "deny"):
+            with self.subTest(kind=kind):
+                entries, gaps = self.read({"permissions": {"defaultMode": "plan", "allow": ["Bash"], kind: ["Bash(seed-private-rule)"],
+                                                           "additionalDirectories": ["/seed-private-path"]},
+                                           "hooks": {"PreToolUse": []}, "env": {"TOKEN": "seed-secret"},
+                                           "seed-private-key": 1, "theme": "dark", "model": "opus"})
+                self.assertEqual(self.catalog(entries)["sandbox.enabled"], (["false (default)"], set()))
+                self.assertEqual(gaps, sorted([
+                    "settings-1: permissions contains fields outside reader coverage; their values were withheld.",
+                    f"settings-1: permissions.{kind} contains rules that can take precedence over allow. Their matches were not checked.",
+                    "settings-1: Settings outside reader coverage were not evaluated: env and other fields whose "
+                    "names were withheld.",
+                ]))
+                self.assertNotIn("seed-", json.dumps([entries, gaps]))
 
     def test_unreadable_files_give_a_gap_and_no_entries(self):
         bad = ("settings-1: Settings file is missing, unreadable, a symlink, or not a JSON object; "

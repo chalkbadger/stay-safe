@@ -62,17 +62,19 @@ class ClaudeAdviceTests(ConfigCase):
              "`~/.claude/settings.json` to set `permissions.defaultMode` to `default`; show only what you change.\"",
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
-            ["*What to do:* Remove this rule and allow only the commands you run often, for example "
-             "`Bash(npm run test *)`.",
+            ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
+             "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
+             "other rules for overlapping allowances.",
              "*Change it:* rule 1 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
              "rule 1 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
              "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
-            ["*What to do:* Check that this rule covers only the commands you meant, and remove it if you no longer "
-             "need it.",
+            ["*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove it to "
+             "withdraw this allowance. Your other rules can still allow matching commands.",
              "*Change it:* rule 2 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
              "rule 2 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
              "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
-            ["*What to do:* Check that you trust the domains this rule covers, and remove the rule if you no longer need it.",
+            ["*What to do:* Keep this rule if Claude Code needs to fetch from these domains without asking and you trust "
+             "them. Remove it to withdraw this allowance. Your other rules can still allow matching fetches.",
              "*Change it:* rule 3 of `permissions.allow` in `~/.claude/settings.json`, or ask Claude Code: \"Show me "
              "rule 3 of `permissions.allow` in `~/.claude/settings.json` and remove it; show only what you change.\"",
              "*Check:* Look at `permissions.allow` in `~/.claude/settings.json`."],
@@ -428,8 +430,8 @@ class ClaudeAdviceTests(ConfigCase):
         found = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
         steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
                  for item in found]
-        keep = ("*What to do:* Keep it if you trust the command it runs. Stricter: remove the setting if you don't "
-                "use it.")
+        keep = ("*What to do:* Keep a hook if you rely on the automation it provides when this event occurs. Remove the "
+                "hook to stop this entry from calling the program. Other hooks can still run the same command.")
         script = ("If it runs a script file, check that file too: changes to the script don't show in {}. Find out who "
                   "wrote them before you trust them.")
         user = "hook 1 of matcher group 1 under `hooks.PostToolUse`"

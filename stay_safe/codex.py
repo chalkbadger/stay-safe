@@ -88,6 +88,11 @@ def codex_home_override():
     return value
 
 
+def app_bundle_program(command):
+    return (command.startswith("/Applications/Codex.app/Contents/") and not command.endswith("/")
+            and ".." not in command.split("/") and not command.endswith("/."))
+
+
 def config_name(parts):
     return ".".join(p if re.fullmatch(r"[A-Za-z0-9_-]+", p) else json.dumps(p) for p in parts)
 
@@ -472,7 +477,10 @@ class Reader:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
             environment = server.get("environment_id", "local")
+            if facts["configured_program"] and stdio and environment == "local" and app_bundle_program(command):
+                obs.append("configured program path in Codex app bundle")
             if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
+                obs.append("program host not checked")
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             self.add(parts, "MCP server", obs + policy, facts)
         return apps_server_off
@@ -646,7 +654,10 @@ class Reader:
             notify = data["notify"]
             if (isinstance(notify, list) and notify and all(isinstance(p, str) for p in notify)
                     and notify[0]):
-                self.add(["notify"], "automation", ["notification command configured; command withheld"], {"configured_program": True})
+                obs = ["notification command configured; command withheld"]
+                if app_bundle_program(notify[0]):
+                    obs.append("configured program path in Codex app bundle")
+                self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
         if "hooks" in data:

@@ -12,16 +12,16 @@ from . import toml
 from .git_objects import committed_files, metadata
 
 
-def tracked_files(index, wanted):
+def index_entries(index, wanted, fold=False, sparse=False):
     version = int.from_bytes(index[4:8], "big")
     if index[:4] != b"DIRC" or version not in (2, 3, 4):
-        return {}
+        raise ValueError
     for digest in (hashlib.sha1, hashlib.sha256):
         width = digest().digest_size
         if digest(memoryview(index)[:-width]).digest() == index[-width:]:
             break
     else:
-        return {}
+        raise ValueError
     end = len(index) - width
     pos, previous, tracked = 12, b"", {}
     for _ in range(int.from_bytes(index[8:12], "big")):
@@ -49,22 +49,29 @@ def tracked_files(index, wanted):
             prefix = previous[:len(previous) - remove]
         nul = index.index(0, pos, end)
         if len(prefix) + nul - pos > 4096:
-            return {}
+            raise ValueError
         previous = prefix + index[pos:nul]
         pos = nul + 1
         if version < 4:
             pos += (start - pos) % 8
-        if previous in wanted and mode in (0o100644, 0o100755) and not flags & 0x3000 and not extended & 0x2000:
-            tracked[previous] = blob_id
+        if (previous.lower() if fold else previous) in wanted:
+            tracked[previous] = (mode, flags, extended, blob_id)
     while pos < end:
         extension = index[pos:pos + 4]
         if pos + 8 > end:
-            return {}
+            raise ValueError
         size = int.from_bytes(index[pos + 4:pos + 8], "big")
-        if not 65 <= extension[0] <= 90 and (extension != b"sdir" or size != 0):
-            return {}
+        if not 65 <= extension[0] <= 90 and not (sparse and extension == b"sdir" and size == 0):
+            raise ValueError
         pos += 8 + size
-    return tracked if pos == end else {}
+    if pos != end:
+        raise ValueError
+    return tracked
+
+
+def tracked_files(index, wanted):
+    return {name: blob for name, (mode, flags, extended, blob) in index_entries(index, wanted, sparse=True).items()
+            if mode in (0o100644, 0o100755) and not flags & 0x3000 and not extended & 0x2000}
 
 
 @dataclass

@@ -5,16 +5,15 @@ import subprocess
 import sys
 
 from stay_safe.report import inspect, render
+from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
 from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
 from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
-GROUP_1 = "**Command approvals and file access**"
 GROUP_2 = "**Network access, credentials, and connected tools**"
 GROUP_3 = "**Something else has to be tampered with first**"
 NOT_RANKED = ("**Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
               "That does not make them minor.**")
-LEAD_IN = "Here are the findings for you to review, with actionable advice."
 NO_FINDINGS = ("None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                "see what stay-safe didn't check and what this report can't see, below.")
 
@@ -46,26 +45,6 @@ APPROVALS = ('\nprefix_rule(pattern=["git", "status"], decision="allow")\n' + "\
              + 'prefix_rule(pattern=["curl"], decision="allow")\n')
 SANDBOX_ONLY = QUIET.replace("read-only", "danger-full-access")
 MOST_COMMANDS = "With these settings, Codex runs most commands without asking you."
-
-
-def overview(report):
-    head, found, _ = report.partition("\n\n## Findings (")
-    if not found:
-        raise AssertionError("The report has no Findings section.")
-    return head.split("\n\n")[1:]
-
-
-def listed(report):
-    lines, heading = [], None
-    for paragraph in overview(report):
-        if paragraph.startswith("**"):
-            heading = paragraph
-            continue
-        for line in paragraph.split("\n"):
-            found = re.fullmatch(r"(\d+)\. (.+)", line)
-            if found:
-                lines.append((heading, int(found[1]), found[2]))
-    return lines
 
 
 def details(report):
@@ -105,7 +84,7 @@ class Targets(HTMLParser):
             self.text[self.current] += data
 
 
-class OverviewTests(ConfigCase):
+class OverviewTests(OverviewCase):
     def test_claude_command_titles_name_the_source_and_trigger(self):
         settings = {"permissions": {"defaultMode": "default"}, "apiKeyHelper": "private-helper",
                     "fileSuggestion": {"type": "command", "command": "private-suggest"},
@@ -149,10 +128,6 @@ class OverviewTests(ConfigCase):
         self.assertRegex(run.stdout, r"(?m)^2\. .*\n\n\*\*Network access\*\*\n\n3\. ")
         page = (checkout / REPORT).read_text()
         self.assertEqual(re.findall(r'<ol start="(\d+)">', page), ["1", "3"])
-
-    def report(self, *texts, rules=None):
-        paths = [self.config(text, f"config-{index}.toml") for index, text in enumerate(texts, 1)]
-        return inspect(paths, rules_path=self.config(rules, "selected.rules") if rules is not None else None)
 
     def test_every_finding_appears_once_in_policy_order_with_matching_details(self):
         report = self.report(EVERY_GROUP, CHANNELS, CHANNELS, rules=APPROVALS)
@@ -217,41 +192,6 @@ class OverviewTests(ConfigCase):
         self.assertEqual(listed(render(self.report(SANDBOX_ONLY), "markdown")),
                          [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
-
-    def test_command_overview_explains_what_each_configured_sandbox_allows(self):
-        def summary(markdown):
-            paragraphs = overview(markdown)
-            return paragraphs[:paragraphs.index(LEAD_IN)]
-
-        sample = (ROOT / "tests/runs_without_a_coding_agent/sample.toml").read_text()
-        full = sample.replace('"read-only"', '"danger-full-access"')
-        read_only_summary = ("Permitted commands can run without asking. "
-                             "Commands in the read-only sandbox can't change files.")
-        full_summary = ("These settings turn off the filesystem sandbox. "
-                        "Ordinary commands can run without asking and can change files your account can write.")
-        for config, expected, other in ((sample, read_only_summary, full_summary), (full, full_summary, read_only_summary)):
-            with self.subTest(config=config):
-                report = render(self.report(config), "markdown")
-                opening = summary(report)
-                self.assertEqual(opening.count(expected), 1, opening)
-                self.assertNotIn(other, opening)
-                self.assertNotIn("whole computer unchecked", " ".join(opening))
-                self.assertEqual(listed(report)[0][0], GROUP_1)
-
-        mixed = summary(render(self.report(full, sample), "markdown"))
-        self.assertIn(f"`config-1`: {full_summary}", mixed)
-        self.assertIn(f"`config-2`: {read_only_summary}", mixed)
-        workspace = sample.replace("read-only", "workspace-write")
-        opening = summary(render(self.report(workspace), "markdown"))
-        self.assertIn("Permitted commands can run without asking. Commands in the sandbox can change files "
-                      "in your workspace and other writable folders.", opening)
-        for config in (sample, full):
-            with self.subTest(conflict=config):
-                conflict = config + 'default_permissions = "custom"\n'
-                opening = summary(render(self.report(conflict), "markdown"))
-                self.assertIn("Permitted commands can run without asking.", opening)
-                self.assertNotIn(read_only_summary, opening)
-                self.assertNotIn(full_summary, opening)
 
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
         network = QUIET.replace("read-only", "workspace-write") + "[sandbox_workspace_write]\nnetwork_access = true\n"

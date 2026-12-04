@@ -7,6 +7,7 @@ import sys
 from . import claude_report
 from .codex import codex_home_override
 from .git_objects import metadata
+from .git_local_status import status as local_git_status
 from .report import inspect, render_all
 from .repo_locations import selected_files
 from .save import NAME, save
@@ -212,7 +213,7 @@ def claude_home(chosen):
     return home, label, status
 
 
-def repository_local_gap():
+def repository_local_gap(local_gaps):
     if sys.platform == "win32":
         return None
     try:
@@ -227,14 +228,17 @@ def repository_local_gap():
         else:
             return None
 
+        worktree = root
+        gitdir = common = marker
         label = "repository root"
         if stat.S_ISREG(mode):
-            pointer = os.fsdecode(metadata(marker, 8192)).rstrip("\r\n")
+            pointer = os.fsdecode(metadata(marker, 8192, single_link=True)).rstrip("\r\n")
             if not pointer.startswith("gitdir: ") or not pointer[8:]:
                 return claude_report.LOCAL_LOCATION_GAP
             gitdir = (root / pointer[8:]).resolve(strict=True)
+            common = gitdir
             try:
-                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192)).rstrip("\r\n")
+                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192, single_link=True)).rstrip("\r\n")
             except FileNotFoundError:
                 if gitdir.parent.name == "worktrees":
                     return claude_report.LOCAL_LOCATION_GAP
@@ -249,6 +253,8 @@ def repository_local_gap():
             return claude_report.LOCAL_LOCATION_GAP
         else:
             (marker / "HEAD").stat()
+        if local_gaps:
+            local_gaps[0] = claude_report.LOCAL_GIT["starting folder", local_git_status(worktree, gitdir, common, start)][0]
         home = user_home()
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
             return None
@@ -256,7 +262,7 @@ def repository_local_gap():
             (root / ".claude" / "settings.local.json").lstat()
         except (FileNotFoundError, NotADirectoryError):
             return None
-        return claude_report.ROOT_LOCAL_GAPS[label]
+        return claude_report.LOCAL_GIT[label, local_git_status(root, common, common, root)][0]
     except (OSError, ValueError, RuntimeError):
         return claude_report.LOCAL_LOCATION_GAP
 
@@ -317,14 +323,14 @@ def discover_runs(args, agents):
     home, label, status = claude_home(chosen=bool(agents))
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
-    root_gap = repository_local_gap()
+    root_gap = repository_local_gap(local_gaps)
     if root_gap:
         local_gaps.append(root_gap)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = path is not None or has_local or root_gap in claude_report.ROOT_LOCAL_GAPS.values()
+        found_project = path is not None or has_local or root_gap in claude_report.GIT_LOCAL_GAPS
         include_claude = status != "missing" or configured or found_project or project_gap is not None
         include_codex = True
         if (status == "directory" or found_project) and not codex_home_override():

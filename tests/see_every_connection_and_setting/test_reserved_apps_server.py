@@ -31,25 +31,26 @@ class ReservedAppsTests(ConfigCase):
                       inspect([invalid])["inspection_gaps"])
 
     def test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings(self):
-        def case(name):
-            return TOP + f'[mcp_servers.{name}]\nurl="https://private.invalid"\n' + (
-                'default_tools_approval_mode="approve"\ntools.edit.approval_mode="approve"\n'
-                '[apps.alpha]\ndefault_tools_approval_mode="approve"\n')
-
-        for name in ("codex_apps", "helper"):
-            with self.subTest(name=name):
-                report = inspect([self.config(case(name))])
+        app = "config-1:apps.alpha"
+        for name, server_mode, app_mode, expected in (
+            ("codex_apps", "approve", "prompt", set()),
+            ("codex_apps", "prompt", "approve", {app}),
+            ("helper", "approve", "approve", {app, "config-1:mcp_servers.helper", "config-1:mcp_servers.helper.tools.edit"}),
+        ):
+            with self.subTest(name=name, server_mode=server_mode, app_mode=app_mode):
+                path = self.config(TOP + f'[mcp_servers.{name}]\nurl="https://private.invalid"\n'
+                                   f'default_tools_approval_mode="{server_mode}"\ntools.edit.approval_mode="{server_mode}"\n'
+                                   f'[apps.alpha]\ndefault_tools_approval_mode="{app_mode}"\n')
+                report = inspect([path])
                 self.assertEqual(report["inspection_gaps"], [])
-                auto = {r["entry"] for r in report["risks"] if r["rule"] == "automatic_tools"}
-                expected = {"config-1:apps.alpha"}
-                if name == "helper":
-                    expected |= {"config-1:mcp_servers.helper", "config-1:mcp_servers.helper.tools.edit"}
-                self.assertEqual(auto, expected)
+                self.assertEqual({r["entry"] for r in report["risks"] if r["rule"] == "automatic_tools"}, expected)
+                rows = {e["id"]: e["observations"] for e in report["catalog"]}
+                self.assertEqual([v for v in rows[app] if v.startswith("tool approval: ")], [f"tool approval: {app_mode}"])
                 if name == "codex_apps":
-                    for line in section(render(report), "Your setup").splitlines():
-                        if "MCP server `codex_apps`" in line:
-                            self.assertIn("[apps]", line)
-                            self.assertNotIn("approval `approve`", line)
+                    setup = section(render(report), "Your setup")
+                    line = next((s for s in setup.splitlines() if s.startswith("- MCP server `codex_apps`:")), "")
+                    self.assertIn("app tool approval comes from `[apps]`", line)
+                    self.assertNotIn(f"approval `{server_mode}`", line)
 
     def test_disabled_reserved_name_does_not_supply_a_full_access_tool_connection(self):
         shared = TOP.replace("on-request", "never").replace("workspace-write", "danger-full-access")

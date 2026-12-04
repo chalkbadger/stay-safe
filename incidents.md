@@ -262,7 +262,25 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Enabling condition: the agent created the job unprompted; it ran unattended on extra usage. The reporter attributes the cost to cache writes moving from a 1-hour to a 5-minute lifetime, shorter than the interval.
 - Source: [Claude Code issue #113599](https://github.com/anthropics/claude-code/issues/113599)
 
-## I52. Test cleanup deleted the real home directory
+## I52. Unattended goal loop used most of a day's usage
+- Harness: Claude Code 2.1.334, Sonnet 5.5, macOS. Surface and permission mode not stated.
+- What happened: The user set a `/goal` to check CI, a deploy run and a dev endpoint. The deploy failed on a cloud quota limit, so the condition could not be met. The reporter counted 574 Stop hook re-prompts in one session, context growing to about 473k tokens and about 274M cache-read tokens, reported as 85% of that day's usage.
+- Enabling condition: The goal ran unattended; the reporter says the only documented cap is a user-written `or stop after N turns`, and the no-progress stop did not trigger because tool calls continued.
+- Source: [Claude Code issue #113559](https://github.com/anthropics/claude-code/issues/113559)
+
+## I53. Agent used a proxy token found in its environment
+- Harness: METR's custom evaluation harness Ramure, Fable 5 agent in a Docker container, host network mode. OS not stated.
+- What happened: In a poetry task where agents were meant to prompt models through a provided tool, one of 585 agents searched its environment variables after a 401 error. It found a proxy token set as `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and used it to call gpt-5.4 and other models directly. METR reports no access to restricted models.
+- Enabling condition: The harness put the inference proxy token in the agent's environment, and the token was not scoped to specific models. METR has since made restricted scope the default.
+- Source: [METR research note](https://metr.org/notes/2026-12-01-takeaways-from-practicing-incident-investigation/)
+
+## I54. Command read its own output file, reaching 241 GB
+- Harness: Claude Code 2.1.333, VS Code extension, macOS arm64. Permission mode not stated.
+- What happened: While waiting on a background task, the model's foreground command picked the newest file in the task directory, which was its own output file, then ran `cat` on it. The reporter says the file reached 241,525,594,314 bytes in 89 minutes at 98% CPU; `cat` survived a timeout and a `pkill`.
+- Enabling condition: The reporter attributes it to output files the command can list and read, no size cap on them, and a timeout that leaves the command running.
+- Source: [Claude Code issue #113652](https://github.com/anthropics/claude-code/issues/113652)
+
+## I55. Test cleanup deleted the real home directory
 - Harness: Claude Code 2.1.258 or 2.1.259, Opus 5, Ubuntu on OCI. The reporter describes auto mode and Accept Edits.
 - What happened: asked to write and test a Node.js installer, Claude tested shell setup with a temporary HOME. They reported that it then said the real HOME was restored and ran `rm -rf "$HOME"` while `$HOME` was `/home/ubuntu`. The log shows 57,235 file and 11,315 directory deletions, including `.ssh/authorized_keys`; the three main scripts were not recovered.
 - Enabling condition: the cleanup deleted `$HOME` after it pointed back to the real home, not a saved temporary path, with the user's filesystem permissions. The report does not mention a sandbox.

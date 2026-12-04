@@ -77,21 +77,22 @@ def block(what, where, ask, check=None):
 
 def group_prompt(table, file=FILE):
     return block(
-        f'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[{table}]`.',
+        f'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[{table}]`. '
+        "Individual tools can still have their own approval settings.",
         f"under `[{table}]`",
         f'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`')
 
 
 def tool_prompt(tool, kind, name, table, file=FILE):
     return block(
-        f'To request approval for this tool, set `approval_mode = "prompt"` under `[{table}]`.',
+        f'To request approval for this tool, set `approval_mode = "prompt"` under `[{table}]`. Other tools keep their own settings.',
         f"under `[{table}]`",
         f"Edit {file} to set `approval_mode = \"prompt\"` for the `{tool}` tool of my `{name}` {kind}")
 
 
 def destructive_app(name, file=FILE):
     return block(
-        "Set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
+        "If you use this app only to read data, set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
         "destructive stay on; tools marked destructive, or not marked, turn off). Stricter: `enabled = false`, if you "
         "don't need the app.",
         f"under `[apps.{name}]`, removing any `default_tools_enabled` line there",
@@ -101,20 +102,21 @@ def destructive_app(name, file=FILE):
 
 def destructive_tool(tool, app, file=FILE):
     return block(
-        "If you don't need this tool, set `enabled = false` for it.",
+        "Keep this tool if you need it to change data in the service. Setting `enabled = false` turns "
+        "off this tool. Other tools in the app keep their own settings.",
         f"under `[apps.{app}.tools.{tool}]`",
         f"Edit {file} to set `enabled = false` for the `{tool}` tool of my `{app}` app")
 
 
 def program_server(name, file=FILE, where=WHERE):
     return block(
-        "Keep it if you trust the program it starts. Stricter: `enabled = false`; if nothing you use stops working, "
-        "leave it off.",
+        "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting this "
+        "program through this server entry and makes those tools unavailable.",
         f"under `[mcp_servers.{name}]`",
         f"Edit {file} to set `enabled = false` for my `{name}` MCP server",
-        check=f"Under `[mcp_servers.{name}]` in {where}, the program is `command` with its `args` (or "
-              "`http_headers_helper`); for a launcher such as `npx`, `uvx`, `docker`, `node` or `python`, what runs "
-              "is named in `args`. Find out who publishes it before you trust it.")
+        check="This file does not identify which feature uses this program. Ask your local agent to "
+              "check installation records for the configured program without running it or sharing its path or "
+              "arguments. If the records do not identify it, leave its purpose unknown.")
 
 
 SAVED_STILL = "commands a saved approval allows still run outside the sandbox."
@@ -183,12 +185,14 @@ def full_access_tools(file=FILE, other=None):
 def sandbox(file=FILE, other=None):
     if other:
         return block(
-            f"Set `sandbox_mode = \"read-only\"`, as `{other}` does (commands can't write files).",
+            f"Set `sandbox_mode = \"read-only\"`, as `{other}` does (commands can't write files). "
+            "Keep full access only if the task needs to change files you cannot limit to specific folders.",
             TOP, f"Edit {file} to set `sandbox_mode = \"read-only\"`")
     return block(
         "Set `sandbox_mode = \"workspace-write\"` (commands can write in your workspace and in any extra folders in "
         "`writable_roots`, so review that list). Stricter: "
-        "`sandbox_mode = \"read-only\"` (commands can't write files).",
+        "`sandbox_mode = \"read-only\"` (commands can't write files). "
+            "Keep full access only if the task needs to change files you cannot limit to specific folders.",
         TOP, f"Edit {file} to set `sandbox_mode = \"workspace-write\"`")
 
 
@@ -199,6 +203,7 @@ ENV_CHECK = ("To see which common API key or token names a command receives, rer
 
 def environment(file=FILE):
     return block(
+        "Keep inherited variables when commands need them, for example to authenticate. "
         "Set `inherit = \"core\"` (commands get only core variables, such as `HOME` and `PATH`, plus any you list "
         "under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "under `[shell_environment_policy]` (inside its `{ }` if it's on one line)",
@@ -207,7 +212,9 @@ def environment(file=FILE):
 
 def network(file=FILE):
     return block(
-        "Set `network_access = false` unless commands need the network.",
+        "Keep network access if commands need to fetch dependencies or call a service. Set "
+        "`network_access = false` to restrict network access for workspace-sandboxed commands. Commands that "
+        "need a connection may stop working.",
         "under `[sandbox_workspace_write]`",
         f"Edit {file} to set `network_access = false` under `[sandbox_workspace_write]`")
 
@@ -215,8 +222,9 @@ def network(file=FILE):
 def saved(line, file=None, where=None):
     file = where = file or passed("rules-1")
     return block(
-        "Replace it with a rule whose `pattern` has more words (it then covers only the commands you meant), for "
-        f"example `[\"git\", \"status\"]` instead of `[\"git\"]`. Stricter: delete line {line}.",
+        "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. To narrow it, "
+        'add words to its `pattern`, for example `["git", "status"]` instead of `["git"]`. '
+        f"Deleting line {line} removes this approval; another rule can still allow the same command.",
         f"on line {line}, add the next words of the command you meant to the `pattern` list",
         f"Edit {file} to replace line {line} with a rule that allows only <the command you meant>",
         f"Open {where} and read line {line}: its `pattern` lists the words a command must start with.")
@@ -224,21 +232,23 @@ def saved(line, file=None, where=None):
 
 def notify(file=FILE, where=WHERE):
     return block(
-        "Keep it if you trust the program it starts. Stricter: remove `notify` if you don't need notifications.",
+        "When a turn finishes, this program can receive your messages for the turn and Codex’s last reply. "
+        "Keep it for its alert or automation. Removing `notify` stops that handoff. Built-in terminal notifications "
+        "have a separate setting.",
         "delete the `notify` setting, including any lines its list continues on",
         f"Edit {file} to remove the `notify` setting",
-        f"In {where}, the first item in the `notify` list is the program it starts; for a launcher such as `node` or "
-        "`npx`, the next items name what runs. Find out who publishes it before you trust it.")
+        "If you don’t recognize the alert, ask your local agent to identify the first program in `notify` from "
+        "installation records without running it or sharing private values.")
 
 
 def hooks(event, file=FILE, where=WHERE):
     return block(
-        "Keep them if you trust the commands they run. Stricter: remove these hooks if you don't use them.",
+        f"Keep these hooks if you rely on their automation at {event}. Removing them stops the commands "
+        "configured for that event here. Hooks for other events stay in place.",
         f"delete each `[[hooks.{event}]]` section with everything under it, including its `[[hooks.{event}.hooks]]` "
         "sections",
         f"Edit {file} to remove my `{event}` hooks",
-        f"In {where}, each `command` in the `hooks` of `[[hooks.{event}]]`, often written as `[[hooks.{event}.hooks]]` "
-        "sections, is a command they run. Find out who publishes the program it starts before you trust it.")
+        f"Read the command or script in each `[[hooks.{event}.hooks]]` entry before deciding which to keep.")
 
 
 RULES = 'prefix_rule(pattern=["git", "seed-rule-word"], decision="allow")\n'
@@ -377,11 +387,11 @@ class WhatToDoTests(ConfigCase):
         found = self.findings(*args)
         self.assertEqual(found[("automatic_tools", "config-1:apps._default")], block(
             'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[apps._default]`. '
-            "Named apps that inherit this setting also change.",
+            "Named apps that inherit this setting also change. Individual tools can still have their own approval settings.",
             "under `[apps._default]`",
             f'Edit {FILE} to set `default_tools_approval_mode = "prompt"` under `[apps._default]`'))
         self.assertEqual(found[("destructive_tools", "config-1:apps._default")], block(
-            "Set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, or "
+            "If you use unnamed apps only to read data, set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, or "
             "not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps you "
             "name stay on).",
             "under `[apps._default]`",

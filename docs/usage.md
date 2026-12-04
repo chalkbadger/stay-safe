@@ -1,6 +1,6 @@
 # Using stay-safe
 
-Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the uv command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
+Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the Python command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
 
 ## Choose what to scan
 
@@ -13,6 +13,10 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
 Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+
+For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
+
+stay-safe reads Git metadata without running Git, opening local settings or printing ignore rules. It supports ordinary indexes and common ignore patterns, including negation and ignored parent folders. If a setup needs other Git configuration, a split or sparse index, or rules it cannot interpret, the report gives a read-only Git command for that copy. The contents remain unchecked in every case.
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
@@ -93,7 +97,11 @@ you actually installed instead.
 
 ## Other ways to run
 
-Keep your terminal in the project you want to scan. The last command in each example runs the scanner by its path. You can append the same options as in the README.
+Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent. From the official stay-safe checkout, use `python3 -I -B ./stay_safe` directly. If you have uv installed, you can run the published release from any project:
+
+```sh
+uvx --python 3.11 stay-safe@0.3.1
+```
 
 ### Source preview
 
@@ -104,17 +112,17 @@ These Git and ZIP commands use a pinned revision with Python 3.9 support.
 ```sh
 scanner_dir=$(mktemp -d) &&
   git -C "$scanner_dir" init --quiet &&
-  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git eb27f7805dfc8e3d42c3ffb0934900099db5195a &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git 27a67af786dbe2875514f5d6fb2ae09054fad78a &&
   git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
   python3 -I -B "$scanner_dir/stay_safe"
 ```
 
 #### Without Git
 
-[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. From your project, run:
+[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip) and extract it in your Downloads folder. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-eb27f7805dfc8e3d42c3ffb0934900099db5195a/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-27a67af786dbe2875514f5d6fb2ae09054fad78a/stay_safe"
 ```
 
 If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
@@ -284,6 +292,16 @@ Exit status `0` means the supported fields in the selected files were inspected;
 it is not a safety score. Status `2` means the report names inspection gaps (listed under Not checked), or the arguments were invalid and no report was produced.
 See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
 for what accompanies a report with gaps.
+
+## Local scan recovery
+
+Use this route only if the chat can read the public repository and save files to a local temporary folder. No private repository or settings file needs to go through GitHub.
+
+1. Read the Git tree of `chalkbadger/stay-safe` at the exact commit in the ZIP URL from the copied request. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
+2. Check each file against its blob ID in that tree before executing any code. Git hashes the bytes of `blob `, the decimal file size, a NUL byte, and the file content with SHA-1. Then replace the literal `$Format:%H$` line in `stay_safe/release.txt` with that full commit ID, as Git does when creating the ZIP. Keep the final newline.
+3. From the original working directory, run the Python command in the [local chat request](../README.md#ask-codex-or-claude-code) with the path to the temporary copy and the selected agent flag. If any file is unavailable or fails verification, discard the temporary copy.
+
+If you have no GitHub connection, [download the pinned ZIP](#without-git) in your browser. If chat can’t read Downloads, attach the ZIP or give the agent a local path it can read.
 
 ## If the agent cannot download
 

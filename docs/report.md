@@ -10,8 +10,8 @@ An introduction follows: the files stay-safe read, the number of findings in eac
 group, and the number of parts it could not verify. Then a numbered list gives every
 finding's title under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than
-one file, each list line ends with its file label, such as `config-2`. In a Markdown file rendered with heading anchors and on
-the saved page, a list line links to its detailed finding. GitHub issue and PR comments
+one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click a finding’s title in the overview to read its details.
+In a Markdown file rendered with heading anchors, each title also links to its details. GitHub issue and PR comments
 may omit heading anchors, so pasted reports use the matching finding numbers there.
 In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking).
@@ -25,6 +25,14 @@ its source label, such as `config-1`, when it has one. Then come your setup in p
 words, links to the rules and meanings sources, and what the report can't see, with a
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
+
+In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
+can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
+agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't
+count it as a finding: findings cover what Claude Code can do without asking you, and this
+hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
+command, posts nothing to a URL and approves no tool call. In setup,
+[the entry says what the hook can do and where to delete it](../contracts/claims.md#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one).
 
 ## Example finding
 
@@ -158,7 +166,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 - [Running without a coding agent](../contracts/claims.md#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Reading the report](../contracts/claims.md#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details)
 - [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
-- [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-running-stay-safe-leaves-my-setup-unchanged-saving-writes-only-the-report)
+- [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
 - [Reproducing a report](../contracts/claims.md#anyone_can_recheck_a_report-i-can-identify-the-code-that-made-a-report-and-reproduce-it-from-the-same-files)
 - [Feedback and challenges](../contracts/claims.md#find_feedback-i-can-report-a-problem-suggest-an-idea-or-challenge-a-finding-without-sharing-private-files)
 

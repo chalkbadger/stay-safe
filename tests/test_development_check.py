@@ -160,7 +160,7 @@ class LayoutCheckTests(unittest.TestCase):
         script = ROOT / 'check_tests.py'
         if script.exists():
             shutil.copyfile(script, self.root / script.name)
-        develop = (ROOT / 'README.md').read_text().split('## Develop\n', 1)[1].split('\n## ', 1)[0]
+        develop = (ROOT / 'CONTRIBUTING.md').read_text().split('## Development tests\n', 1)[1].split('\n## ', 1)[0]
         command = re.search(r'`(python3 [^`]+)`', develop).group(1)
         self.command = [sys.executable, *shlex.split(command)[1:]]
 

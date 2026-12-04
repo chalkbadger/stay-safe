@@ -179,11 +179,11 @@ PLACEHOLDERS = ("`<config-1>` and similar labels stand for a file you passed wit
 TOP = "near the top of the file, before any `[section]`"
 SAVED_STILL = "commands a saved approval allows still run outside the sandbox."
 TOOL_PROMPT = {
-    "what": "{tool_edit}",
+    "what": "{tool_edit} Other tools keep their own settings.",
     "where": "under `[{table}]`",
     "ask": 'Edit {file} to set `approval_mode = "prompt"` for the `{tool}` tool of my `{name}` {kind}'}
 GROUP_PROMPT = {
-    "what": "{tool_edit}",
+    "what": "{tool_edit} Individual tools can still have their own approval settings.",
     "where": "under `[{table}]`",
     "ask": 'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`'}
 KEEP_SANDBOX = "Edit {file} to set `approval_policy = \"on-request\"` without changing `sandbox_mode`"
@@ -264,26 +264,28 @@ ADVICE = {
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
     ("configured_program", "mcp_servers", 2): {
-        "what": "Keep it if you trust the program it starts. Stricter: `enabled = false`; if nothing you use stops "
-                "working, leave it off.",
+        "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
+                "this program through this server entry and makes those tools unavailable.",
         "where": "under `[{table}]`",
         "ask": "Edit {file} to set `enabled = false` for my `{name}` MCP server",
-        "check": "Under `[{table}]` in {where}, the program is `command` with its `args` (or `http_headers_helper`); "
-                 "for a launcher such as `npx`, `uvx`, `docker`, `node` or `python`, what runs is named in `args`. Find "
-                 "out who publishes it before you trust it."},
+        "check": "{program_location}This file does not identify which feature uses this program. Ask your local "
+                 "agent to check installation records for the configured program without running it or sharing its "
+                 "path or arguments. If the records do not identify it, leave its purpose unknown."},
     ("configured_program", "notify", 1): {
-        "what": "Keep it if you trust the program it starts. Stricter: remove `notify` if you don't need notifications.",
+        "what": "When a turn finishes, this program can receive your messages for the turn and Codex’s last reply. "
+                "Keep it for its alert or automation. Removing `notify` stops that handoff. Built-in terminal "
+                "notifications have a separate setting.",
         "where": "delete the `notify` setting, including any lines its list continues on",
         "ask": "Edit {file} to remove the `notify` setting",
-        "check": "In {where}, the first item in the `notify` list is the program it starts; for a launcher such as "
-                 "`node` or `npx`, the next items name what runs. Find out who publishes it before you trust it."},
+        "check": "{program_location}If you don’t recognize the alert, ask your local agent to identify the first "
+                 "program in `notify` from installation records without running it or sharing private values."},
     ("configured_program", "hooks", 2): {
-        "what": "Keep them if you trust the commands they run. Stricter: remove these hooks if you don't use them.",
+        "what": "Keep these hooks if you rely on their automation at {name}. Removing them stops the commands "
+                "configured for that event here. Hooks for other events stay in place.",
         "where": "delete each `[[{table}]]` section with everything under it, including its `[[{table}.hooks]]` "
                  "sections",
         "ask": "Edit {file} to remove my `{name}` hooks",
-        "check": "In {where}, each `command` in the `hooks` of `[[{table}]]`, often written as `[[{table}.hooks]]` "
-                 "sections, is a command they run. Find out who publishes the program it starts before you trust it."},
+        "check": "Read the command or script in each `[[{table}.hooks]]` entry before deciding which to keep."},
     ("automatic_tools", "mcp_servers", 2): GROUP_PROMPT,
     ("automatic_tools", "apps", 2): GROUP_PROMPT,
     ("automatic_tools", "mcp_servers", 4): TOOL_PROMPT,
@@ -293,35 +295,40 @@ ADVICE = {
     ("self_described_tools", "mcp_servers", 4): TOOL_PROMPT,
     ("self_described_tools", "apps", 4): TOOL_PROMPT,
     ("destructive_tools", "apps", 2): {
-        "what": "Set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
+        "what": "If you use this app only to read data, set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
                 "destructive stay on; tools marked destructive, or not marked, turn off). Stricter: `enabled = false`, "
                 "if you don't need the app.",
         "where": "under `[{table}]`, removing any `default_tools_enabled` line there",
         "ask": "Edit {file} to set `destructive_enabled = false` for my `{name}` app and remove its "
                "`default_tools_enabled` line if it has one"},
     ("destructive_tools", "apps", 4): {
-        "what": "If you don't need this tool, set `enabled = false` for it.",
+        "what": "Keep this tool if you need it to change data in the service. Setting `enabled = false` turns "
+                "off this tool. Other tools in the app keep their own settings.",
         "where": "under `[{table}]`",
         "ask": "Edit {file} to set `enabled = false` for the `{tool}` tool of my `{name}` app"},
     ("writable_project_settings", "sandbox_workspace_write", 2): {
-        "what": "Remove the project's `.codex` directory from `writable_roots`. You can keep the workspace writable.",
+        "what": "Keep this grant only if commands need to edit the project's Codex settings. Remove the project's "
+                "`.codex` directory from `writable_roots`. You can keep the workspace writable.",
         "where": "under `[sandbox_workspace_write]`, remove each entry for that directory",
         "ask": "Edit {file} to remove the selected project's `.codex` directory from `writable_roots`, "
                "keeping the other entries",
         "check": "Rerun stay-safe with the same `--workspace` and config selection."},
     ("network_access", "sandbox_workspace_write", 2): {
-        "what": "Set `network_access = false` unless commands need the network.",
+        "what": "Keep network access if commands need to fetch dependencies or call a service. Set "
+                "`network_access = false` to restrict network access for workspace-sandboxed commands. "
+                "Commands that need a connection may stop working.",
         "where": "under `[sandbox_workspace_write]`",
         "ask": "Edit {file} to set `network_access = false` under `[sandbox_workspace_write]`"},
     ("environment_inheritance", "shell_environment_policy", 1): {
-        "what": "Set `inherit = \"core\"` (commands get only core variables, such as `HOME` and `PATH`, plus any you "
+        "what": "Keep inherited variables when commands need them, for example to authenticate. Set `inherit = \"core\"` (commands get only core variables, such as `HOME` and `PATH`, plus any you "
                 "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
         "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
         "check": ENVIRONMENT_CHECK},
     ("saved_approval", "prefix_rule", 2): {
-        "what": "Replace it with a rule whose `pattern` has more words (it then covers only the commands you meant), "
-                "for example `[\"git\", \"status\"]` instead of `[\"git\"]`. Stricter: delete line {line}.",
+        "what": "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. "
+                "To narrow it, add words to its `pattern`, for example `[\"git\", \"status\"]` instead of `[\"git\"]`. "
+                "Deleting line {line} removes this approval; another rule can still allow the same command.",
         "where": "on line {line}, add the next words of the command you meant to the `pattern` list",
         "ask": "Edit {file} to replace line {line} with a rule that allows only <the command you meant>",
         "check": "Open {where} and read line {line}: its `pattern` lists the words a command must start with."},
@@ -332,7 +339,7 @@ TEMPLATE_HEADLINES = {
 TEMPLATE_ADVICE = {
     "automatic_tools": GROUP_PROMPT,
     "destructive_tools": {
-        "what": "Set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, "
+        "what": "If you use unnamed apps only to read data, set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, "
                 "or not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps "
                 "you name stay on).",
         "where": "under `[apps._default]`",
@@ -399,6 +406,18 @@ def advice(risk, files, contexts, tool_edit=""):
         return None
     context = contexts.get(source, {})
     spec = pick_spec(spec, context)
+    if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
+        spec = {**spec, "check": "Check which machine the named environment uses. Then check installation records "
+                                 "on that machine for the program without running it or sharing private values. "
+                                 "If you cannot identify the host, the feature using this program remains unknown."}
+    if risk["rule"] == "configured_program" and "HTTP; endpoint withheld" in risk["configured_evidence"]:
+        spec = {**spec,
+                "what": "This command supplies HTTP headers for the server connection. Remove "
+                        "`http_headers_helper` to stop this connection from calling the helper. The server stays enabled but may stop "
+                        "authenticating. Disable the server instead if you do not use its tools.",
+                "where": "under `[{table}]`, remove `http_headers_helper`",
+                "ask": "Edit {file} to remove `http_headers_helper` from `[{table}]`",
+                "check": "Check which credentials your server requires before removing its header helper."}
     path = files.get(source)
     other = context.get("other") or ("", "")
     mode = context.get("sandbox")
@@ -406,11 +425,16 @@ def advice(risk, files, contexts, tool_edit=""):
               "table": name, "name": keys[1] if len(keys) > 1 else "", "tool": keys[3] if len(keys) == 4 else "",
               "kind": KINDS.get(keys[0], ""), "line": keys[1] if len(keys) > 1 else "",
               "tool_edit": tool_edit,
+              "program_location": ("The configured path points inside the Codex app bundle on macOS. "
+                                   if "configured program path in Codex app bundle" in risk["configured_evidence"]
+                                   else ""),
               "value": other[0], "label": other[1], "profile": context.get("profile", ""),
               "mode_note": f"This file sets `sandbox_mode` to `{mode}`. " if mode else ""}
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
                   f"*Change it:* {fill(spec['where'])}, or ask Codex: \"{fill(spec['ask'])}; show only what you change.\""]
+    if risk["rule"] == "unrestricted_filesystem":
+        paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
     if spec is FULL_ACCESS_TOOLS:
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
@@ -964,7 +988,7 @@ def finding(risk, files=None, contexts=None):
                 f"*What to do:* {move} in an environment variable such as `EXAMPLE_TOKEN`. "
                 f'{remove} and set `bearer_token_env_var = "EXAMPLE_TOKEN"` under `[{table}]`. '
                 "Future copies of this file will contain only the variable name for bearer authentication.\n\n"
-                f"**Already shared it?** {revoke} Editing your file leaves earlier copies intact.")
+                f"**Already shared it?** Moving this value does not revoke the token or erase earlier copies. {revoke}")
     if risk["rule"] in TOOL_APPROVAL_RULES:
         headline, why, edit = tool_approval_copy(risk)
         step = advice(risk, files or {}, contexts or {}, edit)
@@ -977,6 +1001,9 @@ def finding(risk, files=None, contexts=None):
     pick = lambda text: (text.get(keys[0]) if isinstance(text, dict)
                          else text[len(keys) == 4] if isinstance(text, tuple) else text)
     headline, why, step = pick(plain["headline"]), pick(plain["why"]), advice(risk, files or {}, contexts or {})
+    if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
+        headline = "{Subject} is configured to start a program in a named environment."
+        why = "Stay-safe did not check whether that environment exists or where the program runs. " + PROGRAM
     if risk["rule"] == "environment_inheritance" and "inherit: all (explicit)" in risk["configured_evidence"]:
         headline = "Your config tells Codex to pass environment variables to the commands it runs."
     if "scope_note" in risk:
@@ -1060,6 +1087,7 @@ SETUP_WORDS = {
     "inactive or selection unknown": "(applies only in `workspace-write` mode, which isn't selected or is unknown)",
     "true": "on", "false": "off",
     "configured; endpoint and credentials withheld": "set up (address and credentials left out)",
+    "configured program path in Codex app bundle": "configured path inside the Codex app bundle on macOS",
     "notification command configured; command withheld": "start a program (command left out)",
     "contents withheld": "set (contents left out)", "absent": "none found",
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",

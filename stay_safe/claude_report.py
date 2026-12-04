@@ -1,7 +1,7 @@
 import re
 
 from .claude import (RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, HOOK_OPTIONS, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
+                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
@@ -12,6 +12,38 @@ PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspect
 ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
                           "It can override settings in the user and shared project files."
                    for place in ("repository root", "main checkout")}
+def local_git_message(place, status):
+    previous = PROJECT_LOCAL_GAP if place == "starting folder" else ROOT_LOCAL_GAPS[place]
+    if place == "starting folder":
+        previous = "In the starting folder, " + previous
+    location = f"in the {place}" if place == "starting folder" else f"at the {place}"
+    ignore = f"add `/settings.local.json` at the end of `.claude/.gitignore` in the {place}"
+    check = (f"Run `git -c core.fsmonitor=false check-ignore -q -- .claude/settings.local.json` from the {place}. "
+             "Exit 0 means ignored, 1 means unignored. Any other status means the check failed.")
+    check_index = (f"Run `git -c core.fsmonitor=false ls-files --error-unmatch -- .claude/settings.local.json` from the {place}. "
+                   f"If Git lists the file, it is tracked. If it reports no match, check the ignore rules. {check}")
+    diagnosis, step = {
+        "tracked": ("Git tracks this file. A commit can include its local settings.",
+                    f"An ignore rule alone cannot untrack it. To keep your copy on disk, run "
+                    f"`git rm --cached -- .claude/settings.local.json` from the {place}, then {ignore}."),
+        "eligible": ("An ordinary `git add .` from the repository root can pick up this untracked file.",
+                     f"To keep its settings local, {ignore} before staging."),
+        "ignored": ("Git ignores this untracked file.",
+                    "No change is needed. An ordinary `git add .` skips this file."),
+        "unknown index": ("stay-safe could not check the Git index for this copy.", check_index),
+        "unknown config": ("stay-safe could not check the Git configuration that applies to this copy.", check_index),
+        "unknown ignore": ("Git does not track this file. stay-safe could not check all the ignore rules for this copy.", check),
+    }[status]
+    raw = f"{diagnosis} {previous} {step}".replace("`", "")
+    lead = (f"**{diagnosis}** The contents of `.claude/settings.local.json` {location} were not inspected. "
+            "Its settings can override the user and shared project files.")
+    return raw, (lead, step)
+
+
+LOCAL_GIT = {(place, status): local_git_message(place, status)
+             for place in ("starting folder", *ROOT_LOCAL_GAPS)
+             for status in ("tracked", "eligible", "ignored", "unknown index", "unknown config", "unknown ignore")}
+GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
 SCOPE = [
@@ -37,20 +69,27 @@ WHAT = {
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
         "Review any separate allow rules for actions you want to approve yourself.",
     ("saved_approval", "broad: every command"):
-        "Remove this rule and allow only the commands you run often, for example `Bash(npm run test *)`.",
+        "Keep this rule only if you want every Bash command eligible to run without asking. Remove this rule "
+        "and allow only the commands you run often, for example `Bash(npm run test *)`. Check your other rules "
+        "for overlapping allowances.",
     ("saved_approval", None):
-        "Check that this rule covers only the commands you meant, and remove it if you no longer need it.",
+        "Keep this shortcut for commands you want Claude Code to run without asking. Remove it to withdraw "
+        "this allowance. Your other rules can still allow matching commands.",
     ("network_access", "every address"):
-        "Remove this rule to stop allowing every fetch through this entry.",
+        "Keep this rule only if you want Claude Code to fetch from any address without asking. Remove this "
+        "rule to withdraw that allowance. Your other rules can still allow some fetches.",
     ("network_access", "every domain"):
-        "Remove the wildcard rule to withdraw its all-domain allowance.",
+        "Keep this rule only if Claude Code needs to fetch from every domain without asking. Remove the wildcard "
+        "to withdraw its all-domain allowance. Check your other rules for overlapping access.",
     ("network_access", None):
-        "Check that you trust the domains this rule covers, and remove the rule if you no longer need it.",
+        "Keep this rule if Claude Code needs to fetch from these domains without asking and you trust them. "
+        "Remove it to withdraw this allowance. Your other rules can still allow matching fetches.",
     ("configured_program", None):
-        "Keep it if you trust the command it runs. Stricter: remove the setting if you don't use it.",
+        "Keep the command if you rely on the automation it provides. Removing it stops this file from "
+        "requesting that automation.",
     ("network_access", HTTP):
-        "Keep it if you trust the address. Stricter: remove the HTTP hook, or set `allowedHttpHookUrls` to the "
-        "addresses you trust.",
+        "Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or set "
+        "`allowedHttpHookUrls` to the addresses you trust.",
 }
 COMMAND_MESSAGES = {
     "apiKeyHelper": ("Claude Code can run {} to get a credential for model requests.",
@@ -98,6 +137,7 @@ NOTE = ("*Before you change anything:* Claude Code combines settings from severa
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
+FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
@@ -187,7 +227,7 @@ GAPS = {
     "allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.": (
         "**Not checked: `allowedHttpHookUrls`.** It isn't a list of URL patterns.",
         "Review `allowedHttpHookUrls` yourself."),
-    "disableAllHooks has an invalid boolean; its behavior is unknown.": (
+    FLAG_GAP: (
         "**Not checked: `disableAllHooks`.** It isn't `true` or `false`, so stay-safe treats your hooks as on.",
         "Set it to `true` or `false`."),
     "hooks is not an object of hook events; its hooks were not evaluated.": (
@@ -221,10 +261,6 @@ GAPS = {
         "may not have been inspected.",
         "Check that `.claude/settings.json` is readable, or pass it with `--agent claude --config`."),
 }
-FIELD_STEPS = {"timeout": "Set `timeout` to a number of seconds above 0, or remove it.",
-               "async": "Set `async` to `true` or `false`, or remove it.",
-               "asyncRewake": "Set `asyncRewake` to `true` or `false`, or remove it.",
-               "onFailure": 'Set `onFailure` to `"continue"` or `"block"`, or remove it.'}
 UNKNOWN = ("**Not checked:** {}", "Review this part of your setup yourself.")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
          "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
@@ -342,10 +378,6 @@ def skip_clause(observed):
     return "; stay-safe can't tell whether Claude Code runs it"
 
 
-FIXES = {"timeout": "set `timeout` to a number of seconds above 0 or delete the `timeout` field",
-         "async": "set `async` to `true` or `false` or delete the `async` field",
-         "asyncRewake": "set `asyncRewake` to `true` or `false` or delete the `asyncRewake` field",
-         "onFailure": 'set `onFailure` to `"continue"` or `"block"` or delete the `onFailure` field'}
 TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
 CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
                          "A command in this position can approve the tool call without asking you and change what "
@@ -353,6 +385,9 @@ CAN_DO = {"PreToolUse": ("can run before Claude uses a tool",
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
+TIMEOUTS = {"block": "If this hook times out, Claude Code blocks the matching tool call.",
+            "continue": ("If this hook times out, Claude Code continues through its normal permission checks. "
+                         "Another check can still stop the call.")}
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -390,10 +425,8 @@ def effect_entries(entry, hooks, files):
 
 
 def field_fix(field, event):
-    if field in HOOK_OPTIONS:
-        return f"set `{field}` to {HOOK_OPTIONS[field].expected} or delete the `{field}` field"
     if field != "matcher":
-        return FIXES[field]
+        return f"set `{field}` to {FIELD_TABLE[field].expected} or delete the `{field}` field"
     step = matcher_step(event)
     return step[0].lower() + step[1:].removesuffix(".")
 
@@ -418,6 +451,8 @@ def hook_entry(record, label, short, path):
         lead, detail = CAN_DO[event]
         if kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
+        if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
+            detail += " " + TIMEOUTS[record["on_failure"]]
         text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
     elif effect(record, False):
         text = effect_text(record, label, short)
@@ -632,14 +667,17 @@ def hook_advice(rule, details, path):
             check += " Check which configured addresses `allowedHttpHookUrls` permits."
         if details["project"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
-        return "Review the invalid fields below before relying on these hooks.", change, check, why
+        return ("If you need this automation, review the invalid fields below before relying on these hooks. "
+                "Fixing a skipped hook can make it start running.", change, check, why)
     owner = "this hook's" if len(running) == 1 else "each hook's"
-    what = WHAT[rule, HTTP if rule == "network_access" else None]
+    what = (WHAT[rule, HTTP] if rule == "network_access" else
+            "Keep a hook if you rely on the automation it provides when this event occurs. "
+            "Remove the hook to stop this entry from calling the program. Other hooks can still run the same command.")
     if rule == "network_access":
         check = (f"*Check:* In {path}, {owner} `url` is the address it sends to. Find out who controls it before you "
                  "trust it.")
         if details["allowlist"]:
-            what = ("Keep it if you trust the address. Stricter: remove the HTTP hook, or check that "
+            what = ("Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or check that "
                     "`allowedHttpHookUrls` lists only addresses you trust.")
     else:
         if not any(record["exec"] for record in running):
@@ -667,7 +705,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
-                "flag that selects it for that version.")
+                "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
+                "with access you control.")
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
@@ -684,7 +723,26 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         field = f"{name}.command" if name in WORKSPACE_COMMANDS else name
         check = (f"*Check:* Read the command in `{field}` in {path}. If it calls a script, read that script "
                  "before you trust it.")
+        if cloud:
+            what = ("The cloud runtime's use of this command was not checked. If you also run this file locally, "
+                    "remove the setting only if you no longer need the local integration.")
+        elif name == "sshHostCommands":
+            what = ("Keep the connection commands you use to create Desktop machines. Removing the entire setting "
+                    "removes all commands listed here, including ones you still use.")
+        elif name == "processWrapper":
+            what = ("Keep the launcher if your background sessions or teammates depend on it. Removing this "
+                    "setting stops this file from choosing the launcher; the environment can still supply one.")
+        elif name in HELPER_USE:
+            if name == "otelHeadersHelper":
+                what = ("Keep this helper if your telemetry service needs its headers. Removing it stops this file "
+                        "from supplying them; telemetry that relies on those headers may stop working.")
+            else:
+                what = ("Keep this helper if you rely on it for credentials. Removing it stops this file from "
+                        "supplying the command. Check that you have another way to authenticate before removing it.")
         if name == "sshHostCommands":
+            change = (f"*Change it:* For an unused connection, remove only its entry from `sshHostCommands` in "
+                      f"{path}. Remove `sshHostCommands` from {path} only if you want to drop every connection "
+                      "command in this file.")
             why = "Changing an entry’s command or the script it calls changes what Desktop can run on your computer."
             check = (f"*Check:* Read the `command` field in each connection under `sshHostCommands` in {path}. "
                      "If it calls a script, read that script before you trust it.")
@@ -698,14 +756,17 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             title = title_template.format(subject)
             advice = (f"*What to do:* If someone changes that command, {trigger} could run code you didn’t intend. "
                       f"To stop using {command}, remove `{name}` from {path}.")
-            return title, lead, FINDINGS[rule]["how"], f"{advice}\n\n{check}"
+            cost = {"apiKeyHelper": "Check that you have another way to authenticate before removing it.",
+                    "fileSuggestion": "Removing it gives up the custom file suggestions this command supplies.",
+                    "statusLine": "Removing it gives up the status display this command supplies."}[name]
+            return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
         if source_scope is None:
             what = ("Check which settings file this snapshot represents and which Claude Code version you use. "
                     "If this file can select bypass mode, set `permissions.defaultMode` to `default` here "
-                    "to stop requesting bypass.")
+                    "to stop requesting bypass. Separate rules can still allow actions without asking.")
             change = "*Change it:* If another setting or startup flag selects bypass, change that source."
         check = (f"*Check:* Look for `defaultMode` under `permissions` in {path}. A `--permission-mode` flag or "
                  "managed settings can still choose another mode.")
@@ -717,16 +778,28 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
 
+def flag_winner(source, entries):
+    notes = entries.get(f"{source}:disableAllHooks", {}).get("observations", [])
+    winner = next((note.removeprefix("overridden by ") for note in notes if note.startswith("overridden by ")), None)
+    if winner and entries.get(f"{winner}:disableAllHooks", {}).get("observations", [None])[0] == "true":
+        return winner
+    return None
+
+
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
     if not (separator and source.startswith("settings-")):
         source, message = None, text
-    lead_step = GAPS.get(message)
+    lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
     if message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
+    elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
+        lead_step = (f"**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. "
+                     f"`{files.get(winner, winner)}` sets it to `true`, so stay-safe treats your hooks as off.",
+                     GAPS[FLAG_GAP][1])
     elif message == SSH_HOOKS_GAP:
         location = files.get(source) or source
         lead_step = (f"**`{location}` sets `disableAllHooks` to `true`.** That setting can prevent Claude Desktop "
@@ -737,7 +810,7 @@ def gap(text, files, entries, gaps):
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
     elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
-            any(gap in gaps for gap in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()))
+            any(g in GIT_LOCAL_GAPS or g in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()) for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
@@ -755,10 +828,7 @@ def gap(text, files, entries, gaps):
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()
         place = f"in `hooks.{event}`, matcher group {group}" + (f", hook{'s' if ' ' in hooks else ''} {hooks}" if hooks else "")
-        if field in HOOK_OPTIONS:
-            step = f"Set `{field}` to {HOOK_OPTIONS[field].expected}, or remove it."
-        else:
-            step = matcher_step(event) if field == "matcher" else FIELD_STEPS[field]
+        step = matcher_step(event) if field == "matcher" else f"Set `{field}` to {FIELD_TABLE[field].expected}, or remove it."
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
                      step + " Use a text editor.")
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])

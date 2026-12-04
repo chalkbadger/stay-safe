@@ -40,20 +40,60 @@ govern attribution and corrections. [@weiks](https://github.com/weiks) is
 stay-safe's accepting owner; [acceptance](https://github.com/chalkbadger/wirth/blob/main/docs/product.md#acceptance)
 defines what the merge accepts.
 
+## Development tests
+
+Git is required for the development tests. Run `python3 check_tests.py` in a
+development virtual environment. Before the first run, install the build tools
+with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
+This checks test-folder package markers before running unittest discovery.
+
+### Testing the first run
+
+Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
+README commands. The hosted checks also run the optional uv command from the
+copied request against the wheel under review.
+
+When the local request or its download changes, paste it unchanged into fresh
+local Codex and Claude Code chats. Use a disposable project with a recognizable
+Claude hook and a separate test home with a recognizable Codex setting.
+Record the scanner revision, the reports and settings that appeared, and its
+exit status. A download error has no scanner status.
+
+Use [the first-run cases](https://github.com/chalkbadger/stay-safe/issues/396)
+to choose the setups. Include a blocked download without uvx. Try an official
+checkout, and an unrelated project with no scanner. In the latter, give the chat
+the pinned ZIP only after it asks, then check that it scans the original project.
+Run the hosted Claude request separately when that route changes.
+
 ## Development and review
 
 Follow [the workflow](https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md).
-Run the [development tests](README.md#develop) and
+Run the [development tests](#development-tests) and
 [`wirth validate`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#local-contract-validation)
 from the repository root.
 
 Contributor test-runner checks live in `tests/test_development_check.py`, outside
 the product-claim folders.
 
+### When a test cannot run on a platform
+
+Record the failing setup call and its exact error in the PR. Skip only when that
+operation returns the error that makes the setup impossible. Keep the scan and
+its assertions outside the skip handler. A wrong report must fail the test.
+For a known bug, link its issue and keep the assertion running. If you mark
+the failure as expected, an unexpected pass must fail CI.
+
+Check whether a user could reach the same state on another volume or through a
+different path. Where setup is impossible, test the decision with a simulated
+filesystem. Run the common case on every supported platform. Require a CI job
+that can exercise the real case to fail if it skips. Periodically rerun skipped cases with skips treated
+as failures, including after CI images change. [#411](https://github.com/chalkbadger/stay-safe/issues/411)
+shows why this matters for a folder with an invalid UTF-8 name.
+
 ### Writing report messages and claims
 
 - **Lead with what matters.** Tell the reader what their settings allow, what could happen, or what stay-safe couldn't determine. Name the setting where it helps them act.
-- **Explain what the edit buys them.** Tell the reader what would change and when they can leave the setting alone. Answer what the selected file can tell you before asking them to check anything.
+- **Explain what the edit buys them.** For each distinct kind of finding, tell the reader when to keep the setting, what the edit protects, what capability they give up and what access remains. Use only the detail their decision needs. Answer what the selected file can tell you before asking them to check anything.
 - **Give each evidence bullet one situation and one observable result.** A reader should be able to predict what the report will say for that input.
 
 **Before:** “When I put a tool-call condition on a `SessionStart` or `PreToolUse` hook, I see that the hook cannot run or that it needs a matching tool call.”

@@ -18,7 +18,8 @@ class LocalSettingsTests(ConfigCase):
 
     def git(self, root, *args):
         subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
-                       cwd=root, env={"HOME": str(self.home), "PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1"},
+                       cwd=root, env={"HOME": str(self.home), "PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1",
+                            **{name: os.environ[name] for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")}},
                        capture_output=True, check=True, timeout=10)
 
     def local(self, root):
