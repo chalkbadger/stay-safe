@@ -24,6 +24,8 @@ class VersionPinTests(unittest.TestCase):
             for name in set_version.FILES:
                 (copy / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, copy / name)
+            with (copy / "docs/usage.md").open("a", encoding="utf-8") as usage:
+                usage.write("\nhttps://github.com/example/upstream/blob/v1.0.0/guide.md\n")
             before = {name: (copy / name).read_text(encoding="utf-8") for name in set_version.FILES}
             set_version.write("9.8.7", copy)
             self.assertEqual(set_version.problems("9.8.7", copy), [])
