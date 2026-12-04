@@ -35,7 +35,6 @@ jobs:
       - run: python check_tests.py
         env:
           STAY_SAFE_REFERENCE_PYTHON: ${{ steps.reference.outputs.python-path }}
-          STAY_SAFE_EVIDENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       - name: Require a real Codex home with an invalid UTF-8 name
         if: runner.os == 'Linux' && matrix.python == '3.11'
         run: |

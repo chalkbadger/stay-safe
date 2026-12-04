@@ -77,39 +77,15 @@ the product-claim folders.
 
 ### When a test cannot run on a platform
 
-Record the failing setup call and its exact error in the PR. Skip only when that
-operation returns the error that makes the setup impossible. Keep the scan and
-its assertions outside the skip handler. A wrong report must fail the test.
-For a known bug, link its issue and keep the assertion running. If you mark
-the failure as expected, an unexpected pass must fail CI.
+Skip only when the setup call returns the error that makes the setup impossible,
+and record that error in the PR. Keep the scan and its assertions outside the
+skip handler, so a wrong report still fails the test.
 
-Check whether a user could reach the same state on another volume or through a
-different path. Where setup is impossible, test the decision with a simulated
-filesystem. Run the common case on every supported platform. Require a CI job
-that can exercise the real case to fail if it skips. Periodically rerun skipped cases with skips treated
-as failures, including after CI images change. [#411](https://github.com/chalkbadger/stay-safe/issues/411)
-shows why this matters for a folder with an invalid UTF-8 name.
+### Writing report messages
 
-### Writing report messages and claims
+Tell the reader what their settings allow and what they can do about it.
 
-- **Lead with what matters.** Tell the reader what their settings allow, what could happen, or what stay-safe couldn't determine. Name the setting where it helps them act.
-- **Explain what the edit buys them.** For each distinct kind of finding, tell the reader when to keep the setting, what the edit protects, what capability they give up and what access remains. Use only the detail their decision needs. Answer what the selected file can tell you before asking them to check anything.
-- **Give each evidence bullet one situation and one observable result.** A reader should be able to predict what the report will say for that input.
-
-**Before:** “When I put a tool-call condition on a `SessionStart` or `PreToolUse` hook, I see that the hook cannot run or that it needs a matching tool call.”
-
-**After:**
-
-- When I put a tool-call condition on a `SessionStart` hook, I see why it cannot run: there is no tool call at session start.
-- When I put a tool-call condition on a `PreToolUse` hook, I see that it can run only for a matching tool call.
-
-Write each new or reworded contract evidence bullet as “When I [act or encounter
-a condition], I [observe a result].” For example, “When I select an unreadable
-file, I see which file the report skipped.” The development tests print each
-offending file and line. Local runs compare your working tree with its branch
-point from `origin/main`. To choose a different base, run
-`STAY_SAFE_EVIDENCE_BASE=<commit> python3 check_tests.py` with the commit ID.
-Editing only a test reference preserves the existing wording.
+### Comments
 
 stay-safe's Python code has no comments or docstrings, and the development tests
 fail on any. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:
