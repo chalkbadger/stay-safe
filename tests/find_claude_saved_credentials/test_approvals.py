@@ -1,13 +1,18 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
+import re
 
 from stay_safe.claude_report import inspect
-from stay_safe.report import render
+from unittest.mock import patch
+
+from stay_safe.cli import main
 from tests.support import ConfigCase, INCOMPLETE, REPORT, agent_home, copy_checkout, run_checkout, run_home
 
 
 VALUE = "ordinary-synthetic-value"
 FORMS = ("mysql -p{}", 'curl -u "alice:{}"', 'curl -H "Authorization: Bearer {}"',
-         "_TOKEN={} ./client", "APP_TOKEN={} ./client", "SERVICE_SECRET={} ./client")
+         "_TOKEN={} ./client", "APP_TOKEN={} ./client", "env _SECRET={} ./client", "SERVICE_SECRET={} ./client")
 LOCATION = "settings-1:permissions.allow."
 
 
@@ -36,7 +41,7 @@ class ClaudeSavedCredentials(ConfigCase):
     def test_similar_commands_without_a_stored_credential_keep_only_their_approval(self):
         for command in ("ssh -p2222 example.invalid", "mysql -p", 'curl -u alice:"$DB_PASSWORD"',
                         "echo mysql -pplain", "curl -H 'X-Example: Bearer plain'",
-                        "git log -p", 'echo "APP_TOKEN=plain"', "mysql -p*"):
+                        "git log -p", "mysql -- -pplain", "git -u reader:plain", "curl -T /a:b", 'echo "APP_TOKEN=plain"', "mysql -p*"):
             with self.subTest(command=command):
                 report = inspect([self.config(settings([bash(command)]))])
                 self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], [("saved_approval", LOCATION + "1")])
@@ -58,19 +63,36 @@ class ClaudeSavedCredentials(ConfigCase):
     def test_each_output_locates_the_rule_and_keeps_its_private_contents_out(self):
         path = self.config(settings([bash("git status"), bash(f'curl -u secret-user:{VALUE} --private-flag')]))
         checkout = copy_checkout(self.root / "checkout")
+        args = ("--agent", "claude", "--config", str(path))
         for fmt in ("plain", "markdown", "json", "sarif", "save"):
             with self.subTest(fmt=fmt):
                 if fmt == "plain":
-                    output = render(inspect([path]), "plain")
+                    terminal = io.StringIO()
+                    with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(io.StringIO()):
+                        self.assertEqual(main(args), 0)
+                    output = terminal.getvalue()
                 else:
                     options = ("--save",) if fmt == "save" else ("--format", fmt)
-                    run = run_checkout(checkout, "--agent", "claude", "--config", str(path), *options, cwd=checkout)
+                    run = run_checkout(checkout, *args, *options, cwd=checkout)
                     self.assertEqual((run.returncode, run.stderr), (0, ""))
                     output = (checkout / REPORT).read_text(encoding="utf-8") if fmt == "save" else run.stdout
                 for private in (VALUE, "secret-user", "--private-flag", str(path)):
                     self.assertNotIn(private, output)
-                self.assertIn("Rule 2 in permissions.allow may contain a credential", output)
-                self.assertIn(LOCATION + "2", output)
+                warning = "Rule 2 in permissions.allow may contain a credential"
+                if fmt == "json":
+                    rows = [(r["entry"], r["explanation"]) for r in json.loads(output)["risks"]]
+                elif fmt == "sarif":
+                    rows = [(r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"], r["message"]["text"])
+                            for r in json.loads(output)["runs"][0]["results"]]
+                else:
+                    visible = re.sub(r"<[^>]*>", "", output) if fmt == "save" else output
+                    detail = visible.split("Claude Code findings", 1)[1].split("Claude Code not checked", 1)[0]
+                    blocks = re.split(r"Claude Code finding \d+\n", detail)[1:]
+                    rows = [(re.search(r"setting `?(settings-\d+:permissions\.allow\.\d+)", block)[1],
+                             block.split("How it has gone wrong", 1)[0]) for block in blocks]
+                self.assertEqual([(entry, warning in lead) for entry, lead in rows],
+                                 [(LOCATION + "1", False), (LOCATION + "2", True)])
+                self.assertFalse(any("may contain a credential" in lead for _, lead in rows[:1]))
 
     def test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals(self):
         one = settings([bash(FORMS[0].format(VALUE))])
@@ -80,8 +102,10 @@ class ClaudeSavedCredentials(ConfigCase):
         (folder / "settings.json").write_text(one, encoding="utf-8")
         local = folder / "settings.local.json"
         local.write_text(settings([bash("git status"), bash(FORMS[0].format(VALUE))]), encoding="utf-8")
+
         def scan(*args):
             return run_home(home, "--agent", "claude", *args, "--format", "json", cwd=folder.parent)
+
         discovery = scan()
         self.assertEqual((discovery.returncode, discovery.stderr), (2, INCOMPLETE))
         report = json.loads(discovery.stdout)

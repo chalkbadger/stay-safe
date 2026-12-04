@@ -34,6 +34,21 @@ Claude Code combines rules across its settings files and can apply session overr
 | Other fields | The reader skips a fixed set of preferences, including model and appearance settings. Other unsupported settings produce inspection gaps. The reader withholds names outside its list of known fields. | [Settings index] |
 | File format | Settings files are JSON. `NaN`, `Infinity` and `-Infinity`, which Python's JSON reader accepts, are invalid values. | [JSON settings] |
 
+### Credentials in saved Bash approvals
+
+stay-safe checks the words at the start of a saved Bash command for these forms. The values below are synthetic.
+
+| Form | Example |
+| --- | --- |
+| Password attached to the MySQL short option | `mysql -papricot` |
+| Password after the first colon in curl’s user option | `curl -u alice:apricot` |
+| Bearer value in a curl header | `curl -H "Authorization: Bearer apricot"` |
+| Leading uppercase shell assignment named `TOKEN` or `SECRET`, or ending in `_TOKEN` or `_SECRET` | `APP_TOKEN=apricot ./client` or `env _SECRET=apricot ./client` |
+
+The check recognizes direct `mysql` and `curl` command names and simple quoted words. It stops checking options at `--`. A bare MySQL `-p` prompts for a password. The same option on `ssh` selects a port. A value containing a variable reference, command substitution or wildcard is outside the literal check. Shell scripts, shell expansion and other credential forms remain unchecked. The warning describes text stored in the file, including when an ask or deny rule could take precedence.
+
+[MySQL password option](https://github.com/mysql/mysql-server/blob/dc86e412f18b36ce271f791026714e8caa0ec919/client/include/multi_factor_passwordopt-longopts.h) · [curl user option](https://github.com/curl/curl/blob/7eb8c048470ed2cc14dca75be9c1cdae7ac8498b/docs/cmdline-opts/user.md) · [reported examples](https://github.com/anthropics/claude-code/issues/113150)
+
 **Checking a project bypass request.** Before v2.1.257, Claude Code could take `bypassPermissions` from any settings file. On newer versions, check user settings, managed settings and any `--settings`, `--permission-mode` or `--dangerously-skip-permissions` flags used at startup. [Default mode]
 
 **Sandbox approval by version.** With sandboxing enabled and `sandbox.autoAllowBashIfSandboxed` omitted, Claude Code automatically approved eligible sandboxed Bash commands before v2.1.324. From v2.1.324, it uses regular permission checks. [Sandbox Bash approval] · [Enable sandboxing alone]
