@@ -63,6 +63,55 @@ class HookField:
         self.observed = observed
 
 
+APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
+ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)=(.*)", re.DOTALL)
+CREDENTIAL_NOTE = "may contain a credential"
+
+
+def stored_value(value):
+    return bool(value) and not any(char in value for char in "$`*?")
+
+
+def approval_credential(command):
+    program = previous = None
+    pos = 0
+    while pos < len(command):
+        if command[pos] in " \t":
+            pos += 1
+            continue
+        if command[pos] == "#":
+            break
+        word = APPROVAL_WORD.match(command, pos)
+        if not word:
+            break
+        arg = word[0].replace('"', "").replace("'", "")
+        pos = word.end()
+        if pos < len(command) and command[pos] not in " \t\r\n;&|":
+            break
+        if program is None:
+            assignment = ASSIGNMENT.fullmatch(arg)
+            if assignment:
+                name = assignment[1]
+                if (name.isupper() and (name in ("TOKEN", "SECRET") or name.endswith(("_TOKEN", "_SECRET")))
+                        and stored_value(assignment[2])):
+                    return True
+            elif arg != "env":
+                program = arg
+        elif arg == "--":
+            break
+        elif program == "mysql" and arg.startswith("-p") and stored_value(arg[2:]):
+            return True
+        elif program == "curl":
+            if previous == "-u" and stored_value(arg.partition(":")[2]):
+                return True
+            if previous in ("-H", "--header"):
+                header = re.fullmatch(r"Authorization:[ \t]*Bearer[ \t]+(\S+)", arg, re.I | re.ASCII)
+                if header and stored_value(header[1]):
+                    return True
+        previous = arg
+    return False
+
+
 def seconds(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
@@ -296,6 +345,8 @@ class SettingsReader(Reader):
             observations = ["tool: Bash"]
             if first in PROGRAMS:
                 observations.append(f"program: {first}")
+            if approval_credential(spec):
+                observations.append(CREDENTIAL_NOTE)
             self.add(keys, "allow rule", [*observations, *overrides], {"saved_approval": True})
         elif found[1] == "WebFetch":
             spec = found[2]
