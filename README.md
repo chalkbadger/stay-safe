@@ -28,7 +28,7 @@ If the download is blocked, try an authorized GitHub connection:
 https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#local-scan-recovery
 If source is unavailable, add the same flags to this installed uvx command:
 uvx --python 3.11 stay-safe@0.3.1
-If you need my ZIP, ask for its local path.
+If you need my ZIP, give me the pinned ZIP link and ask for its local path.
 
 Run the scanner once. Show every report it prints unchanged as Markdown, even at exit 2.
 Under "Agent's own report", give the exit status or say why no scan ran.
