@@ -18,7 +18,7 @@ Use this official ZIP, extracted outside my project:
 https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip
 You can use a local copy of this revision. For a checkout, verify its official remote and tracked scanner.
 If the download is blocked, try an already authorized GitHub connection as described at https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#local-scan-recovery.
-If you need my ZIP, give me its download link and ask for its local path. Continue here when I reply.
+If you need my ZIP, give me the pinned ZIP link and ask for its local path. Continue here when I reply.
 
 Run this once, adding --agent codex for Codex, --agent claude for Claude Code, or --agent codex --agent claude for both:
 python3 -I -B "/actual/path/to/stay_safe"
