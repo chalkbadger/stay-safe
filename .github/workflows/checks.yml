@@ -32,8 +32,14 @@ jobs:
         with:
           python-version: '3.11'
           update-environment: false
+      - name: Exercise the suite with Claude Code project settings
+        if: runner.os == 'Linux' && matrix.python == '3.10'
+        run: |
+          mkdir -p .claude
+          printf '%s\n' '{"permissions":{"deny":["Read"]}}' > .claude/settings.json
       - run: python check_tests.py
         env:
+          CLAUDE_CODE_REMOTE: ${{ runner.os == 'Linux' && matrix.python == '3.9' && 'true' || '' }}
           STAY_SAFE_REFERENCE_PYTHON: ${{ steps.reference.outputs.python-path }}
           STAY_SAFE_EVIDENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       - name: Require a real Codex home with an invalid UTF-8 name
