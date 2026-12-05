@@ -45,6 +45,10 @@
 [1](#track_codex_releases-i-can-see-which-new-codex-releases-changed-the-sources-or-configuration-fields-behind-the-report). Find Codex releases that changed the settings or sources behind the report\
 [2](#read_codex_release_review-i-can-follow-a-release-review-to-see-which-changes-affect-my-report-and-which-settings-stay-safe-leaves-unchecked). See how a Codex release affects your report and what remains unchecked
 
+### Check open reports
+
+[1](#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce). Run the open cases and their controls
+
 ## [runs_without_a_coding_agent] I can run stay-safe without an agent and get guidance if my Python is too old.
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
 Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent/)
@@ -716,3 +720,16 @@ Tests: [tests/read_codex_release_review/](../tests/read_codex_release_review/)
 - I follow the scan record to a reviewed release and see how the report treats each group beside its source. `test_review.py::test_scan_record_links_to_field_dispositions_and_pinned_sources`
 - I run each published example and see its explanation in both Markdown and JSON. `test_review.py::test_published_example_reports_match_the_cli`
 - I inspect settings from the reviewed groups and get the documented gaps and exit status. `test_review.py::test_field_groups_give_the_documented_gaps_and_exit_status`
+
+## [check_open_cases] I can check which open Codex reporting bugs still reproduce.
+Issue: https://github.com/chalkbadger/stay-safe/issues/316
+Tests: [tests/check_open_cases/](../tests/check_open_cases/)
+
+- When I run the open cases, I see a result for each probe and control twice in each report format. `test_command.py::test_command_reports_every_probe_and_control_twice_in_each_format`
+- When I fix a probe, I see that its recorded bug no longer reproduces. `test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result`
+- When I get a different wrong answer for a probe, I see it identified separately. `test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result`
+- When I get an extra warning on a clean control, I see which finding changed its result. `test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero`
+- When I lose the saved-approval finding for a compact rule, I see the control fail. `test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero`
+- When I cannot obtain a report, I see whether the scanner crashed, the input was skipped or the report was unreadable. `test_verdicts.py::test_missing_pair_crash_and_unreadable_report_have_separate_failing_results`
+- When I run a case twice, I get a fresh home and working directory for each scan. `test_verdicts.py::test_scanner_cannot_inherit_settings_contact_services_or_start_a_child`
+- When I run a scanner that tries to start a program or use the network, I see it stopped. `test_verdicts.py::test_scanner_cannot_inherit_settings_contact_services_or_start_a_child`

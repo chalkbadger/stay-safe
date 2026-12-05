@@ -5,6 +5,8 @@ import sys
 
 def main():
     root = Path(__file__).resolve().parent
+    if sys.argv[1:] == ['--open-cases']:
+        return subprocess.run([sys.executable, '-m', 'scripts.open_cases.check'], cwd=root).returncode
     tests = root / 'tests'
     missing = set()
     for test in tests.rglob('test*.py'):
