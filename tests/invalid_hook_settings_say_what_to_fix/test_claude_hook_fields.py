@@ -99,6 +99,60 @@ class ClaudeHookFieldTests(ConfigCase):
             {"type": "http", "url": "https://seed.example/x", "async": "true", "asyncRewake": "x"},
             {"type": "prompt", "prompt": "seed", "onFailure": "blockish"}]}]})
         self.assertEqual(self.gaps(report), [])
+        self.assertEqual([risk["rule"] for risk in report["risks"]], ["network_access"])
+        self.assertEqual(run.returncode, 0)
+
+    def test_each_field_gap_and_hook_entry_give_the_repair_for_that_field(self):
+        repairs = {
+            ("timeout", 0): ("Set `timeout` to a number of seconds above 0, or remove it. Use a text editor.",
+                             "set `timeout` to a number of seconds above 0 or delete the `timeout` field"),
+            ("async", 1): ("Set `async` to `true` or `false`, or remove it. Use a text editor.",
+                                "set `async` to `true` or `false` or delete the `async` field"),
+            ("asyncRewake", 0): ("Set `asyncRewake` to `true` or `false`, or remove it. Use a text editor.",
+                                     "set `asyncRewake` to `true` or `false` or delete the `asyncRewake` field"),
+            ("onFailure", "stop"): ('Set `onFailure` to `"continue"` or `"block"`, or remove it. Use a text editor.',
+                                    'set `onFailure` to `"continue"` or `"block"` or delete the `onFailure` field')}
+        for (field, value), (step, fix) in repairs.items():
+            with self.subTest(field=field):
+                markdown = self.markdown(f"repair-{field}", {"PreToolUse": [{"hooks": [self.command(**{field: value})]}]})
+                self.assertIn(step, markdown)
+                self.assertIn(f"If you want this hook to run, {fix}.", markdown)
+
+    def test_each_optional_field_gap_says_what_to_use_and_that_our_run_skipped_such_a_hook(self):
+        hooks = {"command": self.command(), "http": {"type": "http", "url": "https://seed.example/x"},
+                 "mcp_tool": {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool"},
+                 "prompt": {"type": "prompt", "prompt": "seed-prompt"}}
+        cases = {("once", "command", "yes"): "true or false", ("statusMessage", "command", 5): "text",
+                 ("shell", "command", "zsh"): '"bash" or "powershell"',
+                 ("headers", "http", "h"): "an object with text values",
+                 ("allowedEnvVars", "http", "V"): "a list of environment variable names written as text",
+                 ("input", "mcp_tool", "x"): "an object of tool arguments", ("model", "prompt", 5): "text"}
+        for (field, kind, value), use in cases.items():
+            with self.subTest(field=field):
+                markdown = self.markdown(f"option-{field}", {"UserPromptSubmit": [{"hooks": [
+                    {**hooks[kind], field: value}]}]})
+                self.assertIn(f"**Not checked: `{field}`.** `{field}` in `hooks.UserPromptSubmit`, matcher group 1, "
+                              f"hook 1 is invalid. Use {use}. Claude Code skipped such a hook in our test.", markdown)
+                self.assertIn(f"*What to do:* Set `{field}` to {use}, or remove it. Use a text editor.", markdown)
+
+    def test_one_hook_with_two_invalid_fields_gets_a_gap_for_each(self):
+        run, report = self.run_hooks("two-fields", {"PreToolUse": [{"hooks": [
+            self.command(timeout=0, onFailure="stop")]}]})
+        gaps = self.gaps(report)
+        self.assertEqual(len(gaps), 2)
+        for expected in ("timeout under hooks.PreToolUse in matcher group 1, hook 1 is not a number of seconds above 0.",
+                         'onFailure under hooks.PreToolUse in matcher group 1, hook 1 is not "continue" or "block".'):
+            self.assertEqual(len([gap for gap in gaps if expected in gap]), 1)
+        self.assertEqual(run.returncode, 2)
+
+    def test_a_failure_setting_of_null_or_in_another_case_is_invalid(self):
+        for value in (None, "Block", "CONTINUE"):
+            with self.subTest(value=value):
+                run, report = self.run_hooks(f"failure-case-{value}", {"PreToolUse": [{"hooks": [
+                    self.command(onFailure=value)]}]})
+                self.assertEqual(len(self.gaps(report)), 1)
+                self.assertIn('onFailure under hooks.PreToolUse in matcher group 1, hook 1 is not "continue" or "block".',
+                              self.gaps(report)[0])
 
     def test_a_malformed_async_hook_keeps_its_finding_and_drops_the_decision_claim(self):
         run, report = self.run_hooks("async", {"PreToolUse": [{"hooks": [self.command(**{"async": "true"})]}]})

@@ -29,7 +29,9 @@
 [2](#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking). See what still needs checking\
 [3](#explain_profile_settings-i-can-tell-when-a-profile-setting-in-my-file-would-stop-codex-from-loading-it-and-when-that-depends-on-how-i-start-codex). Check when a profile setting prevents Codex from loading your file\
 [4](#invalid_hook_settings_say_what_to_fix-when-a-hook-setting-is-invalid-i-see-which-field-to-fix-and-no-claim-about-what-that-hook-can-do). Locate the field to fix in an invalid hook\
-[5](#fix_codex_server_settings-when-stay-safe-flags-a-codex-servers-enabled-or-http_headers-setting-i-see-what-to-edit). Fix Codex server settings
+[5](#fix_codex_server_settings-when-stay-safe-flags-a-codex-servers-enabled-or-http_headers-setting-i-see-what-to-edit). Fix Codex server settings\
+[6](#hook_fields_follow_the_docs-when-i-add-an-unknown-field-or-one-meant-for-another-hook-type-i-see-the-same-hook-findings-and-inspection-gaps-except-for-args). Check which hook fields stay-safe ignores\
+[7](#find_claude_saved_credentials-i-can-find-the-claude-code-bash-approval-that-may-contain-a-credential-without-revealing-its-value). Locate a possible credential in a Claude Code Bash approval
 
 ### Share and verify a report
 
@@ -320,6 +322,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 - My user settings define a command hook and set `disableAllHooks` to `true`, and the project sets it to `false`. I see one Claude Code report with one program finding from my user file, no gaps, exit 0 and empty stderr. My user file's `disableAllHooks` is listed as overridden by the project file. `test_claude_program_risks.py::test_a_project_false_reenables_a_user_hook`
 - My user settings define a command hook and the project sets `disableAllHooks` to `true`. I see the hook still listed from my user file, marked as turned off by the project file, with no active finding. One gap says `.claude/settings.local.json`, managed settings and `--settings` weren't read and could turn it back on. Exit 2, and stderr has only the incomplete-inspection line. `test_claude_program_risks.py::test_a_project_true_disables_a_user_hook_and_names_unread_overrides`
 - The project sets `disableAllHooks` to `"yes"` and my user file sets `true` with a command hook. I see one Claude Code report with the user hook as an active finding from my user file. The only gap is the invalid project value, exit 2. `test_claude_program_risks.py::test_an_invalid_project_flag_is_a_gap_and_the_hooks_still_count`
+- When I set `disableAllHooks` to `"yes"` in one of my two settings files and my user file has a command hook, I see that file's invalid-value gap say my hooks are off, naming the project file, only when the project's `true` turned the hook off. `test_claude_program_risks.py::test_an_invalid_user_flag_under_a_project_true_says_the_hooks_are_off`
 - Files passed with `--config` keep their own `disableAllHooks`. `test_claude_program_risks.py::test_explicit_files_keep_their_own_disable_flag`
 - An MCP tool hook is a gap only while it can run; one that `disableAllHooks` turns off is listed as off. `test_claude_program_risks.py::test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run`
 - My user settings turn hooks off and the project turns them back on. Setting `disableAllHooks` to `true` again in my user file leaves the finding in place, because the project file still wins. Changing the project file removes it. `test_claude_program_risks.py::test_turning_hooks_off_in_user_settings_does_not_override_the_project`
@@ -497,6 +500,10 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 - When I remove one of two hooks for the same program, I see that the other hook can still call it. `test_keep_or_change.py::test_removing_one_of_two_hooks_keeps_the_other_call_at_the_same_event`
 - I get advice for a Claude Code hook finding, naming the setting to remove and, for a project file, how to see who changed it. `test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look`
+- When I set `onFailure` to `"block"` on a `PreToolUse` HTTP hook, I see that Claude Code blocks the matching tool call if the hook times out. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_times_out`
+- When I set `onFailure` to `"continue"` on a `PreToolUse` HTTP hook, I see that the call continues through Claude Code's normal permission checks if the hook times out. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_times_out`
+- When I give two `PreToolUse` HTTP hooks different `onFailure` values, I see each hook's own timeout result. `test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_timeout_does`
+- When I leave out `onFailure` on a `PreToolUse` HTTP hook, I see nothing about what a timeout does. `test_claude_hook_timeout.py::test_an_http_hook_without_a_valid_on_failure_on_pretooluse_says_nothing_about_timeouts`
 
 ### Claude Code: Helper commands
 
@@ -586,14 +593,16 @@ Tests: [tests/explain_profile_settings/](../tests/explain_profile_settings/)
 Issue: https://github.com/chalkbadger/stay-safe/issues/263
 Tests: [tests/invalid_hook_settings_say_what_to_fix/](../tests/invalid_hook_settings_say_what_to_fix/)
 
-- When I give `timeout`, `async`, `asyncRewake` or `onFailure` an invalid value, I see one gap naming the field, the event, the group and each hook position, and the hook's program or network finding stays. `test_claude_hook_fields.py::test_each_malformed_field_gives_one_gap_naming_the_field_event_group_and_hook`, `test_claude_hook_fields.py::test_each_documented_hook_type_gives_a_gap_for_a_malformed_failure_setting`, `test_claude_hook_fields.py::test_a_malformed_failure_setting_on_an_mcp_tool_hook_is_named`, `test_claude_hook_fields.py::test_markdown_tells_the_reader_which_hooks_to_repair`, `test_claude_hook_fields.py::test_a_timeout_of_zero_or_less_says_to_set_a_number_above_zero`
+- When I give `timeout`, `async`, `asyncRewake` or `onFailure` an invalid value, I see one gap naming the field, the event, the group and each hook position, and the hook's program or network finding stays. `test_claude_hook_fields.py::test_each_malformed_field_gives_one_gap_naming_the_field_event_group_and_hook`, `test_claude_hook_fields.py::test_each_documented_hook_type_gives_a_gap_for_a_malformed_failure_setting`, `test_claude_hook_fields.py::test_a_malformed_failure_setting_on_an_mcp_tool_hook_is_named`, `test_claude_hook_fields.py::test_markdown_tells_the_reader_which_hooks_to_repair`, `test_claude_hook_fields.py::test_a_timeout_of_zero_or_less_says_to_set_a_number_above_zero`, `test_claude_hook_fields.py::test_a_failure_setting_of_null_or_in_another_case_is_invalid`
+- When I give one hook two invalid fields, I see a gap for each. `test_claude_hook_fields.py::test_one_hook_with_two_invalid_fields_gets_a_gap_for_each`
+- When I give `timeout`, `async`, `asyncRewake` or `onFailure` an invalid value, I see how to repair that field in its gap and in the hook's entry. `test_claude_hook_fields.py::test_each_field_gap_and_hook_entry_give_the_repair_for_that_field`
 - When I set a group's `matcher` to something other than text, I see one gap naming the group, each of its hooks marked invalid, and a repair that fits the event or says the event has no matcher. `test_claude_hook_fields.py::test_a_malformed_matcher_marks_each_child_invalid_and_drops_its_approval_claim`, `test_claude_hook_fields.py::test_a_malformed_matcher_repair_fits_the_event`, `test_claude_hook_fields.py::test_every_event_gets_the_matcher_advice_the_pinned_table_gives_it`, `test_claude_hook_fields.py::test_an_event_without_matcher_support_says_claude_code_documents_none`
 - When I give a hook an invalid field, I see no claim that it can approve tool calls, and a valid hook beside it keeps its claim. `test_claude_hook_fields.py::test_every_malformed_field_drops_the_approval_claim_on_command_and_http_hooks`, `test_claude_hook_fields.py::test_a_malformed_async_hook_keeps_its_finding_and_drops_the_decision_claim`, `test_claude_hook_fields.py::test_two_malformed_hooks_share_one_gap_and_the_valid_sibling_keeps_its_claim`
 - When I give an invalid field to a hook type our Claude Code run covered, I see that Claude Code skipped such a hook in our test; for other hook types, I see that stay-safe can't tell whether it runs. `test_claude_hook_fields.py::test_an_untested_hook_type_gets_no_claim_about_the_live_run`
 - When I turn that hook off with `disableAllHooks`, I still see the gap and no note about running. `test_claude_hook_fields.py::test_a_disabled_hook_with_a_malformed_async_keeps_its_gap_and_drops_the_skip_note`
-- When I set a valid value, or a field the hook type doesn't document, I see no gap. `test_claude_hook_fields.py::test_valid_field_values_give_no_gap`, `test_claude_hook_fields.py::test_fields_a_hook_type_does_not_document_are_not_checked_on_it`
+- When I use `timeout`, `async`, `asyncRewake`, or `onFailure`, I see a gap for that field only if the hook type uses it and its value is invalid. `test_claude_hook_fields.py::test_valid_field_values_give_no_gap`, `test_claude_hook_fields.py::test_fields_a_hook_type_does_not_document_are_not_checked_on_it`
 - When I configure several hooks, or a hook with an invalid field, I see one entry per hook with its edit and where to make it. `test_claude_hook_fields.py::test_the_two_hook_sample_gives_each_hook_its_own_entry`
-- When I give a hook an invalid optional field, I see which entry to repair and whether a matching hook was skipped in our test. `test_skipped_hook_fields.py::test_each_invalid_field_names_its_hook_and_limits_skip_evidence_to_observed_types`
+- When I give a hook an invalid optional field, I see which entry to repair and whether a matching hook was skipped in our test. `test_skipped_hook_fields.py::test_each_invalid_field_names_its_hook_and_limits_skip_evidence_to_observed_types`, `test_claude_hook_fields.py::test_each_optional_field_gap_says_what_to_use_and_that_our_run_skipped_such_a_hook`
 - When I repair a field, I see the same independent findings and gaps as when I omit it. `test_skipped_hook_fields.py::test_repair_clears_only_the_field_gap_and_other_hook_types_ignore_the_field`
 - When I give an HTTP hook a header value or a variable name of the wrong type, I see which field to repair. `test_skipped_hook_fields.py::test_container_fields_check_members_and_allow_empty_containers`
 - When I remove the hook named in the decision warning, I see only the invalid sibling left to repair in that finding. `test_skipped_hook_fields.py::test_removing_only_the_decision_hook_leaves_the_invalid_shell_to_fix`
@@ -617,6 +626,24 @@ Tests: [tests/fix_codex_server_settings/](../tests/fix_codex_server_settings/)
 - When I remove the rejected `http_headers` setting but leave `sandbox_mode` unset, I still see how to check writable folders with `/status`. `test_server_settings.py::test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program`
 - When I compare writable-folder advice for Codex files with `sandbox_mode` unset, I see the instruction to fix the file first only for the file with rejected `http_headers`. `test_server_settings.py::test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction`
 
+## [hook_fields_follow_the_docs] When I add an unknown field or one meant for another hook type, I see the same hook findings and inspection gaps, except for `args`.
+Issue: https://github.com/chalkbadger/stay-safe/issues/297
+Tests: [tests/hook_fields_follow_the_docs/](../tests/hook_fields_follow_the_docs/)
+
+- When I compare the fields stay-safe knows for each hook type with the pinned reference tables, I see the same fields, including `continueOnBlock` for prompt hooks only. `test_claude_hook_field_table.py::test_each_hook_type_has_the_fields_the_pinned_tables_document_and_no_others`
+- When I give a hook a field the reference documents only for other hook types, other than `args`, I see the same hook findings and inspection gaps as without it. `test_claude_hook_field_table.py::test_a_field_documented_only_for_other_hook_types_leaves_the_report_unchanged`
+- When I give a hook a field name the reference doesn't list, I see the same hook findings and inspection gaps as without it. `test_claude_hook_field_table.py::test_a_field_name_the_reference_does_not_list_leaves_the_report_unchanged`
+
+## [find_claude_saved_credentials] I can find the Claude Code Bash approval that may contain a credential without revealing its value.
+Issue: https://github.com/chalkbadger/stay-safe/issues/430
+Tests: [tests/find_claude_saved_credentials/](../tests/find_claude_saved_credentials/)
+
+- When I replace a literal password, bearer value or token or secret assignment in a supported Bash command with a variable reference, I still see the approval and its credential warning clears. `test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible`
+- When I save an approval with a port number or another argument outside the literal check, I see the ordinary approval finding. `test_approvals.py::test_similar_commands_without_a_stored_credential_keep_only_their_approval`
+- When I move an approval in a file with an ask or deny rule, I see the credential warning move to that file's new rule position. `test_approvals.py::test_warning_tracks_its_original_list_position_even_with_competing_rules`
+- When I view the warning in the terminal, Markdown, JSON, SARIF or the saved page, I see the affected approval identified without its private command or value. `test_approvals.py::test_each_output_locates_the_rule_and_keeps_its_private_contents_out`
+- When I scan a project with a local settings file, I see its Bash credential warning only after I select the file for inspection. `test_approvals.py::test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals`
+
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
@@ -625,11 +652,6 @@ Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_s
 
 - When I share a report for a server in a named environment, I see the server name while the environment ID and command stay private in every report format. `test_report.py::test_named_environment_and_command_are_withheld_in_all_report_formats`
 - When I share a report about a command or URL on the reserved Apps server, I see neither private value in any format. `test_apps_server_transport.py::test_reserved_server_transport_values_are_withheld_in_each_format`
-- When I opt in and select a config whose path and contents match the index and HEAD, I see the repository-relative path and line for an explicit setting in SARIF. `test_repo_locations.py::test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line`
-- When I select a newly staged file or a staged edit, I see its findings with logical IDs until I commit it. An unrelated staged change keeps my committed file's verified line. `test_repo_locations.py::test_head_verification_is_per_path_and_rejects_staged_additions_and_edits`
-- When only some of my findings have verified lines, I see how many lack locations. The SARIF warning identifies those findings by rule and logical entry ID. `test_repo_locations.py::test_one_of_two_findings_without_a_line_is_identified_in_the_warning`
-- When my file differs from its staged contents, I see the finding with its logical ID. If none of my findings has a verified line, I see a warning without a filename. `test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line`
-- When I discover a config automatically or select a file outside the checkout or outside the index, I see no physical path for it. `test_repo_locations.py::test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private`
 - I inspect files containing private values and none appear in the report. `test_report.py::test_report_excludes_private_values`
 - I see names as written, with a reminder to check them before sharing. `test_report.py::test_names_are_shown_as_written_and_the_report_says_to_check_them`
 - I use names containing markup and the saved page shows text, not executable content or unintended links. `test_page.py::test_names_with_html_characters_are_shown_as_written_not_as_markup`
@@ -645,6 +667,11 @@ Tests: [tests/export_private_sarif/](../tests/export_private_sarif/)
 - Each finding includes its rule ID, explanation and logical entry ID. When stay-safe knows its source revision, it links to the rule at that revision. If the revision is unknown, the finding appears without a link. `test_sarif.py::test_each_risk_keeps_its_rule_explanation_and_logical_entry_and_each_gap_is_a_warning`
 - Each agent's run contains only its own findings and unchecked items. `test_sarif.py::test_two_agents_keep_their_own_results_and_notifications`
 - The export withholds private input paths, commands, arguments, addresses and environment and header values. `test_sarif.py::test_private_inputs_stay_withheld_throughout_the_document`
+- When I opt in and select a config whose path and contents match the index and HEAD, I see the repository-relative path and line for an explicit setting in SARIF. `test_repo_locations.py::test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line`
+- When I select a newly staged file or a staged edit, I see its findings with logical IDs until I commit it. An unrelated staged change keeps my committed file's verified line. `test_repo_locations.py::test_head_verification_is_per_path_and_rejects_staged_additions_and_edits`
+- When only some of my findings have verified lines, I see how many lack locations. The SARIF warning identifies those findings by rule and logical entry ID. `test_repo_locations.py::test_one_of_two_findings_without_a_line_is_identified_in_the_warning`
+- When my file differs from its staged contents, I see the finding with its logical ID. If none of my findings has a verified line, I see a warning without a filename. `test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line`
+- When I discover a config automatically or select a file outside the checkout or outside the index, I see no physical path for it. `test_repo_locations.py::test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private`
 - If I run `--format sarif --save`, stay-safe tells me the options cannot be used together and exits 2. It prints no report and creates no HTML page. `test_sarif.py::test_save_rejects_sarif_before_writing_any_report`
 
 ## [anyone_can_recheck_a_report] I can identify the code that made a report and reproduce it from the same files.

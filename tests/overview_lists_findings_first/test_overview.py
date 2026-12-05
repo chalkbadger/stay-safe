@@ -62,21 +62,35 @@ class Targets(HTMLParser):
     def __init__(self, text):
         super().__init__(convert_charrefs=True)
         self.links, self.overview_links, self.ids, self.text, self.tags, self.words = [], [], [], {}, [], []
-        self.current = None
+        self.current = self.link_start = None
+        self.in_list = False
+        self.finding_links = []
         self.feed(text)
         self.close()
 
     def handle_starttag(self, tag, attrs):
         self.tags.append(tag)
         attributes = dict(attrs)
+        if tag == "ol":
+            self.in_list = True
         if "href" in attributes:
             self.links.append(attributes["href"])
             if self.current is None:
                 self.overview_links.append(attributes["href"])
+                if self.in_list:
+                    self.link_start = len(self.words)
         if "id" in attributes:
-            self.current = attributes["id"]
-            self.ids.append(self.current)
-            self.text[self.current] = ""
+            self.ids.append(attributes["id"])
+            if tag in ("h2", "h3"):
+                self.current = attributes["id"]
+                self.text[self.current] = ""
+
+    def handle_endtag(self, tag):
+        if tag == "ol":
+            self.in_list = False
+        if tag == "a" and self.link_start is not None:
+            self.finding_links.append(("".join(self.words[self.link_start:]), self.links[-1]))
+            self.link_start = None
 
     def handle_data(self, data):
         self.words.append(data)
@@ -192,6 +206,31 @@ class OverviewTests(OverviewCase):
         self.assertEqual(listed(render(self.report(SANDBOX_ONLY), "markdown")),
                          [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
+
+    def test_saved_overview_links_reach_each_agents_own_finding_details(self):
+        home = agent_home(self.root, codex=SANDBOX_ONLY,
+                          claude=json.dumps({"permissions": {"defaultMode": "default", "allow": ["Bash"]}}))
+        checkout = copy_checkout(self.root / "checkout")
+        run = run_checkout(checkout, "--agent", "codex", "--agent", "claude", "--save",
+                           cwd=self.root, env={"HOME": str(home)})
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        html = (checkout / REPORT).read_text(encoding="utf-8")
+        ids = Targets(html).ids
+        parts = re.split(r"<h1[^>]*>(.*?)</h1>", html, flags=re.S)
+        sections = dict(zip(parts[1::2], parts[2::2]))
+        expected = {
+            "Codex": {SANDBOX_OFF: "config-1:sandbox_mode", MOST_COMMANDS: "config-1:approval_policy"},
+            "Claude Code": {"This file has an allow rule for every Bash command.": "settings-1:permissions.allow.1"},
+        }
+        for agent, settings in expected.items():
+            page = Targets(sections[f"{agent} configuration diagnostic"])
+            self.assertCountEqual([title for title, href in page.finding_links], settings.keys(), agent)
+            for title, href in page.finding_links:
+                with self.subTest(agent=agent, title=title, href=href):
+                    self.assertTrue(href.startswith("#"), href)
+                    target = href[1:]
+                    self.assertEqual(ids.count(target), 1, href)
+                    self.assertIn(f"setting {settings[title]} =", page.text.get(target, ""))
 
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
         network = QUIET.replace("read-only", "workspace-write") + "[sandbox_workspace_write]\nnetwork_access = true\n"

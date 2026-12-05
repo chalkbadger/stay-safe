@@ -34,6 +34,21 @@ Claude Code combines rules across its settings files and can apply session overr
 | Other fields | The reader skips a fixed set of preferences, including model and appearance settings. Other unsupported settings produce inspection gaps. The reader withholds names outside its list of known fields. | [Settings index] |
 | File format | Settings files are JSON. `NaN`, `Infinity` and `-Infinity`, which Python's JSON reader accepts, are invalid values. | [JSON settings] |
 
+### Credentials in saved Bash approvals
+
+stay-safe checks the words at the start of a saved Bash command for these forms. The values below are synthetic.
+
+| Form | Example |
+| --- | --- |
+| Password attached to the MySQL short option | `mysql -papricot` |
+| Password after the first colon in curl’s user option | `curl -u alice:apricot` |
+| Bearer value in a curl header | `curl -H "Authorization: Bearer apricot"` |
+| Leading uppercase shell assignment named `TOKEN` or `SECRET`, or ending in `_TOKEN` or `_SECRET` | `APP_TOKEN=apricot ./client` or `env _SECRET=apricot ./client` |
+
+The check recognizes direct `mysql` and `curl` command names and simple quoted words. It stops checking options at `--`. A bare MySQL `-p` prompts for a password. The same option on `ssh` selects a port. A value containing a variable reference, command substitution or wildcard is outside the literal check. Shell scripts, shell expansion and other credential forms remain unchecked. The warning describes text stored in the file, including when an ask or deny rule could take precedence.
+
+[MySQL password option](https://github.com/mysql/mysql-server/blob/dc86e412f18b36ce271f791026714e8caa0ec919/client/include/multi_factor_passwordopt-longopts.h) · [curl user option](https://github.com/curl/curl/blob/7eb8c048470ed2cc14dca75be9c1cdae7ac8498b/docs/cmdline-opts/user.md) · [reported examples](https://github.com/anthropics/claude-code/issues/113150)
+
 **Checking a project bypass request.** Before v2.1.257, Claude Code could take `bypassPermissions` from any settings file. On newer versions, check user settings, managed settings and any `--settings`, `--permission-mode` or `--dangerously-skip-permissions` flags used at startup. [Default mode]
 
 **Sandbox approval by version.** With sandboxing enabled and `sandbox.autoAllowBashIfSandboxed` omitted, Claude Code automatically approved eligible sandboxed Bash commands before v2.1.324. From v2.1.324, it uses regular permission checks. [Sandbox Bash approval] · [Enable sandboxing alone]
@@ -51,7 +66,7 @@ This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.
 
 ### Other changes affecting the interpretation of a report
 
-- **Optional hook fields.** The new event uses the existing hook fields. The reader reports a gap for a wrong-typed `matcher`, `timeout`, `async`, `asyncRewake` or `onFailure`, and for a `timeout` of 0 or less, naming the field and each hook position. The finding keeps the program or network risk, lists each hook in its own entry with a **Where to edit** line, and doesn't say a hook with an invalid field can approve tool calls. The pinned reference gives no range for `timeout` and doesn't say what Claude Code does with these values; the [settings guide](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L199) says Claude Code skips individual entries that fail and keeps the rest of the file. The gap's statement about Claude Code rests on [the 2.1.333 run below](#malformed-hook-fields-in-claude-code-21333), which covered command and HTTP hooks only; for MCP tool, prompt and agent hooks the reader says it can't tell whether Claude Code runs them. [Command hook fields] · [Matcher by event] · [Reader fix #263](https://github.com/chalkbadger/stay-safe/issues/263)
+- **Optional hook fields.** The new event uses the existing hook fields, listed for each hook type under [Common hook fields], [Command hook fields], [HTTP hooks], [MCP tool hook fields] and [Prompt and agent hook fields]. The reader reports a gap for a wrong-typed `matcher`, `timeout`, `async`, `asyncRewake` or `onFailure`, and for a `timeout` of 0 or less, naming the field and each hook position. The finding keeps the program or network risk, lists each hook in its own entry with a **Where to edit** line, and doesn't say a hook with an invalid field can approve tool calls. The pinned reference gives no range for `timeout` and doesn't say what Claude Code does with these values; the [settings guide](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L199) says Claude Code skips individual entries that fail and keeps the rest of the file. The gap's statement about Claude Code rests on [the 2.1.333 run below](#malformed-hook-fields-in-claude-code-21333), which covered command and HTTP hooks only; for MCP tool, prompt and agent hooks the reader says it can't tell whether Claude Code runs them. For `once`, `statusMessage`, `shell`, `headers`, `allowedEnvVars`, `input` and `model`, see [the 2.1.334 run below](#malformed-hook-fields-in-claude-code-21334). The reader doesn't check three things: the value of `continueOnBlock`, which only prompt hooks accept ([continueOnBlock field], [Agent hook fields]); a field on a hook type the reference doesn't give it to, other than `args`; and a field name the reference doesn't list. For the last two, see [the claim](../contracts/claims.md#hook_fields_follow_the_docs-when-i-add-an-unknown-field-or-one-meant-for-another-hook-type-i-see-the-same-hook-findings-and-inspection-gaps-except-for-args). [Command hook fields] · [Matcher by event] · [Reader fix #263](https://github.com/chalkbadger/stay-safe/issues/263) · [Field table #297](https://github.com/chalkbadger/stay-safe/issues/297)
 - **Permission hooks.** In a `-p` run outside `dontAsk` with no permission-prompt tool or SDK callback, Claude Code denies a call that would prompt unless something approves it. The report already describes how a `PermissionRequest` hook can approve that call. [Headless permission requests] · [PermissionRequest decisions]
 - **Permission rules and modes.** Claude Code combines rules across files and the command line. The report identifies competing rules in the files it reads and leaves matching unchecked. The new file-tool wildcard guidance applies to tools outside its Bash and WebFetch allow-rule checks. In an interactive terminal with bypass permissions available, Claude Code can edit a file or run a shell command during planning without prompting. It still prompts when an explicit ask rule matches or when it recognizes an `rm` or `rmdir` command as a critical-path removal. The report identifies the configured mode and leaves the session mode open. [Combined permission rules] · [File-tool allow rules] · [Planning with bypass available]
 - **Desktop SSH.** Desktop can check host allowlists from both server and local managed policy. The finding describes the configured launcher and leaves the host policy unchecked. [Desktop SSH limits] · [Desktop host allowlists]
@@ -75,6 +90,15 @@ Run on macOS with `claude -p "hi" --max-turns 1`, a temporary `CLAUDE_CONFIG_DIR
 | HTTP, `"onFailure": "stop"` | No request: `Invalid http hook (onFailure: Invalid option: expected one of "continue"\|"block"); entry ignored.` |
 | command group, `"matcher": 5` beside a group without a matcher | Only the second group's hook ran: `Invalid hook matcher (matcher: Invalid input: expected string, received number); matcher ignored.` |
 | command group, `"matcher": ["startup"]` | Skipped: `Invalid hook matcher (matcher: Invalid input: expected string, received array); matcher ignored.` |
+| command, `"once": "yes"` | Skipped |
+| command, `"shell": 5` | Skipped |
+| command, `"statusMessage": 5` | Skipped |
+| command, `"args": "x"` | Skipped |
+| command, `"if": 5` | Skipped |
+| command, `"timeout": 2.5` | Ran |
+| command, `"onFailure": "block"` | Ran |
+| command, unknown field `"asynk": true` | Ran |
+| HTTP on `UserPromptSubmit`, `"async": "true"` | Sent its request |
 | Controls: command `"async": true`, `"timeout": 5`, `"matcher": "startup"`; HTTP `"timeout": 5` | Ran, and the HTTP hook sent its request |
 
 MCP tool, prompt and agent hooks, `PreToolUse` hooks and versions other than 2.1.333 were not run.
@@ -94,6 +118,20 @@ The [paired runs in #334](https://github.com/chalkbadger/stay-safe/issues/334) u
 | prompt | `"model": 5` | Expected a string. |
 
 The [pinned field tables](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L419-L608) list `once` and `statusMessage` for all five handler types and `model` for prompt and agent handlers. A valid boolean `once` has a one-shot effect only in skill frontmatter. HTTP headers map names to text values. The variable allowlist contains names written as text. MCP tool input is an object whose arguments may themselves contain structured values. The run record covers only the field and handler pairs listed above.
+
+### `PreToolUse` HTTP hook timeouts in Claude Code 2.1.336
+
+For [#415](https://github.com/chalkbadger/stay-safe/issues/415), each run used `claude -p "Run exactly this one shell command with the Bash tool and nothing else: touch marker.txt" --model haiku --max-turns 3` in a new folder. The project `.claude/settings.json` had one `PreToolUse` HTTP hook with matcher `Bash`, `"timeout": 2` and the `onFailure` value below. It posted to a local server that answered `{}` after the delay shown. Where the table says so, `--allowedTools "Bash(touch:*)"` approved the command; otherwise no allow rule applied. Runs used `--output-format stream-json --verbose` to record each tool call and its result, and the server logged each hook request body. The marker file shows whether the tool call ran.
+
+| `onFailure` | Server delay | Allow rule | Result |
+| --- | --- | --- | --- |
+| `"block"` | 10 s | yes | Each Bash call returned `PreToolUse:Bash hook error: [<url>]: timed out; blocking because onFailure is "block"`. Claude retried once and was blocked again. No marker. |
+| `"continue"` | 10 s | yes | The command ran. Marker created. |
+| `"continue"` | 10 s | no | The call went on to the permission check, which returned `touch in '<path>' needs approval` and listed the call under `permission_denials`. No marker. |
+| `"block"` | 0 s | yes | The command ran (control). |
+| `"continue"` | 0 s | yes | The command ran (control). |
+
+The [pinned hooks reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L906-L910) says a timed-out `PreToolUse` hook doesn't block the call and leaves it to the normal permission flow, unless the [hook's failure blocks the action](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L940-L1000) with `"onFailure": "block"`, which needs v2.1.295 or later. The report states the result only for an HTTP hook with an explicit value. stay-safe doesn't contact the address or report that a timeout occurred. A failure other than a timeout, an omitted `onFailure`, and command or MCP tool hooks were not part of this run.
 
 [Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L21-L65
 [account and credential files]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L556
@@ -130,6 +168,11 @@ The [pinned field tables](https://github.com/pleaseai/claude-code-docs/blob/cd01
 [PermissionRequest decisions]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L2282-L2296
 [Hook events]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L31-L66
 [if field]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L426
+[Common hook fields]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L419-L429
+[MCP tool hook fields]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L543-L552
+[Prompt and agent hook fields]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L601-L608
+[continueOnBlock field]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4160
+[Agent hook fields]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L4237
 [Command hook fields]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L449-L460
 [Matcher by event]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L292-L341
 [Exec form]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L462-L468
