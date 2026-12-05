@@ -22,7 +22,7 @@ TABLES_GAP = ("Legacy profile tables do not select a profile. If this is the bas
 ROOT = Path(__file__).resolve().parents[1]
 _TEST_HOME = tempfile.TemporaryDirectory()
 os.environ["HOME"] = _TEST_HOME.name
-for variable in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
+for variable in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CODEX_HOME"):
     os.environ.pop(variable, None)
 REPORT = "stay-safe-report.html"
 COPY_REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -160,6 +160,8 @@ class ConfigCase(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
         system = patch('stay_safe.cli.SYSTEM', self.root / 'no-system-folder')
         system.start()
         self.addCleanup(system.stop)
@@ -247,8 +249,7 @@ experimental_bearer_token = "{SEEDS['provider token']}"
 
 class ReportRuns:
     def run_cli(self, *args, env=None):
-        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT,
-                              env=env, text=True, capture_output=True, timeout=10)
+        return run_checkout(ROOT, *args, cwd=self.root, env=env)
 
     def scope_and_setup(self, run, format_name):
         self.assertEqual((run.returncode, run.stderr), (0, ""))

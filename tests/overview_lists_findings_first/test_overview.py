@@ -263,9 +263,7 @@ class OverviewTests(OverviewCase):
             QUIET + 'profile = "work"\nfuture_setting = 1\nnotify = ["seed-notify"]\n'
             '[mcp_servers.github]\ncommand = "seed-command"\n', encoding="utf-8")
         (home / ".codex" / "rules" / "default.rules").write_text("# no saved approvals yet\n", encoding="utf-8")
-        runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", name], cwd=ROOT,
-                               env={"HOME": str(home)}, text=True, capture_output=True, timeout=10)
-                for name in ("json", "markdown")]
+        runs = [run_home(home, "--format", name, cwd=self.root) for name in ("json", "markdown")]
         self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, INCOMPLETE)] * 2)
         report = json.loads(runs[0].stdout)
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]),

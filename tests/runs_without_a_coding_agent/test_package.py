@@ -22,7 +22,7 @@ class PackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             source = base / 'source'
-            shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns('.git', '__pycache__', 'build', 'dist', '*.egg-info'))
+            shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns('.git', '.claude', '__pycache__', 'build', 'dist', '*.egg-info'))
             for args in [('init',), ('add', '.'), ('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'source')]:
                 self.assertEqual(run('git', *args, cwd=source).returncode, 0)
             revision = run('git', 'rev-parse', 'HEAD', cwd=source).stdout.strip()

@@ -13,7 +13,7 @@ class GitCase(ConfigCase):
 
     def checkout(self, name="checkout"):
         target = self.root / name
-        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns(".git", ".claude", "__pycache__"))
         self.git(target, "init", "-b", "main")
         self.git(target, "add", ".")
         self.git(target, "commit", "-m", "Fixture baseline")

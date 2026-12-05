@@ -1,11 +1,10 @@
 import json
 import re
 import subprocess
-import sys
 
 from stay_safe.report import inspect, render
 from tests.support import INCOMPLETE
-from tests.support import FIRST, NOTE_LABEL, SECOND, ConfigCase, ROOT, finding_items, section
+from tests.support import FIRST, NOTE_LABEL, SECOND, ConfigCase, ROOT, run_checkout, finding_items, section
 
 BACKING = {
     "approval never": [("approval_policy", "never")],
@@ -329,8 +328,7 @@ class WhatToDoTests(ConfigCase):
         self.assertEqual(found[COMMANDS_KEY], commands("workspace-write", project, project, profile="`config-1`"))
 
     def run_cli(self, *args, env=None):
-        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT, env=env or {},
-                             text=True, capture_output=True, timeout=10)
+        run = run_checkout(ROOT, *args, cwd=self.root, env=env)
         self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
         return run
 
