@@ -158,7 +158,8 @@ class ClaudeHookEffectTests(ConfigCase):
         for event, (effect, entry) in effects.items():
             for field in ("async", "asyncRewake"):
                 with self.subTest(event=event, field=field):
-                    hooks = {event: [{"hooks": [{**self.hook("command"), field: "true"}, self.hook("command"),
+                    other = "asyncRewake" if field == "async" else "async"
+                    hooks = {event: [{"hooks": [{**self.hook("command"), field: "true", other: True}, self.hook("command"),
                                                 {**self.hook("command"), field: True}]}]}
                     run, report = self.run_hooks(f"wait-{event}-{field}", hooks)
                     self.assertEqual(run.returncode, 2)
@@ -185,6 +186,7 @@ class ClaudeHookEffectTests(ConfigCase):
                     self.assertEqual((run.returncode, [risk["rule"] for risk in report["risks"]]),
                                      (2, ["configured_program"]))
                     markdown = self.markdown(f"wait-md-{event}-{field}", hooks).lower()
+                    self.assertNotIn("hook 1 runs in the background", markdown)
                     self.assertNotIn(f"hook 1 {entry}", markdown)
                     self.assertIn(f"hook 2 {entry}", markdown)
                     self.assertNotIn(f"hook 3 {entry}", markdown)
