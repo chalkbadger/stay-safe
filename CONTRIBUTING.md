@@ -47,6 +47,12 @@ development virtual environment. Before the first run, install the build tools
 with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
 This checks test-folder package markers before running unittest discovery.
 
+### Checking open Codex cases
+
+Run `python3 check_tests.py --open-cases` to check the [open probes, controls and pinned sources](scripts/open_cases/README.md). The [push check](.github/workflows/open-codex-cases.yml) runs the same command. A green result means each listed bug still gives its recorded wrong answer and its control gives the expected report. Read the issue, input, format and observed result on any failing line.
+
+When fixing a listed issue, move its probe into the relevant scanner claim’s regression tests in the fix PR. Remove the retired pair from the open corpus and its run inventory in the same change. Keep the control as regression evidence when it distinguishes the fix from over-reporting.
+
 ### Testing the first run
 
 Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
@@ -72,8 +78,8 @@ Run the [development tests](#development-tests) and
 [`wirth validate`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#local-contract-validation)
 from the repository root.
 
-Contributor test-runner checks live in `tests/test_development_check.py`, outside
-the product-claim folders.
+Checks for test discovery and the development runner live in `tests/test_development_check.py`.
+The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce) links to its own test folder.
 
 ### When a test cannot run on a platform
 
