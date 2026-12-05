@@ -1,0 +1,9 @@
+**A saved approval on line 1 of your rules file says matching commands may run outside the sandbox without asking you.** It covers every command that starts with its saved words. A rule that asks first or forbids the command can override it, and stay-safe doesn't check whether one does.
+
+*How it has gone wrong:* A Codex user reported that a saved approval for `curl` let later `curl` commands run without asking, even after restarting in another workspace. A Claude Code user reported that a broad Railway approval let a command print secrets into the transcript while commands to release a new version stayed blocked. [I26](https://github.com/chalkbadger/stay-safe/blob/{revision}/incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](https://github.com/chalkbadger/stay-safe/blob/{revision}/incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) (reported, not verified).
+
+*What to do:* Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. To narrow it, add words to its `pattern`, for example `["git", "status"]` instead of `["git"]`. Deleting line 1 removes this approval; another rule can still allow the same command.
+
+*Change it:* on line 1, add the next words of the command you meant to the `pattern` list, or ask Codex: "Edit `<rules-1>` to replace line 1 with a rule that allows only <the command you meant>; show only what you change."
+
+*Check:* Open `<rules-1>` and read line 1: its `pattern` lists the words a command must start with.

@@ -13,7 +13,6 @@ class Answer:
     status: int = 0
     findings: tuple = ()
     gap: tuple = ()
-    coverage: str = ''
     optional: tuple = ()
     withheld: str = ''
 
@@ -47,8 +46,7 @@ CASES = {pair.issue: pair for pair in (
               'supports_websockets = true\n', 'supports_websockets = false\n',
               Answer(2, gap=('load', 'aws', 'supports_websockets'), withheld=r'\btrue\b'), CLEAN, CLEAN),
     Pair(252, '--rules', 'case.rules', '', 'prefix_rule(pattern=["curl", "-I"], decision="allow")\n', '',
-              Answer(findings=APPROVAL, coverage='same name at any path'), CLEAN,
-              Answer(findings=APPROVAL, coverage='old explanation')),
+              SAVED, CLEAN, SAVED),
     Pair(301, '--rules', 'case.rules', '', 'prefix_rule(pattern=["git", "status"])\n',
               'prefix_rule(pattern=["git", "status"], decision="allow")\n',
               SAVED, SAVED, Answer(2, gap=('unchecked rule lines',))),

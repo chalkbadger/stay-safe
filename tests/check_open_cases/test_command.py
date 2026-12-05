@@ -5,9 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from scripts.open_cases.check import ISSUES
+
 
 ROOT = Path(__file__).resolve().parents[2]
-ISSUES = (182, 183, 186, 251, 252, 301)
 FORMATS = ('markdown', 'json', 'sarif')
 
 
@@ -30,3 +31,18 @@ class OpenCaseCommandTests(unittest.TestCase):
             for fmt in FORMATS for n in (1, 2)
         ]
         self.assertCountEqual(result.stdout.splitlines(), expected)
+
+    def test_unknown_option_names_the_typo_without_running_any_tests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            shutil.copyfile(ROOT / 'check_tests.py', root / 'check_tests.py')
+            (root / 'tests').mkdir()
+            (root / 'tests' / 'test_sentinel.py').write_text('raise RuntimeError("test discovery ran")')
+            for args in (['--open-case'], ['--open-cases', '--typo'], ['unexpected']):
+                with self.subTest(args=args):
+                    result = subprocess.run([sys.executable, 'check_tests.py', *args], cwd=root,
+                                            capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(args[-1], result.stderr)
+                    self.assertNotIn('test discovery ran', result.stderr)
+                    self.assertEqual(result.stdout, '')

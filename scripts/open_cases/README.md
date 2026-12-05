@@ -2,6 +2,8 @@
 
 The [pairs](cases.py) record the full synthetic file as shared text followed by the probe or control text. Each pair gives the file name, selector, correct answers for both inputs and the specific wrong answer tracked for the probe. Before a scan, the runner compares the arguments and the file it wrote with the [input expected from each issue](inputs.py), including TOML value types. The scanner invocation for each side is `python -m stay_safe --agent codex SELECTOR FILE --format FORMAT`. See the [contributor command](../../CONTRIBUTING.md#checking-open-codex-cases) to run them.
 
+For [#252](https://github.com/chalkbadger/stay-safe/issues/252), any change to the saved-approval explanation fails the check and points to the issue. The fix PR judges the new wording. The [recorded Markdown finding](252-explanation.txt) uses `{revision}` for the commit in incident links so a new commit alone does not change the result.
+
 | Reporting requirement | What changes and why |
 | --- | --- |
 | [#182](https://github.com/chalkbadger/stay-safe/issues/182) | Calendar’s [reviewer field][reviewer] takes the [reviewer enum][enum]. The integer fails to deserialize. The string `"user"` selects a valid reviewer and retains the configured App findings. |

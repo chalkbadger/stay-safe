@@ -726,8 +726,8 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/316
 Tests: [tests/check_open_cases/](../tests/check_open_cases/)
 
 - When I run the open cases, I see a result for each probe and control twice in each report format. `test_command.py::test_command_reports_every_probe_and_control_twice_in_each_format`
-- When I fix a probe, I see that its recorded bug no longer reproduces. `test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result`
-- When I get a different wrong answer for a probe, I see it identified separately. `test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result`
+- When I fix a probe that checks a setting or a rule declaration, I see that its recorded bug no longer reproduces. `test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result`
+- When I get a different wrong answer for a setting or rule declaration, I see it identified separately. `test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result`
 - When I get an extra warning on a clean control, I see which finding changed its result. `test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero`
 - When I lose the saved-approval finding for a compact rule, I see the control fail. `test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero`
 - When I cannot obtain a report, I see whether the scanner crashed, the input was skipped or the report was unreadable. `test_verdicts.py::test_missing_pair_crash_and_unreadable_report_have_separate_failing_results`
@@ -735,6 +735,11 @@ Tests: [tests/check_open_cases/](../tests/check_open_cases/)
 - When I run a scanner that tries to start a program or use the network, I see it stopped. `test_verdicts.py::test_scanner_cannot_inherit_settings_contact_services_or_start_a_child`
 - When I run the corpus, I can see that each scanner input contains the setting from its issue. `test_inputs.py::test_scanner_receives_the_six_issue_inputs_and_their_one_setting_controls`
 - When I replace a probe with its clean control, I see the identical inputs reported as an error. `test_verdicts.py::test_copying_a_clean_control_over_its_probe_fails_the_run`
-- When I read a saved-approval finding that explains same-name matching and its path limit, I see that the path-reporting bug no longer reproduces. `test_verdicts.py::test_saved_approval_path_coverage_includes_the_conditional_limit`
+- When I change the saved-approval explanation tracked by issue 252, I see the change flagged for review in that issue. `test_verdicts.py::test_a_changed_saved_approval_explanation_points_to_252_without_judging_the_wording`
 - When I get a load error that repeats the malformed value, I see that the probe still gives a wrong answer. `test_verdicts.py::test_load_error_with_the_supplied_invalid_value_is_still_wrong`
 - When I replace a boolean control with the integer zero, I see the input rejected. `test_inputs.py::test_a_numeric_zero_is_rejected_in_either_boolean_control`
+- When I get a different result on the second scan, I see which run changed. `test_verdicts.py::test_an_early_failure_on_the_second_scan_survives_all_later_passes`
+- When I get a failing result followed by passing scans, I still get a failing exit status. `test_verdicts.py::test_an_early_failure_on_the_second_scan_survives_all_later_passes`
+- When I add a pair outside the run inventory, I see its issue named and the check fails. `test_verdicts.py::test_pairs_outside_the_required_inventory_are_named_and_fail_the_check`
+- When I get the required Calendar reviewer load error alongside its configured findings, I see that the reviewer bug no longer reproduces. `test_verdicts.py::test_invalid_calendar_reviewer_can_keep_both_calendar_findings`
+- When I mistype the corpus option, I see the unknown argument and a usage error. `test_command.py::test_unknown_option_names_the_typo_without_running_any_tests`

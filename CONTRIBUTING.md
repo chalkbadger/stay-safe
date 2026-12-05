@@ -78,8 +78,8 @@ Run the [development tests](#development-tests) and
 [`wirth validate`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#local-contract-validation)
 from the repository root.
 
-Contributor test-runner checks live in `tests/test_development_check.py`, outside
-the product-claim folders.
+Checks for test discovery and the development runner live in `tests/test_development_check.py`.
+The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce) links to its own test folder.
 
 ### When a test cannot run on a platform
 

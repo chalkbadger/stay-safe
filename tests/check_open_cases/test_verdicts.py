@@ -1,8 +1,10 @@
 import contextlib
+from collections import Counter
 from dataclasses import replace
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -10,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.open_cases.check import CASES, FORMATS, main, scan, verdict
+from scripts.open_cases.inputs import INPUTS
 
 
 def response(fmt, status, findings=(), gaps=()):
@@ -40,6 +43,53 @@ def outcome(issue, side, fmt, result):
 
 
 class VerdictTests(unittest.TestCase):
+    def test_an_early_failure_on_the_second_scan_survives_all_later_passes(self):
+        calls, good = Counter(), {}
+
+        def second_scan_fails(pair, side, fmt):
+            key = (pair.issue, side, fmt)
+            calls[key] += 1
+            if key not in good:
+                good[key] = scan(pair, side, fmt)
+            if key == (182, 'probe', 'markdown') and calls[key] == 2:
+                return subprocess.CompletedProcess([], -9, b'', b'')
+            return good[key]
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            status = main(scanner=second_scan_fails)
+        lines = output.getvalue().splitlines()
+        expected = {(issue, side, fmt): 2 for issue in CASES for side in ('probe', 'control') for fmt in FORMATS}
+        self.assertEqual(calls, expected)
+        self.assertEqual(status, 1)
+        self.assertIn('#182 probe markdown run 1: known wrong answer', lines)
+        self.assertEqual([s.rstrip() for s in lines if not s.endswith(('known wrong answer', 'expected answer'))],
+                         ['#182 probe markdown run 2: scanner crash (exit -9):'])
+        self.assertEqual(lines[-1], '#301 control sarif run 2: expected answer')
+
+    def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
+        extra = 999
+        cases = {**CASES, extra: replace(CASES[183], issue=extra)}
+        output = io.StringIO()
+        with patch.dict(INPUTS, {extra: INPUTS[183]}), contextlib.redirect_stdout(output):
+            status = main(cases)
+        self.assertNotEqual(status, 0)
+        self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
+
+    def test_invalid_calendar_reviewer_can_keep_both_calendar_findings(self):
+        findings = [(rule, 'config-1:apps.calendar', 'Configured Calendar setting.')
+                    for rule in ('destructive_tools', 'self_described_tools')]
+        gap = 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.'
+        for fmt in FORMATS:
+            with self.subTest(fmt=fmt):
+                passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, findings, [gap]))
+                self.assertFalse(passed)
+                self.assertIn('no longer reproduces: exit 2', msg)
+                other_app = [(rule, 'config-1:apps.other', text) for rule, _, text in findings]
+                passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, other_app, [gap]))
+                self.assertFalse(passed)
+                self.assertIn('different wrong answer', msg)
+
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
             182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
@@ -48,7 +98,6 @@ class VerdictTests(unittest.TestCase):
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
         approval = ('saved_approval', 'rules-1:prefix_rule.1')
-        full = 'The approval covers the same program name at any path, unless the rules file limits paths.'
         for fmt in FORMATS:
             for issue, gap in correct_gaps.items():
                 with self.subTest(issue=issue, fmt=fmt):
@@ -59,39 +108,37 @@ class VerdictTests(unittest.TestCase):
                         passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, gaps=[changed]))
                         self.assertFalse(passed)
                         self.assertIn('different wrong answer', msg)
-            for issue in (252, 301):
-                with self.subTest(issue=issue, fmt=fmt):
-                    passed, msg = outcome(issue, 'probe', fmt, response(fmt, 0, [approval + (full,)]))
-                    self.assertFalse(passed)
-                    self.assertIn('no longer reproduces: exit 0', msg)
-            for text in ('The rule is set.', 'It does not cover the same program name at any path unless limited.'):
-                passed, msg = outcome(252, 'probe', fmt, response(fmt, 0, [approval + (text,)]))
-                self.assertFalse(passed)
-                self.assertIn('different wrong answer', msg)
+            passed, msg = outcome(301, 'probe', fmt, response(fmt, 0, [approval + ('Saved approval.',)]))
+            self.assertFalse(passed)
+            self.assertIn('no longer reproduces: exit 0', msg)
 
-    def test_saved_approval_path_coverage_includes_the_conditional_limit(self):
-        finding = ('saved_approval', 'rules-1:prefix_rule.1')
-        cases = (
-            ('The approval covers a program with the same name anywhere on disk, unless the rules file limits the paths.',
-             'no longer reproduces'),
-            ('The approval covers the same program name at any path. A path limit is ignored.', 'different wrong answer'),
-        )
+    def test_a_changed_saved_approval_explanation_points_to_252_without_judging_the_wording(self):
         for fmt in FORMATS:
-            for wording, expected in cases:
-                with self.subTest(fmt=fmt, wording=wording):
-                    passed, msg = outcome(252, 'probe', fmt, response(fmt, 0, [finding + (wording,)]))
-                    self.assertFalse(passed)
-                    self.assertIn(expected, msg)
-        run = scan(CASES[252], 'probe', 'markdown')
-        self.assertEqual(outcome(252, 'probe', 'markdown', run), (True, 'known wrong answer'))
-        for wording, expected in cases:
-            with self.subTest(paragraph=wording):
-                changed = run.stdout.replace(b'*What to do:* ', b'*What to do:* ' + wording.encode() + b' ', 1)
-                self.assertNotEqual(changed, run.stdout)
-                amended = subprocess.CompletedProcess([], run.returncode, changed, run.stderr)
-                passed, msg = outcome(252, 'probe', 'markdown', amended)
-                self.assertFalse(passed)
-                self.assertIn(expected, msg)
+            original = scan(CASES[252], 'probe', fmt)
+            with self.subTest(fmt=fmt):
+                self.assertEqual(outcome(252, 'probe', fmt, original), (True, 'known wrong answer'))
+            if fmt == 'markdown':
+                relinked, count = re.subn(rb'/blob/[0-9a-f]{40}/incidents.md#', b'/blob/' + b'f' * 40 + b'/incidents.md#',
+                                          original.stdout)
+                self.assertGreaterEqual(count, 2)
+                relinked_run = subprocess.CompletedProcess([], original.returncode, relinked, original.stderr)
+                self.assertEqual(outcome(252, 'probe', fmt, relinked_run), (True, 'known wrong answer'))
+                anchors = [b'It covers every command that starts with its saved words.', b'Keep this shortcut']
+            else:
+                anchors = [b'A saved rule declares matching commands allowed outside the sandbox without prompting.']
+            for anchor in anchors:
+                for wording in (b'It covers a program named curl elsewhere on disk, unless the file limits paths.',
+                                b'Path limits have no effect.', b'Different advice.'):
+                    with self.subTest(fmt=fmt, anchor=anchor, wording=wording):
+                        self.assertIn(anchor, original.stdout)
+                        changed = original.stdout.replace(anchor, wording, 1)
+                        run = subprocess.CompletedProcess([], original.returncode, changed, original.stderr)
+                        passed, msg = outcome(252, 'probe', fmt, run)
+                        self.assertFalse(passed)
+                        self.assertIn('saved-approval explanation changed', msg)
+                        self.assertIn('https://github.com/chalkbadger/stay-safe/issues/252', msg)
+                        self.assertNotIn('no longer reproduces', msg)
+                        self.assertNotIn('different wrong answer', msg)
 
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
@@ -172,7 +219,10 @@ class VerdictTests(unittest.TestCase):
             self.assertNotEqual(first[2], second[2])
             self.assertNotEqual(first[1], first[2])
             self.assertEqual(first[3:], [['case.toml'], []])
-            for code, event in [('import socket\nsocket.socket()', 'socket.'), ('import subprocess, sys\n'
+            for code, event in [('import os, sys\ndef guard(event, args):\n'
+                                 '    if event == \'os.system\': raise RuntimeError(\'test guard stopped launch\')\n'
+                                 'sys.addaudithook(guard)\nos.system(\'exit 0\')', 'os.system'),
+                                ('import socket\nsocket.socket()', 'socket.'), ('import subprocess, sys\n'
                                  'subprocess.run([sys.executable, "-c", "pass"])', 'subprocess.')]:
                 program.write_text(code)
                 run = scan(CASES[183], 'control', 'json', root)

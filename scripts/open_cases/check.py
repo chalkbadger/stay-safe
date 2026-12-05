@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .cases import CASES
-from .inputs import InvalidInput, check_input
+from .inputs import INPUTS, InvalidInput, check_input
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,9 +24,8 @@ sys.path.insert(0, sys.argv.pop(1))
 runpy.run_module('stay_safe', run_name='__main__', alter_sys=True)
 """
 OLD_JSON = 'A saved rule declares matching commands allowed outside the sandbox without prompting.'
-OLD_MARKDOWN = ("**A saved approval on line 1 of your rules file says matching commands may run outside the "
-                "sandbox without asking you.** It covers every command that starts with its saved words. "
-                "A rule that asks first or forbids the command can override it, and stay-safe doesn't check whether one does.")
+RECORDED_MARKDOWN = Path(__file__).with_name('252-explanation.txt')
+INCIDENT_REVISION = re.compile(r'(https://github\.com/chalkbadger/stay-safe/blob/)[0-9a-f]{40}(/incidents\.md#)')
 
 
 @dataclass
@@ -110,20 +109,6 @@ def markdown(raw):
     return ids, gaps, messages
 
 
-def path_coverage(message):
-    text = message.lower().replace('’', "'").replace('`', '')
-    same_name = r'\b(?:same (?:file ?|program )?name|basename|program (?:with|of) that name)\b'
-    anywhere = r'\b(?:anywhere on disk|(?:any|every|another|different) (?:absolute )?(?:path|location|directory))\b'
-    applies = r'\b(?:covers?|matches?|allows?|applies to)\b'
-    exception = r'\bunless\b[^.!?]*\b(?:limits?|restricts?)\b[^.!?]*\b(?:paths?|locations?)\b'
-    named_limit = r'\b(?:rules file|host_executable)\b (?:can |may )?(?:limits?|restricts?) (?:the )?(?:allowed )?paths?\b'
-    contradicts = r"\b(?:not|never|cannot|can't|doesn't|won't) (?:also )?(?:cover|match|allow|apply|limit|restrict)"
-    return (re.search(applies + '[^.!?]*' + same_name + '[^.!?]*' + anywhere, text)
-            and (re.search(exception, text) or re.search(named_limit, text))
-            and not re.search(contradicts, text)
-            and not re.search(r'\b(?:limits?|restrictions?) (?:is |are )?ignored\b', text))
-
-
 def matches(answer, report, fmt):
     if report.status != answer.status or sorted(report.findings) not in (sorted(answer.findings),
                                                                         sorted(answer.findings + answer.optional)):
@@ -142,14 +127,6 @@ def matches(answer, report, fmt):
         if not re.search(r"(?:cannot|can't|could not|couldn't|fails? to|failed to) load", gap):
             return False
         return all(re.search(r'\b' + field + r'\b', gap) for field in answer.gap[1:])
-    if answer.coverage:
-        message, = report.explanations
-        if answer.coverage == 'old explanation':
-            if fmt != 'markdown':
-                return message == OLD_JSON
-            lead, _, rest = message.partition('\n\n')
-            return lead == OLD_MARKDOWN and not re.search(r'\b(?:paths?|basename|anywhere on disk)\b', rest, re.I)
-        return bool(path_coverage(message))
     return True
 
 
@@ -180,6 +157,18 @@ def verdict(pair, side, fmt, run):
         return False, f'unreadable report (exit {run.returncode}): {error}'
     expected = getattr(pair, 'expected_' + side)
     observation = f'exit {report.status}, findings {report.findings}, gaps {report.gaps}, messages {report.explanations}'
+    if pair.issue == 252 and side == 'probe':
+        issue_url = 'https://github.com/chalkbadger/stay-safe/issues/252'
+        if not matches(pair.known_wrong, report, fmt):
+            return False, f'probe result changed; see {issue_url}: {observation}'
+        message, = report.explanations
+        recorded = OLD_JSON
+        if fmt == 'markdown':
+            message = INCIDENT_REVISION.sub(r'\g<1>{revision}\2', message)
+            recorded = RECORDED_MARKDOWN.read_text(encoding='utf-8').strip()
+        if message == recorded:
+            return True, 'known wrong answer'
+        return False, f'saved-approval explanation changed; see {issue_url}: {observation}'
     if matches(expected, report, fmt):
         return (True, 'expected answer') if side == 'control' else (False, f'no longer reproduces: {observation}')
     if side == 'probe' and matches(pair.known_wrong, report, fmt):
@@ -190,6 +179,9 @@ def verdict(pair, side, fmt, run):
 
 def main(cases=CASES, scanner=scan):
     ok = True
+    for issue in sorted((set(cases) | set(INPUTS)) - set(ISSUES)):
+        print(f'#{issue}: unscheduled issue')
+        ok = False
     for issue in ISSUES:
         for side in ('probe', 'control'):
             for fmt in FORMATS:
@@ -197,6 +189,8 @@ def main(cases=CASES, scanner=scan):
                     try:
                         if issue not in cases:
                             passed, message = False, 'skipped case: missing pair'
+                        elif issue not in INPUTS:
+                            passed, message = False, 'skipped case: missing input expectation'
                         elif cases[issue].probe == cases[issue].control:
                             passed, message = False, 'invalid pair: identical inputs'
                         else:
