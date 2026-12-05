@@ -134,6 +134,64 @@ class ClaudeHookEffectTests(ConfigCase):
                 self.assertEqual(claimed, name == "valid")
                 self.assertEqual(any(effect in note for note in self.notes(report)), name == "valid")
 
+    def test_an_invalid_prompt_or_agent_hook_makes_no_effect_claim(self):
+        effect = "can block stopping and keep Claude working"
+        for kind in ("prompt", "agent"):
+            with self.subTest(kind=kind):
+                hooks = {"Stop": [{"hooks": [{**self.hook(kind), "timeout": -1}, self.hook(kind)]}]}
+                run, report = self.run_hooks(f"invalid-{kind}", hooks)
+                self.assertEqual(run.returncode, 2)
+                notes = [note for note in self.notes(report) if note.startswith("Stop:")]
+                self.assertEqual(["invalid `timeout`" in note for note in notes], [True, False])
+                self.assertEqual([effect in note for note in notes], [False, True])
+
+    def test_a_wait_field_set_to_text_makes_no_effect_claim_on_any_of_the_five_events(self):
+        effects = {"Stop": ("can block stopping and keep Claude working",
+                            "can keep claude working when it would otherwise stop"),
+                   "SubagentStop": ("can block the subagent from stopping",
+                                    "can keep a subagent working when it would otherwise stop"),
+                   "TeammateIdle": ("can keep the teammate working",
+                                    "can tell a teammate to keep working when it would otherwise go idle"),
+                   "TaskCompleted": ("can keep the task open",
+                                     "can keep a task open when it would otherwise be marked complete"),
+                   "TaskCreated": ("can cancel the task", "can cancel a task when it is created")}
+        for event, (effect, entry) in effects.items():
+            for field in ("async", "asyncRewake"):
+                with self.subTest(event=event, field=field):
+                    other = "asyncRewake" if field == "async" else "async"
+                    hooks = {event: [{"hooks": [{**self.hook("command"), field: "true", other: True}, self.hook("command"),
+                                                {**self.hook("command"), field: True}]}]}
+                    run, report = self.run_hooks(f"wait-{event}-{field}", hooks)
+                    self.assertEqual(run.returncode, 2)
+                    self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+                    gaps = [gap for gap in report["inspection_gaps"] if f"under hooks.{event}" in gap]
+                    self.assertEqual(len(gaps), 1)
+                    self.assertIn(f"{field} under hooks.{event} in matcher group 1, hook 1 is not true or false",
+                                  gaps[0])
+                    explanation = report["risks"][0]["explanation"]
+                    headline = explanation.split(". ", 1)[0]
+                    self.assertIn(" 3 command hooks", headline)
+                    self.assertIn(f"on `{event}` (matcher group 1, hook 1)", headline)
+                    self.assertIn(f"hook 1 has an invalid `{field}`", explanation)
+                    self.assertNotIn(f"hook 1 {effect}", explanation)
+                    self.assertNotIn("hook 1 runs in the background", explanation)
+                    self.assertIn(f"hook 2 {effect}", explanation)
+                    self.assertNotIn(f"hook 3 {effect}", explanation)
+                    self.assertIn("hook 3 runs in the background, so it can't block", explanation)
+                    notes = [note for note in self.notes(report) if note.startswith(f"{event}:")]
+                    self.assertEqual([effect in note for note in notes], [False, True, False])
+                    self.assertEqual(["background" in note for note in notes], [False, False, True])
+                    lone = {event: [{"hooks": [{**self.hook("command"), field: "true"}]}]}
+                    run, report = self.run_hooks(f"wait-lone-{event}-{field}", lone)
+                    self.assertEqual((run.returncode, [risk["rule"] for risk in report["risks"]]),
+                                     (2, ["configured_program"]))
+                    markdown = self.markdown(f"wait-md-{event}-{field}", hooks).lower()
+                    self.assertNotIn("hook 1 runs in the background", markdown)
+                    self.assertNotIn(f"hook 1 {entry}", markdown)
+                    self.assertIn(f"hook 2 {entry}", markdown)
+                    self.assertNotIn(f"hook 3 {entry}", markdown)
+                    self.assertNotIn("seed", run.stdout)
+
     def test_a_stop_command_hook_gets_its_own_entry_with_the_edit(self):
         markdown = self.markdown("stop-entry", {"Stop": [{"hooks": [self.hook("command")]}]})
         self.assertIn("*Change it, one hook at a time, using a text editor:*\n\n"
