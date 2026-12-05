@@ -1,4 +1,5 @@
 import contextlib
+from dataclasses import replace
 import io
 import json
 import os
@@ -68,6 +69,44 @@ class VerdictTests(unittest.TestCase):
                 self.assertFalse(passed)
                 self.assertIn('different wrong answer', msg)
 
+    def test_saved_approval_path_coverage_includes_the_conditional_limit(self):
+        finding = ('saved_approval', 'rules-1:prefix_rule.1')
+        cases = (
+            ('The approval covers a program with the same name anywhere on disk, unless the rules file limits the paths.',
+             'no longer reproduces'),
+            ('The approval covers the same program name at any path. A path limit is ignored.', 'different wrong answer'),
+        )
+        for fmt in FORMATS:
+            for wording, expected in cases:
+                with self.subTest(fmt=fmt, wording=wording):
+                    passed, msg = outcome(252, 'probe', fmt, response(fmt, 0, [finding + (wording,)]))
+                    self.assertFalse(passed)
+                    self.assertIn(expected, msg)
+        run = scan(CASES[252], 'probe', 'markdown')
+        self.assertEqual(outcome(252, 'probe', 'markdown', run), (True, 'known wrong answer'))
+        for wording, expected in cases:
+            with self.subTest(paragraph=wording):
+                changed = run.stdout.replace(b'*What to do:* ', b'*What to do:* ' + wording.encode() + b' ', 1)
+                self.assertNotEqual(changed, run.stdout)
+                amended = subprocess.CompletedProcess([], run.returncode, changed, run.stderr)
+                passed, msg = outcome(252, 'probe', 'markdown', amended)
+                self.assertFalse(passed)
+                self.assertIn(expected, msg)
+
+    def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
+        for fmt in FORMATS:
+            for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
+                                        (183, 'exclude_slash_tmp', '"yes"'),
+                                        (186, 'HTTP server demo args', '[]'),
+                                        (251, 'aws conflicts with supports_websockets', 'true')):
+                for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
+                    with self.subTest(fmt=fmt, issue=issue, leak=leak):
+                        setting = field + (' = ' + value if leak else '')
+                        gap = f'Codex cannot load this configuration because {setting} is invalid.'
+                        passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, gaps=[gap]))
+                        self.assertFalse(passed)
+                        self.assertIn(expected, msg)
+
     def test_controls_reject_spurious_and_missing_findings_even_at_exit_zero(self):
         for fmt in FORMATS:
             for issue in (183, 251):
@@ -80,6 +119,19 @@ class VerdictTests(unittest.TestCase):
             passed, msg = outcome(301, 'control', fmt, response(fmt, 0))
             self.assertFalse(passed)
             self.assertIn('control changed: exit 0, findings []', msg)
+
+    def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
+        for issue in (183, 251):
+            cases = dict(CASES)
+            cases[issue] = replace(cases[issue], probe=cases[issue].control)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                rc = main(cases, lambda pair, side, fmt: response(fmt, 0))
+            with self.subTest(issue=issue):
+                self.assertNotEqual(rc, 0)
+                for fmt in FORMATS:
+                    self.assertIn(f'#{issue} probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
+                    self.assertNotIn(f'#{issue} probe {fmt} run 1: known wrong answer', output.getvalue())
 
     def test_missing_pair_crash_and_unreadable_report_have_separate_failing_results(self):
         cases = dict(CASES)

@@ -89,7 +89,7 @@ def markdown(raw):
                           block, re.M)
         require(match, 'finding has no rule or source entry')
         ids.append(match.groups())
-        messages.append(string(block.split('\n\n*How it has gone wrong:*', 1)[0].strip()))
+        messages.append(string(block[:match.start()].strip()))
     require(len(ids) == findings, 'Markdown findings disagree with summary')
     gaps = []
     if not problems:
@@ -109,6 +109,20 @@ def markdown(raw):
     return ids, gaps, messages
 
 
+def path_coverage(message):
+    text = message.lower().replace('’', "'").replace('`', '')
+    same_name = r'\b(?:same (?:file ?|program )?name|basename|program (?:with|of) that name)\b'
+    anywhere = r'\b(?:anywhere on disk|(?:any|every|another|different) (?:absolute )?(?:path|location|directory))\b'
+    applies = r'\b(?:covers?|matches?|allows?|applies to)\b'
+    exception = r'\bunless\b[^.!?]*\b(?:limits?|restricts?)\b[^.!?]*\b(?:paths?|locations?)\b'
+    named_limit = r'\b(?:rules file|host_executable)\b (?:can |may )?(?:limits?|restricts?) (?:the )?(?:allowed )?paths?\b'
+    contradicts = r"\b(?:not|never|cannot|can't|doesn't|won't) (?:also )?(?:cover|match|allow|apply|limit|restrict)"
+    return (re.search(applies + '[^.!?]*' + same_name + '[^.!?]*' + anywhere, text)
+            and (re.search(exception, text) or re.search(named_limit, text))
+            and not re.search(contradicts, text)
+            and not re.search(r'\b(?:limits?|restrictions?) (?:is |are )?ignored\b', text))
+
+
 def matches(answer, report, fmt):
     if report.status != answer.status or sorted(report.findings) not in (sorted(answer.findings),
                                                                         sorted(answer.findings + answer.optional)):
@@ -122,20 +136,19 @@ def matches(answer, report, fmt):
         return report.gaps == ['rules-1: Rules contain lines that are not inspected.']
     if answer.gap:
         gap = report.gaps[0].lower().replace('’', "'")
+        if answer.withheld and re.search(answer.withheld, gap):
+            return False
         if not re.search(r"(?:cannot|can't|could not|couldn't|fails? to|failed to) load", gap):
             return False
         return all(re.search(r'\b' + field + r'\b', gap) for field in answer.gap[1:])
     if answer.coverage:
         message, = report.explanations
         if answer.coverage == 'old explanation':
-            return message == (OLD_MARKDOWN if fmt == 'markdown' else OLD_JSON)
-        return bool(re.search(r'\b(?:covers?|matches?|allows?|applies to)\b[^.!?]*'
-                              r'\b(?:same (?:file ?|program )?name|base ?name|program (?:with|of) that name)\b'
-                              r'[^.!?]*\b(?:any|every|different|another|other) (?:absolute )?'
-                              r'(?:path|director(?:y|ies)|location)\b', message, re.I)
-                    and re.search(r'\b(?:limit|restrict|host_executable|unless|except)', message, re.I)
-                    and not re.search(r"\b(?:not|never|cannot|can't|doesn't|won't) (?:also )?"
-                                      r"(?:cover|match|allow|apply)", message, re.I))
+            if fmt != 'markdown':
+                return message == OLD_JSON
+            lead, _, rest = message.partition('\n\n')
+            return lead == OLD_MARKDOWN and not re.search(r'\b(?:paths?|basename|anywhere on disk)\b', rest, re.I)
+        return bool(path_coverage(message))
     return True
 
 
@@ -181,6 +194,8 @@ def main(cases=CASES, scanner=scan):
                     try:
                         if issue not in cases:
                             passed, message = False, 'skipped case: missing pair'
+                        elif cases[issue].probe == cases[issue].control:
+                            passed, message = False, 'invalid pair: identical inputs'
                         else:
                             pair = cases[issue]
                             passed, message = verdict(pair, side, fmt, scanner(pair, side, fmt))

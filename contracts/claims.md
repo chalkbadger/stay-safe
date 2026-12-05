@@ -733,3 +733,7 @@ Tests: [tests/check_open_cases/](../tests/check_open_cases/)
 - When I cannot obtain a report, I see whether the scanner crashed, the input was skipped or the report was unreadable. `test_verdicts.py::test_missing_pair_crash_and_unreadable_report_have_separate_failing_results`
 - When I run a case twice, I get a fresh home and working directory for each scan. `test_verdicts.py::test_scanner_cannot_inherit_settings_contact_services_or_start_a_child`
 - When I run a scanner that tries to start a program or use the network, I see it stopped. `test_verdicts.py::test_scanner_cannot_inherit_settings_contact_services_or_start_a_child`
+- When I run the corpus, I can see that each scanner input contains the setting from its issue. `test_inputs.py::test_scanner_receives_the_six_issue_inputs_and_their_one_setting_controls`
+- When I replace a probe with its clean control, I see the identical inputs reported as an error. `test_verdicts.py::test_copying_a_clean_control_over_its_probe_fails_the_run`
+- When I read a saved-approval finding that explains same-name matching and its path limit, I see that the path-reporting bug no longer reproduces. `test_verdicts.py::test_saved_approval_path_coverage_includes_the_conditional_limit`
+- When I get a load error that repeats the malformed value, I see that the probe still gives a wrong answer. `test_verdicts.py::test_load_error_with_the_supplied_invalid_value_is_still_wrong`
