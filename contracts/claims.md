@@ -743,3 +743,4 @@ Tests: [tests/check_open_cases/](../tests/check_open_cases/)
 - When I add a pair outside the run inventory, I see its issue named and the check fails. `test_verdicts.py::test_pairs_outside_the_required_inventory_are_named_and_fail_the_check`
 - When I get the required Calendar reviewer load error alongside its configured findings, I see that the reviewer bug no longer reproduces. `test_verdicts.py::test_invalid_calendar_reviewer_can_keep_both_calendar_findings`
 - When I mistype the corpus option, I see the unknown argument and a usage error. `test_command.py::test_unknown_option_names_the_typo_without_running_any_tests`
+- When I get a changed explanation for the identifiable saved approval alongside another report change, I still see the wording change flagged. `test_verdicts.py::test_identifiable_approval_wording_changes_are_reported_alongside_other_changes`

@@ -159,16 +159,19 @@ def verdict(pair, side, fmt, run):
     observation = f'exit {report.status}, findings {report.findings}, gaps {report.gaps}, messages {report.explanations}'
     if pair.issue == 252 and side == 'probe':
         issue_url = 'https://github.com/chalkbadger/stay-safe/issues/252'
-        if not matches(pair.known_wrong, report, fmt):
-            return False, f'probe result changed; see {issue_url}: {observation}'
-        message, = report.explanations
-        recorded = OLD_JSON
-        if fmt == 'markdown':
-            message = INCIDENT_REVISION.sub(r'\g<1>{revision}\2', message)
-            recorded = RECORDED_MARKDOWN.read_text(encoding='utf-8').strip()
-        if message == recorded:
-            return True, 'known wrong answer'
-        return False, f'saved-approval explanation changed; see {issue_url}: {observation}'
+        target, = pair.known_wrong.findings
+        explanations = [text for finding, text in zip(report.findings, report.explanations) if finding == target]
+        if len(explanations) == 1:
+            message, = explanations
+            recorded = OLD_JSON
+            if fmt == 'markdown':
+                message = INCIDENT_REVISION.sub(r'\g<1>{revision}\2', message)
+                recorded = RECORDED_MARKDOWN.read_text(encoding='utf-8').strip()
+            if message != recorded:
+                return False, f'saved-approval explanation changed. See {issue_url}. Observed {observation}'
+            if matches(pair.known_wrong, report, fmt):
+                return True, 'known wrong answer'
+        return False, f'probe result changed. See {issue_url}. Observed {observation}'
     if matches(expected, report, fmt):
         return (True, 'expected answer') if side == 'control' else (False, f'no longer reproduces: {observation}')
     if side == 'probe' and matches(pair.known_wrong, report, fmt):

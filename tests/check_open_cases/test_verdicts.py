@@ -140,6 +140,36 @@ class VerdictTests(unittest.TestCase):
                         self.assertNotIn('no longer reproduces', msg)
                         self.assertNotIn('different wrong answer', msg)
 
+    def test_identifiable_approval_wording_changes_are_reported_alongside_other_changes(self):
+        key = ('saved_approval', 'rules-1:prefix_rule.1')
+        extra = ('self_described_tools', 'config-1:apps.calendar', 'A separate configured finding.')
+        changed = (*key, 'The program may also be found elsewhere on disk.')
+        for fmt in FORMATS:
+            raw = scan(CASES[252], 'probe', fmt).stdout.decode()
+            if fmt == 'markdown':
+                old = raw.split('### Finding 1\n\n', 1)[1].split('\n\n*Rule ', 1)[0]
+            elif fmt == 'json':
+                old = json.loads(raw)['risks'][0]['explanation']
+            else:
+                old = json.loads(raw)['runs'][0]['results'][0]['message']['text']
+            kept = (*key, old)
+            for findings, gaps, status, expected in (
+                    ([extra, changed], [], 0, 'saved-approval explanation changed'),
+                    ([changed], ['Separate inspection gap.'], 2, 'saved-approval explanation changed'),
+                    ([changed], [], 2, 'saved-approval explanation changed'),
+                    ([extra, kept], [], 0, 'probe result changed'),
+                    ([kept], ['Separate inspection gap.'], 2, 'probe result changed'),
+                    ([changed, kept], [], 0, 'probe result changed'),
+                    ([extra], [], 0, 'probe result changed')):
+                with self.subTest(fmt=fmt, findings=len(findings), gaps=gaps, status=status, expected=expected):
+                    run = response(fmt, status, findings, gaps)
+                    if fmt == 'markdown':
+                        run.stdout = run.stdout.replace(b'\n\n*How it has gone wrong:* example', b'')
+                    passed, msg = outcome(252, 'probe', fmt, run)
+                    self.assertFalse(passed)
+                    self.assertTrue(msg.startswith(expected), msg)
+                    self.assertIn('https://github.com/chalkbadger/stay-safe/issues/252', msg)
+
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
             for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
