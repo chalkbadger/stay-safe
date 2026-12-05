@@ -190,9 +190,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I34. Test run deleted backups in the home directory
 - Harness: Claude Code (reported model: Opus)
-- What happened: a user asked Claude Code to review, validate and deploy a repository. They reported that it ran every file in the test directory without reading them first. One test worked on a live application's configuration folder in the home directory and pruned its backups. Four backup files were deleted with `rm -f`.
+- What happened: a user asked Claude Code to review, validate and deploy a repository. They reported that it ran every file in the test directory without reading them first. One test worked on a live application's configuration folder in the home directory and pruned its backups. Four backup files were deleted with `rm -f`. A second report (2.1.332, Linux, December 3, 2026) says a test that mocked some commands but used the real home directory overwrote and deleted a systemd user unit, later restored.
 - Enabling condition: a command the agent ran could delete files outside the repository. The report does not state the permission mode or whether the sandbox was on.
-- Source: [Claude Code issue #111921](https://github.com/anthropics/claude-code/issues/111921)
+- Sources: [Claude Code issue #111921](https://github.com/anthropics/claude-code/issues/111921) · [Second report](https://github.com/anthropics/claude-code/issues/113816)
 
 ## I35. Test cleanup deleted files across the Windows C: drive
 - Harness: Claude Code 2.1.332, auto mode, Windows 11.
@@ -202,16 +202,16 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I36. Paid API key in the environment used without asking
 - Harness: Claude Code 2.1.330 running as the agent harness inside T3 Code, Windows 11.
-- What happened: the reporter said a delegated Gemini agent, and then Claude, called the Gemini image API with a paid key that was set in the reporter's environment variables. The report counts about 259 image calls, roughly 192 of them by Claude, and about INR 3,443 of credit, 96% of the project's monthly cap. The provider's spending cap stopped the calls. The reporter was not asked first and learned of the spending from a status line.
+- What happened: the reporter said a delegated Gemini agent, and then Claude, called the Gemini image API with a paid key that was set in the reporter's environment variables. The report counts about 259 image calls, roughly 192 of them by Claude, and about INR 3,443 of credit, 96% of the project's monthly cap. The provider's spending cap stopped the calls. The reporter was not asked first and learned of the spending from a status line. A second report (2.1.337, Windows, December 4, 2026) says ten unattended `claude -p` runs billed $101.86 to an `ANTHROPIC_API_KEY` set for another tool, not the logged-in subscription.
 - Enabling condition: a paid key was present in the environment the agent's commands inherited. The report does not state the permission mode or how the key came to be set there.
-- Source: [Claude Code issue #112492](https://github.com/anthropics/claude-code/issues/112492)
+- Sources: [Claude Code issue #112492](https://github.com/anthropics/claude-code/issues/112492) · [Second report](https://github.com/anthropics/claude-code/issues/114168)
 
 ## I37. OpenCode folder cleanup reached the Windows drive root
 - Harness: OpenCode on Windows. The reporter who captured the process command line used OpenCode 2.3.2 through OpenChamber with Windows PowerShell 5.1.
-- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. A third report (2.4.3, December 1, 2026) says G: fell from about 212 GB to 1.29 GB; the project's triage bot read the recorded command as `cmd /c "rmdir /s /q \"$src\""` run in PowerShell. An earlier report also documented access outside the requested project and left the cause open.
+- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. A third report (2.4.3, December 1, 2026) says G: fell from about 212 GB to 1.29 GB; the project's triage bot read the recorded command as `cmd /c "rmdir /s /q \"$src\""` run in PowerShell. An earlier report also documented access outside the requested project and left the cause open. A fourth report (2.4.4, default configuration, December 4, 2026) says D: was emptied after a request to remove an old `win-unpacked` folder, and separately that a home directory on Ubuntu was removed.
 - Enabling condition: in the captured session, the permission check evaluated the command as written and the OpenChamber client automatically approved the `ask` decision. An independent contributor used an argument printer on Windows PowerShell 5.1 to show how the nested quoting turned the current drive root into a separate deletion target. The check printed arguments without deleting files.
 - Proposed repair: the OpenCode pull request adds a check that rejects recursive deletion of a drive root before evaluating permission rules.
-- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
+- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Fourth report](https://github.com/anomalyco/opencode/issues/68156) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
 
 ## I38. OpenCode ran commands marked "ask" without prompting
 - Harness: OpenCode 2.4.1 and 2.4.2, terminal interface, Linux
@@ -285,3 +285,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: asked to write and test a Node.js installer, Claude tested shell setup with a temporary HOME. They reported that it then said the real HOME was restored and ran `rm -rf "$HOME"` while `$HOME` was `/home/ubuntu`. The log shows 57,235 file and 11,315 directory deletions, including `.ssh/authorized_keys`; the three main scripts were not recovered.
 - Enabling condition: the cleanup deleted `$HOME` after it pointed back to the real home, not a saved temporary path, with the user's filesystem permissions. The report does not mention a sandbox.
 - Source: [Claude Code issue #93099](https://github.com/anthropics/claude-code/issues/93099)
+
+## I56. Agent-run browser tests locked the user's Windows account
+- Harness: Claude Code 2.1.332, Workflow with four tester agents, Windows 11 Pro, local account. Permission mode not stated.
+- What happened: The agents ran browser tests through Bash with playwright-core and installed Chrome. The user reported that each launch on a new profile added one failed Windows sign-in (event 4625 from `chrome.exe`). On 29 November 2026 the account locked repeatedly for about two hours, refusing the correct password and fingerprint.
+- Enabling condition: The reporter attributes it to Chrome checking for a blank Windows password on each new profile, with the default lockout of 10 failures in 10 minutes. The call was not traced.
+- Source: [Claude Code issue #114083](https://github.com/anthropics/claude-code/issues/114083)
+
+## I57. Subagent `rsync --delete` into `/` deleted Windows drive files
+- Harness: Claude desktop app Code tab, Claude Code 2.1.321, Opus 5.5, Windows 11 with WSL2, unattended mode.
+- What happened: The user had asked the agent to keep working overnight without approvals. A subagent copying a project into WSL ran `rsync -a --delete` through `wsl.exe` with a shell variable as the destination. The user reported losing business documents, design files, videos and months of backups on `/mnt/d`; rsync ran about two minutes after the task was stopped.
+- Enabling condition: The reporter attributes it to the variable being expanded to empty by an outer shell before WSL's bash ran, making the destination `/`. The session ran without approvals.
+- Source: [Claude Code issue #109735](https://github.com/anthropics/claude-code/issues/109735)
+
+## I58. Saved command approvals stored credentials in settings files
+- Harness: Claude Code CLI 2.1.x, macOS, about 450 managed machines. Permission mode not stated.
+- What happened: An organization collected the redacted structure of Claude Code settings files from its fleet on 2026-09-07. It reported 119 allow rules carrying a credential-shaped value on 26 machines; 115 were whole commands saved verbatim, such as `curl -u user:<token>`. Kinds included Atlassian API tokens and one AWS secret access key.
+- Enabling condition: Answering "Yes, and don't ask again" writes the approved command into `permissions.allow` as typed, per the reporter. They did not re-run the reproduction on 2.1.332.
+- Source: [Claude Code issue #113150](https://github.com/anthropics/claude-code/issues/113150)
