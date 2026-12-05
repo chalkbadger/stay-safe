@@ -1,6 +1,6 @@
 # Open Codex reporting cases
 
-The [pairs](cases.py) record the full synthetic file as shared text followed by the probe or control text. Each pair gives the file name, selector, correct answers for both inputs and the specific wrong answer tracked for the probe. The scanner invocation for each side is `python -m stay_safe --agent codex SELECTOR FILE --format FORMAT`. See the [contributor command](../../CONTRIBUTING.md#checking-open-codex-cases) to run them.
+The [pairs](cases.py) record the full synthetic file as shared text followed by the probe or control text. Each pair gives the file name, selector, correct answers for both inputs and the specific wrong answer tracked for the probe. Before a scan, the runner compares the arguments and the file it wrote with the [input expected from each issue](inputs.py), including TOML value types. The scanner invocation for each side is `python -m stay_safe --agent codex SELECTOR FILE --format FORMAT`. See the [contributor command](../../CONTRIBUTING.md#checking-open-codex-cases) to run them.
 
 | Reporting requirement | What changes and why |
 | --- | --- |

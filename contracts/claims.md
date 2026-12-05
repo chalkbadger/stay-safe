@@ -737,3 +737,4 @@ Tests: [tests/check_open_cases/](../tests/check_open_cases/)
 - When I replace a probe with its clean control, I see the identical inputs reported as an error. `test_verdicts.py::test_copying_a_clean_control_over_its_probe_fails_the_run`
 - When I read a saved-approval finding that explains same-name matching and its path limit, I see that the path-reporting bug no longer reproduces. `test_verdicts.py::test_saved_approval_path_coverage_includes_the_conditional_limit`
 - When I get a load error that repeats the malformed value, I see that the probe still gives a wrong answer. `test_verdicts.py::test_load_error_with_the_supplied_invalid_value_is_still_wrong`
+- When I replace a boolean control with the integer zero, I see the input rejected. `test_inputs.py::test_a_numeric_zero_is_rejected_in_either_boolean_control`

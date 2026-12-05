@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .cases import CASES
+from .inputs import InvalidInput, check_input
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -157,10 +158,12 @@ def scan(pair, side, fmt, root=ROOT):
         home, project = (Path(temp) / name for name in ('home', 'project'))
         home.mkdir()
         project.mkdir()
-        (project / pair.filename).write_text(pair.shared + getattr(pair, side), encoding='utf-8')
+        fixture = project / pair.filename
+        fixture.write_text(pair.shared + getattr(pair, side), encoding='utf-8')
+        args = ['--agent', 'codex', pair.option, pair.filename, '--format', fmt]
+        check_input(pair.issue, side, fmt, args, fixture.read_text(encoding='utf-8'))
         env = {'HOME': str(home), 'PATH': '', 'LC_ALL': 'C'}
-        return subprocess.run([sys.executable, '-I', '-B', '-S', '-X', 'utf8', '-c', LAUNCH, str(root),
-                               '--agent', 'codex', pair.option, pair.filename, '--format', fmt],
+        return subprocess.run([sys.executable, '-I', '-B', '-S', '-X', 'utf8', '-c', LAUNCH, str(root), *args],
                               cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
 
 
@@ -199,6 +202,8 @@ def main(cases=CASES, scanner=scan):
                         else:
                             pair = cases[issue]
                             passed, message = verdict(pair, side, fmt, scanner(pair, side, fmt))
+                    except InvalidInput as error:
+                        passed, message = False, str(error)
                     except (OSError, subprocess.TimeoutExpired) as error:
                         passed, message = False, f'scanner could not finish: {error}'
                     print(f'#{issue} {side} {fmt} run {n}: {message}')

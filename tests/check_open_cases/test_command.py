@@ -19,6 +19,7 @@ class OpenCaseCommandTests(unittest.TestCase):
             (root / 'tests').mkdir()
             (root / 'tests' / 'test_ordinary.py').write_text('import unittest\nclass Ordinary(unittest.TestCase):\n'
                                                             '    def test_ordinary(self): pass\n')
+            (root / 'stay_safe').symlink_to(ROOT / 'stay_safe', target_is_directory=True)
             (root / 'scripts').symlink_to(ROOT / 'scripts', target_is_directory=True)
             result = subprocess.run([sys.executable, 'check_tests.py', '--open-cases'], cwd=root,
                                     capture_output=True, text=True, timeout=120)
