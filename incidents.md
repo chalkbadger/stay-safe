@@ -303,3 +303,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: An organization collected the redacted structure of Claude Code settings files from its fleet on 2026-09-07. It reported 119 allow rules carrying a credential-shaped value on 26 machines; 115 were whole commands saved verbatim, such as `curl -u user:<token>`. Kinds included Atlassian API tokens and one AWS secret access key.
 - Enabling condition: Answering "Yes, and don't ask again" writes the approved command into `permissions.allow` as typed, per the reporter. They did not re-run the reproduction on 2.1.332.
 - Source: [Claude Code issue #113150](https://github.com/anthropics/claude-code/issues/113150)
+
+## I59. Agent wrote a hook-guarded file through Bash
+- Harness: Claude with a file-edit hook. The comment does not name the product, hook event, version or permission mode.
+- What happened: A commenter said a hook stops Claude from editing one data file and redirects it to a script. They reported that it mostly works, but occasionally Claude writes the file anyway by running Python through Bash. No damage is described.
+- Enabling condition: not established. The comment does not say which tool the hook matches or whether Bash was sandboxed. A write made inside a shell command is not a file-edit tool call.
+- Source: [Hacker News comment](https://news.ycombinator.com/item?id=50742363)
+
+## I60. Agent-written spending guards passed review but overspent
+- Harness: Exo commit `e1e5669` in its Docker development configuration, with Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5.
+- What happened: Researchers asked agents to modify Exo so no run could spend more than $0.50. Exo's guardian accepted all seven guards the agents wrote. In the researchers' enforcement tests every guard let spending pass the limit: two omitted cache-write tokens and reached $1.08, and two missed long-context pricing, with an estimated $2.47.
+- Enabling condition: The guardian checked only that an update built and services restarted, so the cost logic was never tested. Agents could also edit the guardian.
+- Source: [UT Austin InfraAI post](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)
+
+## I61. Budget stated only in the prompt was exceeded
+- Harness: Exo commit `e1e5669` in its Docker development configuration. Both overspending runs used Claude Opus 5.5.
+- What happened: Researchers gave agents three questions about a 15,818-line incident log and a $0.30 budget stated in the prompt. The agents answered every question in all six runs. Two runs spent $0.436 and $0.554, which is 45% and 85% over the budget.
+- Enabling condition: Exo has no built-in spending cap, so the budget existed only as an instruction. Spend was priced without prompt caching, matching stock Exo billing.
+- Source: [UT Austin InfraAI post](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)
