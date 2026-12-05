@@ -9,13 +9,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from stay_safe.cli import main
 from tests.support import INCOMPLETE
-from tests.support import CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items
+from tests.support import CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items, run_home
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
 
@@ -41,9 +40,7 @@ class DefaultConfigTests(ConfigCase):
         return status, json.loads(output.getvalue())
 
     def cli(self, *args, home=None):
-        return subprocess.run([sys.executable, '-B', '-m', 'stay_safe', *args], cwd=ROOT,
-                              env={'HOME': str(self.root), 'CODEX_HOME': str(home or self.root)},
-                              text=True, capture_output=True, timeout=10)
+        return run_home(self.root, *args, CODEX_HOME=str(home or self.root))
 
     def test_both_formats_report_cited_defaults_and_retained_gaps(self):
         self.require_no_system_folder()

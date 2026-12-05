@@ -1,6 +1,5 @@
 from html import escape
 import json
-import os
 import subprocess
 import sys
 
@@ -99,8 +98,7 @@ class ShareableTests(ReportRuns, ConfigCase):
                     (home / file).parent.mkdir(parents=True, exist_ok=True)
                     (home / file).write_text('approval_policy="on-request"\nsandbox_mode="read-only"\n'
                                              if file == "config.toml" else 'prefix_rule(pattern=["git", "status"], decision="allow")\n')
-                run = subprocess.run([sys.executable, "-B", "-m", "stay_safe"], cwd=ROOT, env={"HOME": str(self.root), "CODEX_HOME": str(home)},
-                                     text=True, capture_output=True, timeout=10)
+                run = self.run_cli(env={"HOME": str(self.root), "CODEX_HOME": str(home)})
                 self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
                 self.assertEqual(note in section(run.stdout, "What this report can't see").splitlines(), expected)
 
@@ -124,8 +122,7 @@ class ShareableTests(ReportRuns, ConfigCase):
                     (folder / "rules").mkdir(parents=True)
                     (folder / "config.toml").write_text('approval_policy="on-request"\n')
                     (folder / "rules" / "default.rules").write_text('prefix_rule(pattern=["git", "status"], decision="allow")\n')
-                run = subprocess.run([sys.executable, "-B", "-m", "stay_safe"], cwd=ROOT, env=env,
-                                     text=True, capture_output=True, timeout=10)
+                run = self.run_cli(env=env)
                 self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                 setup = section(run.stdout, "Your setup")
                 self.assertIn(f"\n**Config file `{shown}/config.toml`** (`config-1`): {config_use[files]}\n", "\n" + setup + "\n")
@@ -163,7 +160,7 @@ class ShareableTests(ReportRuns, ConfigCase):
     def test_default_path_uses_codex_home_without_disclosing_it(self):
         self.require_no_system_folder()
         path = self.config('approval_policy="on-request"\nsandbox_mode="read-only"')
-        run = self.run_cli("--format", "json", env={**os.environ, "CODEX_HOME": str(path.parent)})
+        run = self.run_cli("--format", "json", env={"CODEX_HOME": str(path.parent)})
         self.assertEqual(run.returncode, 0)
         self.assertEqual([e["name"] for e in json.loads(run.stdout)["catalog"] if e["source"] == "config-1"],
                          ["approval_policy", "features.apps", "sandbox_mode", "shell_environment_policy"])
@@ -233,8 +230,8 @@ with patch('stay_safe.codex.os.open', side_effect=denied):
         for name, selected_home, args, gaps in cases:
             for format_name in ('markdown', 'json'):
                 with self.subTest(input=name, format=format_name):
-                    run = subprocess.run([sys.executable, '-B', *args, format_name], cwd=ROOT,
-                                         env={'HOME': str(self.root), 'CODEX_HOME': str(selected_home)}, text=True,
+                    run = subprocess.run([sys.executable, '-B', *args, format_name], cwd=self.root,
+                                         env={'HOME': str(self.root), 'CODEX_HOME': str(selected_home), 'PYTHONPATH': str(ROOT)}, text=True,
                                          capture_output=True, timeout=10)
                     self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                     if format_name == 'json':

@@ -4,7 +4,7 @@ import sys
 
 from stay_safe.report import inspect, markdown, render
 from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP
-from tests.support import ConfigCase, ROOT, items, section, gap_items
+from tests.support import ConfigCase, ROOT, items, section, gap_items, run_home
 
 WITHHELD = "The value is left out of this report."
 APP_MODE_GAP = "Codex cannot load this configuration file because apps.example.default_tools_approval_mode is not one of auto, prompt, writes, approve."
@@ -402,9 +402,7 @@ class PlainGapTests(ConfigCase):
         self.require_no_system_folder()
         home = self.root / "empty-codex-home"
         home.mkdir()
-        runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", f], cwd=ROOT,
-                               env={"HOME": str(self.root), "CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
-                for f in ("json", "markdown")]
+        runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertCountEqual([gap.split(": ", 1)[1] for gap in gaps], ABSENT)
         self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap, absent=True, file="$CODEX_HOME/config.toml")

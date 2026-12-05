@@ -1,9 +1,7 @@
 import json
-import subprocess
-import sys
 
 from tests.report_support import ReportLayoutCase
-from tests.support import ROOT, section
+from tests.support import run_home, section
 
 AFTER = ('approval_policy = "never"\nsandbox_mode = "read-only"\nprofile = "work"\nfuture_setting = 1\n'
          '[mcp_servers.github]\ncommand = "seed-command"\n')
@@ -65,8 +63,6 @@ class ReportLayoutTests(ReportLayoutCase):
         (home / "config.toml").write_text('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
                                           'shell_environment_policy = { inherit = "none" }\n')
         (home / "hooks.json").write_text("{}")
-        runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", f], cwd=ROOT,
-                               env={"HOME": str(self.root), "CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
-                for f in ("json", "markdown")]
+        runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]
         self.assertEqual(len(json.loads(runs[0].stdout)["inspection_gaps"]), 1)
         self.assertIn("0 findings, 1 thing not checked.", runs[1].stdout.splitlines())

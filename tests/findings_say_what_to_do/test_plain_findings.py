@@ -1,9 +1,7 @@
 import json
-import subprocess
-import sys
 
 from tests.support import INCOMPLETE
-from tests.support import finding_items, FIRST, SECOND, ConfigCase, ROOT, items, section
+from tests.support import finding_items, FIRST, SECOND, ConfigCase, ROOT, run_checkout, items, section
 
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
@@ -115,8 +113,7 @@ ALL_RULES = {"saved_approval", "commands_without_prompts", "unrestricted_filesys
 
 class PlainFindingTests(ConfigCase):
     def run_cli(self, *args, env=None):
-        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT, env=env or {},
-                             text=True, capture_output=True, timeout=10)
+        run = run_checkout(ROOT, *args, cwd=self.root, env=env)
         self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
         return run
 
