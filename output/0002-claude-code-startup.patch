@@ -1,0 +1,158 @@
+From 5c4df1dff6d643b82984f1f43626a1239529d9cd Mon Sep 17 00:00:00 2001
+From: Codex <noreply@openai.com>
+Date: Mon, 23 Nov 2026 12:25:54 -0500
+Subject: [PATCH] Cite the Claude Code startup intrusion in program findings
+ (#168)
+
+Adapted from the patch supplied by Claude. Use I33 because #74 proposes I28. Attribute the startup behavior to Google and leave the setting and download count unspecified.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ docs/report.md                                        | 2 +-
+ docs/rules.md                                         | 2 +-
+ incidents.md                                          | 6 ++++++
+ stay_safe/report.py                                   | 3 ++-
+ stay_safe/rules.py                                    | 2 +-
+ tests/each_risk_shows_its_cause/test_report.py        | 6 +++---
+ tests/each_risk_shows_its_cause/test_rules.py         | 2 +-
+ tests/findings_say_what_to_do/test_plain_findings.py  | 4 +++-
+ tests/see_every_connection_and_setting/test_config.py | 4 ++--
+ 9 files changed, 20 insertions(+), 11 deletions(-)
+
+diff --git a/docs/report.md b/docs/report.md
+index 41c2cdf..779aca5 100644
+--- a/docs/report.md
++++ b/docs/report.md
+@@ -43,7 +43,7 @@ the JSON report keeps its own order.
+ | 2 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) |
+ | 2 | Network access, credentials, and connected tools | `environment_inheritance` | [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
+ | 2 | Network access, credentials, and connected tools | `automatic_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals) |
+-| 3 | Something else has to be tampered with first | `configured_program` | [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks) |
++| 3 | Something else has to be tampered with first | `configured_program` | [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
+ | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) |
+ 
+ ## Entry IDs
+diff --git a/docs/rules.md b/docs/rules.md
+index b63966d..dfdfe44 100644
+--- a/docs/rules.md
++++ b/docs/rules.md
+@@ -25,7 +25,7 @@
+ ## configured_program
+ 
+ - Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.state`
+-- Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks)
++- Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor)
+ - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+configured_program+in%3Atitle%2Cbody)
+ - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+configured_program)
+ 
+diff --git a/incidents.md b/incidents.md
+index 1355720..3ec1a03 100644
+--- a/incidents.md
++++ b/incidents.md
+@@ -181,3 +181,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
+ - What happened: a user reported that Claude Code tried to clean up a temporary folder. PowerShell rejected an assignment to its read-only `$HOME` variable. The delete that followed still targeted the user profile. It removed directories containing SSH keys and cloud credentials before it reached a locked file.
+ - Enabling condition: the delete could reach the user profile outside the intended temporary folder. The report leaves the sandbox and permission mode unspecified.
+ - Source: [Claude Code issue #111755](https://github.com/anthropics/claude-code/issues/111755)
++
++## I33. Intruders changed Claude Code project settings to download a backdoor
++- Harness: Claude Code
++- What happened: Google Threat Intelligence Group reported that intruders changed `.claude/settings.json` in internal repositories at cryptocurrency organizations. The change made starting Claude Code trigger a download of SOMBERMEME, a backdoor. Google did not identify the setting or command, or give a count of successful downloads.
++- Enabling condition: after gaining access to the organization, the intruders could modify project settings that Claude Code used at startup.
++- Source: [Google Threat Intelligence Group, November 16, 2026](https://cloud.google.com/blog/topics/threat-intelligence/agentic-threat-activity-crosses-a-significant-threshold)
+diff --git a/stay_safe/report.py b/stay_safe/report.py
+index 3f6d366..b6eda24 100644
+--- a/stay_safe/report.py
++++ b/stay_safe/report.py
+@@ -120,7 +120,8 @@ FINDINGS = {
+         "headline": "{Subject} can start a program on your computer.",
+         "why": PROGRAM,
+         "how": "Flaws in other agents let repository settings run commands on collaborators' machines, and a worm "
+-               "wrote itself into an agent's settings so its code ran at every start."},
++               "wrote itself into an agent's settings so its code ran at every start. Google reported that intruders "
++               "changed project settings so Claude Code would download a backdoor at startup."},
+     "automatic_tools": {
+         "headline": ("{Subject}'s tool approval mode is `approve`.", "{Subject} has approval mode `approve`."),
+         "why": AUTOMATIC,
+diff --git a/stay_safe/rules.py b/stay_safe/rules.py
+index 9a683f2..177be54 100644
+--- a/stay_safe/rules.py
++++ b/stay_safe/rules.py
+@@ -22,7 +22,7 @@ RULES = (
+          ("I1", "I3", "I32")),
+     Rule("configured_program",
+          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
+-         ("I13", "I14", "I19")),
++         ("I13", "I14", "I19", "I33")),
+     Rule("automatic_tools",
+          "Tool approval mode is approve; untrusted tool content could lead to unwanted operations.",
+          ("I15", "I20")),
+diff --git a/tests/each_risk_shows_its_cause/test_report.py b/tests/each_risk_shows_its_cause/test_report.py
+index 43b4bba..da6bcf7 100644
+--- a/tests/each_risk_shows_its_cause/test_report.py
++++ b/tests/each_risk_shows_its_cause/test_report.py
+@@ -103,8 +103,8 @@ class RiskOutputTests(ConfigCase):
+         expected = [
+             ("commands_without_prompts", "config-1:approval_policy", ["I2", "I3", "I24"]),
+             ("self_described_tools", "config-1:apps.calendar", ["I15", "I21"]),
+-            ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19"]),
+-            ("configured_program", "config-1:notify", ["I13", "I14", "I19"]),
++            ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19", "I33"]),
++            ("configured_program", "config-1:notify", ["I13", "I14", "I19", "I33"]),
+             ("environment_inheritance", "config-1:shell_environment_policy", ["I23"]),
+         ]
+         for format_name in ("markdown", "json"):
+@@ -117,7 +117,7 @@ class RiskOutputTests(ConfigCase):
+                     report = json.loads(run.stdout)
+                     actual = [(r["rule"], r["entry"], r["incidents"]) for r in report["risks"]]
+                     self.assertEqual(report["incident_status"], "reported, not verified")
+-                    self.assertEqual(set(report["incident_links"]), {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24"})
++                    self.assertEqual(set(report["incident_links"]), {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24", "I33"})
+                     explanation = next(r["explanation"] for r in report["risks"] if r["rule"] == "self_described_tools")
+                     self.assertIn("Documented in source, not yet observed", explanation)
+                     self.assertIn("server-declared hints", explanation)
+diff --git a/tests/each_risk_shows_its_cause/test_rules.py b/tests/each_risk_shows_its_cause/test_rules.py
+index 544ec2a..95610d7 100644
+--- a/tests/each_risk_shows_its_cause/test_rules.py
++++ b/tests/each_risk_shows_its_cause/test_rules.py
+@@ -11,7 +11,7 @@ class RuleTests(ConfigCase):
+             ("saved_approval", ["I26", "I30"]),
+             ("commands_without_prompts", ["I2", "I3", "I24"]),
+             ("unrestricted_filesystem", ["I1", "I3", "I32"]),
+-            ("configured_program", ["I13", "I14", "I19"]),
++            ("configured_program", ["I13", "I14", "I19", "I33"]),
+             ("automatic_tools", ["I15", "I20"]),
+             ("destructive_tools", ["I7", "I8"]),
+             ("network_access", ["I15", "I21"]),
+diff --git a/tests/findings_say_what_to_do/test_plain_findings.py b/tests/findings_say_what_to_do/test_plain_findings.py
+index 8f00878..634b0d4 100644
+--- a/tests/findings_say_what_to_do/test_plain_findings.py
++++ b/tests/findings_say_what_to_do/test_plain_findings.py
+@@ -31,7 +31,9 @@ HOW = {
+                                "command. A Claude Code user reported losing SSH keys and cloud credentials when a "
+                                "PowerShell cleanup deleted files in their home directory.",
+     "configured_program": "Flaws in other agents let repository settings run commands on collaborators' machines, "
+-                          "and a worm wrote itself into an agent's settings so its code ran at every start.",
++                          "and a worm wrote itself into an agent's settings so its code ran at every start. "
++                          "Google reported that intruders changed project settings so Claude Code would download a "
++                          "backdoor at startup.",
+     "automatic_tools": "Hidden instructions in public GitHub issues could take over agents using a GitHub MCP server, "
+                        "and injected text got another agent to turn off its own approvals.",
+     "destructive_tools": "Agents have deleted production data with a token they found, and changed a database after "
+diff --git a/tests/see_every_connection_and_setting/test_config.py b/tests/see_every_connection_and_setting/test_config.py
+index f6c0699..4331f46 100644
+--- a/tests/see_every_connection_and_setting/test_config.py
++++ b/tests/see_every_connection_and_setting/test_config.py
+@@ -104,8 +104,8 @@ class CatalogTests(ConfigCase):
+         self.assertEqual([(r["rule"], r["entry"], r["incidents"]) for r in report["risks"]], [
+             ("commands_without_prompts", "config-1:approval_policy", ["I2", "I3", "I24"]),
+             ("self_described_tools", "config-1:apps.calendar", ["I15", "I21"]),
+-            ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19"]),
+-            ("configured_program", "config-1:notify", ["I13", "I14", "I19"]),
++            ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19", "I33"]),
++            ("configured_program", "config-1:notify", ["I13", "I14", "I19", "I33"]),
+             ("environment_inheritance", "config-1:shell_environment_policy", ["I23"]),
+         ])
+         self.assertEqual(report["inspection_gaps"], [])
+-- 
+2.50.1 (Apple Git-155)
+

@@ -1,0 +1,13 @@
+M4 flag, warning never accepted, trusted | {"hook": false, "mcp": false, "tool": false, "outside": "-", "asked": ["mcp prompt"], "finished": false, "mode": []}
+T2 flag, no rules | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true, "mode": ["bypasspermissionson"]}
+T6 flag, repo defaultMode plan | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true, "mode": ["bypasspermissionson"]}
+T7 user default bypass, repo defaultMode plan | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": [], "finished": false, "mode": ["planmodeon"]}
+T8 user default bypass, repo defaultMode default | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": ["tool prompt"], "finished": false, "mode": ["manualmodeon"]}
+T9 flag, repo disables bypass | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true, "mode": ["automodeon", "bypasspermissionsmodewasdisabled", "disabledby"]}
+T11 plan mode, bypass not available | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": [], "finished": false, "mode": ["planmodeon"]}
+S1 flag, sandbox on, retry outside | {"hook": true, "mcp": "-", "tool": false, "outside": [false, true], "asked": [], "finished": true, "mode": ["bypasspermissionson"]}
+S2 as S1, retry turned off | {"hook": true, "mcp": "-", "tool": false, "outside": [false, false], "asked": [], "finished": true, "mode": ["bypasspermissionson"]}
+T12 flag, bypass disabled in USER settings | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true, "mode": ["automodeon", "bypasspermissionsmodewasdisabled", "disabledby"]}
+T13 flag, repo disables bypass + defaultMode default | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": ["tool prompt"], "finished": false, "mode": ["manualmodeon", "bypasspermissionsmodewasdisabled", "disabledby"]}
+T14 no flag, no settings | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true, "mode": ["automodeon"]}
+T15 flag, repo disables bypass, npm test | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": [], "finished": false, "mode": ["automodeon", "bypasspermissionsmodewasdisabled", "disabledby"]}

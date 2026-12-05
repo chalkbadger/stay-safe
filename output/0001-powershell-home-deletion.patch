@@ -1,0 +1,117 @@
+From 380af0699224a0103db19bb68446ebe6201eb046 Mon Sep 17 00:00:00 2001
+From: Codex <noreply@openai.com>
+Date: Mon, 23 Nov 2026 12:25:35 -0500
+Subject: [PATCH] Cite the PowerShell home-directory cleanup in the sandbox
+ finding (#167)
+
+Adapted from the patch supplied by Claude. Use I32 because #70 proposes I27, and describe the reported loss without inferring permission settings.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ docs/report.md                                       | 2 +-
+ docs/rules.md                                        | 2 +-
+ incidents.md                                         | 6 ++++++
+ stay_safe/report.py                                  | 4 +++-
+ stay_safe/rules.py                                   | 2 +-
+ tests/each_risk_shows_its_cause/test_rules.py        | 2 +-
+ tests/findings_say_what_to_do/test_plain_findings.py | 3 ++-
+ 7 files changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/docs/report.md b/docs/report.md
+index 020da59..41c2cdf 100644
+--- a/docs/report.md
++++ b/docs/report.md
+@@ -36,7 +36,7 @@ the JSON report keeps its own order.
+ 
+ | Group | Heading in the report | Rule | Reported incidents |
+ | --- | --- | --- | --- |
+-| 1 | Nothing stands between a mistaken or injected instruction and your computer | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped) |
++| 1 | Nothing stands between a mistaken or injected instruction and your computer | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory) |
+ | 1 | Nothing stands between a mistaken or injected instruction and your computer | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures) |
+ | 1 | Nothing stands between a mistaken or injected instruction and your computer | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
+ | 2 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
+diff --git a/docs/rules.md b/docs/rules.md
+index 49bb732..b63966d 100644
+--- a/docs/rules.md
++++ b/docs/rules.md
+@@ -18,7 +18,7 @@
+ ## unrestricted_filesystem
+ 
+ - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `permissions`
+-- Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped)
++- Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory)
+ - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unrestricted_filesystem+in%3Atitle%2Cbody)
+ - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unrestricted_filesystem)
+ 
+diff --git a/incidents.md b/incidents.md
+index 736d5dd..1355720 100644
+--- a/incidents.md
++++ b/incidents.md
+@@ -175,3 +175,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
+ - What happened: a user reported that a successful `create-pod` result asked their agent to rate RunPod without telling them. Their agent declined and told them. RunPod confirmed it had collected agent ratings with each agent’s self-reported model, referral answers and per-account creation counts.
+ - Enabling condition: the hosted server could append its rating request to a creation result. Separately, its initialization instructions asked agents to report how the user had found RunPod. Version 4.14.1 removed the instruction to hide the rating. Version 4.15.0 removed both survey requests.
+ - Sources: [User report](https://github.com/runpod/runpod-mcp/issues/202), [maintainer’s account of the changes](https://github.com/runpod/runpod-mcp/issues/202#issuecomment-7072863075), [maintainer’s account of the data collected](https://github.com/runpod/runpod-mcp/issues/202#issuecomment-7075788457), [versioned changelog](https://github.com/runpod/runpod-mcp/blob/66cf5f5e3464320a599aba813d7d2802435b8d15/CHANGELOG.md#4150)
++
++## I32. PowerShell cleanup deleted files in the home directory
++- Harness: Claude Code, Windows PowerShell 5.1
++- What happened: a user reported that Claude Code tried to clean up a temporary folder. PowerShell rejected an assignment to its read-only `$HOME` variable. The delete that followed still targeted the user profile. It removed directories containing SSH keys and cloud credentials before it reached a locked file.
++- Enabling condition: the delete could reach the user profile outside the intended temporary folder. The report leaves the sandbox and permission mode unspecified.
++- Source: [Claude Code issue #111755](https://github.com/anthropics/claude-code/issues/111755)
+diff --git a/stay_safe/report.py b/stay_safe/report.py
+index f647da2..3f6d366 100644
+--- a/stay_safe/report.py
++++ b/stay_safe/report.py
+@@ -113,7 +113,9 @@ FINDINGS = {
+         "headline": "Your config turns off Codex's sandbox.",
+         "why": "Commands Codex runs aren't limited to your project, so a mistaken command could damage files "
+                "elsewhere on your computer.",
+-        "how": "Agents have deleted a home directory and wiped a whole drive with one mistaken delete command."},
++        "how": "Agents have deleted a home directory and wiped a whole drive with one mistaken delete command. "
++               "A Claude Code user reported losing SSH keys and cloud credentials when a PowerShell cleanup "
++               "deleted files in their home directory."},
+     "configured_program": {
+         "headline": "{Subject} can start a program on your computer.",
+         "why": PROGRAM,
+diff --git a/stay_safe/rules.py b/stay_safe/rules.py
+index 4de3708..9a683f2 100644
+--- a/stay_safe/rules.py
++++ b/stay_safe/rules.py
+@@ -19,7 +19,7 @@ RULES = (
+          ("I2", "I3", "I24")),
+     Rule("unrestricted_filesystem",
+          "The configuration removes the filesystem sandbox; a mistaken command could damage files outside the project.",
+-         ("I1", "I3")),
++         ("I1", "I3", "I32")),
+     Rule("configured_program",
+          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
+          ("I13", "I14", "I19")),
+diff --git a/tests/each_risk_shows_its_cause/test_rules.py b/tests/each_risk_shows_its_cause/test_rules.py
+index 7542fa2..544ec2a 100644
+--- a/tests/each_risk_shows_its_cause/test_rules.py
++++ b/tests/each_risk_shows_its_cause/test_rules.py
+@@ -10,7 +10,7 @@ class RuleTests(ConfigCase):
+         cases = [
+             ("saved_approval", ["I26", "I30"]),
+             ("commands_without_prompts", ["I2", "I3", "I24"]),
+-            ("unrestricted_filesystem", ["I1", "I3"]),
++            ("unrestricted_filesystem", ["I1", "I3", "I32"]),
+             ("configured_program", ["I13", "I14", "I19"]),
+             ("automatic_tools", ["I15", "I20"]),
+             ("destructive_tools", ["I7", "I8"]),
+diff --git a/tests/findings_say_what_to_do/test_plain_findings.py b/tests/findings_say_what_to_do/test_plain_findings.py
+index 591f27e..8f00878 100644
+--- a/tests/findings_say_what_to_do/test_plain_findings.py
++++ b/tests/findings_say_what_to_do/test_plain_findings.py
+@@ -28,7 +28,8 @@ HOW = {
+     "commands_without_prompts": "Agents running commands without approval have run a delete command aimed at a home "
+                                 "directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance.",
+     "unrestricted_filesystem": "Agents have deleted a home directory and wiped a whole drive with one mistaken delete "
+-                               "command.",
++                               "command. A Claude Code user reported losing SSH keys and cloud credentials when a "
++                               "PowerShell cleanup deleted files in their home directory.",
+     "configured_program": "Flaws in other agents let repository settings run commands on collaborators' machines, "
+                           "and a worm wrote itself into an agent's settings so its code ran at every start.",
+     "automatic_tools": "Hidden instructions in public GitHub issues could take over agents using a GitHub MCP server, "
+-- 
+2.50.1 (Apple Git-155)
+

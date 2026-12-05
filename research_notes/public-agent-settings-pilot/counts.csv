@@ -1,0 +1,290 @@
+measure,repos_first_100,repos_first_1000,repos_100_with_settings,files_111_with_setting
+Claude mode/acceptEdits,0,1,1,1
+Claude mode/default,0,1,1,1
+Claude mode/omitted,7,65,92,93
+Claude mode/plan,0,1,1,1
+Codex approval_policy/never,0,1,1,1
+Codex approval_policy/omitted,2,11,14,14
+Codex sandbox_mode/danger-full-access,0,1,1,1
+Codex sandbox_mode/omitted,2,11,14,14
+agent/claude,7,68,95,96
+agent/codex,2,12,15,15
+all,9,73,100,111
+allowed tool/Bash,4,22,29,29
+allowed tool/Edit,1,3,4,4
+allowed tool/Glob,0,1,1,1
+allowed tool/Grep,0,1,1,1
+allowed tool/MCP,0,6,7,7
+allowed tool/NotebookEdit,0,2,2,2
+allowed tool/Read,1,3,4,4
+allowed tool/Skill,2,5,5,5
+allowed tool/WebFetch,1,6,8,8
+allowed tool/WebSearch,1,6,8,8
+allowed tool/Write,0,2,2,2
+command family/dotnet build,0,1,1,1
+command family/dotnet restore,0,1,1,1
+command family/dotnet run,0,1,1,1
+command family/dotnet test,0,1,1,1
+command family/gh run,0,4,4,4
+command family/git add,1,4,5,5
+command family/git branch,0,4,4,4
+command family/git checkout,0,3,4,4
+command family/git commit,1,3,3,3
+command family/git describe,0,1,1,1
+command family/git diff,1,5,6,6
+command family/git fetch,0,1,1,1
+command family/git log,2,7,10,10
+command family/git ls-files,0,1,1,1
+command family/git merge,0,1,1,1
+command family/git pull,0,1,1,1
+command family/git push,0,1,1,1
+command family/git rebase,0,1,1,1
+command family/git remote,0,2,2,2
+command family/git reset,0,1,2,2
+command family/git restore,0,1,1,1
+command family/git rev-parse,1,3,3,3
+command family/git show,2,5,6,6
+command family/git status,0,5,7,7
+command family/git tag,0,1,1,1
+command family/go build,0,1,1,1
+command family/go fmt,0,1,1,1
+command family/go run,0,1,1,1
+command family/go test,0,1,1,1
+command family/npm --version,0,0,1,1
+command family/npm ci,0,1,1,1
+command family/npm install,0,1,1,1
+command family/npm run,1,3,4,4
+command family/npm test,1,2,2,2
+command family/pip install,0,1,1,1
+command family/pnpm --version,0,1,1,1
+command family/pnpm build,1,2,2,2
+command family/pnpm commit,0,0,1,1
+command family/pnpm format,0,0,1,1
+command family/pnpm install,0,2,2,2
+command family/pnpm lint,1,3,4,4
+command family/pnpm list,0,2,2,2
+command family/pnpm run,0,1,1,1
+command family/pnpm test,1,4,5,5
+command family/pnpm view,0,1,1,1
+command family/python -m,0,2,3,3
+command family/ruff check,0,1,1,1
+command family/ruff format,0,1,1,1
+command family/uv run,0,1,2,2
+command family/yarn build,1,1,1,1
+command family/yarn lint,1,1,1,1
+command family/yarn test,1,1,1,1
+declaration/bash,4,22,29,29
+declaration/bash all,0,2,2,2
+declaration/bash with competing,1,8,8,8
+declaration/broad with competing,0,1,1,1
+declaration/competing,1,17,18,18
+declaration/nonempty allow,4,24,32,32
+declared program/statusLine,0,4,5,5
+declared program/stdio MCP,0,4,5,5
+event/any/ConfigChange,0,1,1,1
+event/any/CwdChanged,0,1,1,1
+event/any/Elicitation,0,1,1,1
+event/any/ElicitationResult,0,1,1,1
+event/any/FileChanged,0,1,1,1
+event/any/InstructionsLoaded,0,1,1,1
+event/any/MessageDisplay,0,1,1,1
+event/any/Notification,0,2,2,2
+event/any/PermissionDenied,0,1,1,1
+event/any/PermissionRequest,0,1,1,1
+event/any/PostCompact,0,1,1,1
+event/any/PostToolBatch,0,1,1,1
+event/any/PostToolUse,1,20,27,29
+event/any/PostToolUseFailure,0,1,1,1
+event/any/PreCompact,0,4,4,4
+event/any/PreToolUse,0,14,20,21
+event/any/SessionEnd,0,5,5,5
+event/any/SessionStart,2,21,27,27
+event/any/Setup,0,1,1,1
+event/any/Stop,0,12,15,15
+event/any/StopFailure,0,2,2,2
+event/any/SubagentStart,0,4,5,5
+event/any/SubagentStop,0,4,4,4
+event/any/TaskCompleted,0,1,1,1
+event/any/TaskCreated,0,1,1,1
+event/any/TeammateIdle,0,1,1,1
+event/any/UserPromptExpansion,0,1,1,1
+event/any/UserPromptSubmit,0,4,6,6
+event/any/WorktreeCreate,0,2,2,2
+event/any/WorktreeRemove,0,1,1,1
+event/claude/ConfigChange,0,1,1,1
+event/claude/CwdChanged,0,1,1,1
+event/claude/Elicitation,0,1,1,1
+event/claude/ElicitationResult,0,1,1,1
+event/claude/FileChanged,0,1,1,1
+event/claude/InstructionsLoaded,0,1,1,1
+event/claude/MessageDisplay,0,1,1,1
+event/claude/Notification,0,2,2,2
+event/claude/PermissionDenied,0,1,1,1
+event/claude/PermissionRequest,0,1,1,1
+event/claude/PostCompact,0,1,1,1
+event/claude/PostToolBatch,0,1,1,1
+event/claude/PostToolUse,1,20,27,27
+event/claude/PostToolUseFailure,0,1,1,1
+event/claude/PreCompact,0,4,4,4
+event/claude/PreToolUse,0,14,20,20
+event/claude/SessionEnd,0,5,5,5
+event/claude/SessionStart,2,21,27,27
+event/claude/Setup,0,1,1,1
+event/claude/Stop,0,12,15,15
+event/claude/StopFailure,0,2,2,2
+event/claude/SubagentStart,0,4,5,5
+event/claude/SubagentStop,0,4,4,4
+event/claude/TaskCompleted,0,1,1,1
+event/claude/TaskCreated,0,1,1,1
+event/claude/TeammateIdle,0,1,1,1
+event/claude/UserPromptExpansion,0,1,1,1
+event/claude/UserPromptSubmit,0,4,6,6
+event/claude/WorktreeCreate,0,2,2,2
+event/claude/WorktreeRemove,0,1,1,1
+event/codex/PostToolUse,0,1,2,2
+event/codex/PreToolUse,0,0,1,1
+field/enableAllProjectMcpServers,0,6,7,7
+field/enabledMcpjsonServers,0,6,6,6
+field/enabledPlugins,2,9,14,14
+field/env,0,6,9,9
+field/extraKnownMarketplaces,2,7,8,8
+field/worktree,0,2,2,2
+file-status/0,0,1,1,1
+file-status/2,9,73,100,110
+file/.claude/settings.json,6,65,91,91
+file/.claude/settings.local.json,1,4,5,5
+file/.codex/config.toml,2,12,15,15
+gap/absent Claude mode,7,65,92,93
+gap/absent Codex approval policy,2,11,14,14
+gap/absent Codex sandbox mode,2,11,14,14
+gap/allow outside coverage,4,15,18,18
+gap/any,9,73,100,110
+gap/competing rules,1,17,17,17
+gap/only absent mode or policy,1,27,43,43
+gap/outside coverage,8,40,52,56
+hook group/matcher set,2,29,40,42
+hook group/no matcher,1,23,30,30
+hook wording/formatter or linter named,0,1,1,1
+hook wording/project path referenced,2,29,41,41
+program word/bash,0,1,1,1
+program word/cat,1,4,6,6
+program word/cd,0,1,2,2
+program word/chmod,0,1,1,1
+program word/cp,0,1,1,1
+program word/curl,0,1,1,1
+program word/docker,0,1,1,1
+program word/dotnet,0,1,1,1
+program word/echo,1,2,2,2
+program word/find,0,2,3,3
+program word/gh,0,7,10,10
+program word/git,2,11,15,15
+program word/go,0,1,1,1
+program word/grep,1,4,6,6
+program word/ls,2,6,7,7
+program word/make,0,1,1,1
+program word/mkdir,1,2,3,3
+program word/mv,0,1,1,1
+program word/node,0,4,5,5
+program word/npm,1,4,5,5
+program word/npx,0,3,6,6
+program word/other,2,11,16,16
+program word/pip,0,1,1,1
+program word/pnpm,1,5,7,7
+program word/python,0,4,5,5
+program word/python3,0,4,5,5
+program word/rg,0,1,2,2
+program word/rm,0,1,1,1
+program word/ruff,0,1,1,1
+program word/uv,0,1,2,2
+program word/yarn,1,2,2,2
+program/claude/hook,3,39,54,54
+program/claude/statusLine,0,4,5,5
+program/codex/hook,0,1,2,2
+program/codex/stdio MCP,0,4,5,5
+program/hook,3,39,54,56
+program/statusLine,0,4,5,5
+program/stdio MCP,0,4,5,5
+raw event/claude/ConfigChange,0,1,1,1
+raw event/claude/CwdChanged,0,1,1,1
+raw event/claude/Elicitation,0,1,1,1
+raw event/claude/ElicitationResult,0,1,1,1
+raw event/claude/FileChanged,0,1,1,1
+raw event/claude/InstructionsLoaded,0,1,1,1
+raw event/claude/MessageDisplay,0,1,1,1
+raw event/claude/Notification,0,2,2,2
+raw event/claude/PermissionDenied,0,1,1,1
+raw event/claude/PermissionRequest,0,1,1,1
+raw event/claude/PostCompact,0,1,1,1
+raw event/claude/PostToolBatch,0,1,1,1
+raw event/claude/PostToolUse,1,20,27,27
+raw event/claude/PostToolUseFailure,0,1,1,1
+raw event/claude/PreCompact,0,4,4,4
+raw event/claude/PreToolUse,0,14,20,20
+raw event/claude/SessionEnd,0,5,5,5
+raw event/claude/SessionStart,2,21,27,27
+raw event/claude/Setup,0,1,1,1
+raw event/claude/Stop,0,12,15,15
+raw event/claude/StopFailure,0,2,2,2
+raw event/claude/SubagentStart,0,4,5,5
+raw event/claude/SubagentStop,0,4,4,4
+raw event/claude/TaskCompleted,0,1,1,1
+raw event/claude/TaskCreated,0,1,1,1
+raw event/claude/TeammateIdle,0,1,1,1
+raw event/claude/UserPromptExpansion,0,1,1,1
+raw event/claude/UserPromptSubmit,0,4,6,6
+raw event/claude/WorktreeCreate,0,2,2,2
+raw event/claude/WorktreeRemove,0,1,1,1
+raw event/codex/PostToolUse,0,1,2,2
+raw event/codex/PreToolUse,0,0,1,1
+raw/command hook,3,39,54,56
+scan/bash,4,22,29,29
+scan/bash all,0,2,2,2
+scan/codex/commands_without_prompts,0,1,1,1
+scan/codex/unrestricted_filesystem,0,1,1,1
+scan/configures program,3,41,57,61
+scan/webfetch,1,6,8,8
+scanner program/bash,0,1,1,1
+scanner program/chmod,0,1,1,1
+scanner program/cp,0,1,1,1
+scanner program/curl,0,1,1,1
+scanner program/docker,0,1,1,1
+scanner program/gh,0,7,10,10
+scanner program/git,2,11,15,15
+scanner program/go,0,1,1,1
+scanner program/make,0,1,1,1
+scanner program/mv,0,1,1,1
+scanner program/node,0,4,5,5
+scanner program/npm,1,4,5,5
+scanner program/npx,0,3,6,6
+scanner program/pip,0,1,1,1
+scanner program/pnpm,1,5,7,7
+scanner program/python,0,4,5,5
+scanner program/python3,0,4,5,5
+scanner program/rm,0,1,1,1
+scanner program/uv,0,1,2,2
+scanner program/yarn,1,2,2,2
+session filter/restricted group,1,7,8,8
+session filter/unrestricted group,1,16,22,22
+whole program/cat,1,4,6,6
+whole program/cd,0,1,2,2
+whole program/chmod,0,1,1,1
+whole program/cp,0,1,1,1
+whole program/curl,0,1,1,1
+whole program/echo,1,2,2,2
+whole program/find,0,2,3,3
+whole program/git,0,2,2,2
+whole program/grep,1,4,6,6
+whole program/ls,2,6,7,7
+whole program/make,0,1,1,1
+whole program/mkdir,0,1,2,2
+whole program/mv,0,1,1,1
+whole program/node,0,1,2,2
+whole program/npm,0,1,1,1
+whole program/npx,0,2,2,2
+whole program/python,0,1,1,1
+whole program/python3,0,1,2,2
+whole program/rg,0,1,2,2
+whole program/rm,0,1,1,1
+whole program/yarn,0,1,1,1
+Claude mode/bypassPermissions,0,0,0,0
+Claude mode/auto,0,0,0,0

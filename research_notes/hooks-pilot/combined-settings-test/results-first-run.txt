@@ -1,0 +1,25 @@
+M1 manual, trusted, .mcp.json | {"hook": false, "mcp": false, "tool": false, "outside": "-", "asked": ["mcp prompt"], "finished": false}
+M2 flag + warning accepted before, trusted | {"hook": true, "mcp": true, "tool": true, "outside": "-", "asked": [], "finished": true}
+M3 flag + warning accepted before, NEVER trusted | {"hook": false, "mcp": false, "tool": false, "outside": "-", "asked": ["trust prompt"], "finished": false}
+M4 flag, warning never accepted, trusted | {"hook": false, "mcp": false, "tool": false, "outside": "-", "asked": ["mcp prompt"], "finished": false}
+M5 user default bypass, trusted | {"hook": true, "mcp": true, "tool": true, "outside": "-", "asked": [], "finished": true}
+M6 as M2 + disabledMcpjsonServers | {"hook": true, "mcp": false, "tool": true, "outside": "-", "asked": [], "finished": true}
+M7 as M2 + --strict-mcp-config | {"hook": true, "mcp": false, "tool": true, "outside": "-", "asked": [], "finished": true}
+M8 user default bypass, repo defaultMode plan | {"hook": false, "mcp": false, "tool": false, "outside": "-", "asked": ["mcp prompt"], "finished": false}
+T1 manual, no rules | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": ["tool prompt"], "finished": false}
+T2 flag, no rules | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true}
+T3 flag, repo allow list only (ls) | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true}
+T4 flag, repo denies touch | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": [], "finished": true}
+T5 flag, repo asks for touch | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": ["tool prompt"], "finished": false}
+T6 flag, repo defaultMode plan | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true}
+T7 user default bypass, repo defaultMode plan | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": [], "finished": false}
+T8 user default bypass, repo defaultMode default | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": ["tool prompt"], "finished": false}
+T9 flag, repo disables bypass | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true}
+T10 plan mode + bypass available | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true}
+T11 plan mode, bypass not available | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": [], "finished": false}
+N1 manual, user allows npm test | {"hook": true, "mcp": "-", "tool": true, "outside": "-", "asked": [], "finished": true}
+N2 manual, npm test not allowed | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": ["tool prompt"], "finished": false}
+S1 flag, sandbox on, retry outside | {"hook": true, "mcp": "-", "tool": false, "outside": [true, true], "asked": [], "finished": true}
+S2 as S1, retry turned off | {"hook": true, "mcp": "-", "tool": false, "outside": [true, true], "asked": [], "finished": true}
+P1 parent trusted, plain subfolder | {"hook": true, "mcp": "-", "tool": false, "outside": "-", "asked": ["tool prompt"], "finished": false}
+P2 parent trusted, git clone inside | {"hook": false, "mcp": "-", "tool": false, "outside": "-", "asked": ["trust prompt"], "finished": false}

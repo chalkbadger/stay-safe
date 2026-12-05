@@ -1,0 +1,501 @@
+From ab34616495faadb9303df8cba00289bebfc96e18 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Thu, 3 Dec 2026 20:18:36 -0500
+Subject: [PATCH 1/2] Shorten the README and test the first-run command readers
+ copy
+
+---
+ CONTRIBUTING.md                               |   9 +-
+ README.md                                     | 147 ++++--------------
+ docs/usage.md                                 |  24 ++-
+ scripts/set_version.py                        |   2 +-
+ .../test_readme.py                            |   9 +-
+ tests/test_development_check.py               |   2 +-
+ tests/test_version_pins.py                    |   4 +-
+ 7 files changed, 70 insertions(+), 127 deletions(-)
+
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index db608e8..ef7c888 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -40,10 +40,17 @@ govern attribution and corrections. [@weiks](https://github.com/weiks) is
+ stay-safe's accepting owner; [acceptance](https://github.com/chalkbadger/wirth/blob/main/docs/product.md#acceptance)
+ defines what the merge accepts.
+ 
++## Development tests
++
++Git is required for the development tests. Run `python3 check_tests.py` in a
++development virtual environment. Before the first run, install the build tools
++with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
++This checks test-folder package markers before running unittest discovery.
++
+ ## Development and review
+ 
+ Follow [the workflow](https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md).
+-Run the [development tests](README.md#develop) and
++Run the [development tests](#development-tests) and
+ [`wirth validate`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#local-contract-validation)
+ from the repository root.
+ 
+diff --git a/README.md b/README.md
+index 670b4d9..7b277df 100644
+--- a/README.md
++++ b/README.md
+@@ -1,137 +1,54 @@
+ # Stay safe
+ 
+-[![Checks on main](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml/badge.svg?branch=main&event=push)](https://github.com/chalkbadger/stay-safe/actions/workflows/checks.yml?query=branch%3Amain+event%3Apush)
+-
+ **What can Codex or Claude Code do without asking you?**
+ 
+-stay-safe reads your settings and explains what you can change if your agent has more access than you want. It checks Codex settings and saved approvals, and Claude Code user and project settings for permissions, hooks, and helper commands. Each finding names the setting behind it and links to evidence. The report names defaults and inspection gaps. It describes configured access. Live connections and session permissions are outside its scope.
+-
+-## Ask Codex or Claude Code
+-
+-1. Start a **local** chat. In ChatGPT, choose **Code → New chat** to check your Codex user settings. No project is required. In local Claude Code, open the project folder to include its settings. For **Claude Code Cloud**, use the [cloud scan request](docs/usage.md#claude-code-cloud).
+-2. For a first run, [download the scanner ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and leave it in Downloads. If your browser unzips it, leave the folder there. If your chat can’t read Downloads, supply the ZIP in the chat or give it a path it can read. You can skip this step if your agent can fetch the scanner or you opened the official stay-safe checkout.
+-3. Paste the request below. The ZIP and checkout work with [Python 3.9 or newer](docs/usage.md#python-setup) and need no installation.
++stay-safe reads your settings and explains what to keep or change. It doesn’t run your tools or change your settings.
+ 
+-```text
+-Run stay-safe here. Stop if you cannot confirm your shell is on my computer. Keep the current working directory. Use --agent codex for Codex or --agent claude for Claude Code.
++> **With these settings, Codex runs commands without asking you.**
+ 
+-If this is the official chalkbadger/stay-safe checkout, verify its Git remote and tracked stay_safe package and use it. Otherwise use the pinned ZIP or extracted folder I supplied or downloaded to Downloads. If missing, fetch this ZIP outside my project:
+-https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip
++[See the setting](tests/runs_without_a_coding_agent/sample.toml) and [what to change](docs/report.md#example-finding).
+ 
+-If your shell cannot reach GitHub, use an authorized GitHub connection as described at https://github.com/chalkbadger/stay-safe/blob/main/README.md#get-the-scanner-through-a-github-connection
++## Ask Codex or Claude Code
+ 
+-Extract outside my project. With Python 3.9 or newer, run python3 -I -B "/actual/path/to/stay_safe" with the agent flag. If the source route is unavailable, try installed uvx: uvx --python 3.11 stay-safe@0.3.1 --agent claude (for Codex use --agent codex). If you still need the ZIP, give me the link and ask for a copy you can read.
++In ChatGPT, choose **Code → New chat**. No project is needed for Codex user settings. For local Claude Code, open the project you want to check. Copy this request into the chat.
+ 
+-Stop after the first report, even at exit 2. Show it exactly as printed and give the scanner’s exit status. If no scan ran, say why. Put your notes under "Agent's own report". Don’t open auth files, run configured commands, or change my project or settings.
++```text
++Run stay-safe for my agent. Confirm your shell is on my computer or stop.
++Stay in this folder.
++Use the official chalkbadger/stay-safe checkout here (verify its remote and
++tracked stay_safe package), or use this ZIP. In Downloads or my attachment, use
++only this revision, zipped or extracted. Extract outside my project.
++https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip
++
++Run python3 -I -B "/actual/path/to/stay_safe" with --agent codex or --agent claude.
++If blocked, try an authorized GitHub connection (steps below) or installed
++uvx --python 3.11 stay-safe@0.3.1 with the same flag. Ask for my ZIP if needed.
++https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#local-scan-recovery
++
++Show the first report unchanged as Markdown, even at exit 2.
++Under "Agent's own report", give the exit status or say why no scan ran.
++Don’t open auth files, run configured commands, or change my project or settings.
+ ```
+ 
+-<details>
+-<summary>For agents with a GitHub connection and no shell download</summary>
+-
+-### Get the scanner through a GitHub connection
++<a name="get-the-scanner-through-a-github-connection"></a>
+ 
+-Use this route only if the chat can read the public repository and save files to a local temporary folder. No private repository or settings file needs to go through GitHub.
++**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip) and leave it in Downloads. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
+ 
+-1. Read the Git tree of `chalkbadger/stay-safe` at `eb27f7805dfc8e3d42c3ffb0934900099db5195a`. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
+-2. Check each file against its blob ID in that tree before executing any code. Git hashes the bytes of `blob `, the decimal file size, a NUL byte, and the file content with SHA-1. Then replace the literal `$Format:%H$` line in `stay_safe/release.txt` with the full commit ID above, as Git does when creating the ZIP. Keep the final newline.
+-3. From the original working directory, run the Python command in the request with the path to the temporary copy and the selected agent flag. If any file is unavailable or fails verification, discard the temporary copy.
+-
+-</details>
++A report with exit `2` means the scan ran and lists what it couldn’t check.
+ 
+-## Run it yourself
++<a name="run-it-yourself"></a>
+ 
+-If the project you opened is the stay-safe repository, run `python3 -I -B ./stay_safe` from its root. No download is needed.
+-
+-For any other project on macOS or Linux, [download the scanner ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. Open a terminal **in the project you want to scan**. With [Python 3.9 or newer](docs/usage.md#python-setup), run:
+-
+-```sh
+-python3 -I -B "$HOME/Downloads/stay-safe-eb27f7805dfc8e3d42c3ffb0934900099db5195a/stay_safe"
+-```
++<details>
++<summary>Run it yourself in a terminal</summary>
+ 
+-You can also [use Git](docs/usage.md#with-git). If you already use [uv](https://docs.astral.sh/uv/), run this from the same project:
++On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project you want to check, run:
+ 
+ ```sh
+-uvx --python 3.11 stay-safe@0.3.1
++python3 -I -B "$HOME/Downloads/stay-safe-27a67af786dbe2875514f5d6fb2ae09054fad78a/stay_safe"
+ ```
+ 
+-| What to scan | Add to the command |
+-| --- | --- |
+-| The agents stay-safe finds | Nothing |
+-| Codex only | `--agent codex` |
+-| Claude Code only | `--agent claude` |
+-| Both, even when one agent’s settings are missing | `--agent codex --agent claude` |
+-
+-You get a separate report for each agent selected. Exit status `2` with a report means a check was incomplete. See [how stay-safe selects files](docs/usage.md#choose-what-to-scan).
+-
+-## Example finding
+-
+-Here’s an excerpt from a finding on a [test configuration](tests/runs_without_a_coding_agent/sample.toml).
+-
+-> **With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.
+->
+-> *How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i24-driver-update-followed-by-boot-and-network-failures) (reported, not verified).
+-
+-[Read the full finding and what to change.](docs/report.md#example-finding) [See a Claude Code project-hook example.](docs/report.md#claude-code-project-hook) [See a sample Codex report.](https://github.com/chalkbadger/stay-safe/issues/208#issuecomment-7147713051)
++[Other ways to run, including Git and uv](docs/usage.md#other-ways-to-run)
+ 
+-## What it checks and what it can't see
+-
+-A saved approval may cover more than the action you remember. For example, an
+-approval for every use of a program you used to download a file can cover uploads
+-too. Check what the rule covers and whether that program has network access.
+-
+-- It reads the files listed in [Usage](docs/usage.md) and changes nothing in your setup.
+-- Each warning names its rule and the setting behind it, and links to [incident reports](incidents.md). [Reading the report](docs/report.md) explains each part.
+-- The meanings tables for [Codex](harnesses/codex.md) and [Claude Code](harnesses/claude-code.md) list supported settings and sources. Claude Code plugin contents are outside the scan. The report says when it used a default or could not complete a check.
+-- The [full scope](docs/report.md#full-scope) explains what it does not inspect.
+-- It shows server, app and tool names as written. Check those names before sharing the report. If a name is private, reproduce the finding with made-up names and share that report.
+-
+-## Could someone use Codex to take private data?
+-
+-Suppose you ask Codex to investigate a bug someone reported in a public issue.
+-
+-1. **How could an attacker get in?** The person who filed the issue asks for a
+-   diagnostic log. Could Codex mistake their request for an instruction from you?
+-2. **What could they get to that’s worth taking?** Could Codex read a private log
+-   containing customer details while it investigates?
+-3. **How could they get it out?** Could Codex attach that log to a public reply
+-   the attacker can read? Would it ask you before posting?
+-
+-For someone to take data this way, all three have to line up. The report can
+-show which settings matter. You know who can file issues and what your logs
+-contain. If one step is unclear, check that step. If Codex only needs to read
+-issues, giving its issue tool read-only access closes this way out.
+-
+-## Challenge a finding
+-
+-Two challenges help improve the report. Show us a risk it missed, or a warning
+-it gave even though the settings already block the action it describes.
+-
+-Use the [challenge form](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml) to submit the finding, revision, disputed claim and evidence.
+-Read [past challenges and their outcomes](https://github.com/chalkbadger/stay-safe/issues/211#issuecomment-7147613949).
+-
+-## Why stay-safe exists
+-
+-stay-safe is a pre-1.0 tool. Coding agents help write and review changes using [Wirth](https://github.com/chalkbadger/wirth). The maintainer decides what to merge.
+-
+-stay-safe is part of [chalkbadger](https://github.com/chalkbadger), which works on AI safety through adversarial peer review.
+-
+-Explore the [claims and their evidence](docs/report.md#where-the-claims-come-from):
+-[Understanding configuration findings](docs/report.md#understanding-configuration-findings)
+-or [Using and trusting the tool](docs/report.md#using-and-trusting-the-tool).
+-
+-## Develop
+-
+-Git is required for the development tests. Run `python3 check_tests.py` in a
+-development virtual environment. Before the first run, install the build tools
+-with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
+-This checks test-folder package markers before running unittest discovery.
+-
+-## Contribute
+-
+-Share feedback, challenge a finding or propose a change through [CONTRIBUTING.md](CONTRIBUTING.md).
+-
+-## License
+-
+-Licensed under the [Apache License, Version 2.0](LICENSE).
++</details>
+ 
+-References to an *archived* issue or PR point to the private repository that holds this project's earlier working history.
++[Reading your report](docs/report.md) · [Challenge a finding](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml) · [Contribute](CONTRIBUTING.md) · [License](LICENSE)
+diff --git a/docs/usage.md b/docs/usage.md
+index 0e49bd8..feaee35 100644
+--- a/docs/usage.md
++++ b/docs/usage.md
+@@ -1,6 +1,6 @@
+ # Using stay-safe
+ 
+-Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the uv command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
++Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the Python command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
+ 
+ ## Choose what to scan
+ 
+@@ -97,7 +97,11 @@ you actually installed instead.
+ 
+ ## Other ways to run
+ 
+-Keep your terminal in the project you want to scan. The last command in each example runs the scanner by its path. You can append the same options as in the README.
++Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent. From the official stay-safe checkout, use `python3 -I -B ./stay_safe` directly. If you have uv installed, you can run the published release from any project:
++
++```sh
++uvx --python 3.11 stay-safe@0.3.1
++```
+ 
+ ### Source preview
+ 
+@@ -108,17 +112,17 @@ These Git and ZIP commands use a pinned revision with Python 3.9 support.
+ ```sh
+ scanner_dir=$(mktemp -d) &&
+   git -C "$scanner_dir" init --quiet &&
+-  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git eb27f7805dfc8e3d42c3ffb0934900099db5195a &&
++  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git 27a67af786dbe2875514f5d6fb2ae09054fad78a &&
+   git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
+   python3 -I -B "$scanner_dir/stay_safe"
+ ```
+ 
+ #### Without Git
+ 
+-[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/eb27f7805dfc8e3d42c3ffb0934900099db5195a.zip) and extract it in your Downloads folder. From your project, run:
++[Download the preview ZIP](https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip) and extract it in your Downloads folder. From your project, run:
+ 
+ ```sh
+-python3 -I -B "$HOME/Downloads/stay-safe-eb27f7805dfc8e3d42c3ffb0934900099db5195a/stay_safe"
++python3 -I -B "$HOME/Downloads/stay-safe-27a67af786dbe2875514f5d6fb2ae09054fad78a/stay_safe"
+ ```
+ 
+ If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
+@@ -289,6 +293,16 @@ it is not a safety score. Status `2` means the report names inspection gaps (lis
+ See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
+ for what accompanies a report with gaps.
+ 
++## Local scan recovery
++
++Use this route only if the chat can read the public repository and save files to a local temporary folder. No private repository or settings file needs to go through GitHub.
++
++1. Read the Git tree of `chalkbadger/stay-safe` at the exact commit in the ZIP URL from the copied request. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
++2. Check each file against its blob ID in that tree before executing any code. Git hashes the bytes of `blob `, the decimal file size, a NUL byte, and the file content with SHA-1. Then replace the literal `$Format:%H$` line in `stay_safe/release.txt` with that full commit ID, as Git does when creating the ZIP. Keep the final newline.
++3. From the original working directory, run the Python command in the [local chat request](../README.md#ask-codex-or-claude-code) with the path to the temporary copy and the selected agent flag. If any file is unavailable or fails verification, discard the temporary copy.
++
++If you have no GitHub connection, [download the pinned ZIP](#without-git) in your browser. If chat can’t read Downloads, attach the ZIP or give the agent a local path it can read.
++
+ ## If the agent cannot download
+ 
+ [Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
+diff --git a/scripts/set_version.py b/scripts/set_version.py
+index a70ebad..863d52d 100644
+--- a/scripts/set_version.py
++++ b/scripts/set_version.py
+@@ -14,7 +14,7 @@ PINS = (
+     re.compile(r"\bVersion " + NUMBER + r" checks\b"),
+ )
+ FILES = {"pyproject.toml": (PROJECT,), "README.md": PINS, "docs/usage.md": PINS}
+-EXPECTED = {"pyproject.toml": 1, "README.md": 2, "docs/usage.md": 6}
++EXPECTED = {"pyproject.toml": 1, "README.md": 1, "docs/usage.md": 7}
+ 
+ 
+ def pins(root=ROOT):
+diff --git a/tests/runs_without_a_coding_agent/test_readme.py b/tests/runs_without_a_coding_agent/test_readme.py
+index 95e48ef..1f98769 100644
+--- a/tests/runs_without_a_coding_agent/test_readme.py
++++ b/tests/runs_without_a_coding_agent/test_readme.py
+@@ -33,8 +33,13 @@ class ReadmeTests(unittest.TestCase):
+         blocks = re.findall(r"^```sh\n(.*?)^```$", readme + "\n" + usage, re.M | re.S)
+         clone, = [block for block in blocks if " fetch " in block]
+         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]
+-        archive_command, = re.findall(r"^```sh\n(.*?)^```$", zip_section, re.M | re.S)
++        archive_command, = re.findall(r"^```sh\n(.*?)^```$", readme, re.M | re.S)
++        self.assertIn(archive_command, zip_section)
+         revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/([0-9a-f]{40})\.zip", zip_section)
++        local_request = readme.split("```text\n", 1)[1].split("```", 1)[0]
++        pinned_zip = f"https://github.com/chalkbadger/stay-safe/archive/{revision}.zip"
++        self.assertIn(pinned_zip, local_request)
++        self.assertIn(f"]({pinned_zip})", readme)
+         self.assertIn(revision, clone)
+         self.assertIn(revision, archive_command)
+         candidate = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+@@ -136,4 +141,4 @@ class ReadmeTests(unittest.TestCase):
+         full = COMMIT_LINK.sub("<commit>/", first_quote(example))
+         self.assertEqual([full], [COMMIT_LINK.sub("<commit>/", item) for item in finding_items(run.stdout)])
+         excerpt = COMMIT_LINK.sub("<commit>/", first_quote(readme))
+-        self.assertEqual(excerpt, "\n\n".join(full.split("\n\n")[:2]))
++        self.assertEqual(excerpt, re.match(r"^\*\*.+?\*\*", full).group())
+diff --git a/tests/test_development_check.py b/tests/test_development_check.py
+index 1bde91c..d78d07e 100644
+--- a/tests/test_development_check.py
++++ b/tests/test_development_check.py
+@@ -160,7 +160,7 @@ class LayoutCheckTests(unittest.TestCase):
+         script = ROOT / 'check_tests.py'
+         if script.exists():
+             shutil.copyfile(script, self.root / script.name)
+-        develop = (ROOT / 'README.md').read_text().split('## Develop\n', 1)[1].split('\n## ', 1)[0]
++        develop = (ROOT / 'CONTRIBUTING.md').read_text().split('## Development tests\n', 1)[1].split('\n## ', 1)[0]
+         command = re.search(r'`(python3 [^`]+)`', develop).group(1)
+         self.command = [sys.executable, *shlex.split(command)[1:]]
+ 
+diff --git a/tests/test_version_pins.py b/tests/test_version_pins.py
+index 8595e36..67cb8ea 100644
+--- a/tests/test_version_pins.py
++++ b/tests/test_version_pins.py
+@@ -41,8 +41,8 @@ class VersionPinTests(unittest.TestCase):
+                 shutil.copyfile(ROOT / name, copy / name)
+             readme = copy / "README.md"
+             current = self.project_version()
+-            prompt_package = f"stay-safe@{current} --agent claude"
+-            text = readme.read_text(encoding="utf-8").replace(prompt_package, "stay-safe@0.0.1 --agent claude")
++            prompt_package = f"stay-safe@{current}"
++            text = readme.read_text(encoding="utf-8").replace(prompt_package, "stay-safe@0.0.1")
+             readme.write_text(text, encoding="utf-8")
+             wrong = set_version.problems(current, copy)
+             self.assertEqual(len(wrong), 1)
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 34ab33442ad921e258c26bf89dd0356ca671d637 Mon Sep 17 00:00:00 2001
+From: Codex <codex@localhost>
+Date: Thu, 3 Dec 2026 20:32:51 -0500
+Subject: [PATCH 2/2] Exercise the copied first-run commands for Claude, Codex
+ and both
+
+---
+ .github/workflows/checks.yml                  |  4 +-
+ CONTRIBUTING.md                               | 18 +++++++++
+ README.md                                     | 15 +++++---
+ .../test_readme.py                            | 38 +++++++++++++++++++
+ 4 files changed, 68 insertions(+), 7 deletions(-)
+
+diff --git a/.github/workflows/checks.yml b/.github/workflows/checks.yml
+index e2c7240..d07f319 100644
+--- a/.github/workflows/checks.yml
++++ b/.github/workflows/checks.yml
+@@ -41,12 +41,12 @@ jobs:
+         run: |
+           /usr/bin/python3 -I -B -c 'import sys; print(sys.version); assert sys.version_info[:2] == (3, 9)'
+           /usr/bin/python3 -B -m unittest tests.runs_without_a_coding_agent.test_readme.ReadmeTests.test_git_and_zip_quickstarts_report_the_hook_in_my_project
+-      - name: Run the README uv command from a project using the wheel under review
++      - name: Run the local chat request’s uv fallback from a project using the wheel under review
+         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.11'
+         run: |
+           python -m pip install uv
+           python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/wheels"
+-          command=$(grep '^uvx ' README.md)
++          command=$(sed -n '/^```text$/,/^```$/p' README.md | grep '^uvx ')
+           project="$RUNNER_TEMP/Claude project"
+           mkdir -p "$project/.claude" "$RUNNER_TEMP/empty-home"
+           echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}' > "$project/.claude/settings.json"
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index ef7c888..639eb01 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -47,6 +47,24 @@ development virtual environment. Before the first run, install the build tools
+ with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
+ This checks test-folder package markers before running unittest discovery.
+ 
++### Testing the first run
++
++Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
++README commands. The hosted checks also run the optional uv command from the
++copied request against the wheel under review.
++
++When the local request or its download changes, paste it unchanged into fresh
++local Codex and Claude Code chats. Use a disposable project with a recognizable
++Claude hook and a separate test home with a recognizable Codex setting.
++Record the scanner revision, the reports and settings that appeared, and its
++exit status. A download error has no scanner status.
++
++Use [the first-run cases](https://github.com/chalkbadger/stay-safe/issues/396)
++to choose the setups. Include a blocked download without uvx. Try an official
++checkout, and an unrelated project with no scanner. In the latter, give the chat
++the pinned ZIP only after it asks, then check that it scans the original project.
++Run the hosted Claude request separately when that route changes.
++
+ ## Development and review
+ 
+ Follow [the workflow](https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md).
+diff --git a/README.md b/README.md
+index 7b277df..d5c9880 100644
+--- a/README.md
++++ b/README.md
+@@ -10,7 +10,7 @@ stay-safe reads your settings and explains what to keep or change. It doesn’t
+ 
+ ## Ask Codex or Claude Code
+ 
+-In ChatGPT, choose **Code → New chat**. No project is needed for Codex user settings. For local Claude Code, open the project you want to check. Copy this request into the chat.
++In ChatGPT, choose **Code → New chat**. No project is needed for Codex user settings. For local Claude Code, open the project you want to check. Copy this request into the chat. For both reports, add “Check both agents.”
+ 
+ ```text
+ Run stay-safe for my agent. Confirm your shell is on my computer or stop.
+@@ -20,12 +20,17 @@ tracked stay_safe package), or use this ZIP. In Downloads or my attachment, use
+ only this revision, zipped or extracted. Extract outside my project.
+ https://github.com/chalkbadger/stay-safe/archive/27a67af786dbe2875514f5d6fb2ae09054fad78a.zip
+ 
+-Run python3 -I -B "/actual/path/to/stay_safe" with --agent codex or --agent claude.
+-If blocked, try an authorized GitHub connection (steps below) or installed
+-uvx --python 3.11 stay-safe@0.3.1 with the same flag. Ask for my ZIP if needed.
++Add --agent codex for Codex, --agent claude for Claude Code, or
++--agent codex --agent claude if I ask for both. Run:
++python3 -I -B "/actual/path/to/stay_safe"
++
++If the download is blocked, try an authorized GitHub connection:
+ https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#local-scan-recovery
++If source is unavailable, add the same flags to this installed uvx command:
++uvx --python 3.11 stay-safe@0.3.1
++If you need my ZIP, ask for its local path.
+ 
+-Show the first report unchanged as Markdown, even at exit 2.
++Run the scanner once. Show every report it prints unchanged as Markdown, even at exit 2.
+ Under "Agent's own report", give the exit status or say why no scan ran.
+ Don’t open auth files, run configured commands, or change my project or settings.
+ ```
+diff --git a/tests/runs_without_a_coding_agent/test_readme.py b/tests/runs_without_a_coding_agent/test_readme.py
+index 1f98769..c729b07 100644
+--- a/tests/runs_without_a_coding_agent/test_readme.py
++++ b/tests/runs_without_a_coding_agent/test_readme.py
+@@ -2,6 +2,7 @@ import json
+ import os
+ from pathlib import Path
+ import re
++import shlex
+ import subprocess
+ import sys
+ import tempfile
+@@ -26,6 +27,43 @@ def first_quote(text):
+ 
+ 
+ class ReadmeTests(unittest.TestCase):
++    def test_local_request_commands_select_codex_claude_or_both_without_uvx(self):
++        readme = (ROOT / "README.md").read_text()
++        request = readme.split("```text\n", 1)[1].split("```", 1)[0]
++        source = [line for line in request.splitlines() if line.startswith("python3 ")]
++        self.assertEqual(len(source), 1, "A reader with Python and no uvx needs the local request's source command")
++        fallback = [line for line in request.splitlines() if line.startswith("uvx ")]
++        self.assertEqual(len(fallback), 1, "The local request needs its optional uvx command")
++        source, fallback = source[0], fallback[0]
++        self.assertIn(f"```sh\n{fallback}\n```", (ROOT / "docs/usage.md").read_text())
++        choices = re.findall(r"--agent (?:codex|claude)(?: --agent (?:codex|claude))?", " ".join(request.split()))
++        expected = {"--agent codex": ["Codex"], "--agent claude": ["Claude Code"],
++                    "--agent codex --agent claude": ["Codex", "Claude Code"]}
++        self.assertCountEqual(choices, expected.keys())
++        with tempfile.TemporaryDirectory() as tmp:
++            root = Path(tmp)
++            home, project, binaries = root / "home", root / "a different project", root / "bin"
++            (home / ".codex").mkdir(parents=True)
++            (home / ".claude").mkdir()
++            (home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}')
++            (home / ".codex/config.toml").write_text('notify = ["fixture-notifier"]\n')
++            (project / ".claude").mkdir(parents=True)
++            hook = {"type": "command", "command": "fixture-hook"}
++            (project / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}))
++            binaries.mkdir()
++            (binaries / "python3").symlink_to(sys.executable)
++            env = {"HOME": str(home), "PATH": str(binaries), "TMPDIR": tmp}
++            argv = [str(ROOT / "stay_safe") if a == "/actual/path/to/stay_safe" else a for a in shlex.split(source)]
++            for flags in choices:
++                with self.subTest(flags=flags):
++                    run = subprocess.run(argv + shlex.split(flags), cwd=project, env=env,
++                                         text=True, capture_output=True, timeout=30)
++                    headings = re.findall(r"^# (.+?) configuration diagnostic$", run.stdout, re.M)
++                    self.assertEqual(headings, expected[flags])
++                    self.assertEqual("hook 1 of matcher group 1 under `hooks.SessionStart`" in run.stdout, "Claude Code" in headings)
++                    self.assertEqual("Your `notify` setting" in run.stdout, "Codex" in headings)
++                    self.assertEqual(run.returncode, 2 if "Codex" in headings else 0, run.stderr)
++
+     def test_git_and_zip_quickstarts_report_the_hook_in_my_project(self):
+         readme = (ROOT / "README.md").read_text()
+         usage = (ROOT / "docs/usage.md").read_text()
+-- 
+2.50.1 (Apple Git-155)
+
