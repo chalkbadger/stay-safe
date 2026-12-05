@@ -193,6 +193,22 @@ It inventories matching lines, not the structure of a Starlark program. A record
 first words equal its pattern ([matching][saved-match]), so a pattern with more words covers
 fewer commands.
 
+stay-safe checks the saved words for a few ways a command can store a credential:
+`--password apricot` or `--password=apricot`, an `Authorization: Bearer example` header in one word,
+and uppercase assignments such as `TOKEN=apricot` or `SERVICE_SECRET=apricot`. Assignment names must
+be `TOKEN` or `SECRET`, or end in `_TOKEN` or `_SECRET`. The header name and bearer scheme ignore
+case and the value follows [bearer-token syntax](https://www.rfc-editor.org/rfc/rfc6750#section-2.1).
+For the command `mysql`, the password must be attached: [`-papricot` or `--password=apricot`](https://dev.mysql.com/doc/refman/8.4/en/connection-options.html#option_general_password).
+A bare MySQL password option prompts, so the next word does not count. For `curl`, the two words
+[`-u reader:apricot`](https://curl.se/docs/manpage.html#-u) put the password after the first colon.
+These short options require that exact program name as the first saved word; paths, wrappers and
+other programs do not give `-p` or `-u` these meanings. Option checks stop at `--`. After a generic
+separate `--password`, a word starting with a dash is treated as another option.
+An empty value, a value containing a dollar sign or backtick, or a Windows-style `%NAME%` reference
+does not trigger a password or assignment warning. The scanner does not evaluate any of these words.
+Unrecognized forms can still hold credentials. The [fleet report](https://github.com/anthropics/claude-code/issues/113150)
+documents similar command arguments saved by Claude Code.
+
 A record's words are withheld, except an exact first-word match from this fixed
 list, shown as `program: <name>`:
 

@@ -3,13 +3,40 @@ import os
 import re
 import stat
 
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
+from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input
 
 
 RECORD = re.compile(r'prefix_rule\(pattern=(\[.*\]), decision="allow"\)')
+CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)")
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')
+
+
+def has_saved_credential(words):
+    program = words[0]
+    for index, word in enumerate(words):
+        if word == "--":
+            program = None
+        header, colon, body = word.partition(":")
+        if colon and header.lower() == "authorization" and BEARER.fullmatch(body.strip()):
+            return True
+        name, equals, value = word.partition("=")
+        if program == "mysql" and word.startswith("-p"):
+            value = word[2:]
+        elif program == "curl" and word == "-u" and index + 1 < len(words):
+            user, separator, value = words[index + 1].partition(":")
+            if not separator or not user:
+                continue
+        elif program and program != "mysql" and word == "--password" and index + 1 < len(words):
+            value = words[index + 1]
+            if value.startswith("-"):
+                continue
+        elif not equals or (not (program and name == "--password") and not CREDENTIAL_ASSIGNMENT.fullmatch(name)):
+            continue
+        if value and not any(c in value for c in "$`") and not re.fullmatch(r"%[A-Za-z_][A-Za-z_0-9]*%", value):
+            return True
+    return False
 
 
 def declaration(line):
@@ -59,7 +86,10 @@ def read_file(path, source, *, discovered=False):
         observations = [f'program: {name}' for name in PROGRAMS if name == pattern[0]] + [f'tokens: {len(pattern)}']
         if len(pattern) == 1:
             observations.append('broad: one-token prefix')
-        reader.add(['prefix_rule', str(index)], 'saved approval', observations, {'saved_approval': True})
+        facts = {'saved_approval': True}
+        if has_saved_credential(pattern):
+            facts['saved_credential'] = True
+        reader.add(['prefix_rule', str(index)], 'saved approval', observations, facts)
     return reader.entries, sorted(reader.gaps)
 
 
