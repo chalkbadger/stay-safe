@@ -131,7 +131,7 @@ class ReleaseTests(unittest.TestCase):
         for path in ("choices", "sequence", "single"):
             self.assertIn(f"Changed: `{path}`", codex_drift.render(report))
 
-    def test_missing_refs_files_and_invalid_inputs_fail_instead_of_returning_clean_results(self):
+    def test_missing_refs_files_and_invalid_inputs_fail_instead_of_returning_clean_results_renamed(self):
         for start, end in (("rust-v0.8.0", None), ("rust-v0.11.0", "rust-v0.9.0"),
                            ("rust-v0.9.0", "rust-v0.12.0"), ("main", None)):
             with self.subTest(start=start, end=end), self.assertRaises(ValueError):
