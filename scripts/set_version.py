@@ -9,14 +9,14 @@ VERSION = re.compile(NUMBER + r"\Z")
 PROJECT = re.compile(r'^version = "' + NUMBER + r'"$', re.MULTILINE)
 PINS = (
     re.compile(r"(?<!blob/)\bv" + NUMBER + r"\b"),
-    re.compile(r"\bstay-safe[-@/]" + NUMBER + r"\b"),
+    re.compile(r"\bstay-safe(?:[-@/]|==)" + NUMBER + r"\b"),
     re.compile(r"\bpublished " + NUMBER + r" package\b"),
     re.compile(r"\bVersion " + NUMBER + r" checks\b"),
 )
 GUIDE = re.compile(r"github\.com/chalkbadger/stay-safe/blob/v" + NUMBER +
                   r"/docs/(?:usage\.md#local-scan-recovery|claude-cloud-prompt\.txt)\b")
 FILES = {"pyproject.toml": (PROJECT,), "README.md": (*PINS, GUIDE), "docs/usage.md": (*PINS, GUIDE), "docs/claude-cloud-prompt.txt": PINS}
-EXPECTED = {"pyproject.toml": 1, "README.md": 4, "docs/usage.md": 5, "docs/claude-cloud-prompt.txt": 1}
+EXPECTED = {"pyproject.toml": 1, "README.md": 6, "docs/usage.md": 9, "docs/claude-cloud-prompt.txt": 1}
 
 
 def pins(root=ROOT):
