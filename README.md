@@ -31,7 +31,7 @@ Don’t open auth files, run configured commands, or change my project or settin
 
 **Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip) and reply in the same chat with its full path. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
 
-A report with exit `2` means the scan ran and lists what it couldn’t check.
+Exit `0` means the scan ran and read every setting it supports in your files. Exit `2` means the scan ran and the report lists what it couldn’t check. Exit `1` means no report was printed; read the error. See [exit status](docs/usage.md#exit-status).
 
 <a name="run-it-yourself"></a>
 
