@@ -27,7 +27,7 @@ def counts(source, total, interpreted, not_checked, not_recognized):
 
 
 def introduction(text):
-    return text.split("\n## ", 1)[0]
+    return text.split("\n\n## ", 1)[0]
 
 
 class TopLevelCountTests(ConfigCase, ReportRuns):
