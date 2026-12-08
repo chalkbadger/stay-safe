@@ -30,7 +30,8 @@ class McpJsonTests(ConfigCase):
         notice = run.stdout.split("## Claude Code not checked")[1].split("## Claude Code setup")[0]
         self.assertIn("**Not checked: `.mcp.json`.** This file can make Claude Code start programs or connect to "
                       "servers. `claude -p` can do that without asking, even in a folder you never trusted.", notice)
-        self.assertIn("Open the file and check each `command` and `url` before using Claude Code here.", notice)
+        self.assertIn("Open the file and check each `command` and its `args`, `url` and `headersHelper` before "
+                      "using Claude Code here.", notice)
 
     def test_default_run_names_an_mcp_json_only_project_without_opening_the_file(self):
         home = agent_home(self.root)

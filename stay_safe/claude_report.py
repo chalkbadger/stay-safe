@@ -174,7 +174,8 @@ GAPS = {
     MCP_JSON_GAP: (
         "**Not checked: `.mcp.json`.** This file can make Claude Code start programs or connect to servers. "
         "`claude -p` can do that without asking, even in a folder you never trusted.",
-        "Open the file and check each `command` and `url` before using Claude Code here."),
+        "Open the file and check each `command` and its `args`, `url` and `headersHelper` before using Claude Code "
+        "here."),
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "
