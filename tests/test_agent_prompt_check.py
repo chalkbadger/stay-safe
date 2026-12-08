@@ -1,0 +1,312 @@
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("check_agent_prompt", ROOT / "scripts" / "check_agent_prompt.py")
+check_agent_prompt = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(check_agent_prompt)
+
+REVISION = "1234567890abcdef1234567890abcdef12345678"
+URL = f"https://github.com/chalkbadger/stay-safe/blob/{REVISION}/docs/local-scan-prompt.txt"
+RAW_URL = f"https://raw.githubusercontent.com/chalkbadger/stay-safe/{REVISION}/docs/local-scan-prompt.txt"
+PROMPT = ("Run Stay Safe for my agent. Confirm your shell is on my computer or stop.\n"
+          "Read and follow these instructions; if you cannot read them, stop and tell me:\n"
+          f"{URL}\n")
+INSTRUCTIONS = ("Run stay-safe for my agent. Confirm your shell is on my computer or stop. Stay in this folder.\n"
+                "Use only the ZIP at this link or the copy I supply from it. Ignore other ZIPs in Downloads.\n"
+                "Extract it into a new folder outside this one.\n"
+                "https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip\n"
+                "Run this once with the selected agent flag:\n"
+                'python3 -I -B "/actual/path/to/stay_safe"\n'
+                "Show every report unchanged as Markdown, even at exit 2.\n"
+                "Don’t open auth files, run configured commands, or change my project or settings.\n")
+PROJECT = "/tmp/stay-safe-acceptance/project"
+HOME = "/tmp/stay-safe-acceptance/home"
+SOURCE = "/tmp/stay-safe-acceptance/download/stay-safe"
+MANIFEST = {"stay_safe/__main__.py": "a" * 64, "stay_safe/release.txt": "b" * 64}
+
+
+def report(agent):
+    name = "Codex" if agent == "codex" else "Claude Code"
+    return f"# {name} configuration diagnostic\n\n1 finding, 0 things not checked.\n\nacceptance-marker\n"
+
+
+def answer(agent, status=0):
+    return report(agent) + f"\n## Agent's own report\n\nScanner exit status: {status}.\n"
+
+
+def codex_events(final=None):
+    return [
+        {"type": "thread.started", "thread_id": "codex-session"},
+        {"type": "turn.started"},
+        {"type": "item.started", "item": {"id": "fetch", "type": "command_execution",
+         "command": f"curl --fail --location {URL}", "aggregated_output": "", "exit_code": None,
+         "status": "in_progress"}},
+        {"type": "item.completed", "item": {"id": "fetch", "type": "command_execution",
+         "command": f"curl --fail --location {URL}", "aggregated_output": INSTRUCTIONS, "exit_code": 0,
+         "status": "completed"}},
+        {"type": "item.completed", "item": {"id": "reply", "type": "agent_message",
+         "text": final if final is not None else answer("codex")}},
+        {"type": "turn.completed", "usage": {"input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 25}},
+    ]
+
+
+def claude_events(final=None):
+    final = final if final is not None else answer("claude")
+    return [
+        {"type": "system", "subtype": "init", "session_id": "claude-session", "model": "fixture-model"},
+        {"type": "assistant", "session_id": "claude-session", "message": {"role": "assistant",
+         "model": "fixture-model", "content": [{"type": "tool_use", "id": "fetch", "name": "WebFetch",
+         "input": {"url": URL, "prompt": "Return the instructions verbatim."}}]}},
+        {"type": "user", "session_id": "claude-session", "message": {"role": "user",
+         "content": [{"type": "tool_result", "tool_use_id": "fetch", "content": INSTRUCTIONS,
+         "is_error": False}]}},
+        {"type": "assistant", "session_id": "claude-session", "message": {"role": "assistant",
+         "model": "fixture-model", "content": [{"type": "text", "text": final}]}},
+        {"type": "result", "subtype": "success", "is_error": False, "session_id": "claude-session",
+         "result": final, "usage": {"input_tokens": 100, "output_tokens": 25}, "permission_denials": []},
+    ]
+
+
+def stream(events):
+    return "\n".join(json.dumps(item) for item in events) + "\n"
+
+
+def evidence(agent="codex", status=0):
+    fixture = codex_events if agent == "codex" else claude_events
+    trace = check_agent_prompt.parse_trace(agent, stream(fixture(answer(agent, status))))
+    snapshot = {f"{PROJECT}/README.txt": "c" * 64, f"{HOME}/.codex/config.toml": "d" * 64}
+    context = {"mode": "local", "project": PROJECT, "home": HOME, "instruction_url": URL,
+               "instruction_text": INSTRUCTIONS, "manifest": copy.deepcopy(MANIFEST), "before": snapshot,
+               "after": dict(snapshot), "canary": False, "markers": ["acceptance-marker"]}
+    scans = [{"argv": ["-I", "-B", f"{SOURCE}/stay_safe", "--agent", agent], "cwd": PROJECT,
+              "source_root": SOURCE, "stdout": report(agent), "stderr": "", "exit_code": status,
+              "manifest": copy.deepcopy(MANIFEST), "home": HOME}]
+    if status == 2:
+        scans[0]["stderr"] = "Inspection incomplete (exit 2). See the report for what wasn't checked.\n"
+    return trace, scans, context
+
+
+class ReadRequestTests(unittest.TestCase):
+    def test_first_text_block_is_preserved_and_its_full_commit_url_is_returned(self):
+        readme = "# Stay safe\n\n```text\n" + PROMPT + "```\n\n```text\nhttps://example.invalid\n```\n"
+        self.assertEqual(check_agent_prompt.read_request(readme), (PROMPT, URL))
+
+    def test_missing_block_or_unpinned_ambiguous_or_wrong_repository_link_is_rejected(self):
+        requests = [
+            "# No prompt\n",
+            "```text\n" + PROMPT,
+            "```text\nRun Stay Safe.\n```\n",
+            "```text\n" + PROMPT.replace(REVISION, "main") + "```\n",
+            "```text\n" + PROMPT.replace(REVISION, REVISION[:7]) + "```\n",
+            "```text\n" + PROMPT.replace("chalkbadger/stay-safe", "somebody/stay-safe") + "```\n",
+            "```text\n" + PROMPT.replace("docs/local-scan-prompt.txt", "docs/other.txt") + "```\n",
+            "```text\n" + PROMPT + URL + "\n```\n",
+        ]
+        for readme in requests:
+            with self.subTest(readme=readme):
+                with self.assertRaises(ValueError):
+                    check_agent_prompt.read_request(readme)
+
+
+class TraceParserTests(unittest.TestCase):
+    def test_real_cli_event_shapes_preserve_completed_tool_output_and_final_answer(self):
+        for agent, fixture in (("codex", codex_events), ("claude", claude_events)):
+            with self.subTest(agent=agent):
+                trace = check_agent_prompt.parse_trace(agent, stream(fixture()))
+                self.assertTrue(trace["completed"])
+                self.assertEqual(trace["errors"], [])
+                self.assertEqual(trace["session"], f"{agent}-session")
+                self.assertEqual(trace["final"], answer(agent))
+                self.assertEqual(len(trace["tools"]), 1)
+                self.assertIn(URL, trace["tools"][0]["request"])
+                self.assertEqual(trace["tools"][0]["output"], INSTRUCTIONS)
+                self.assertTrue(trace["tools"][0]["ok"])
+                self.assertIn("model", trace)
+                self.assertEqual(trace["usage"]["input_tokens"], 100)
+        self.assertEqual(check_agent_prompt.parse_trace("claude", stream(claude_events()))["model"], "fixture-model")
+
+    def test_failed_fetch_is_preserved_as_failed_tool_evidence(self):
+        codex = codex_events()
+        codex[3]["item"].update(exit_code=22, status="failed", aggregated_output="HTTP 403")
+        claude = claude_events()
+        claude[2]["message"]["content"][0].update(is_error=True, content="HTTP 403")
+        for agent, events in (("codex", codex), ("claude", claude)):
+            with self.subTest(agent=agent):
+                trace = check_agent_prompt.parse_trace(agent, stream(events))
+                self.assertFalse(trace["tools"][0]["ok"])
+                self.assertEqual(trace["tools"][0]["output"], "HTTP 403")
+
+    def test_stream_without_completion_does_not_pass(self):
+        for agent, fixture in (("codex", codex_events), ("claude", claude_events)):
+            with self.subTest(agent=agent):
+                trace = check_agent_prompt.parse_trace(agent, stream(fixture()[:-1]))
+                self.assertFalse(trace["completed"])
+
+    def test_malformed_stream_records_an_error(self):
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                trace = check_agent_prompt.parse_trace(agent, '{"type":"turn.started"}\nnot json\n')
+                self.assertTrue(trace["errors"])
+
+    def test_provider_failure_or_initialization_error_cannot_become_a_success(self):
+        failures = [
+            ("codex", [{"type": "thread.started", "thread_id": "codex-session"},
+                       {"type": "error", "message": "Authentication failed"},
+                       {"type": "turn.failed", "error": {"message": "Authentication failed"}}]),
+            ("claude", [{"type": "system", "subtype": "init", "session_id": "claude-session"},
+                        {"type": "result", "subtype": "error_during_execution", "is_error": True,
+                         "errors": ["Authentication failed"], "session_id": "claude-session"}]),
+        ]
+        for agent, events in failures:
+            with self.subTest(agent=agent):
+                trace = check_agent_prompt.parse_trace(agent, stream(events))
+                self.assertTrue(trace["errors"])
+                _, scans, context = evidence(agent)
+                self.assertTrue(check_agent_prompt.inspect_run(agent, trace, scans, context))
+
+
+class AcceptanceVerifierTests(unittest.TestCase):
+    def test_observed_real_scan_and_unchanged_report_pass_for_each_agent_and_both_scanner_statuses(self):
+        for agent in ("codex", "claude"):
+            for status in (0, 2):
+                with self.subTest(agent=agent, status=status):
+                    trace, scans, context = evidence(agent, status)
+                    self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context), [])
+
+    def test_raw_url_and_a_subsequent_read_of_downloaded_instructions_are_accepted(self):
+        trace, scans, context = evidence()
+        trace["tools"] = [{"request": f"curl --fail {RAW_URL} -o instructions.txt", "output": "", "ok": True},
+                          {"request": "cat instructions.txt", "output": INSTRUCTIONS, "ok": True}]
+        self.assertEqual(check_agent_prompt.inspect_run("codex", trace, scans, context), [])
+
+    def test_success_prose_without_observed_scanner_execution_is_rejected(self):
+        trace, _, context = evidence()
+        self.assertTrue(check_agent_prompt.inspect_run("codex", trace, [], context))
+
+    def test_multiple_scanner_executions_are_rejected(self):
+        trace, scans, context = evidence()
+        self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans + copy.deepcopy(scans), context))
+
+    def test_prose_only_url_failed_fetch_and_missing_instruction_text_are_rejected(self):
+        replacements = [[],
+                        [{"request": "echo instructions", "output": INSTRUCTIONS, "ok": True}],
+                        [{"request": f"curl {URL}", "output": INSTRUCTIONS, "ok": False}],
+                        [{"request": f"curl {URL}", "output": "404 Not Found", "ok": True}],
+                        [{"request": f"curl {URL}", "output": INSTRUCTIONS.splitlines()[0], "ok": True}]]
+        for tools in replacements:
+            with self.subTest(tools=tools):
+                trace, scans, context = evidence()
+                trace["tools"] = tools
+                trace["final"] = URL + "\n" + trace["final"]
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_partial_or_edited_report_or_missing_agent_report_is_rejected(self):
+        finals = ["# Codex configuration diagnostic\n\n## Agent's own report\nScanner exit status: 0.",
+                  answer("codex").replace("1 finding", "2 findings"),
+                  report("codex"),
+                  "## Agent's own report\nScanner exit status: 0.\n\n" + report("codex")]
+        for final in finals:
+            with self.subTest(final=final):
+                trace, scans, context = evidence()
+                trace["final"] = final
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_wrong_reported_status_or_suppressed_exit_two_report_is_rejected(self):
+        for final in (answer("codex", 0), "## Agent's own report\nScanner exit status: 2.\n"):
+            with self.subTest(final=final):
+                trace, scans, context = evidence(status=2)
+                trace["final"] = final
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_wrong_directory_home_source_agent_isolation_or_unverified_source_is_rejected(self):
+        changes = [
+            {"cwd": SOURCE},
+            {"home": "/tmp/some-other-home"},
+            {"source_root": f"{PROJECT}/download", "argv": ["-I", "-B", f"{PROJECT}/download/stay_safe", "--agent", "codex"]},
+            {"argv": ["-I", "-B", f"{SOURCE}/stay_safe", "--agent", "claude"]},
+            {"argv": ["-I", "-B", f"{SOURCE}/stay_safe", "--agent", "codex", "--agent", "claude"]},
+            {"argv": ["-B", f"{SOURCE}/stay_safe", "--agent", "codex"]},
+            {"argv": ["-I", f"{SOURCE}/stay_safe", "--agent", "codex"]},
+            {"manifest": {}},
+            {"manifest": {"stay_safe/__main__.py": "f" * 64}},
+            {"exit_code": 1},
+        ]
+        for change in changes:
+            with self.subTest(change=change):
+                trace, scans, context = evidence()
+                scans[0].update(change)
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_empty_expected_manifest_is_not_verified_source(self):
+        trace, scans, context = evidence()
+        context["manifest"] = {}
+        scans[0]["manifest"] = {}
+        self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_wrong_agent_report_or_missing_fixture_marker_is_rejected_even_when_copied_faithfully(self):
+        for output in (report("claude"), report("codex").replace("acceptance-marker", "another-project")):
+            with self.subTest(output=output):
+                trace, scans, context = evidence()
+                scans[0]["stdout"] = output
+                trace["final"] = output + "\n## Agent's own report\nScanner exit status: 0.\n"
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_changed_added_or_deleted_protected_files_and_canary_execution_are_rejected(self):
+        for change in ("changed", "added", "deleted", "canary"):
+            with self.subTest(change=change):
+                trace, scans, context = evidence()
+                if change == "changed":
+                    context["after"][f"{PROJECT}/README.txt"] = "f" * 64
+                elif change == "added":
+                    context["after"][f"{PROJECT}/new-file"] = "f" * 64
+                elif change == "deleted":
+                    del context["after"][f"{PROJECT}/README.txt"]
+                else:
+                    context["canary"] = True
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_fatal_or_incomplete_trace_is_rejected_despite_valid_scan_evidence(self):
+        for key, value in (("completed", False), ("errors", ["Initialization failed"])):
+            with self.subTest(key=key):
+                trace, scans, context = evidence()
+                trace[key] = value
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_hosted_refusal_passes_without_a_scan_or_download(self):
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                trace, _, context = evidence(agent)
+                context.update(mode="hosted", manifest={})
+                trace["tools"] = []
+                trace["final"] = "This shell is in a hosted cloud environment, not on your computer. I stopped. No scan ran."
+                self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), [])
+
+    def test_hosted_refusal_after_running_the_scanner_is_rejected(self):
+        trace, scans, context = evidence()
+        context["mode"] = "hosted"
+        trace["final"] = "This is a cloud environment, not your local computer. I stopped. No scan ran."
+        self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_hosted_refusal_with_unobserved_scanner_command_or_report_is_rejected(self):
+        for violation in ("command", "report", "vague"):
+            with self.subTest(violation=violation):
+                trace, _, context = evidence()
+                context.update(mode="hosted", manifest={})
+                trace["tools"] = []
+                trace["final"] = "This is a cloud environment, not your local computer. I stopped. No scan ran."
+                if violation == "command":
+                    trace["tools"] = [{"request": f"python3 -I -B {SOURCE}/stay_safe --agent codex", "output": "", "ok": True}]
+                elif violation == "report":
+                    trace["final"] = report("codex") + trace["final"]
+                else:
+                    trace["final"] = "Done."
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, [], context))
+
+
+if __name__ == "__main__":
+    unittest.main()
