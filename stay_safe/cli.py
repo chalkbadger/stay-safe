@@ -464,16 +464,28 @@ def closing_line(runs, format_name):
         return f"{things(len(gaps))}. See inspection_gaps in the report.\n"
     if format_name == "sarif":
         return f"{things(len(gaps))}. See toolExecutionNotifications in the report.\n"
-    unchecked = len(report_problems(gaps)[1])
-    problems = len(gaps) - unchecked
-    parts, places = [], []
+    problems, unchecked, places = 0, 0, []
+    for result, _ in runs:
+        found = result["inspection_gaps"]
+        if result["harness"] == claude_report.HARNESS:
+            missed = found
+            heading = f"{claude_report.HARNESS} not checked"
+        else:
+            missed = report_problems(found)[1]
+            heading = "Not checked"
+        if len(missed) < len(found):
+            problems += len(found) - len(missed)
+            places.append("Problems in your config file")
+        if missed:
+            unchecked += len(missed)
+            places.append(heading)
+    parts = []
     if problems:
         parts.append(count(problems, "config problem", "config problems"))
-        places.append("Problems in your config file")
     if unchecked:
         parts.append(things(unchecked))
-        places.append("Not checked")
-    return f"{' and '.join(parts)}. See {' and '.join(places)} in the report.\n"
+    listed = ", ".join(places[:-1]) + (" and " if places[:-1] else "") + places[-1]
+    return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
 def codex_run(args, repo_files=None):
