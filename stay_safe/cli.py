@@ -291,6 +291,14 @@ def claude_project(home):
     return folder / "settings.json", has_local, None
 
 
+def has_mcp_json():
+    try:
+        Path(".mcp.json").lstat()
+    except OSError:
+        return False
+    return True
+
+
 def claude_run(home, label, status, path, local_gaps, project_gap, required):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
@@ -326,11 +334,14 @@ def discover_runs(args, agents):
     root_gap = repository_local_gap(local_gaps)
     if root_gap:
         local_gaps.append(root_gap)
+    has_mcp = has_mcp_json()
+    if has_mcp:
+        local_gaps.append(claude_report.MCP_JSON_GAP)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = path is not None or has_local or root_gap in claude_report.GIT_LOCAL_GAPS
+        found_project = path is not None or has_local or has_mcp or root_gap in claude_report.GIT_LOCAL_GAPS
         include_claude = status != "missing" or configured or found_project or project_gap is not None
         include_codex = True
         if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
