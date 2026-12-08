@@ -46,6 +46,8 @@ LOCAL_GIT = {(place, status): local_git_message(place, status)
 GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
+MCP_JSON_GAP = (".mcp.json is present and was not inspected. It can make Claude Code start programs or connect to "
+                "servers. claude -p can do that without asking, even in a folder you never trusted.")
 SCOPE = [
     "Discovery reads the user settings file and `.claude/settings.json` in the current folder. It does not read "
     "`.claude/settings.local.json`, account files, `.mcp.json`, managed settings, extension folders or "
@@ -169,6 +171,11 @@ GAPS = {
         "**Not checked: the location of `.claude/settings.local.json`.** The repository metadata or settings "
         "folder could not be checked.",
         "Check the local settings at the repository root or, for a linked worktree, in the main checkout."),
+    MCP_JSON_GAP: (
+        "**Not checked: `.mcp.json`.** This file can make Claude Code start programs or connect to servers. "
+        "`claude -p` can do that without asking, even in a folder you never trusted.",
+        "Open the file and check each `command` and its `args`, `url` and `headersHelper` before using Claude Code "
+        "here."),
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
         "and ignores `auto` in project and project-local settings. When this mode applies, a classifier decides "

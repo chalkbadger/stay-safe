@@ -33,6 +33,17 @@ Don’t open auth files, run configured commands, or change my project or settin
 
 A report with exit `2` means the scan ran and lists what it couldn’t check.
 
+## Install from PyPI
+
+On macOS or Linux with Python 3.9+, install it with pipx, then run `stay-safe` in the project you want to check:
+
+```sh
+pipx install stay-safe==0.3.2
+stay-safe
+```
+
+With uv, run `uvx --python 3.11 stay-safe@0.3.2` instead. Without pipx or uv, or if `pip install` stops with `externally-managed-environment`, see [From PyPI](docs/usage.md#from-pypi).
+
 <a name="run-it-yourself"></a>
 
 <details>
@@ -44,7 +55,7 @@ On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project
 python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
 ```
 
-[Other ways to run, including Git and uv](docs/usage.md#other-ways-to-run)
+[Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
 
 </details>
 
