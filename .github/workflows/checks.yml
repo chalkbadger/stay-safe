@@ -36,11 +36,14 @@ jobs:
         with:
           python-version: '3.11'
           update-environment: false
-      - run: python -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-${{ matrix.os }}-${{ matrix.python }}.xml"
+      - id: pytest
+        run: python -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-${{ matrix.os }}-${{ matrix.python }}.xml"
         env:
           STAY_SAFE_REFERENCE_PYTHON: ${{ steps.reference.outputs.python-path }}
           STAY_SAFE_EVIDENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Upload the test report, also when a test failed
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: junit-${{ matrix.os }}-${{ matrix.python }}
           path: ${{ runner.temp }}/junit-${{ matrix.os }}-${{ matrix.python }}.xml
@@ -84,6 +87,7 @@ jobs:
   cited-tests:
     name: Every cited test ran and passed
     needs: test
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

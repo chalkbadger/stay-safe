@@ -58,8 +58,9 @@ The hosted checks run the same tests on each platform with
 after `python3 -m pip install "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0`.
 A final job runs
 [`wirth check`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#check-cited-test-results)
-on every platform's report. One platform's report can fail it for a test that
-runs only on another platform.
+on every platform's report. To run it locally on the report that command writes,
+use `wirth check report.xml` from the repository root. One platform's report can
+fail it for a test that runs only on another platform.
 
 ### Testing the first run
 
