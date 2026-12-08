@@ -629,8 +629,7 @@ class Reader:
     def profiles(self, data):
         self.settings = ("profiles",)
         if "profile" in data:
-            selector = isinstance(data["profile"], str)
-            self.gap(LEGACY_PROFILE_SELECTOR if selector else INVALID_PROFILE_SELECTOR, "profile", *(("profiles",) if selector else ()))
+            self.gap(LEGACY_PROFILE_SELECTOR if isinstance(data["profile"], str) else INVALID_PROFILE_SELECTOR, "profile", "profiles")
             if "profiles" in data:
                 self.table(data["profiles"], "profiles")
         elif "profiles" in data:
