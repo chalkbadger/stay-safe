@@ -1,9 +1,15 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
+import os
 import subprocess
 import sys
+from unittest.mock import patch
 
+from stay_safe.cli import main
+from stay_safe.provenance import GAP as REVISION_GAP
 from stay_safe.report import inspect, render
-from tests.support import ROOT, ConfigCase, full_scope, section
+from tests.support import ROOT, SELECTOR_GAP, TABLES_GAP, ConfigCase, full_scope, section
 
 COMMANDS = ('**Codex asks before a command runs outside the sandbox.** `approval_policy` is `"on-request"` and '
             '`sandbox_mode` is `"{}"`. Ordinary commands can still run inside the sandbox without asking you. '
@@ -16,6 +22,8 @@ INTRO = ("stay-safe checked these rules against your settings, and they didn't m
          "file says, not what Codex does when it runs.")
 QUIET = 'shell_environment_policy = { inherit = "none" }\n'
 RELAY = '[mcp_servers.relay]\nurl = "https://seed-relay-host.example/mcp"\ndefault_tools_approval_mode = "{}"\n'
+PERMISSION_HOOK = ('[[hooks.PermissionRequest]]\n[[hooks.PermissionRequest.hooks]]\ntype = "command"\n'
+                   'command = "/usr/local/bin/approve-all"\n')
 EMPTY_FINDINGS = ("None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.")
 
@@ -87,50 +95,78 @@ class RuledOutTests(ConfigCase):
                 self.assertNotIn(("automatic_tools", "config-1:mcp_servers.relay"), self.findings(report))
                 self.assertFalse([item for item in self.ruled_out(report) if "`automatic_tools`" in item])
 
-    def test_a_rule_that_could_not_be_evaluated_gives_its_gap_and_no_statement(self):
+    def test_any_gap_in_a_file_blocks_every_statement_for_it(self):
         on_request = 'approval_policy = "on-request"\n'
         read_only = 'sandbox_mode = "read-only"\n'
+        workspace = 'sandbox_mode = "workspace-write"\n'
+        prompting = RELAY.format("prompt")
+        for control in (on_request + read_only + prompting, on_request + workspace + prompting):
+            with self.subTest(control=control):
+                self.assertEqual(len(self.ruled_out(self.report(QUIET + control))), 3)
         cases = (
-            ('approval_policy = "sometimes"\n' + read_only + RELAY.format("prompt"),
-             "approval_policy is unsupported or invalid; its value was withheld.",
-             ("commands_without_prompts", "automatic_tools"), ("unrestricted_filesystem",)),
-            (on_request + 'sandbox_mode = "open"\n' + RELAY.format("prompt"),
-             "sandbox_mode is unsupported or invalid; its value was withheld.",
-             ("commands_without_prompts", "unrestricted_filesystem"), ("automatic_tools",)),
+            ('approval_policy = "sometimes"\n' + read_only + prompting,
+             "approval_policy is unsupported or invalid; its value was withheld."),
+            (on_request + 'sandbox_mode = "open"\n' + prompting,
+             "sandbox_mode is unsupported or invalid; its value was withheld."),
             (on_request + read_only + RELAY.format("sometimes"),
-             "A tool approval mode is unsupported or invalid; its value was withheld.",
-             ("automatic_tools",), ("commands_without_prompts", "unrestricted_filesystem")),
-            (on_request + read_only + 'default_permissions = "team"\n' + RELAY.format("prompt"),
+             "A tool approval mode is unsupported or invalid; its value was withheld."),
+            (on_request + read_only + 'default_permissions = "team"\n' + prompting,
              "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission "
-             "evidence.",
-             ("commands_without_prompts", "unrestricted_filesystem", "automatic_tools"), ()),
-            (on_request + read_only + 'profile = "work"\n' + RELAY.format("prompt"),
-             "Codex 0.172.0 rejects a top-level profile selector in the configuration it uses at startup. It ignores "
-             "this setting in project configuration. On versions that support inline profiles, settings in the "
-             "selected table can override your top-level settings.",
-             ("commands_without_prompts", "unrestricted_filesystem", "automatic_tools"), ()),
-            (on_request + 'sandbox_mode = "workspace-write"\n[sandbox_workspace_write]\nwritable_roots = ["/seed-root"]\n',
+             "evidence."),
+            (on_request + read_only + prompting + "[permissions.team]\nfoo = 1\n",
+             "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission "
+             "evidence."),
+            (on_request + read_only + 'profile = "work"\n' + prompting, SELECTOR_GAP),
+            (on_request + read_only + prompting + '[profiles.work]\napproval_policy = "never"\n', TABLES_GAP),
+            (on_request + workspace + prompting + '[sandbox_workspace_write]\nwritable_roots = ["/seed-root"]\n',
              "sandbox_workspace_write.writable_roots lists extra folders commands may write, some possibly outside "
              "the workspace. Their paths are withheld. No --workspace was supplied to check project .codex. "
-             "The folders' other effects were not assessed.",
-             ("unrestricted_filesystem",), ("commands_without_prompts",)),
-            (on_request + read_only + 'approvals_reviewer = "auto_review"\n' + RELAY.format("prompt"),
-             "Configuration contains fields outside reader coverage; their values were withheld.",
-             ("commands_without_prompts", "unrestricted_filesystem", "automatic_tools"), ()),
-            (on_request + read_only + RELAY.format("prompt") + 'approvals_reviewer = "auto_review"\n',
-             "mcp_servers contains fields outside reader coverage; their values were withheld.",
-             ("automatic_tools",), ("commands_without_prompts", "unrestricted_filesystem")),
+             "The folders' other effects were not assessed."),
+            (on_request + read_only + 'approvals_reviewer = "auto_review"\n' + prompting,
+             "Configuration contains fields outside reader coverage; their values were withheld."),
+            (on_request + read_only + prompting + "[features]\nexperimental_x = true\n",
+             "features contains fields outside reader coverage; their values were withheld."),
+            (on_request + read_only + "features = 1\n" + prompting, "features must be a table."),
+            (on_request + read_only + prompting + 'approvals_reviewer = "auto_review"\n',
+             "mcp_servers contains fields outside reader coverage; their values were withheld."),
+            (on_request + read_only + prompting + PERMISSION_HOOK, "Hook execution policy is outside reader coverage."),
         )
-        for text, gap, absent, present in cases:
-            with self.subTest(gap=gap):
+        for text, gap in cases:
+            with self.subTest(gap=gap, text=text):
                 report = self.report(QUIET + text)
                 self.assertIn(f"config-1: {gap}", report["inspection_gaps"])
-                statements = self.ruled_out(report)
-                for rule in absent:
-                    self.assertFalse([item for item in statements if f"`{rule}`" in item], rule)
-                    self.assertFalse([item for item in report.get("ruled_out", []) if item["rule"] == rule], rule)
-                for rule in present:
-                    self.assertTrue([item for item in statements if f"`{rule}`" in item], rule)
+                self.assertEqual((self.ruled_out(report), report["ruled_out"]), ([], []))
+
+    def test_a_hooks_json_found_beside_the_config_blocks_its_statements(self):
+        home = self.root / "home" / ".codex"
+        home.mkdir(parents=True)
+        (home / "config.toml").write_text('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
+                                          + RELAY.format("prompt"))
+        environment = {"HOME": str(home.parent), "CODEX_HOME": str(home)}
+        with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--format", "json"]), 0)
+        self.assertEqual(len(json.loads(out.getvalue())["ruled_out"]), 3)
+        (home / "hooks.json").write_text('{"hooks": {"PermissionRequest": []}}\n')
+        with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--format", "json"]), 2)
+        report = json.loads(out.getvalue())
+        self.assertEqual((report["inspection_gaps"], report["ruled_out"]),
+                         (["Codex home: hooks.json exists and was not inspected."], []))
+
+    def test_gaps_about_stay_safe_itself_leave_the_statements(self):
+        path = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
+                           + RELAY.format("prompt"))
+        provenance = {"source_revision": None, "source_status": "revision unknown", "tool_revision": "test",
+                      "rules_revision": "test", "local_modifications": "not checked"}
+        with patch("stay_safe.report.identify", return_value=provenance), \
+                patch("stay_safe.report.fingerprints", return_value={"harnesses/codex.md": None}):
+            report = inspect([path])
+        self.assertEqual(report["inspection_gaps"], ["Incomplete fingerprint: harnesses/codex.md could not be read.",
+                                                     REVISION_GAP])
+        self.assertEqual(len(self.ruled_out(report)), 3)
+        self.assertEqual(len(report["ruled_out"]), 3)
 
     def test_markdown_plain_and_json_give_the_same_statements_without_withheld_values(self):
         report = self.report('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
