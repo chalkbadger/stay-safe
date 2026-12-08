@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -7,6 +8,7 @@ import unittest
 from tests.support import ConfigCase, closing_line, ROOT, agent_home, run_home, tree_state
 
 
+GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
 LOCAL = ".claude/settings.local.json"
 TRACKED = "Git tracks this file"
 ELIGIBLE = "git add ."
@@ -30,7 +32,7 @@ class GitStatusTests(ConfigCase):
 
     def git(self, folder, *args, check=True):
         return subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", *args],
-                              cwd=folder, env={"HOME": str(self.home), "PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1"},
+                              cwd=folder, env={"HOME": str(self.home), "PATH": GIT_PATH, "GIT_CONFIG_NOSYSTEM": "1"},
                               capture_output=True, check=check, timeout=10).returncode
 
     def gaps(self, cwd):
@@ -238,7 +240,7 @@ raise SystemExit(main(sys.argv[1:]))
         before = tree_state(self.repo)
         for command, code in zip(commands, (1, 0)):
             self.assertEqual(command[:3], ["git", "-c", "core.fsmonitor=false"])
-            result = subprocess.run(command, cwd=self.repo, env={"HOME": str(self.home), "PATH": os.defpath,
+            result = subprocess.run(command, cwd=self.repo, env={"HOME": str(self.home), "PATH": GIT_PATH,
                                                                   "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
                                     text=True, timeout=10)
             self.assertEqual(result.returncode, code, result.stderr)
