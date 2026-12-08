@@ -374,6 +374,12 @@ class StatusTests(ConfigCase):
             (both, ["--format", "markdown"], "Problems in your config file (1)",
              "1 config problem and 1 thing not checked. "
              "See Problems in your config file and Not checked in the report.\n"),
+            (problem, ["--format", "json"], 1, "1 config problem. See inspection_gaps in the report.\n"),
+            (problem, ["--format", "sarif"], 1, "1 config problem. See toolExecutionNotifications in the report.\n"),
+            (both, ["--format", "json"], 2,
+             "1 config problem and 1 thing not checked. See inspection_gaps in the report.\n"),
+            (both, ["--format", "sarif"], 2,
+             "1 config problem and 1 thing not checked. See toolExecutionNotifications in the report.\n"),
         )
         for config, args, shown, expected in cases:
             with self.subTest(config=config.name, args=args):

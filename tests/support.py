@@ -270,6 +270,10 @@ def _count(number, one, many):
     return f"{number} {one if number == 1 else many}"
 
 
+CONFIG_PROBLEM = re.compile(
+    r"config-\d+: Codex cannot load this configuration because "
+    r"(?:stdio MCP server [\w.-]+ sets http_headers"
+    r"|(?:\[mcp_servers\.[\w.\"-]+\]|MCP server table \d+) sets enabled to (?:quoted false|quoted true|a non-boolean value))\.")
 REPORT_TITLE = re.compile(r"^(?:# )?(Codex|Claude Code) configuration diagnostic$", re.M)
 REPORT_SUMMARY = re.compile(r"^(?:(\d+) config problems?, )?\d+ findings?, (\d+) things? not checked\.$", re.M)
 
@@ -281,12 +285,18 @@ def closing_line(report):
         data = None
     if isinstance(data, dict):
         if "runs" in data:
-            total = sum(len(run["invocations"][0]["toolExecutionNotifications"]) for run in data["runs"])
+            gaps = [note["message"]["text"] for run in data["runs"]
+                    for note in run["invocations"][0]["toolExecutionNotifications"]]
             place = "toolExecutionNotifications"
         else:
-            total = sum(len(one["inspection_gaps"]) for one in data.get("reports", [data]))
+            gaps = [gap for one in data.get("reports", [data]) for gap in one["inspection_gaps"]]
             place = "inspection_gaps"
-        return f"{_count(total, 'thing', 'things')} not checked. See {place} in the report.\n"
+        problems = sum(1 for gap in gaps if CONFIG_PROBLEM.fullmatch(gap))
+        parts = [_count(problems, "config problem", "config problems")] if problems else []
+        parts += [_count(len(gaps) - problems, "thing", "things") + " not checked"] if len(gaps) > problems else []
+        if not parts:
+            raise AssertionError("The report lists nothing as not checked or as a config problem.")
+        return f"{' and '.join(parts)}. See {place} in the report.\n"
     titles = list(REPORT_TITLE.finditer(report))
     if not titles:
         raise AssertionError("The output has no report title.")

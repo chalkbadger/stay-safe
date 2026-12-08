@@ -469,12 +469,6 @@ def main(argv=None):
 
 
 def closing_line(runs, format_name):
-    gaps = [gap for result, _ in runs for gap in result["inspection_gaps"]]
-    things = lambda number: count(number, "thing", "things") + " not checked"
-    if format_name == "json":
-        return f"{things(len(gaps))}. See inspection_gaps in the report.\n"
-    if format_name == "sarif":
-        return f"{things(len(gaps))}. See toolExecutionNotifications in the report.\n"
     problems, unchecked, places = 0, 0, []
     for result, _ in runs:
         found = result["inspection_gaps"]
@@ -494,8 +488,13 @@ def closing_line(runs, format_name):
     if problems:
         parts.append(count(problems, "config problem", "config problems"))
     if unchecked:
-        parts.append(things(unchecked))
-    listed = ", ".join(places[:-1]) + (" and " if places[:-1] else "") + places[-1]
+        parts.append(count(unchecked, "thing", "things") + " not checked")
+    if format_name == "json":
+        listed = "inspection_gaps"
+    elif format_name == "sarif":
+        listed = "toolExecutionNotifications"
+    else:
+        listed = ", ".join(places[:-1]) + (" and " if places[:-1] else "") + places[-1]
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
