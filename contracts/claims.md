@@ -56,8 +56,11 @@ Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent
 - When I scan a valid or malformed Codex file on Python 3.9 or 3.10, I get the same JSON report and exit status as on Python 3.11. `test_python_compatibility.py::test_supported_python_reports_valid_and_malformed_codex_files`
 - When I start stay-safe with an unsupported Python and `python3.12` is the newest command it recognizes on my path, I see how to rerun my command with `python3.12`. `test_python_entry.py::test_too_old_python_names_the_newest_python_on_the_path_and_exits_2`
 - When I start stay-safe with an unsupported Python and it cannot find a command to recommend, I get a link to instructions for selecting or installing a supported Python. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_2`
+- When I ask pip to install the package for Python 3.8, I see the two error lines the usage guide quotes. `test_package.py::test_pip_prints_the_quoted_error_for_a_python_older_than_the_package_supports`
 - When I run the installed package and the checkout on the same Codex settings file, I see the same terminal report. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
 - When I use `--save` with the installed package, I find `stay-safe-report.html` in the directory where I ran the command. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
+- When I install the package with the virtual-environment commands in the usage guide, I see my project's `SessionStart` hook in the report. `test_package.py::test_usage_guide_virtual_environment_commands_run_the_installed_scanner`
+- When I run the usage guide's full-path command after a pip `--user` install, in a project with its own `stay_safe` folder, I see the installed scanner's report. `test_package.py::test_usage_guide_full_path_command_runs_the_user_install_not_project_code`
 
 ## [check_every_installed_agent] I can check my Codex and Claude Code settings in one run or choose one agent with `--agent`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/163
