@@ -685,7 +685,7 @@ Tests: [tests/export_private_sarif/](../tests/export_private_sarif/)
 - When only some of my findings have verified lines, I see how many lack locations. The SARIF warning identifies those findings by rule and logical entry ID. `test_repo_locations.py::test_one_of_two_findings_without_a_line_is_identified_in_the_warning`
 - When my file differs from its staged contents, I see the finding with its logical ID. If none of my findings has a verified line, I see a warning without a filename. `test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line`
 - When I discover a config automatically or select a file outside the checkout or outside the index, I see no physical path for it. `test_repo_locations.py::test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private`
-- If I run `--format sarif --save`, stay-safe tells me the options cannot be used together and exits 2. It prints no report and creates no HTML page. `test_sarif.py::test_save_rejects_sarif_before_writing_any_report`
+- If I run `--format sarif --save`, stay-safe tells me the options cannot be used together and exits 1. It prints no report and creates no HTML page. `test_sarif.py::test_save_rejects_sarif_before_writing_any_report`
 
 ## [anyone_can_recheck_a_report] I can identify the code that made a report and reproduce it from the same files.
 Issue: https://github.com/chalkbadger/stay-safe/issues/4
