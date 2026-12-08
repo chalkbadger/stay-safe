@@ -391,6 +391,61 @@ class StatusTests(ConfigCase):
                 else:
                     self.assertIn(f"## {shown}", run.stdout)
 
+    def test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run(self):
+        self.require_no_system_folder()
+        checkout = copy_checkout(self.root / "checkout")
+        (self.root / ".codex").mkdir()
+        (self.root / ".codex" / "config.toml").write_text(
+            COMPLETE + 'shell_environment_policy.inherit="none"\nprivate_key = "secret-value"\n', encoding="utf-8")
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "settings.json").write_text(
+            '{"permissions": {"defaultMode": "secret-value"}}', encoding="utf-8")
+        work = self.root / "work"
+        work.mkdir()
+        args = ("--agent", "codex", "--agent", "claude")
+        env = {"HOME": str(self.root)}
+        reports = json.loads(run_checkout(checkout, *args, "--format", "json", cwd=work, env=env).stdout)["reports"]
+        counts = [len(report["inspection_gaps"]) for report in reports]
+        self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
+        self.assertTrue(all(counts), counts)
+        total = sum(counts)
+        markdown_line = f"{total} things not checked. See Not checked and Claude Code not checked in the report.\n"
+        cases = (
+            (["--format", "markdown"], markdown_line),
+            (["--save"], markdown_line),
+            (["--format", "json"], f"{total} things not checked. See inspection_gaps in the report.\n"),
+            (["--format", "sarif"], f"{total} things not checked. See toolExecutionNotifications in the report.\n"),
+        )
+        for options, expected in cases:
+            with self.subTest(options=options):
+                run = run_checkout(checkout, *args, *options, cwd=work, env=env)
+                self.assertEqual((run.returncode, run.stderr), (2, expected))
+                self.assertNotIn("secret-value", run.stdout + run.stderr)
+                if "sarif" in options:
+                    notes = [note for sarif_run in json.loads(run.stdout)["runs"]
+                             for note in sarif_run["invocations"][0]["toolExecutionNotifications"]]
+                    self.assertEqual(len(notes), total)
+                elif "json" not in options:
+                    self.assertIn(f"\n## Not checked ({counts[0]})\n", run.stdout)
+                    self.assertIn("\n## Claude Code not checked\n", run.stdout)
+
+    def test_claude_code_closing_line_names_the_claude_code_not_checked_heading(self):
+        checkout = copy_checkout(self.root / "checkout")
+        config = self.root / "private-claude.json"
+        config.write_text('{"permissions": {"defaultMode": "secret-value"}, "sandbox": 5}', encoding="utf-8")
+        args = ("--agent", "claude", "--config", str(config))
+        report = json.loads(run_checkout(checkout, *args, "--format", "json", cwd=self.root).stdout)
+        total = len(report["inspection_gaps"])
+        self.assertGreater(total, 1)
+        for options in (["--format", "markdown"], ["--save"]):
+            with self.subTest(options=options):
+                run = run_checkout(checkout, *args, *options, cwd=self.root)
+                self.assertEqual((run.returncode, run.stderr),
+                                 (2, f"{total} things not checked. See Claude Code not checked in the report.\n"))
+                self.assertIn("\n## Claude Code not checked\n", run.stdout)
+                self.assertNotIn("\n## Not checked", run.stdout)
+                self.assertNotIn("secret-value", run.stdout + run.stderr)
+
     def test_complete_reports_get_no_closing_line(self):
         checkout = copy_checkout(self.root / "checkout")
         config = self.config(COMPLETE)
