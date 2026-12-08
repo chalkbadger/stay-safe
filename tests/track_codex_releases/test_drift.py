@@ -135,8 +135,6 @@ class ReleaseTests(unittest.TestCase):
         for start, end in (("rust-v0.8.0", None), ("rust-v0.11.0", "rust-v0.9.0"),
                            ("rust-v0.9.0", "rust-v0.12.0"), ("main", None)):
             with self.subTest(start=start, end=end), self.assertRaises(ValueError):
-                if start == "main":
-                    continue
                 self.scan(start, end)
         original = self.meanings.read_text()
         for contents in ("no source links", original.replace("#L2-L3", "#L99-L100"),
