@@ -21,7 +21,7 @@ EMPTY_FINDINGS = ("None of stay-safe's rules matched your settings. That doesn't
 
 
 def line(statement, rule, entry):
-    return f"- {statement} *Rule `{rule}` · setting `{entry}`*"
+    return f"- {statement} *Checked rule `{rule}` · setting `{entry}`*"
 
 
 def plain_words(statement):
@@ -80,6 +80,12 @@ class RuledOutTests(ConfigCase):
                 report = self.report(base + changed)
                 self.assertIn(("automatic_tools", entry), self.findings(report))
                 self.assertFalse([item for item in self.ruled_out(report) if "`automatic_tools`" in item])
+        for text in (base + RELAY.format("auto"), base + RELAY.format("prompt") + "enabled = false\n",
+                     base.replace("on-request", "never") + RELAY.format("prompt")):
+            with self.subTest(text=text):
+                report = self.report(text)
+                self.assertNotIn(("automatic_tools", "config-1:mcp_servers.relay"), self.findings(report))
+                self.assertFalse([item for item in self.ruled_out(report) if "`automatic_tools`" in item])
 
     def test_a_rule_that_could_not_be_evaluated_gives_its_gap_and_no_statement(self):
         on_request = 'approval_policy = "on-request"\n'
@@ -136,7 +142,7 @@ class RuledOutTests(ConfigCase):
         plain = render(report, "plain")
         for rule, entry, statement in expected:
             with self.subTest(rule=rule):
-                self.assertIn(f"• {plain_words(statement)} Rule {rule} · setting {entry}", plain.splitlines())
+                self.assertIn(f"• {plain_words(statement)} Checked rule {rule} · setting {entry}", plain.splitlines())
         data = json.loads(render(report, "json"))
         self.assertEqual(sorted(data["ruled_out"], key=lambda item: item["rule"]),
                          sorted(({"rule": r, "entry": e, "statement": plain_words(s)} for r, e, s in expected),

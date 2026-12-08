@@ -428,7 +428,7 @@ class Reader:
                 continue
             reserved = name == "codex_apps"
             parts = ["mcp_servers", name]
-            self.unknown(server, known, "mcp_servers")
+            uncovered = self.unknown(server, known, "mcp_servers")
             obs = ["configured enabled" if enabled is True else "disabled" if enabled is False else "enablement unknown"]
             command, url = server.get("command"), server.get("url")
             stdio = isinstance(command, str) and url is None
@@ -476,6 +476,13 @@ class Reader:
                 if program:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
+            tools = server.get("tools", {})
+            facts["asks_each_call"] = (enabled is True and valid and policy_valid and not reserved and not uncovered
+                                       and server.get("default_tools_approval_mode") == "prompt"
+                                       and all(public_name(tool, tool=True)
+                                               and config.keys() <= {"approval_mode", "output_token_limit"}
+                                               and config.get("approval_mode", "prompt") == "prompt"
+                                               for tool, config in tools.items()))
             environment = server.get("environment_id", "local")
             if facts["configured_program"] and stdio and environment == "local" and app_bundle_program(command):
                 obs.append("configured program path in Codex app bundle")
@@ -708,8 +715,32 @@ class Reader:
         self.unknown(data, known, "Configuration")
         if approval and full:
             self.full_access(approval, apps_enabled is True and not apps_server_off)
+        covered = (not (data.keys() - known) and isinstance(data.get("features", {}), dict)
+                   and not features.keys() - {"apps"}) and not (
+            data.keys() & {"profile", "profiles", "default_permissions", "permissions"})
+        if covered:
+            self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
+
+    def rule_out(self, data):
+        sandbox = data.get("sandbox_mode")
+        restricted = isinstance(sandbox, str) and sandbox in {"read-only", "workspace-write"}
+        on_request = data.get("approval_policy") == "on-request"
+        options = data.get("sandbox_workspace_write", {})
+        roots_settled = isinstance(options, dict) and options.keys() <= {
+            "network_access", "writable_roots", "exclude_tmpdir_env_var", "exclude_slash_tmp"} and (
+            sandbox == "read-only" or options.get("writable_roots", []) == [])
+        for entry in self.entries:
+            facts, ruled_out = entry["facts"], []
+            if entry["name"] == "approval_policy" and on_request and restricted:
+                ruled_out.append("commands_without_prompts")
+            if entry["name"] == "sandbox_mode" and restricted and roots_settled:
+                ruled_out.append("unrestricted_filesystem")
+            if entry["kind"] == "MCP server" and on_request and facts.get("asks_each_call"):
+                ruled_out.append("automatic_tools")
+            if ruled_out:
+                facts["ruled_out"] = ruled_out
 
     def full_access(self, approval, apps_connection):
         if approval["observations"] == ["on-request"]:
