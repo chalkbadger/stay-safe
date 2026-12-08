@@ -12,7 +12,7 @@ class McpJsonTests(ConfigCase):
         super().setUp()
         self.require_no_system_folder()
         self.project = self.root / "project"
-        self.project.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.project)], check=True)
 
     def test_mcp_json_turns_a_clean_project_scan_into_one_thing_not_checked(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
