@@ -199,7 +199,8 @@ project’s `.codex` directory, name the project you use with Codex:
 python3 -m stay_safe --workspace /path/to/project --config /path/to/config.toml
 ```
 
-You can also use `--workspace DIR` with the usual Codex settings discovery. The option supplies a
+You can also use `--workspace DIR` with the usual Codex settings discovery. Without `--agent`, you
+then always get a Codex report, even if stay-safe finds only Claude Code settings. The option supplies a
 directory for comparison. It does not select any additional configuration files. Use a direct
 path to the project. stay-safe compares each file's absolute and home-relative roots after applying
 Codex's path normalization. A home-relative root needs an absolute `HOME`. If it is missing or

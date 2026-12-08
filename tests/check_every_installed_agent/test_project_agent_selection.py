@@ -52,4 +52,4 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
                 self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                 reports = json.loads(run.stdout).get("reports", [])
                 self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
-                self.assertIn("no Codex config file", json.dumps(reports[0]))
+                self.assertIn("No default Codex configuration file was found.", json.dumps(reports[0]))

@@ -333,7 +333,7 @@ def discover_runs(args, agents):
         found_project = path is not None or has_local or root_gap in claude_report.GIT_LOCAL_GAPS
         include_claude = status != "missing" or configured or found_project or project_gap is not None
         include_codex = True
-        if (status == "directory" or found_project) and not codex_home_override():
+        if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
     runs = [codex_run(args)] if include_codex else []
