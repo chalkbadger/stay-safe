@@ -55,10 +55,10 @@ This checks test-folder package markers before running unittest discovery.
 
 The hosted checks run the same tests on each platform with
 `python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`,
-after `python3 -m pip install pytest pytest-xdist`. A final job runs
+after `python3 -m pip install "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0`.
+A final job runs
 [`wirth check`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#check-cited-test-results)
-on every platform's report. It fails when a test cited in the contract failed
-anywhere or passed nowhere. One platform's report can fail it for a test that
+on every platform's report. One platform's report can fail it for a test that
 runs only on another platform.
 
 ### Testing the first run
