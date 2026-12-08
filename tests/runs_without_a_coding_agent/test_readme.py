@@ -27,6 +27,18 @@ def first_quote(text):
 
 
 class ReadmeTests(unittest.TestCase):
+    def test_pypi_section_uses_the_usage_guide_install_commands(self):
+        readme = (ROOT / "README.md").read_text()
+        usage = (ROOT / "docs/usage.md").read_text()
+        guide = usage.split("### From PyPI\n", 1)[1].split("\n### ", 1)[0]
+        section = readme.split("## Install from PyPI\n", 1)[1].split("\n## ", 1)[0].split("<details>", 1)[0]
+        install, run = re.findall(r"^```sh\n(.*?)^```$", section, re.M | re.S)[0].splitlines()
+        self.assertIn(f"```sh\n{install}\n```", guide)
+        self.assertEqual(run, "stay-safe")
+        uvx, = re.findall(r"`(uvx [^`]+)`", section)
+        self.assertIn(f"```sh\n{uvx}\n```", guide)
+        self.assertIn("](docs/usage.md#from-pypi)", section)
+
     def test_local_request_commands_select_codex_claude_or_both_without_uvx(self):
         readme = (ROOT / "README.md").read_text()
         request = readme.split("```text\n", 1)[1].split("```", 1)[0]
@@ -68,7 +80,8 @@ class ReadmeTests(unittest.TestCase):
         blocks = re.findall(r"^```sh\n(.*?)^```$", readme + "\n" + usage, re.M | re.S)
         clone, = [block for block in blocks if " fetch " in block]
         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]
-        archive_command, = re.findall(r"^```sh\n(.*?)^```$", readme, re.M | re.S)
+        archive_command, = [block for block in re.findall(r"^```sh\n(.*?)^```$", readme, re.M | re.S)
+                            if "/Downloads/" in block]
         self.assertIn(archive_command, zip_section)
         revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/refs/tags/v(\d+\.\d+\.\d+)\.zip", zip_section)
         local_request = readme.split("```text\n", 1)[1].split("```", 1)[0]
