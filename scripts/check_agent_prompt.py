@@ -285,6 +285,26 @@ def release_manifest(url):
     return manifest, revision, digest(archive)
 
 
+def signal_group(group, sig):
+    try:
+        os.killpg(group, sig)
+    except ProcessLookupError:
+        pass
+    except PermissionError as denied:
+        try:
+            table = subprocess.run(["/bin/ps", "-A", "-o", "pgid=", "-o", "stat="],
+                                   capture_output=True, text=True, encoding="ascii", check=True, timeout=3,
+                                   env={"PATH": os.defpath, "LC_ALL": "C"})
+            rows = [line.split() for line in table.stdout.splitlines()]
+            if not rows or any(len(row) != 2 or not re.fullmatch(r"[0-9]+", row[0]) or
+                               not re.fullmatch(r"[A-Zt][A-Za-z+<>-]*", row[1]) for row in rows):
+                raise ValueError("Process group inspection returned an invalid table")
+        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as error:
+            raise denied from error
+        if any(int(member) == group and not state.startswith("Z") for member, state in rows):
+            raise
+
+
 def run_process(argv, prompt, cwd, env, timeout):
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=out, stderr=err, cwd=cwd, env=env,
@@ -294,25 +314,18 @@ def run_process(argv, prompt, cwd, env, timeout):
             process.communicate(prompt, timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            signal_group(process.pid, signal.SIGTERM)
             try:
                 process.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                signal_group(process.pid, signal.SIGKILL)
                 process.wait(timeout=3)
         finally:
             try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            if process.stdin and not process.stdin.closed:
-                process.stdin.close()
+                signal_group(process.pid, signal.SIGKILL)
+            finally:
+                if process.stdin and not process.stdin.closed:
+                    process.stdin.close()
         out.seek(0)
         err.seek(0)
         limit = 16 * 1024 * 1024

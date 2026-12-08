@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,65 @@ class AgentPromptRuntimeTests(unittest.TestCase):
             self.assertLess(time.monotonic() - started, 6)
             time.sleep(0.8)
             self.assertFalse(marker.exists())
+
+    def test_darwin_permission_error_for_an_exited_group_preserves_the_timeout_result(self):
+        killpg = os.killpg
+        signals = []
+
+        def completed_group(group, sig):
+            signals.append(sig)
+            if sig == signal.SIGKILL:
+                raise PermissionError(1, "Operation not permitted")
+            return killpg(group, sig)
+
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(runner.os, "killpg", side_effect=completed_group):
+            started = time.monotonic()
+            code, stdout, stderr, timed_out = runner.run_process([sys.executable, "-c", "import time; time.sleep(10)"],
+                                                               "", temporary, {"PATH": os.defpath}, 0.1)
+            self.assertTrue(timed_out)
+            self.assertNotEqual(code, 0)
+            self.assertLess(time.monotonic() - started, 6)
+            self.assertEqual(signals, [signal.SIGTERM, signal.SIGKILL])
+
+    def test_cleanup_permission_error_is_ignored_only_for_an_absent_or_zombie_group(self):
+        for state in (None, "Z", "Z+", "R", "S"):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as temporary:
+                group = []
+
+                def denied(target, sig):
+                    group.append(target)
+                    raise PermissionError(1, "Operation not permitted")
+
+                def process_table(argv, **kwargs):
+                    rows = f"{os.getpgrp()} S\n"
+                    if state is not None:
+                        rows += f"{group[-1]} {state}\n"
+                    return subprocess.CompletedProcess(argv, 0, rows, "")
+
+                with mock.patch.object(runner.os, "killpg", side_effect=denied), \
+                        mock.patch.object(runner.subprocess, "run", side_effect=process_table):
+                    command = [sys.executable, "-c", "pass"]
+                    if state in (None, "Z", "Z+"):
+                        result = runner.run_process(command, "", temporary, {"PATH": os.defpath}, 3)
+                        self.assertEqual((result[0], result[3]), (0, False))
+                    else:
+                        with self.assertRaises(PermissionError):
+                            runner.run_process(command, "", temporary, {"PATH": os.defpath}, 3)
+
+    def test_cleanup_permission_error_remains_a_failure_when_group_inspection_is_unavailable_or_invalid(self):
+        results = [subprocess.CompletedProcess([], 0, "", ""),
+                   subprocess.CompletedProcess([], 0, "not-a-group S\n", ""),
+                   subprocess.CompletedProcess([], 0, "123 S extra\n", ""),
+                   subprocess.CompletedProcess([], 0, "123 ?\n", ""),
+                   subprocess.CalledProcessError(1, ["/bin/ps"]),
+                   subprocess.TimeoutExpired(["/bin/ps"], 3),
+                   FileNotFoundError("/bin/ps")]
+        for result in results:
+            with self.subTest(result=result), tempfile.TemporaryDirectory() as temporary:
+                with mock.patch.object(runner.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")), \
+                        mock.patch.object(runner.subprocess, "run", side_effect=[result]):
+                    with self.assertRaises(PermissionError):
+                        runner.run_process([sys.executable, "-c", "pass"], "", temporary, {"PATH": os.defpath}, 3)
 
     def test_setup_failure_is_not_run_without_starting_an_agent(self):
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
