@@ -536,6 +536,19 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 - I get an incomplete report and an explanation of exit status 2. `test_status.py::test_reports_with_gaps_explain_exit_two_on_stderr_only`
 - When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
 
+### Codex: What a check ruled out
+
+- When I set `approval_policy = "on-request"` with a `read-only` or `workspace-write` sandbox, I see under "Ruled out" that Codex asks before a command runs outside the sandbox. `test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts`
+- When I change that file to `approval_policy = "never"` or `sandbox_mode = "danger-full-access"`, I see the `commands_without_prompts` finding and no statement that Codex asks. `test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts`
+- When I set `sandbox_mode` to `read-only` or `workspace-write`, I see under "Ruled out" that the sandbox limits what commands can write. `test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem`
+- When I change `sandbox_mode` to `danger-full-access`, I see the `unrestricted_filesystem` finding and no statement that the sandbox limits writes. `test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem`
+- When I give an enabled MCP server `default_tools_approval_mode = "prompt"` under `approval_policy = "on-request"`, I see under "Ruled out" that the server's tools ask before each call. `test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools`
+- When I change that server, or one of its tools, to `approve`, I see the `automatic_tools` finding and no statement that its tools ask. `test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools`
+- When I make `approval_policy`, `sandbox_mode` or a server's approval mode invalid, I see its gap under "Not checked" and no ruled-out statement for the rules that read it. `test_ruled_out.py::test_a_rule_that_could_not_be_evaluated_gives_its_gap_and_no_statement`
+- When I add a permission profile, a profile selector, extra writable folders or a field stay-safe doesn't read, I see that gap and no ruled-out statement for the rules it leaves unchecked. `test_ruled_out.py::test_a_rule_that_could_not_be_evaluated_gives_its_gap_and_no_statement`
+- When I read the same report as Markdown, plain text or JSON, I see the same ruled-out statements, and the server's address stays withheld. `test_ruled_out.py::test_markdown_plain_and_json_give_the_same_statements_without_withheld_values`
+- When I scan a file that no rule matches, I still see "That doesn't mean your setup is safe" and the link to the report's full scope alongside the ruled-out statements. `test_ruled_out.py::test_a_clean_report_keeps_its_caution_and_scope`
+
 ### Codex: Skills and environments
 
 - When I keep both skills and `environments.toml` in my Codex folder, I see both listed under "Not checked" with their contents withheld. `test_skills_and_environments.py::test_skills_and_environments_toml_each_give_their_own_gap`
