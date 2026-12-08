@@ -9,7 +9,7 @@ import tempfile
 import unittest
 import zipfile
 
-from tests.support import ROOT
+from tests.support import INCOMPLETE, ROOT
 
 
 def run(*args, cwd, **kwargs):
@@ -68,7 +68,7 @@ class PackageTests(unittest.TestCase):
             missing_args = ('-S', '-m', 'stay_safe', '--config', str(work / 'missing-private.toml'))
             missing = run(sys.executable, *missing_args, '--format', 'json', cwd=work, env=env)
             self.assertEqual(missing.returncode, 2)
-            self.assertIn('Inspection incomplete (exit 2)', missing.stderr)
+            self.assertEqual(missing.stderr.splitlines(True)[-1], INCOMPLETE)
             missing_report = json.loads(missing.stdout)
             self.assertEqual(missing_report['file_inspection'], 'incomplete')
             self.assertTrue(any('Selected config file is missing.' in gap for gap in missing_report['inspection_gaps']))

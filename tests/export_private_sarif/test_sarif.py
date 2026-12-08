@@ -6,11 +6,10 @@ from pathlib import Path
 import fastjsonschema
 from fastjsonschema.draft06 import CodeGeneratorDraft06
 
-from tests.support import COPY_REVISION, SEEDED, SEEDS, ConfigCase, copy_checkout, run_checkout
+from tests.support import COPY_REVISION, INCOMPLETE, SEEDED, SEEDS, ConfigCase, copy_checkout, run_checkout
 
 
 SCHEMA = Path(__file__).with_name("sarif-schema-2.1.0.json")
-INCOMPLETE = "Inspection incomplete (exit 2). See the report for what wasn't checked.\n"
 QUIET = """approval_policy = "on-request"
 sandbox_mode = "read-only"
 shell_environment_policy = { inherit = "none" }

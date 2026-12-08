@@ -158,7 +158,7 @@ class ShareableTests(ReportRuns, ConfigCase):
         for args in [("--unknown=fake-secret-do-not-share",),
                      ("--rules", "private-first.rules", "--rules", "private-second.rules")]:
             invalid = self.run_cli(*args)
-            self.assertEqual((invalid.returncode, invalid.stdout, invalid.stderr), (2, "", "Invalid arguments. Use --help.\n" + FEEDBACK))
+            self.assertEqual((invalid.returncode, invalid.stdout, invalid.stderr), (1, "", "Invalid arguments. Use --help.\n" + FEEDBACK))
 
     def test_default_path_uses_codex_home_without_disclosing_it(self):
         self.require_no_system_folder()

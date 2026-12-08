@@ -266,7 +266,26 @@ class ReportRuns:
             groups[heading.split("`")[1]] = [line.removeprefix("- ") for line in lines]
         return cant_see, groups
 
-INCOMPLETE = "Inspection incomplete (exit 2). See the report for what wasn't checked.\n"
+class ClosingLine:
+    PROBLEMS = r"(?:1 config problem|\d+ config problems)"
+    UNCHECKED = r"(?:1 thing not checked|\d+ things not checked)"
+    PATTERN = re.compile(rf"(?:{PROBLEMS} and {UNCHECKED}|{PROBLEMS}|{UNCHECKED})\. See [^\n]+ in the report\.\n")
+
+    def __init__(self, prefix=""):
+        self.prefix = prefix
+
+    def __eq__(self, text):
+        return (isinstance(text, str) and text.startswith(self.prefix)
+                and self.PATTERN.fullmatch(text[len(self.prefix):]) is not None)
+
+    def __radd__(self, prefix):
+        return ClosingLine(prefix + self.prefix)
+
+    def __repr__(self):
+        return f"{self.prefix!r} + <closing line for exit status 2>"
+
+
+INCOMPLETE = ClosingLine()
 
 
 def agent_home(root, codex=None, claude=None):

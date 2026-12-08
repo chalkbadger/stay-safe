@@ -9,7 +9,7 @@ import tempfile
 import unittest
 import zipfile
 
-from tests.support import ROOT, finding_items
+from tests.support import INCOMPLETE, ROOT, finding_items
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
 COMMIT_LINK = re.compile(r"https://github\.com/chalkbadger/stay-safe/blob/(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)/")
@@ -171,7 +171,7 @@ class ReadmeTests(unittest.TestCase):
             gap = scan()
             self.assertEqual(gap.returncode, 2, gap.stderr)
             self.assertIn("It isn't a list", gap.stdout)
-            self.assertIn("Inspection incomplete (exit 2)", gap.stderr)
+            self.assertEqual(gap.stderr.splitlines(True)[-1], INCOMPLETE)
 
     def test_readme_excerpt_and_full_example_match_the_printed_finding(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

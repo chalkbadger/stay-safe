@@ -120,7 +120,7 @@ raise SystemExit(main(["--format", "json"]))
         for args, message in cases:
             with self.subTest(args=args[:-1]):
                 run = run_home(home, *args)
-                self.assertEqual((run.returncode, run.stdout, run.stderr), (2, "", message + FEEDBACK))
+                self.assertEqual((run.returncode, run.stdout, run.stderr), (1, "", message + FEEDBACK))
                 self.assertNotIn(str(settings), run.stderr)
         status, report = self.json_run(home, "--agent", "claude", "--config", str(settings))
         self.assertEqual((status, report["harness"], report["risks"][0]["entry"]),

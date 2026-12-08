@@ -4,10 +4,9 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from stay_safe.report import inspect, render
-from tests.support import FEEDBACK, ConfigCase, copy_checkout, run_checkout, section
+from tests.support import FEEDBACK, INCOMPLETE, ConfigCase, copy_checkout, run_checkout, section
 
 
-EXPLANATION = "Inspection incomplete (exit 2). See the report for what wasn't checked.\n"
 COMPLETE = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
 
 
@@ -213,7 +212,7 @@ class StatusTests(ConfigCase):
                 for label in labels:
                     self.assertIn(f"**Not checked: {label}.**", unchecked)
                 for run in (human, machine):
-                    self.assertEqual((run.returncode, run.stderr), (2, EXPLANATION))
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
                     for private in ("private-helper", "private-arg", "kept-program"):
                         self.assertNotIn(private, run.stdout + run.stderr)
 
@@ -250,7 +249,7 @@ class StatusTests(ConfigCase):
                     self.assertEqual(report["risks"], [])
                     self.assertEqual(section(human.stdout, "Not checked").count("**Not checked:"), len(expected))
                     for run in (human, machine):
-                        self.assertEqual((run.returncode, run.stderr), (2, EXPLANATION) if expected else (0, ""))
+                        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE) if expected else (0, ""))
                         for private in ("private-arg", "private-auth_refresh", "private-credential_export"):
                             self.assertNotIn(private, run.stdout)
         auth = self.config(quiet + '[model_providers.corp.auth]\ncommand="private-export"\n')
@@ -304,7 +303,7 @@ class StatusTests(ConfigCase):
                 self.assertEqual("Codex added this tool setting in 0.172.0." in unchecked, named in expected)
                 self.assertEqual("some `tools` settings" in unchecked, generic in expected)
                 for run in (machine, human):
-                    self.assertEqual((run.returncode, run.stderr), (2, EXPLANATION) if expected else (0, ""))
+                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE) if expected else (0, ""))
                     self.assertNotIn("private-test-value", run.stdout)
 
     def test_app_auto_reviewer_is_named_as_unchecked(self):
@@ -323,7 +322,7 @@ class StatusTests(ConfigCase):
                 human = run_checkout(checkout, "--config", path, cwd=self.root)
                 report = json.loads(run_checkout(checkout, "--config", path, "--format", "json", cwd=self.root).stdout)
                 self.assertEqual(report["inspection_gaps"], expected)
-                self.assertEqual((human.returncode, human.stderr), (2, EXPLANATION) if expected else (0, ""))
+                self.assertEqual((human.returncode, human.stderr), (2, INCOMPLETE) if expected else (0, ""))
                 if expected:
                     self.assertIn("**Not checked: an app's approval reviewer.**", section(human.stdout, "Not checked"))
 
@@ -346,40 +345,75 @@ class StatusTests(ConfigCase):
                 human = run_checkout(checkout, "--config", path, cwd=self.root)
                 report = json.loads(run_checkout(checkout, "--config", path, "--format", "json", cwd=self.root).stdout)
                 self.assertEqual(report["inspection_gaps"], expected)
-                self.assertEqual((human.returncode, human.stderr), (2, EXPLANATION))
+                self.assertEqual((human.returncode, human.stderr), (2, INCOMPLETE))
                 unchecked = section(human.stdout, "Not checked")
                 self.assertIn("**Not checked: an app's approval reviewer.**", unchecked)
                 self.assertIn("Check the tool and linked account first.", unchecked)
                 self.assertIn(advice, unchecked)
                 self.assertNotIn("main reviewer", human.stdout)
 
-    def test_reports_with_gaps_explain_exit_two_on_stderr_only(self):
+    def test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked(self):
         checkout = copy_checkout(self.root / "checkout")
-        private = self.config('private_key = "secret-value"\n', "private-input-name.toml")
-        for args in (["--format", "markdown"], ["--format", "json"], ["--save"]):
-            with self.subTest(args=args):
-                run = run_checkout(checkout, "--config", str(private), *args, cwd=self.root)
-                self.assertEqual((run.returncode, run.stderr), (2, EXPLANATION))
-                self.assertNotIn(EXPLANATION.strip(), run.stdout)
-                for secret in (str(private), "private-input-name", "secret-value"):
+        one = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\nprivate_key = "secret-value"\n',
+                          "private-input-name.toml")
+        three = self.config('private_key = "secret-value"\n', "private-three.toml")
+        problem = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\n[mcp_servers.demo]\n'
+                              'command = "fixture-server"\nhttp_headers = { A = "b" }\n', "private-problem.toml")
+        both = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\nprivate_key = "secret-value"\n'
+                           '[mcp_servers.demo]\ncommand = "fixture-server"\nhttp_headers = { A = "b" }\n',
+                           "private-both.toml")
+        cases = (
+            (one, ["--format", "markdown"], "Not checked (1)", "1 thing not checked. See Not checked in the report.\n"),
+            (one, ["--save"], "Not checked (1)", "1 thing not checked. See Not checked in the report.\n"),
+            (three, ["--format", "markdown"], "Not checked (3)", "3 things not checked. See Not checked in the report.\n"),
+            (one, ["--format", "json"], 1, "1 thing not checked. See inspection_gaps in the report.\n"),
+            (three, ["--format", "json"], 3, "3 things not checked. See inspection_gaps in the report.\n"),
+            (three, ["--format", "sarif"], 3, "3 things not checked. See toolExecutionNotifications in the report.\n"),
+            (problem, ["--format", "markdown"], "Problems in your config file (1)",
+             "1 config problem. See Problems in your config file in the report.\n"),
+            (both, ["--format", "markdown"], "Problems in your config file (1)",
+             "1 config problem and 1 thing not checked. "
+             "See Problems in your config file and Not checked in the report.\n"),
+        )
+        for config, args, shown, expected in cases:
+            with self.subTest(config=config.name, args=args):
+                run = run_checkout(checkout, "--config", str(config), *args, cwd=self.root)
+                self.assertEqual((run.returncode, run.stderr), (2, expected))
+                self.assertNotIn("incomplete", run.stderr.lower())
+                self.assertNotIn(expected.strip(), run.stdout)
+                for secret in (str(config), config.stem, "secret-value"):
                     self.assertNotIn(secret, run.stdout + run.stderr)
                 if "json" in args:
-                    self.assertTrue(json.loads(run.stdout)["inspection_gaps"])
+                    self.assertEqual(len(json.loads(run.stdout)["inspection_gaps"]), shown)
+                elif "sarif" in args:
+                    notes = json.loads(run.stdout)["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+                    self.assertEqual(len(notes), shown)
                 else:
-                    self.assertIn("## Not checked", run.stdout)
+                    self.assertIn(f"## {shown}", run.stdout)
 
-    def test_complete_reports_and_invalid_arguments_do_not_get_the_explanation(self):
+    def test_complete_reports_get_no_closing_line(self):
         checkout = copy_checkout(self.root / "checkout")
         config = self.config(COMPLETE)
         for format_name in ("markdown", "json"):
             with self.subTest(format=format_name):
                 run = run_checkout(checkout, "--config", str(config), "--format", format_name, cwd=self.root)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
-        for args, expected in ((["--unknown"], "Invalid arguments. Use --help.\n" + FEEDBACK),
-                               (["--format", "json", "--save"], "--save can't be combined with --format json. Use --help.\n" + FEEDBACK)):
+
+    def test_invalid_arguments_print_no_report_and_exit_1(self):
+        checkout = copy_checkout(self.root / "checkout")
+        config = str(self.config(COMPLETE))
+        cases = (
+            (["--unknown"], "Invalid arguments. Use --help.\n"),
+            (["--format", "yaml"], "Invalid arguments. Use --help.\n"),
+            (["--format", "json", "--save"], "--save can't be combined with --format json. Use --help.\n"),
+            (["--config", config, "--agent", "codex", "--agent", "claude"],
+             "--config needs one --agent: choose codex or claude.\n"),
+            (["--check-env", "--config", config], "Use --check-env on its own for a private check.\n"),
+        )
+        for args, message in cases:
             with self.subTest(args=args):
                 run = run_checkout(checkout, *args, cwd=self.root)
-                self.assertEqual((run.returncode, run.stdout, run.stderr), (2, "", expected))
+                self.assertEqual((run.returncode, run.stdout, run.stderr), (1, "", message + FEEDBACK))
 
     def test_report_is_flushed_before_the_explanation_is_written(self):
         config = self.config("")
@@ -399,4 +433,4 @@ class StatusTests(ConfigCase):
         self.assertEqual(status, 2)
         self.assertEqual([kind for kind, text in events], ["flushed", "stderr"])
         self.assertTrue(json.loads(events[0][1])["inspection_gaps"])
-        self.assertEqual(events[1][1], EXPLANATION)
+        self.assertEqual(events[1][1], INCOMPLETE)
