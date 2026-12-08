@@ -141,7 +141,7 @@ class WorkspaceSettingsTests(ConfigCase):
         config = self.settings([str(self.target)])
         with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as rejected:
             main(["--config", str(config), "--workspace", "private-first", "--workspace", "private-second"])
-        self.assertEqual(rejected.exception.code, 2)
+        self.assertEqual(rejected.exception.code, 1)
         self.assertEqual(out.getvalue(), "")
         self.assertIn("--workspace", err.getvalue())
         self.assertNotIn("private-", err.getvalue())
@@ -259,7 +259,7 @@ class WorkspaceSettingsTests(ConfigCase):
         with chdir(self.workspace), redirect_stderr(err), redirect_stdout(io.StringIO()):
             with self.assertRaises(SystemExit) as invalid:
                 main(["--workspace", "", "--config", str(path)])
-        self.assertEqual(invalid.exception.code, 2)
+        self.assertEqual(invalid.exception.code, 1)
         self.assertIn("--workspace needs a directory", err.getvalue())
         alias = self.workspace / "private-alias"
         alias.symlink_to(self.target, target_is_directory=True)

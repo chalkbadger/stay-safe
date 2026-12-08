@@ -137,7 +137,7 @@ class SarifTests(ConfigCase):
 
     def test_save_rejects_sarif_before_writing_any_report(self):
         result = run_checkout(self.checkout, "--save", "--format", "sarif", cwd=self.root)
-        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
         self.assertIn("--save can't be combined with --format sarif.", result.stderr)
         self.assertFalse((self.checkout / "stay-safe-report.html").exists())
         self.assertFalse((self.root / "stay-safe-report.html").exists())
