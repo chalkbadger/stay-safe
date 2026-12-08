@@ -36,3 +36,20 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
         (folder / ".claude" / "settings.json").write_text(json.dumps(HOOK), encoding="utf-8")
         reports = json.loads(run_home(home, "--format", "json", cwd=folder).stdout)["reports"]
         self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
+
+    def test_workspace_keeps_the_codex_report_beside_claude_code_settings(self):
+        settings = '{"permissions":{"defaultMode":"default"}}'
+        folder = self.root / "repo"
+        (folder / ".claude").mkdir(parents=True)
+        (folder / ".claude" / "settings.json").write_text(settings, encoding="utf-8")
+        empty = self.root / "empty"
+        empty.mkdir()
+        (self.root / "with-claude").mkdir()
+        for home, cwd in ((agent_home(self.root), folder),
+                          (agent_home(self.root / "with-claude", claude=settings), empty)):
+            with self.subTest(cwd=cwd.name):
+                run = run_home(home, "--workspace", ".", "--format", "json", cwd=cwd)
+                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                reports = json.loads(run.stdout).get("reports", [])
+                self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
+                self.assertIn("no Codex config file", json.dumps(reports[0]))
