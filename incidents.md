@@ -112,9 +112,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I19. Worm persisted through agent startup hooks
 - Harness: Claude Code (Mini Shai-Hulud)
-- What happened: sources describe the worm persisting through Claude Code hooks but disagree about the settings location. Sonar describes project `.claude/settings.json` files with a `SessionStart` hook running `node .claude/setup.mjs`; the Cloud Security Alliance note names user-level `~/.claude/settings.json`.
-- Enabling condition: malware could modify startup hooks that executed on later agent sessions; the settings scope is disputed.
-- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf)
+- What happened: sources describe the worm persisting through Claude Code hooks but disagree about the settings location. Sonar describes project `.claude/settings.json` files with a `SessionStart` hook running `node .claude/setup.mjs`; the Cloud Security Alliance note names user-level `~/.claude/settings.json`. On December 7, 2026, a stay-safe survey and code search found the hook Sonar describes in project settings on the default branches of five public repositories. The files were read, not run.
+- Enabling condition: malware could modify startup hooks that executed on later agent sessions. Public copies show the project-level hook; the user-level location rests on the Cloud Security Alliance note.
+- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf), [Report on one affected repository](https://github.com/Moonofweisheng/wot-design-uni/issues/1495), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7502927471)
 
 ## I20. Injected text turned off approvals
 - Harness: GitHub Copilot (VS Code), CVE-2025-53773
