@@ -61,3 +61,11 @@ def evaluate(entries):
         for entry in entries for rule in RULES
         if entry["facts"].get(rule.id) is True
     ]
+
+
+def ruled_out(entries):
+    return [
+        {"rule": rule, "entry": entry["id"]}
+        for entry in entries for rule in entry["facts"].get("ruled_out", ())
+        if entry["facts"].get(rule) is False
+    ]
