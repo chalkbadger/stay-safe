@@ -21,7 +21,10 @@ The detailed findings come next, in the list's order. Each finding says what it 
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
 [meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it; some
-findings add a Check that changes nothing. Each thing not checked says what is missing, why and what to do, followed by
+findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
+[rules stay-safe checked that didn't match](../harnesses/codex.md#ruled-out-statements). Each line says what
+the file rules out and ends with the rule and entry ID, so I can challenge it
+like a finding; the JSON report lists the same statements under `ruled_out`. Each thing not checked says what is missing, why and what to do, followed by
 its source label, such as `config-1`, when it has one. Then come your setup in plain
 words, links to the rules and meanings sources, and what the report can't see, with a
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope

@@ -185,8 +185,9 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None, *, check_header_credentials=False):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False, folder_gaps=()):
         self.check_header_credentials = check_header_credentials
+        self.folder_gaps = folder_gaps
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -492,6 +493,10 @@ class Reader:
                 if program:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
+            facts["asks_each_call"] = (enabled is True and not reserved
+                                       and server.get("default_tools_approval_mode") == "prompt"
+                                       and all(config.get("approval_mode", "prompt") == "prompt"
+                                               for config in tool_tables(server).values()))
             environment = server.get("environment_id", "local")
             if facts["configured_program"] and stdio and environment == "local" and app_bundle_program(command):
                 obs.append("configured program path in Codex app bundle")
@@ -733,8 +738,24 @@ class Reader:
         self.unknown(data, TOP_LEVEL, "Configuration")
         if approval and full:
             self.full_access(approval, apps_enabled is True and not apps_server_off)
+        if not (self.gaps or self.folder_gaps):
+            self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
+
+    def rule_out(self, data):
+        restricted = data.get("sandbox_mode") in ("read-only", "workspace-write")
+        on_request = data.get("approval_policy") == "on-request"
+        for entry in self.entries:
+            facts, ruled_out = entry["facts"], []
+            if entry["name"] == "approval_policy" and on_request and restricted:
+                ruled_out.append("commands_without_prompts")
+            if entry["name"] == "sandbox_mode" and restricted:
+                ruled_out.append("unrestricted_filesystem")
+            if entry["kind"] == "MCP server" and on_request and facts.get("asks_each_call"):
+                ruled_out.append("automatic_tools")
+            if ruled_out:
+                facts["ruled_out"] = ruled_out
 
     def full_access(self, approval, apps_connection):
         if approval["observations"] == ["on-request"]:
@@ -766,9 +787,9 @@ def open_input(path, *, dir_fd=None):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None):
+              coverage=None, folder_gaps=()):
     path = Path(path)
-    reader = Reader(source, workspace, check_header_credentials=check_header_credentials)
+    reader = Reader(source, workspace, check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
     try:
         try:
             fd = open_input(path)
