@@ -271,11 +271,13 @@ class OverviewTests(OverviewCase):
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]),
                          ["configured_program", "configured_program", "self_described_tools"])
         self.assertEqual(len(report["inspection_gaps"]), 2)
-        self.assertEqual(overview(runs[1].stdout)[:5], [
+        self.assertEqual(overview(runs[1].stdout)[:6], [
             "3 findings, 2 things not checked.",
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
             "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
             "in Codex.",
+            "`~/.codex/config.toml` has 7 top-level settings: stay-safe interpreted 5, lists 1 under Not checked "
+            "and doesn't recognize 1.",
             "stay-safe found 3 risky settings. 2 matter only if something else is tampered with first. "
             "1 rests on Codex's source code alone.",
             "2 parts of your setup could not be verified because they are missing from those files or outside what "

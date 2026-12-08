@@ -13,7 +13,8 @@
 [1](#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details). Jump from the overview to a finding\
 [2](#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified). Identify configured settings, saved approvals and defaults\
 [3](#each_risk_shows_its_cause-each-warning-identifies-the-setting-and-evidence-behind-it). Find the setting that triggered a warning\
-[4](#follow_rule_evidence-i-can-follow-a-finding-to-its-rules-evidence-and-challenges). Follow a rule to its evidence and challenges
+[4](#follow_rule_evidence-i-can-follow-a-finding-to-its-rules-evidence-and-challenges). Follow a rule to its evidence and challenges\
+[5](#count_top_level_settings-i-see-how-many-of-each-codex-files-top-level-settings-the-report-interpreted-listed-under-not-checked-or-didnt-recognize). See how much of a Codex file the report interpreted
 
 ### Check specific settings
 
@@ -369,6 +370,20 @@ Tests: [tests/follow_rule_evidence/](../tests/follow_rule_evidence/)
 - I see each readable finding's rule linked at the report revision, or plain text when that revision is unknown. `test_index.py::test_readable_rule_links_follow_revision_and_unknown_stays_plain`
 - I find the index's search label configured on the challenge form, with the rule ID directed to its required finding field. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
 - I read what the `network_access` and `commands_without_prompts` citations support, with links to the incidents, rule, and sources the note names. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
+
+## [count_top_level_settings] I see how many of each Codex file's top-level settings the report interpreted, listed under Not checked or didn't recognize.
+Issue: https://github.com/chalkbadger/stay-safe/issues/313
+Tests: [tests/count_top_level_settings/](../tests/count_top_level_settings/)
+
+- When I scan a file with three supported settings and `[features]`, `[plugins."a@b"]` and `[tui]` tables, I see 4 interpreted, 2 under Not checked and 0 not recognized, out of 6 top-level settings. `test_counts.py::test_counts_add_up_to_the_top_level_settings_in_the_file`
+- When I add `model` to that file, I see the interpreted count rise by one and the other counts stay the same. `test_counts.py::test_one_more_supported_setting_raises_only_the_interpreted_count`
+- When I add an unknown table to that file, I see only the not-recognized count rise by one. `test_counts.py::test_one_unknown_table_raises_only_the_not_recognized_count`
+- When I scan an empty file, I see zero counts and no claim that the report covers the whole file. `test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage`
+- When I select two files, I see each file's counts under its own label. `test_counts.py::test_each_selected_file_gets_its_own_counts`
+- When I give a server table a setting that stops Codex loading my file and no Not checked item names that table, I see it counted as interpreted. `test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it`
+- When I configure a top-level setting that a Not checked item names, such as `projects`, `profile`, `profiles`, `permissions`, `otel`, `hooks` or `mcp_servers`, I see it counted under Not checked and not as interpreted or not recognized. `test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked`
+- When I choose Markdown, plain or JSON output, I see the same counts, and JSON gives them as numbers. `test_counts.py::test_markdown_plain_and_json_show_the_same_counts`
+- When I add an unknown top-level setting with a private name and value, I see it counted without its name or value in Markdown, plain or JSON output. `test_counts.py::test_counting_an_unknown_setting_withholds_its_name_and_value`
 
 ## [hooks_that_keep_work_going] I can see which hooks can keep Claude, a subagent or a teammate working, and how to remove each one.
 Issue: https://github.com/chalkbadger/stay-safe/issues/292
