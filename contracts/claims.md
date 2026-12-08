@@ -374,6 +374,7 @@ Tests: [tests/count_top_level_settings/](../tests/count_top_level_settings/)
 - When I scan an empty file, I see zero counts and no claim that the report covers the whole file. `test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage`
 - When I select two files, I see each file's counts under its own label. `test_counts.py::test_each_selected_file_gets_its_own_counts`
 - When I give a server table a setting that stops Codex loading my file and no Not checked item names that table, I see it counted as interpreted. `test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it`
+- When I configure a top-level setting that a Not checked item names, such as `projects`, `profile`, `profiles`, `permissions`, `otel`, `hooks` or `mcp_servers`, I see it counted under Not checked and not as interpreted or not recognized. `test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked`
 - When I choose Markdown, plain or JSON output, I see the same counts, and JSON gives them as numbers. `test_counts.py::test_markdown_plain_and_json_show_the_same_counts`
 - When I add an unknown top-level setting with a private name and value, I see it counted without its name or value in Markdown, plain or JSON output. `test_counts.py::test_counting_an_unknown_setting_withholds_its_name_and_value`
 

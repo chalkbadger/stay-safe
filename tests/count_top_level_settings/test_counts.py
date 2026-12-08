@@ -16,6 +16,30 @@ enabled = true
 [tui]
 theme = "dark"
 """
+BASE = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+NOT_CHECKED = [
+    ("projects", BASE + '[projects."/tmp/p"]\ntrust_level = "trusted"\n', 2, 1, 0),
+    ("profile selecting profiles", BASE + 'profile = "a"\n[profiles.a]\nmodel = "x"\n', 2, 2, 0),
+    ("invalid profile beside profiles", BASE + 'profile = 3\n[profiles.a]\nsandbox_mode = "danger-full-access"\n', 2, 2, 0),
+    ("invalid profile alone", BASE + "profile = 3\n", 2, 1, 0),
+    ("profiles alone", BASE + '[profiles.a]\nmodel = "x"\n', 2, 1, 0),
+    ("default_permissions with sandbox_mode", BASE + 'default_permissions = "x"\n[permissions.x]\na = 1\n', 1, 3, 0),
+    ("permissions alone", BASE + "[permissions.x]\na = 1\n", 2, 1, 0),
+    ("approval_policy", 'approval_policy = "untrusted"\nsandbox_mode = "read-only"\n', 1, 1, 0),
+    ("sandbox_mode", 'approval_policy = "on-request"\nsandbox_mode = "bogus"\n', 1, 1, 0),
+    ("sandbox_workspace_write", BASE + "[sandbox_workspace_write]\nextra = 1\n", 2, 1, 0),
+    ("shell_environment_policy", BASE + 'shell_environment_policy = { set = { A = "b" } }\n', 2, 1, 0),
+    ("mcp_servers", BASE + '[mcp_servers.demo]\ncommand = "demo"\nenv = { A = "b" }\n', 2, 1, 0),
+    ("model_providers", BASE + '[model_providers.demo]\nauth = { command = "demo" }\n', 2, 1, 0),
+    ("otel with headers_helper", BASE + '[otel]\nheaders_helper = ["x"]\n', 2, 1, 0),
+    ("otel without headers_helper", BASE + '[otel]\nenvironment = "dev"\n', 2, 0, 1),
+    ("notify", BASE + "notify = []\n", 2, 1, 0),
+    ("hooks", BASE + '[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = "command"\ncommand = "demo"\n', 2, 1, 0),
+    ("apps", BASE + '[apps.demo]\nlinks = { a = "b" }\n', 2, 1, 0),
+    ("web_search", BASE + 'web_search = "bogus"\n', 2, 1, 0),
+    ("marketplaces", BASE + "[marketplaces.demo]\na = 1\n", 2, 1, 0),
+    ("desktop", BASE + "[desktop]\na = 1\n", 2, 1, 0),
+]
 PRIVATE_NAME = "sk-private-secret"
 PRIVATE_VALUE = "private value"
 
@@ -87,6 +111,14 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
         self.assertEqual(report["top_level_settings"],
                          {"config-1": {"interpreted": 5, "not_checked": 2, "not_recognized": 0}})
         self.assertIn(counts("config-1", 7, 5, 2, 0), introduction(text).split("\n\n"))
+
+    def test_each_setting_a_not_checked_item_names_counts_as_not_checked(self):
+        self.assertEqual(self.scan(BASE)[0]["top_level_settings"],
+                         {"config-1": {"interpreted": 2, "not_checked": 0, "not_recognized": 0}})
+        for case, text, interpreted, not_checked, not_recognized in NOT_CHECKED:
+            with self.subTest(case=case):
+                self.assertEqual(self.scan(text)[0]["top_level_settings"], {"config-1": {
+                    "interpreted": interpreted, "not_checked": not_checked, "not_recognized": not_recognized}})
 
     def test_markdown_plain_and_json_show_the_same_counts(self):
         path = self.config(ISSUE_FILE)
