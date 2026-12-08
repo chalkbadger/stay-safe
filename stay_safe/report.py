@@ -51,7 +51,7 @@ SCOPE = [
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
-    folder_gaps, entries, gaps = tuple(gaps), [], list(gaps)
+    folder_gaps, entries, gaps, coverage = tuple(gaps), [], list(gaps), {}
     hashes = fingerprints()
     provenance = identify(hashes=hashes)
     repo_locations = {}
@@ -59,7 +59,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         source = f"config-{index}"
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
-                                   check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
+                                   check_header_credentials=check_header_credentials, coverage=coverage,
+                                   folder_gaps=folder_gaps)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -95,10 +96,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
+    unchecked = set(report_problems(gaps)[1])
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": "Codex", "provenance": provenance,
             "scope": list(SCOPE),
             "file_inspection": "incomplete" if gaps else "complete for supported fields",
+            "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
@@ -1200,6 +1203,13 @@ def setup_line(entry):
     return f"- {label}: {text}" if text else f"- {label}"
 
 
+def top_level_counts(settings, unchecked):
+    counts = {"interpreted": 0, "not_checked": 0, "not_recognized": 0}
+    for recognized, named_by in settings.values():
+        counts["not_checked" if named_by & unchecked else "interpreted" if recognized else "not_recognized"] += 1
+    return counts
+
+
 def count(number, singular, plural):
     return f"{number} {singular if number == 1 else plural}"
 
@@ -1353,6 +1363,13 @@ def introduction(report, files, read, problems, gaps, absent):
             f"stay-safe read {number} {'file' if len(read) == 1 else 'files'}: "
             f"{', '.join(names[:-1])}{' and ' if names[:-1] else ''}{names[-1]}. This report describes what "
             f"{'that file says' if len(read) == 1 else 'those files say'}, without running any tests in Codex.")
+        for source in read:
+            counts = report.get("top_level_settings", {}).get(source)
+            if counts:
+                paragraphs.append(
+                    f"`{files.get(source) or source}` has {count(sum(counts.values()), 'top-level setting', 'top-level settings')}: "
+                    f"stay-safe interpreted {counts['interpreted']}, lists {counts['not_checked']} under Not checked and "
+                    f"doesn't recognize {counts['not_recognized']}.")
     elif not absent:
         config_gaps = [gap.partition(": ")[2] for gap in gaps if gap.startswith("config-")]
         if len(config_gaps) == 1 and config_gaps[0] in CONFIG_READ_ERRORS:
