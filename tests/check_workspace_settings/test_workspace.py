@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import ConfigCase, INCOMPLETE, ROOT, finding_items, section
+from tests.support import ConfigCase, closing_line, ROOT, finding_items, section
 
 
 class WorkspaceSettingsTests(ConfigCase):
@@ -41,7 +41,7 @@ class WorkspaceSettingsTests(ConfigCase):
                 result = main(args)
             except SystemExit as error:
                 result = error.code
-        self.assertEqual((result, err.getvalue()), (status, INCOMPLETE if status == 2 else ""))
+        self.assertEqual((result, err.getvalue()), (status, closing_line(out.getvalue()) if status == 2 else ""))
         self.assertNotIn("private-project-name", out.getvalue())
         self.assertNotIn(str(self.root), out.getvalue())
         return json.loads(out.getvalue()) if fmt == "json" else out.getvalue()
@@ -416,6 +416,6 @@ raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--for
         run = subprocess.run([sys.executable, "-B", "-c", script, str(self.workspace)],
                              cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
                              capture_output=True, text=True, timeout=10)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertNotIn("private-", run.stdout)
         self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["writable_project_settings"])

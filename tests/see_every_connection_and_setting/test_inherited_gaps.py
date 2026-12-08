@@ -3,7 +3,7 @@ import json
 import re
 
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, INCOMPLETE, ReportRuns, gap_items
+from tests.support import ConfigCase, closing_line, ReportRuns, gap_items
 from tests.see_every_connection_and_setting.test_plain_gaps import (
     APP_ENABLED_GAP, APP_MODE_GAP, TOOL_ENABLED_GAP, TOOL_MODE_GAP, gap_text,
 )
@@ -67,7 +67,7 @@ class InheritedGapTests(ConfigCase, ReportRuns):
         for format_name in ('markdown', 'json'):
             with self.subTest(format=format_name):
                 run = self.run_cli('--config', str(path), '--format', format_name, env={})
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertNotIn('private-invalid', run.stdout + run.stderr)
                 self.assertNotIn(str(path), run.stdout + run.stderr)
                 if format_name == 'json':

@@ -4,7 +4,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, INCOMPLETE, ROOT, agent_home, run_home, tree_state
+from tests.support import ConfigCase, closing_line, ROOT, agent_home, run_home, tree_state
 
 
 LOCAL = ".claude/settings.local.json"
@@ -35,7 +35,7 @@ class GitStatusTests(ConfigCase):
 
     def gaps(self, cwd):
         run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=cwd, GIT_CONFIG_NOSYSTEM="1")
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertNotIn("PRIVATE-", run.stdout)
         self.assertNotIn(str(self.home), run.stdout)
         result = json.loads(run.stdout)
@@ -148,7 +148,7 @@ raise SystemExit(main(sys.argv[1:]))
                                         cwd=self.repo, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
                                                             "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
                                         text=True, timeout=10)
-                self.assertEqual((result.returncode, result.stderr), (2, INCOMPLETE))
+                self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
                 self.assertIn("Git does not track this file", result.stdout)
                 self.assertIn("git -c core.fsmonitor=false check-ignore", result.stdout)
                 self.assertNotIn(str(self.home), result.stdout)

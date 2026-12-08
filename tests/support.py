@@ -266,26 +266,51 @@ class ReportRuns:
             groups[heading.split("`")[1]] = [line.removeprefix("- ") for line in lines]
         return cant_see, groups
 
-class ClosingLine:
-    PROBLEMS = r"(?:1 config problem|\d+ config problems)"
-    UNCHECKED = r"(?:1 thing not checked|\d+ things not checked)"
-    PATTERN = re.compile(rf"(?:{PROBLEMS} and {UNCHECKED}|{PROBLEMS}|{UNCHECKED})\. See [^\n]+ in the report\.\n")
-
-    def __init__(self, prefix=""):
-        self.prefix = prefix
-
-    def __eq__(self, text):
-        return (isinstance(text, str) and text.startswith(self.prefix)
-                and self.PATTERN.fullmatch(text[len(self.prefix):]) is not None)
-
-    def __radd__(self, prefix):
-        return ClosingLine(prefix + self.prefix)
-
-    def __repr__(self):
-        return f"{self.prefix!r} + <closing line for exit status 2>"
+def _count(number, one, many):
+    return f"{number} {one if number == 1 else many}"
 
 
-INCOMPLETE = ClosingLine()
+REPORT_TITLE = re.compile(r"^(?:# )?(Codex|Claude Code) configuration diagnostic$", re.M)
+REPORT_SUMMARY = re.compile(r"^(?:(\d+) config problems?, )?\d+ findings?, (\d+) things? not checked\.$", re.M)
+
+
+def closing_line(report):
+    try:
+        data = json.loads(report)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        if "runs" in data:
+            total = sum(len(run["invocations"][0]["toolExecutionNotifications"]) for run in data["runs"])
+            place = "toolExecutionNotifications"
+        else:
+            total = sum(len(one["inspection_gaps"]) for one in data.get("reports", [data]))
+            place = "inspection_gaps"
+        return f"{_count(total, 'thing', 'things')} not checked. See {place} in the report.\n"
+    titles = list(REPORT_TITLE.finditer(report))
+    if not titles:
+        raise AssertionError("The output has no report title.")
+    problems, unchecked, places = 0, 0, []
+    for title, following in zip(titles, titles[1:] + [None]):
+        body = report[title.end():following.start() if following else len(report)]
+        summary = REPORT_SUMMARY.search(body)
+        if not summary:
+            raise AssertionError(f"The {title[1]} report has no summary line.")
+        found = [(int(summary[1] or 0), "Problems in your config file"),
+                 (int(summary[2]), "Not checked" if title[1] == "Codex" else "Claude Code not checked")]
+        for number, heading in found:
+            if number:
+                if not re.search(rf"^(?:## )?{heading}(?: \({number}\))?$", body, re.M):
+                    raise AssertionError(f"The {title[1]} report has no {heading!r} section for {number} items.")
+                places.append(heading)
+        problems += found[0][0]
+        unchecked += found[1][0]
+    if not places:
+        raise AssertionError("The report lists nothing as not checked or as a config problem.")
+    parts = [_count(problems, "config problem", "config problems")] if problems else []
+    parts += [_count(unchecked, "thing", "things") + " not checked"] if unchecked else []
+    listed = ", ".join(places[:-1]) + (" and " if places[:-1] else "") + places[-1]
+    return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
 def agent_home(root, codex=None, claude=None):

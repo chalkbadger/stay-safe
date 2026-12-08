@@ -6,7 +6,7 @@ from pathlib import Path
 import fastjsonschema
 from fastjsonschema.draft06 import CodeGeneratorDraft06
 
-from tests.support import COPY_REVISION, INCOMPLETE, SEEDED, SEEDS, ConfigCase, copy_checkout, run_checkout
+from tests.support import COPY_REVISION, closing_line, SEEDED, SEEDS, ConfigCase, copy_checkout, run_checkout
 
 
 SCHEMA = Path(__file__).with_name("sarif-schema-2.1.0.json")
@@ -33,7 +33,7 @@ class SarifTests(ConfigCase):
     def export(self, *args, status, env=None):
         result = run_checkout(self.checkout, "--format", "sarif", *args, cwd=self.root, env=env)
         self.assertEqual(result.returncode, status, result.stderr)
-        self.assertEqual(result.stderr, INCOMPLETE if status else "")
+        self.assertEqual(result.stderr, closing_line(result.stdout) if status else "")
         document = json.loads(result.stdout)
         self.validate(document)
         self.assertEqual(document["version"], "2.1.0")

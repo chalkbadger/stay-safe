@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 from stay_safe.report import inspect
-from tests.support import INCOMPLETE, ROOT, ConfigCase
+from tests.support import closing_line, ROOT, ConfigCase
 
 GROUP_1 = "**Command approvals and file access**"
 LEAD_IN = "Here are the findings for you to review, with actionable advice."
@@ -39,5 +39,5 @@ class ReportLayoutCase(ConfigCase):
     def run_cli(self, text, format_name="markdown"):
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(self.config(text)),
                               "--format", format_name], cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
-        self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
+        self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run

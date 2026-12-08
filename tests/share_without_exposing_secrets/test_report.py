@@ -7,7 +7,7 @@ import sys
 from stay_safe.report import inspect, plain
 from tests.see_every_connection_and_setting.test_config import FIXTURE
 from tests.nothing_in_my_setup_changes.test_page import Page
-from tests.support import FEEDBACK, INCOMPLETE
+from tests.support import FEEDBACK, closing_line
 from tests.support import REPORT, SEEDED, SEEDS, ConfigCase, ReportRuns, ROOT, copy_checkout, gap_items, run_checkout, section
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
@@ -34,7 +34,7 @@ class ShareableTests(ReportRuns, ConfigCase):
         for format_name in ("markdown", "json"):
             with self.subTest(format=format_name):
                 one = self.run_cli("--config", str(path), "--format", format_name)
-                self.assertEqual((one.returncode, one.stderr), (2, INCOMPLETE))
+                self.assertEqual((one.returncode, one.stderr), (2, closing_line(one.stdout)))
                 for field, seed in SEEDS.items():
                     for form in (seed, escape(seed, quote=True)):
                         self.assertNotIn(form, one.stdout, field)
@@ -52,7 +52,7 @@ class ShareableTests(ReportRuns, ConfigCase):
                 self.assertNotIn("No risks found", one.stdout)
         checkout = copy_checkout(self.root / "checkout")
         run = run_checkout(checkout, "--config", str(path), "--save", cwd=self.root)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         output_text, page = run.stdout, (checkout / REPORT).read_text(encoding="utf-8")
         self.assertTrue(output_text.splitlines()[-1].startswith("Saved the formatted report. Open it with: "))
         self.assertIn("**Your `local` MCP server can start a program on your computer.**", output_text)
@@ -101,7 +101,7 @@ class ShareableTests(ReportRuns, ConfigCase):
                                              if file == "config.toml" else 'prefix_rule(pattern=["git", "status"], decision="allow")\n')
                 run = subprocess.run([sys.executable, "-B", "-m", "stay_safe"], cwd=ROOT, env={"HOME": str(self.root), "CODEX_HOME": str(home)},
                                      text=True, capture_output=True, timeout=10)
-                self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
+                self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
                 self.assertEqual(note in section(run.stdout, "What this report can't see").splitlines(), expected)
 
     def test_found_files_are_named_by_where_codex_keeps_them_without_the_users_folder(self):
@@ -126,7 +126,7 @@ class ShareableTests(ReportRuns, ConfigCase):
                     (folder / "rules" / "default.rules").write_text('prefix_rule(pattern=["git", "status"], decision="allow")\n')
                 run = subprocess.run([sys.executable, "-B", "-m", "stay_safe"], cwd=ROOT, env=env,
                                      text=True, capture_output=True, timeout=10)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 setup = section(run.stdout, "Your setup")
                 self.assertIn(f"\n**Config file `{shown}/config.toml`** (`config-1`): {config_use[files]}\n", "\n" + setup + "\n")
                 self.assertIn(f"\n**Rules file `{shown}/rules/default.rules`** (`rules-1`): {rules_use}\n", "\n" + setup + "\n")
@@ -138,7 +138,7 @@ class ShareableTests(ReportRuns, ConfigCase):
         missing = self.root / "alice@example.com-secret.toml"
         run = self.run_cli("--config", str(FIXTURE), "--config", str(missing))
         self.assertEqual(run.returncode, 2)
-        self.assertEqual(run.stderr, INCOMPLETE)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
         self.assertIn(gap_text('config-2: Selected config file is missing. Check the path supplied to --config.'), gap_items(run.stdout))
         self.assertIn("config-1:mcp_servers.git", run.stdout)
         self.assertNotIn(str(missing), run.stdout)
@@ -194,8 +194,8 @@ class ShareableTests(ReportRuns, ConfigCase):
                 args = ('--format', format_name)
                 one = self.run_cli(*args, env={'HOME': str(home)})
                 two = self.run_cli(*args, env={'HOME': str(home)})
-                self.assertEqual((one.returncode, one.stderr), (2, INCOMPLETE))
-                self.assertEqual((two.returncode, two.stderr, two.stdout), (2, INCOMPLETE, one.stdout))
+                self.assertEqual((one.returncode, one.stderr), (2, closing_line(one.stdout)))
+                self.assertEqual((two.returncode, two.stderr, two.stdout), (2, closing_line(two.stdout), one.stdout))
                 self.assertIn('environment_inheritance', one.stdout)
                 self.assertNotIn(str(self.root), one.stdout)
                 self.assertNotIn('alice@example.com', one.stdout)
@@ -236,7 +236,7 @@ with patch('stay_safe.codex.os.open', side_effect=denied):
                     run = subprocess.run([sys.executable, '-B', *args, format_name], cwd=ROOT,
                                          env={'HOME': str(self.root), 'CODEX_HOME': str(selected_home)}, text=True,
                                          capture_output=True, timeout=10)
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     if format_name == 'json':
                         self.assertCountEqual(json.loads(run.stdout)['inspection_gaps'], gaps)
                     else:

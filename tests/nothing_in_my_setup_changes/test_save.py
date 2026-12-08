@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from tests.overview_lists_findings_first.test_report_layout import AFTER
-from tests.support import FEEDBACK, INCOMPLETE
+from tests.support import FEEDBACK, closing_line
 from tests.support import ConfigCase, REPORT, copy_checkout, run_checkout, tree_state
 
 NO_GAPS = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\nshell_environment_policy = { inherit = "none" }\n'
@@ -40,14 +40,14 @@ class SaveTests(ConfigCase):
         for args in (["--config", config], ["--config", config, "--format", "json"], []):
             with self.subTest(args=args):
                 run = self.run_save(*args)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertEqual(tree_state(self.root), before)
         for previous in (None, "an older report\n"):
             with self.subTest(previous=previous):
                 if previous:
                     report.write_text(previous, encoding="utf-8")
                 run = self.run_save("--config", config, "--save")
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 after = tree_state(self.root)
                 self.assertEqual(set(after) - set(before), {str(report)})
                 self.assertEqual({k: v for k, v in after.items() if k != str(report)}, before)
@@ -59,7 +59,7 @@ class SaveTests(ConfigCase):
             report.symlink_to(outside)
             before = tree_state(self.root)
             run = self.run_save("--config", config, "--save")
-            self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+            self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
             self.assertEqual(outside.read_text(encoding="utf-8"), "outside\n")
             self.assertFalse(report.is_symlink())
             self.assertTrue(report.is_file())
@@ -85,7 +85,7 @@ class SaveTests(ConfigCase):
                 config = str(self.config(text, f"status-{status}.toml"))
                 plain = self.run_save("--config", config)
                 run = self.run_save("--config", config, "--save")
-                self.assertEqual((run.returncode, run.stderr, plain.returncode), (status, INCOMPLETE if status == 2 else "", status))
+                self.assertEqual((run.returncode, run.stderr, plain.returncode), (status, closing_line(run.stdout) if status == 2 else "", status))
                 self.assertTrue(plain.stdout.startswith("# Codex configuration diagnostic\n"))
                 self.assertEqual(run.stdout[:len(plain.stdout)], plain.stdout)
                 last = run.stdout[len(plain.stdout):]
@@ -144,7 +144,7 @@ class SaveTests(ConfigCase):
                     markdown = self.run_save("--config", config, user=user)
                     before = tree_state(self.root)
                     run = self.run_save("--config", config, "--save", user=user)
-                    self.assertEqual((run.returncode, run.stderr, run.stdout), (status, NOT_SAVED + (INCOMPLETE if status == 2 else ""), markdown.stdout))
+                    self.assertEqual((run.returncode, run.stderr, run.stdout), (status, NOT_SAVED + (closing_line(run.stdout) if status == 2 else ""), markdown.stdout))
                     self.assertTrue(markdown.stdout.startswith("# Codex configuration diagnostic\n"))
                     self.assertEqual(tree_state(self.root), before)
 

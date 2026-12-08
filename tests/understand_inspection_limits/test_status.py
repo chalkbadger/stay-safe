@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from stay_safe.report import inspect, render
-from tests.support import FEEDBACK, INCOMPLETE, ConfigCase, copy_checkout, run_checkout, section
+from tests.support import FEEDBACK, closing_line, ConfigCase, copy_checkout, run_checkout, section
 
 
 COMPLETE = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
@@ -212,7 +212,7 @@ class StatusTests(ConfigCase):
                 for label in labels:
                     self.assertIn(f"**Not checked: {label}.**", unchecked)
                 for run in (human, machine):
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     for private in ("private-helper", "private-arg", "kept-program"):
                         self.assertNotIn(private, run.stdout + run.stderr)
 
@@ -249,7 +249,7 @@ class StatusTests(ConfigCase):
                     self.assertEqual(report["risks"], [])
                     self.assertEqual(section(human.stdout, "Not checked").count("**Not checked:"), len(expected))
                     for run in (human, machine):
-                        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE) if expected else (0, ""))
+                        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if expected else (0, ""))
                         for private in ("private-arg", "private-auth_refresh", "private-credential_export"):
                             self.assertNotIn(private, run.stdout)
         auth = self.config(quiet + '[model_providers.corp.auth]\ncommand="private-export"\n')
@@ -303,7 +303,7 @@ class StatusTests(ConfigCase):
                 self.assertEqual("Codex added this tool setting in 0.172.0." in unchecked, named in expected)
                 self.assertEqual("some `tools` settings" in unchecked, generic in expected)
                 for run in (machine, human):
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE) if expected else (0, ""))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if expected else (0, ""))
                     self.assertNotIn("private-test-value", run.stdout)
 
     def test_app_auto_reviewer_is_named_as_unchecked(self):
@@ -322,7 +322,7 @@ class StatusTests(ConfigCase):
                 human = run_checkout(checkout, "--config", path, cwd=self.root)
                 report = json.loads(run_checkout(checkout, "--config", path, "--format", "json", cwd=self.root).stdout)
                 self.assertEqual(report["inspection_gaps"], expected)
-                self.assertEqual((human.returncode, human.stderr), (2, INCOMPLETE) if expected else (0, ""))
+                self.assertEqual((human.returncode, human.stderr), (2, closing_line(human.stdout)) if expected else (0, ""))
                 if expected:
                     self.assertIn("**Not checked: an app's approval reviewer.**", section(human.stdout, "Not checked"))
 
@@ -345,7 +345,7 @@ class StatusTests(ConfigCase):
                 human = run_checkout(checkout, "--config", path, cwd=self.root)
                 report = json.loads(run_checkout(checkout, "--config", path, "--format", "json", cwd=self.root).stdout)
                 self.assertEqual(report["inspection_gaps"], expected)
-                self.assertEqual((human.returncode, human.stderr), (2, INCOMPLETE))
+                self.assertEqual((human.returncode, human.stderr), (2, closing_line(human.stdout)))
                 unchecked = section(human.stdout, "Not checked")
                 self.assertIn("**Not checked: an app's approval reviewer.**", unchecked)
                 self.assertIn("Check the tool and linked account first.", unchecked)
@@ -488,4 +488,4 @@ class StatusTests(ConfigCase):
         self.assertEqual(status, 2)
         self.assertEqual([kind for kind, text in events], ["flushed", "stderr"])
         self.assertTrue(json.loads(events[0][1])["inspection_gaps"])
-        self.assertEqual(events[1][1], INCOMPLETE)
+        self.assertEqual(events[1][1], closing_line(events[0][1]))

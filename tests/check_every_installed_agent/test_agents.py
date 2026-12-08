@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import FEEDBACK, INCOMPLETE, ROOT, ConfigCase, agent_home, run_home
+from tests.support import FEEDBACK, closing_line, ROOT, ConfigCase, agent_home, run_home
 
 CODEX = 'approval_policy = "never"\nsandbox_mode = "read-only"\n'
 CLAUDE = '{"permissions": {"defaultMode": "bypassPermissions"}, "sandbox": {"enabled": false}}'
@@ -21,7 +21,7 @@ class AgentSelectionTests(ConfigCase):
 
     def json_run(self, home, *args, **env):
         run = run_home(home, "--format", "json", *args, **env)
-        self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
+        self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run.returncode, json.loads(run.stdout)
 
     def test_default_run_names_a_project_local_only_file_without_opening_it(self):
@@ -46,7 +46,7 @@ raise SystemExit(main(["--format", "json"]))
         run = subprocess.run([sys.executable, "-B", "-c", script], cwd=project,
                              env={"HOME": str(home), "PYTHONPATH": str(ROOT)},
                              capture_output=True, text=True, timeout=10)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
         self.assertEqual(report["harness"], "Claude Code")
         self.assertEqual((report["catalog"], report["sources_read"]), ([], []))
@@ -67,7 +67,7 @@ raise SystemExit(main(["--format", "json"]))
         self.assertEqual(claude["inspection_gaps"], [])
 
         run = run_home(home)
-        self.assertEqual((run.returncode, run.stderr), (status, INCOMPLETE if status else ""))
+        self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
         self.assertEqual([line for line in run.stdout.splitlines() if line.startswith("# ")],
                          ["# Codex configuration diagnostic", "# Claude Code configuration diagnostic"])
         self.assertIn(f"**{claude['risks'][0]['explanation']}**", run.stdout)

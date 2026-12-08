@@ -4,7 +4,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, INCOMPLETE, REPORT, agent_home, copy_checkout, run_home
+from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home
 
 
 @unittest.skipIf(os.name == "nt", "repository local settings use the starting folder on Windows")
@@ -29,7 +29,7 @@ class LocalSettingsTests(ConfigCase):
 
     def check(self, root, *roles, args=("--agent", "claude")):
         run = run_home(self.home, *args, "--format", "json", cwd=root)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE) if roles else (0, ""))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if roles else (0, ""))
         result = json.loads(run.stdout)
         self.assertEqual(result["risks"], [])
         gaps = result["inspection_gaps"]

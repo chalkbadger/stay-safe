@@ -8,7 +8,7 @@ from stay_safe.report import inspect, render
 from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
 from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
-from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
+from tests.support import closing_line, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
 GROUP_2 = "**Network access, credentials, and connected tools**"
 GROUP_3 = "**Something else has to be tampered with first**"
@@ -266,7 +266,7 @@ class OverviewTests(OverviewCase):
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", name], cwd=ROOT,
                                env={"HOME": str(home)}, text=True, capture_output=True, timeout=10)
                 for name in ("json", "markdown")]
-        self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, INCOMPLETE)] * 2)
+        self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, closing_line(run.stdout)) for run in runs])
         report = json.loads(runs[0].stdout)
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]),
                          ["configured_program", "configured_program", "self_described_tools"])
@@ -368,7 +368,7 @@ class UnchangedTests(ConfigCase):
                                        cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
                         for name in ("json", "markdown")]
                 self.assertEqual([(run.returncode, run.stderr) for run in runs],
-                                 [(status, INCOMPLETE if status else "")] * 2)
+                                 [(status, closing_line(run.stdout) if status else "") for run in runs])
                 report = json.loads(runs[0].stdout)
                 self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                                  [("commands_without_prompts", "config-1:approval_policy"),

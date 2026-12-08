@@ -8,7 +8,7 @@ from unittest.mock import patch
 from stay_safe.cli import main
 from stay_safe.codex import open_input
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, INCOMPLETE, agent_home, run_home, section
+from tests.support import ConfigCase, closing_line, agent_home, run_home, section
 
 MISSING = 'Selected config file is missing. Check the path supplied to --config.'
 SYMLINK = 'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.'
@@ -64,7 +64,7 @@ class SelectedConfigFailureTests(ConfigCase):
                     with patch('stay_safe.codex.open_input', side_effect=permission_failure), redirect_stdout(stdout), redirect_stderr(stderr):
                         status = main(['--config', str(path), '--config', str(good), '--format', format_name])
                     text = stdout.getvalue()
-                    self.assertEqual((status, stderr.getvalue()), (2, INCOMPLETE))
+                    self.assertEqual((status, stderr.getvalue()), (2, closing_line(stdout.getvalue())))
                     if format_name == 'json':
                         report = json.loads(text)
                         self.assertEqual(report['inspection_gaps'], ['config-1: ' + expected])
@@ -103,7 +103,7 @@ class SelectedConfigFailureTests(ConfigCase):
                 if content is not None:
                     selected.write_text(content, encoding="utf-8")
                 run = run_home(home, "--agent", "claude", "--config", str(selected))
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 gaps = section(run.stdout, "Claude Code not checked").split("\n\n", 1)[1]
                 self.assertEqual(gaps, f"{reason}\n\n*What to do:* {action}\n\n*File `settings-1`*")
                 for private in (str(self.root), selected.name, "private-content", "Expecting value"):
@@ -119,7 +119,7 @@ class SelectedConfigFailureTests(ConfigCase):
         ):
             with self.subTest(gap_source=gap_source):
                 run = run_home(home, "--agent", "claude", "--config", str(first), "--config", str(second))
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 gap = section(run.stdout, "Claude Code not checked")
                 self.assertIn("**stay-safe couldn't find the file you selected.**", gap)
                 self.assertIn(f"*File `{gap_source}`*", gap)
