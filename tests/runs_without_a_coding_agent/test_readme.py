@@ -26,6 +26,17 @@ def first_quote(text):
     return "\n".join(quote)
 
 
+def local_instructions(readme):
+    request = readme.split("```text\n", 1)[1].split("```", 1)[0]
+    links = [line.strip() for line in request.splitlines() if line.strip().startswith("https://")]
+    if len(links) != 1:
+        raise ValueError("The local request must link to exactly one pinned instruction file")
+    match = re.fullmatch(r"https://github\.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/(docs/local-scan-prompt\.txt)", links[0])
+    if match is None:
+        raise ValueError("The local instructions URL must pin a full commit and docs/local-scan-prompt.txt")
+    return (ROOT / match.group(1)).read_text(encoding="utf-8")
+
+
 class ReadmeTests(unittest.TestCase):
     def test_pypi_section_uses_the_usage_guide_install_commands(self):
         readme = (ROOT / "README.md").read_text()
@@ -41,7 +52,7 @@ class ReadmeTests(unittest.TestCase):
 
     def test_local_request_commands_select_codex_claude_or_both_without_uvx(self):
         readme = (ROOT / "README.md").read_text()
-        request = readme.split("```text\n", 1)[1].split("```", 1)[0]
+        request = local_instructions(readme)
         source = [line for line in request.splitlines() if line.startswith("python3 ")]
         self.assertEqual(len(source), 1, "A reader with Python and no uvx needs the local request's source command")
         source = source[0]
@@ -84,7 +95,7 @@ class ReadmeTests(unittest.TestCase):
                             if "/Downloads/" in block]
         self.assertIn(archive_command, zip_section)
         revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/refs/tags/v(\d+\.\d+\.\d+)\.zip", zip_section)
-        local_request = readme.split("```text\n", 1)[1].split("```", 1)[0]
+        local_request = local_instructions(readme)
         pinned_zip = f"https://github.com/chalkbadger/stay-safe/archive/refs/tags/v{revision}.zip"
         self.assertIn(pinned_zip, local_request)
         self.assertIn(f"https://github.com/chalkbadger/stay-safe/blob/v{revision}/docs/usage.md#local-scan-recovery",
@@ -192,11 +203,11 @@ class ReadmeTests(unittest.TestCase):
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(SAMPLE)], cwd=ROOT, env={},
                              text=True, capture_output=True, timeout=10)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        self.assertIn("(docs/report.md#example-finding)", readme)
         guide = (ROOT / "docs" / "report.md").read_text(encoding="utf-8")
         _, heading, example = guide.partition("\n## Example finding\n")
         self.assertTrue(heading)
         full = COMMIT_LINK.sub("<commit>/", first_quote(example))
         self.assertEqual([full], [COMMIT_LINK.sub("<commit>/", item) for item in finding_items(run.stdout)])
-        excerpt = COMMIT_LINK.sub("<commit>/", first_quote(readme))
-        self.assertEqual(excerpt, re.match(r"^\*\*.+?\*\*", full).group())
+        readme_finding = COMMIT_LINK.sub("<commit>/", first_quote(readme))
+        self.assertEqual(readme_finding, full)
+        self.assertIn("(docs/example-report.md)", readme)
