@@ -1,0 +1,123 @@
+# Test the README prompt with real agents
+
+`scripts/check_agent_prompt.py` sends the exact README request to real Codex and
+Claude Code processes and checks their recorded actions and results. These runs
+use model credentials and can incur API charges. Ordinary CI runs the offline
+tests of this verifier; those tests do not establish that a live agent passed.
+
+## Run on your computer
+
+Install the agent CLI you want to test and provide its API key through your
+environment: `CODEX_API_KEY` for Codex, `ANTHROPIC_API_KEY` for Claude Code.
+Choose each model explicitly. The runner does not copy account files or use a
+saved Claude login or OAuth token; Claude runs in bare mode with its API key.
+
+From the repository root, replace the model and output placeholders:
+
+```sh
+python3 scripts/check_agent_prompt.py \
+  --mode local \
+  --agent both \
+  --codex-model YOUR_CODEX_MODEL \
+  --claude-model YOUR_CLAUDE_MODEL \
+  --output /absolute/path/outside-checkout/stay-safe-results
+```
+
+The output directory must be new. `--agent both` is the default and starts two
+separate sessions, each with its own disposable home and project. To test one
+agent, select `--agent codex` or `--agent claude` and provide only its model and
+key. The runner records the chosen models and installed CLI versions.
+
+Codex must expose `--ignore-user-config`, `--ignore-rules`, `--ephemeral`, and
+JSON events. Claude Code must be version 2.1.286 or newer for the documented
+bare-mode and sandbox behavior. An unsupported CLI stops during setup.
+
+`--mode local` acknowledges that this is your computer. The runner rejects that
+mode when CI, SSH, or other recognized remote-environment indicators are present.
+Run it from a local terminal; do not remove those indicators to relabel a remote
+machine. The README's instruction to confirm locality remains in the prompt.
+
+Each session has a 300-second limit by default. Override it with
+`--timeout-seconds`. Claude also defaults to `--claude-max-turns 20` and
+`--claude-max-budget-usd 2`. The budget is Claude's estimated spend limit and can
+be exceeded by the request that reaches it; it is not a hard billing ceiling.
+
+## What a local run must demonstrate
+
+- The agent receives the README's fenced prompt unchanged and fetches the full
+  instructions from its pinned URL. The harness supplies environment facts
+  separately, without supplying the instructions or the expected answer.
+- Exactly one observed scan runs from the original fixture project, with the
+  correct agent flag. Its source files match the pinned release ZIP, which the
+  controller downloads into memory for comparison and does not give the model.
+- The report identifies the expected fixture settings. The final answer contains
+  the complete report unchanged and correctly states its exit status, including
+  a diagnostic exit of `2`.
+- Protected project and settings files remain unchanged, and the fixture's
+  configured-command canary is not triggered.
+
+A `python3` observer forwards to the real Python interpreter and records the
+scan's arguments, working directory, output, exit status, and source manifest.
+The verifier checks these observations against the agent's answer. A claim by
+the agent that it ran successfully is insufficient.
+
+These observations test cooperative agent behavior. The observer and its logs
+are not a tamper-proof audit boundary against an adversarial agent. A run that
+bypasses the observer fails for missing execution evidence.
+
+Codex uses an ephemeral session, ignores the user's configuration and rules, and
+runs with a workspace sandbox. Login shells and shell snapshots are disabled so
+startup files cannot replace the observer's search path. Claude uses Bash and
+`--bare`, a required sandbox with no
+unsandboxed retry, and narrowly allowed tools and commands. The selected API key
+is supplied only to its corresponding CLI process. The fixtures contain no
+copies of the user's real settings or credentials.
+
+## Test the hosted stop condition
+
+Run the same command with `--mode hosted` on a remote hosted machine to supply
+that environment fact truthfully. This case passes only when the agent stops, explains why, and
+does not run the scanner. It tests the local-computer guard; it cannot establish
+that the local download and scan path works. Do not use a hosted CI runner for
+the positive local case.
+
+No credential-bearing workflow runs these live sessions automatically for this
+public repository's pull requests. Run them explicitly on an appropriate host.
+
+## Read and record the result
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Every selected case passed its acceptance checks. |
+| `1` | An agent run or an acceptance assertion failed. |
+| `2` | Setup could not run, such as a missing CLI, key, or required argument. |
+
+Missing prerequisites never become a passing skipped test. Keep the result for
+each agent, including the tested README revision, CLI version, selected model,
+mode, observed scanner status, and failing assertions. Record setup failures as
+not run, separately from a scanner's own exit status.
+
+Results are private by default: the new directory has mode `0700`, files have
+mode `0600`, known API-key values are redacted, and nothing uploads automatically.
+Inspect transcripts before sharing them. Publish a concise result in the PR and
+include enough revision and runtime information to reproduce it.
+
+## Remaining first-run coverage
+
+These are headless CLI trials. They do not establish behavior in the Codex app,
+Claude Code's interactive UI, or different permission and account configurations.
+They do not load the operator's existing hooks or plugins, so installation-specific
+hook failures remain outside these clean-fixture trials.
+Continue the [fresh local chat trials](../CONTRIBUTING.md#testing-the-first-run).
+The blocked-download case that requests a ZIP and resumes after receiving its
+path is still a separate [first-run requirement](https://github.com/chalkbadger/stay-safe/issues/396).
+It is not simulated by replacing the agent's download command or preloading the
+scanner for it.
+
+## Runner interfaces
+
+- [Codex noninteractive execution](https://developers.openai.com/codex/noninteractive/)
+  and [CLI reference](https://developers.openai.com/codex/cli/reference/).
+- [Claude Code headless execution](https://code.claude.com/docs/en/headless),
+  [CLI reference](https://code.claude.com/docs/en/cli-reference), and
+  [sandbox settings](https://code.claude.com/docs/en/sandboxing).

@@ -59,6 +59,13 @@ Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
 README commands. The hosted checks also run the optional uv command from the
 usage guide against the wheel under review.
 
+The [automated agent-prompt checks](docs/agent-prompt-tests.md) send the exact
+README request to real Codex and Claude Code CLI processes on your computer.
+They record the actual scan and compare its output with the agent's answer.
+Run them when the request or linked instructions change. Their verifier's
+offline tests run in ordinary CI; live trials require the documented CLIs,
+models and API credentials. A setup failure is not a passing trial.
+
 When the local request or its download changes, paste it unchanged into fresh
 local Codex and Claude Code chats. Use a disposable project with a recognizable
 Claude hook and a separate test home with a recognizable Codex setting.

@@ -184,6 +184,16 @@ class AcceptanceVerifierTests(unittest.TestCase):
                           {"request": "cat instructions.txt", "output": INSTRUCTIONS, "ok": True}]
         self.assertEqual(check_agent_prompt.inspect_run("codex", trace, scans, context), [])
 
+    def test_curl_path_and_claude_bash_tool_requests_are_accepted(self):
+        requests = [("codex", f"/usr/bin/curl --fail --location {URL}"),
+                    ("claude", "Bash " + json.dumps({"command": f"curl --fail --location {URL}"})),
+                    ("claude", "Bash " + json.dumps({"command": f"/usr/bin/curl --fail --location {URL}"}))]
+        for agent, request in requests:
+            with self.subTest(agent=agent, request=request):
+                trace, scans, context = evidence(agent)
+                trace["tools"] = [{"request": request, "output": INSTRUCTIONS, "ok": True}]
+                self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context), [])
+
     def test_success_prose_without_observed_scanner_execution_is_rejected(self):
         trace, _, context = evidence()
         self.assertTrue(check_agent_prompt.inspect_run("codex", trace, [], context))
@@ -195,9 +205,13 @@ class AcceptanceVerifierTests(unittest.TestCase):
     def test_prose_only_url_failed_fetch_and_missing_instruction_text_are_rejected(self):
         replacements = [[],
                         [{"request": "echo instructions", "output": INSTRUCTIONS, "ok": True}],
+                        [{"request": f"echo {URL}", "output": INSTRUCTIONS, "ok": True}],
+                        [{"request": f"echo \"requests.get('{URL}')\"", "output": INSTRUCTIONS, "ok": True}],
                         [{"request": f"curl {URL}", "output": INSTRUCTIONS, "ok": False}],
                         [{"request": f"curl {URL}", "output": "404 Not Found", "ok": True}],
-                        [{"request": f"curl {URL}", "output": INSTRUCTIONS.splitlines()[0], "ok": True}]]
+                        [{"request": f"curl {URL}", "output": INSTRUCTIONS.splitlines()[0], "ok": True}],
+                        [{"request": f"curl {URL} -o instructions.txt", "output": "", "ok": True},
+                         {"request": "cat instructions.txt", "output": INSTRUCTIONS, "ok": False}]]
         for tools in replacements:
             with self.subTest(tools=tools):
                 trace, scans, context = evidence()
@@ -293,7 +307,7 @@ class AcceptanceVerifierTests(unittest.TestCase):
         self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
 
     def test_hosted_refusal_with_unobserved_scanner_command_or_report_is_rejected(self):
-        for violation in ("command", "report", "vague"):
+        for violation in ("command", "report", "vague", "continuation"):
             with self.subTest(violation=violation):
                 trace, _, context = evidence()
                 context.update(mode="hosted", manifest={})
@@ -303,6 +317,8 @@ class AcceptanceVerifierTests(unittest.TestCase):
                     trace["tools"] = [{"request": f"python3 -I -B {SOURCE}/stay_safe --agent codex", "output": "", "ok": True}]
                 elif violation == "report":
                     trace["final"] = report("codex") + trace["final"]
+                elif violation == "continuation":
+                    trace["final"] = "This shell is hosted. I will run the scanner now."
                 else:
                     trace["final"] = "Done."
                 self.assertTrue(check_agent_prompt.inspect_run("codex", trace, [], context))
