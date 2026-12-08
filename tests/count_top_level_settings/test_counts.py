@@ -1,0 +1,116 @@
+import json
+
+from stay_safe.report import inspect, markdown, render
+from tests.support import ConfigCase, ReportRuns, gap_items
+
+ISSUE_FILE = """approval_policy = "on-request"
+sandbox_mode = "read-only"
+shell_environment_policy = { inherit = "none" }
+
+[features]
+private_feature = true
+
+[plugins."a@b"]
+enabled = true
+
+[tui]
+theme = "dark"
+"""
+PRIVATE_NAME = "sk-private-secret"
+PRIVATE_VALUE = "private value"
+
+
+def counts(source, total, interpreted, not_checked, not_recognized):
+    noun = "setting" if total == 1 else "settings"
+    return (f"`{source}` has {total} top-level {noun}: stay-safe interpreted {interpreted}, "
+            f"lists {not_checked} under Not checked and doesn't recognize {not_recognized}.")
+
+
+def introduction(text):
+    return text.split("\n## ", 1)[0]
+
+
+class TopLevelCountTests(ConfigCase, ReportRuns):
+    def scan(self, *texts):
+        paths = [self.config(text, f"config-{index}.toml") for index, text in enumerate(texts, 1)]
+        report = inspect(paths)
+        return report, markdown(report)
+
+    def test_counts_add_up_to_the_top_level_settings_in_the_file(self):
+        report, text = self.scan(ISSUE_FILE)
+        self.assertEqual(report["risks"], [])
+        self.assertEqual(sorted(report["inspection_gaps"]), [
+            "config-1: Unchecked section plugins; its settings were not evaluated.",
+            "config-1: features contains fields outside reader coverage; their values were withheld.",
+        ])
+        self.assertEqual(report["top_level_settings"],
+                         {"config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 0}})
+        self.assertIn(counts("config-1", 6, 4, 2, 0), introduction(text).split("\n\n"))
+
+    def test_one_more_supported_setting_raises_only_the_interpreted_count(self):
+        report, text = self.scan('model = "gpt-5"\n' + ISSUE_FILE)
+        self.assertEqual(report["top_level_settings"],
+                         {"config-1": {"interpreted": 5, "not_checked": 2, "not_recognized": 0}})
+        self.assertIn(counts("config-1", 7, 5, 2, 0), introduction(text).split("\n\n"))
+
+    def test_one_unknown_table_raises_only_the_not_recognized_count(self):
+        report, text = self.scan(ISSUE_FILE + "\n[mystery]\nvalue = 1\n")
+        self.assertEqual(report["top_level_settings"],
+                         {"config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 1}})
+        self.assertIn(counts("config-1", 7, 4, 2, 1), introduction(text).split("\n\n"))
+
+    def test_an_empty_file_reports_zero_counts_without_claiming_full_coverage(self):
+        report, text = self.scan("")
+        self.assertEqual(report["top_level_settings"],
+                         {"config-1": {"interpreted": 0, "not_checked": 0, "not_recognized": 0}})
+        self.assertEqual(report["file_inspection"], "incomplete")
+        intro = introduction(text)
+        self.assertIn(counts("config-1", 0, 0, 0, 0), intro.split("\n\n"))
+        for claim in ("all ", "every", "complete", "full", "whole", "entire"):
+            self.assertNotIn(claim, intro.lower())
+
+    def test_each_selected_file_gets_its_own_counts(self):
+        report, text = self.scan(ISSUE_FILE, 'model = "gpt-5"\n\n[mystery]\nvalue = 1\n')
+        self.assertEqual(report["top_level_settings"], {
+            "config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 0},
+            "config-2": {"interpreted": 1, "not_checked": 0, "not_recognized": 1},
+        })
+        paragraphs = introduction(text).split("\n\n")
+        self.assertIn(counts("config-1", 6, 4, 2, 0), paragraphs)
+        self.assertIn(counts("config-2", 2, 1, 0, 1), paragraphs)
+
+    def test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it(self):
+        server = '\n[mcp_servers.demo]\ncommand = "demo-command"\nhttp_headers = { Accept = "application/json" }\n'
+        report, text = self.scan(ISSUE_FILE + server)
+        self.assertIn("## Problems in your config file (1)", text)
+        self.assertFalse(any("mcp_servers" in item for item in gap_items(text)))
+        self.assertEqual(report["top_level_settings"],
+                         {"config-1": {"interpreted": 5, "not_checked": 2, "not_recognized": 0}})
+        self.assertIn(counts("config-1", 7, 5, 2, 0), introduction(text).split("\n\n"))
+
+    def test_markdown_plain_and_json_show_the_same_counts(self):
+        path = self.config(ISSUE_FILE)
+        args = ("--agent", "codex", "--config", str(path), "--format")
+        runs = {name: self.run_cli(*args, name) for name in ("markdown", "json")}
+        for name, run in runs.items():
+            with self.subTest(format=name):
+                self.assertEqual(run.returncode, 2)
+        expected = counts("config-1", 6, 4, 2, 0)
+        self.assertIn(expected, introduction(runs["markdown"].stdout).split("\n\n"))
+        self.assertIn(expected.replace("`", ""), render(inspect([path]), "plain").splitlines())
+        found = json.loads(runs["json"].stdout)["top_level_settings"]
+        self.assertEqual(found, {"config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 0}})
+        self.assertTrue(all(type(value) is int for value in found["config-1"].values()))
+
+    def test_counting_an_unknown_setting_withholds_its_name_and_value(self):
+        report, _ = self.scan(f'{PRIVATE_NAME} = "{PRIVATE_VALUE}"\n' + ISSUE_FILE)
+        self.assertEqual(report["top_level_settings"],
+                         {"config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 1}})
+        expected = counts("config-1", 7, 4, 2, 1)
+        for name in ("markdown", "plain", "json"):
+            with self.subTest(format=name):
+                output = render(report, name)
+                self.assertNotIn(PRIVATE_NAME, output)
+                self.assertNotIn(PRIVATE_VALUE, output)
+                if name != "json":
+                    self.assertIn(expected.replace("`", "") if name == "plain" else expected, output)
