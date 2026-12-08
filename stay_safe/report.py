@@ -51,7 +51,7 @@ SCOPE = [
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
-    entries, gaps = [], list(gaps)
+    folder_gaps, entries, gaps = tuple(gaps), [], list(gaps)
     hashes = fingerprints()
     provenance = identify(hashes=hashes)
     repo_locations = {}
@@ -59,7 +59,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         source = f"config-{index}"
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
-                                   check_header_credentials=check_header_credentials)
+                                   check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)

@@ -185,10 +185,14 @@ installed Codex version. Actual tool calls were outside this review.
 
 A Codex report lists a rule under "Ruled out" when the reader evaluated it for an
 entry and its conditions did not hold. Each statement describes the selected file only.
-No statement appears when the file sets `profile`, `profiles`, `default_permissions`,
-`permissions`, a top-level or `features` field outside reader coverage, or a
-`features` value that is not a table, because stay-safe can't tell whether these change the
-settings the rule reads.
+A file with anything under "Not checked" gets no statements, because stay-safe can't
+tell whether what it skipped changes the settings a rule reads. For example, a
+`PermissionRequest` hook can approve a command or MCP tool call without asking
+([hook decision][permission-hook-decision], [tool calls][permission-hook-tools]).
+This covers the file's own gaps and, when stay-safe finds the file in the Codex
+folder, gaps about that folder, such as an uninspected `hooks.json`. Gaps about
+stay-safe itself, such as its revision or one of its own files, and gaps in a
+separate rules file don't block statements.
 
 - `commands_without_prompts`: "Codex asks before a command runs outside the sandbox."
   The statement appears for `approval_policy = "on-request"` with `sandbox_mode`
@@ -199,15 +203,13 @@ settings the rule reads.
   a saved approval allows still run outside it. With `danger-full-access` the rule
   matches instead.
 - `unrestricted_filesystem`: "The sandbox limits what commands can write." The
-  statement appears for `sandbox_mode` `read-only`, or `workspace-write` with no
-  `writable_roots` entries and no `sandbox_workspace_write` field outside reader
-  coverage ([sandbox], [unrestricted-policy]). Extra writable folders are withheld and
-  unassessed, so they leave this rule without a statement.
+  statement appears for `sandbox_mode` `read-only` or `workspace-write`
+  ([sandbox], [unrestricted-policy]). Extra writable folders under `workspace-write`
+  are listed under "Not checked", so they leave the file without statements.
 - `automatic_tools`: "Your `<name>` MCP server's tools ask before each call." The
   statement appears for an enabled MCP server with a valid transport that sets
   `default_tools_approval_mode = "prompt"` under `approval_policy = "on-request"`,
-  when no tool sets another `approval_mode`, every tool name can be reported and
-  neither the server nor its tools have fields outside reader coverage. `prompt`
+  when no tool sets another `approval_mode`. `prompt`
   always requires approval ([mode][mcp-prompt-mode]), and only `never` turns a prompt
   into an automatic approval ([policy][full-access-tools]). Under `never`, a call that
   needs approval is refused instead of asked ([refusal][mcp-never-refuses]), so no
@@ -382,6 +384,8 @@ observations, not source readings. The environment Check lists variable names wi
 [rule-prompts]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L436-L494
 [full-access-commands]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L897-L925
 [dangerous-commands]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/shell-command/src/command_safety/is_dangerous_command.rs#L132-L160
+[permission-hook-decision]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/tools/approvals.rs#L600-L626
+[permission-hook-tools]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1882
 [mcp-prompt-mode]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2908-L2920
 [mcp-never-refuses]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1923-L1931
 [mcp-session-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2676-L2714
