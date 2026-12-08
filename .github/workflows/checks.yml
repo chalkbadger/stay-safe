@@ -76,7 +76,10 @@ jobs:
           grep -F 'hook 1 of matcher group 1 under `hooks.SessionStart`' "$RUNNER_TEMP/quickstart.md"
       - if: matrix.python == '3.11'
         run: python -m pip install git+https://github.com/chalkbadger/wirth@85f75083eabe91e1082557af64118cc9a84cf5da
-      - if: matrix.python == '3.11'
+      - name: Validate the contract against the commit this pull request is merged onto (chalkbadger/wirth#69)
+        if: matrix.python == '3.11' && github.event_name == 'pull_request'
+        run: wirth validate --base HEAD^1
+      - if: matrix.python == '3.11' && github.event_name != 'pull_request'
         run: wirth validate
   cited-tests:
     name: Every cited test ran and passed
