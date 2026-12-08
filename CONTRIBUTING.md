@@ -40,6 +40,12 @@ govern attribution and corrections. [@weiks](https://github.com/weiks) is
 stay-safe's accepting owner; [acceptance](https://github.com/chalkbadger/wirth/blob/main/docs/product.md#acceptance)
 defines what the merge accepts.
 
+[@NirajBhattarai](https://github.com/NirajBhattarai) may merge on the owner's
+behalf. Ask the owner first when a change removes or weakens a claim, changes
+the report beyond what the issue says, or would be hard to undo; when unsure,
+ask. The owner may object within five working days of a merge; after that, the
+change is accepted.
+
 ## Development tests
 
 Git is required for the development tests. Run `python3 check_tests.py` in a

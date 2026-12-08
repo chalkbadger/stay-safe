@@ -1,6 +1,6 @@
 import re
 
-from .claude import (CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -75,6 +75,9 @@ WHAT = {
     ("saved_approval", None):
         "Keep this shortcut for commands you want Claude Code to run without asking. Remove it to withdraw "
         "this allowance. Your other rules can still allow matching commands.",
+    ("saved_approval", COLON_TEXT):
+        "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`. "
+        "Remove the rule if you don't need it. Your other rules can still allow matching commands.",
     ("network_access", "every address"):
         "Keep this rule only if you want Claude Code to fetch from any address without asking. Remove this "
         "rule to withdraw that allowance. Your other rules can still allow some fetches.",
@@ -107,6 +110,9 @@ HEADLINES = {
         "From v2.1.257, project and project-local settings cannot enable this mode.",
     ("saved_approval", "broad: every command"): "This file has an allow rule for every Bash command.",
     ("saved_approval", None): "This file has an allow rule for matching Bash commands.",
+    ("saved_approval", COLON_TEXT):
+        "This file has an allow rule for matching Bash commands. Claude Code reads a `:*` that isn't at the end "
+        "of a rule as text, so this rule doesn't match the program its first word names.",
     ("network_access", "every address"): "This file has a WebFetch allow rule for every web address.",
     ("network_access", "every domain"):
         "This wildcard covers every WebFetch domain from Claude Code v2.1.172. From v2.1.186 it also adds every "
@@ -269,7 +275,8 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "bypassPermissions": "`bypassPermissions` (skips permission prompts)",
          "false (default)": "off (Claude Code's default)", "true": "on", "false": "off", "absent": "none found",
          "broad: every command": "every command", "every address": "every address",
-         "addresses withheld": "some addresses (left out)"}
+         "addresses withheld": "some addresses (left out)",
+         COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False):
@@ -357,7 +364,7 @@ def heading_id(heading):
 
 def scope(risk):
     return next((value for value in risk["configured_evidence"]
-                 if value in ("broad: every command", "every address", "every domain", HTTP)), None)
+                 if value in ("broad: every command", COLON_TEXT, "every address", "every domain", HTTP)), None)
 
 
 def place(record):

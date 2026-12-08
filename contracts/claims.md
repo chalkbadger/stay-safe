@@ -214,6 +214,8 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 ### Claude Code: Permission rules and sandbox
 
 - When I allow Bash commands or web fetches in Claude Code, I see each supported rule by number with its tool name and without the full rule text. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
+- When I write a Bash allow rule with `:*` before the end, such as `Bash(git:* push)`, I see the rule listed without a program name and with a note that Claude Code reads its `:*` as text. `test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program`
+- When I write a Bash allow rule that starts with a program name followed by a space or a final `:*`, such as `Bash(git push *)` or `Bash(git:*)`, I see that the rule starts with that program. `test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program`
 - When I turn off the sandbox in my Claude Code settings, I see `sandbox.enabled` listed as `false`. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
 - I add Claude Code ask or deny rules and settings stay-safe doesn't read, and see them under "Not checked" without their values. `test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps`
 - When I give a Claude Code permission list or sandbox setting the wrong type of value, I see which field couldn't be checked. `test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field`
@@ -490,6 +492,7 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 - When I remove a Bash or WebFetch allow rule, I see that other rules can still allow the action. `test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance`
 - I get advice for each Claude Code finding, naming the setting to change and how to check it. `test_claude_advice.py::test_each_claude_code_finding_says_what_to_change_where_and_how_to_check`
+- When I write a Bash allow rule with `:*` before the end, such as `Bash(git:* push)`, I see that Claude Code reads that `:*` as text and how to write the rule if I meant a wildcard, with the rest of the rule withheld. `test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text`
 - I see how to remove broad WebFetch access without adding sandbox hosts, with the versions that honor a domain wildcard. `test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence`
 - I see that the auto-mode edit applies to user settings when I select a Claude Code settings file. `test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings`
 

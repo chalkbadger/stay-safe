@@ -224,6 +224,28 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(gaps, ["settings-1: permissions.allow contains rules for tools outside reader coverage; "
                                 "they were not evaluated."])
 
+    def test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program(self):
+        for rule, observations in (
+            ("Bash(git:*)", ["tool: Bash", "program: git"]),
+            ("Bash(git push:*)", ["tool: Bash", "program: git"]),
+            ("Bash(git push *)", ["tool: Bash", "program: git"]),
+            ("Bash(git log * main)", ["tool: Bash", "program: git"]),
+            ("Bash(git)", ["tool: Bash", "program: git"]),
+            ("Bash(curl:*)", ["tool: Bash", "program: curl"]),
+            ("Bash(git:* push)", ["tool: Bash", "colon: read as text"]),
+            ("Bash(git:* push:*)", ["tool: Bash", "colon: read as text"]),
+            ("Bash(git:status)", ["tool: Bash"]),
+            ("Bash(curl:* https://seed.example)", ["tool: Bash", "colon: read as text"]),
+            ("Bash(git*)", ["tool: Bash"]),
+            ("Bash(* --version)", ["tool: Bash"]),
+            ("Bash(:*)", ["tool: Bash"]),
+        ):
+            with self.subTest(rule=rule):
+                entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": [rule]},
+                                           "sandbox": {"enabled": False}})
+                self.assertEqual(self.catalog(entries)["permissions.allow.1"], (observations, {"saved_approval"}))
+                self.assertEqual(gaps, [])
+
     def test_ask_and_deny_rules_and_uncovered_settings_are_gaps(self):
         for kind in ("ask", "deny"):
             with self.subTest(kind=kind):
