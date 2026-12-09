@@ -5,26 +5,38 @@ Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 
 ## The parts of a report
 
-The report opens with a count of findings and of things stay-safe could not check.
+The report opens with counts for findings and unchecked items. When a Codex command server sets `http_headers`, the opening also shows a config problem and the edit that clears it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
 An introduction follows: the files stay-safe read, the number of findings in each
 group, and the number of parts it could not verify. Then a numbered list gives every
 finding's title under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than
-one file, each list line ends with its file label, such as `config-2`. In a Markdown file rendered with heading anchors and on
-the saved page, a list line links to its detailed finding. GitHub issue and PR comments
+one file, each list line ends with its file label, such as `config-2`. On the saved page, I can click a finding’s title in the overview to read its details.
+In a Markdown file rendered with heading anchors, each title also links to its details. GitHub issue and PR comments
 may omit heading anchors, so pasted reports use the matching finding numbers there.
 In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking).
 When stay-safe cannot read any selected file, the introduction points to Not checked for the reason. Multiple config labels share one description.
+For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#count_top_level_settings-i-see-how-many-of-each-codex-files-top-level-settings-the-report-interpreted-listed-under-not-checked-or-didnt-recognize). The JSON report gives them as numbers under `top_level_settings`.
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
 [meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it; some
-findings add a Check that changes nothing. Each thing not checked says what is missing, why and what to do, followed by
+findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
+[rules stay-safe checked that didn't match](../harnesses/codex.md#ruled-out-statements). Each line says what
+the file rules out and ends with the rule and entry ID, so I can challenge it
+like a finding; the JSON report lists the same statements under `ruled_out`. Each thing not checked says what is missing, why and what to do, followed by
 its source label, such as `config-1`, when it has one. Then come your setup in plain
 words, links to the rules and meanings sources, and what the report can't see, with a
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
+
+In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
+can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
+agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't
+count it as a finding: findings cover what Claude Code can do without asking you, and this
+hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
+command, posts nothing to a URL and approves no tool call. In setup,
+[the entry says what the hook can do and where to delete it](../contracts/claims.md#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one).
 
 ## Example finding
 
@@ -45,7 +57,7 @@ change suggested for that configuration.
 
 ## Claude Code project hook
 
-Suppose your repository has two startup hooks. The first uses the standard `true` command. It returns success and prints nothing. The second uses `pwd` to give Claude the working directory. You can keep both or remove the placeholder and keep the directory.
+Suppose your repository has two startup hooks with no matcher and uses a POSIX shell. The first uses the standard `true` command. It returns success and prints nothing. The second uses `pwd` to give Claude the working directory. You can keep both or remove the placeholder and keep the directory.
 
 For that edit, remove just the first handler in the first matcher group under `hooks.SessionStart` in `.claude/settings.json`. Preview the change before saving. When you rerun the [quickstart](../README.md#run-it-yourself), the directory hook should still appear, now first in its group. To undo the edit, put the removed handler back in its original position.
 
@@ -61,12 +73,13 @@ the JSON report keeps its own order.
 
 | Group | Heading in the report | Rule | Reported incidents |
 | --- | --- | --- | --- |
-| 1 | Nothing stands between a mistaken or injected instruction and your computer | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
-| 1 | Nothing stands between a mistaken or injected instruction and your computer | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures) |
-| 1 | Nothing stands between a mistaken or injected instruction and your computer | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
+| 1 | Command approvals and file access | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
+| 1 | Command approvals and file access | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures) |
+| 1 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
 | 2 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
 | 2 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) |
 | 2 | Network access, credentials, and connected tools | `environment_inheritance` | [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
+| 2 | Network access, credentials, and connected tools | `inline_bearer_token` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token) |
 | 2 | Network access, credentials, and connected tools | `automatic_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals) |
 | 3 | Something else has to be tampered with first | `configured_program` | [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets)<br>[I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
@@ -157,7 +170,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 - [Running without a coding agent](../contracts/claims.md#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Reading the report](../contracts/claims.md#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details)
 - [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
-- [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-running-stay-safe-leaves-my-setup-unchanged-saving-writes-only-the-report)
+- [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
 - [Reproducing a report](../contracts/claims.md#anyone_can_recheck_a_report-i-can-identify-the-code-that-made-a-report-and-reproduce-it-from-the-same-files)
 - [Feedback and challenges](../contracts/claims.md#find_feedback-i-can-report-a-problem-suggest-an-idea-or-challenge-a-finding-without-sharing-private-files)
 

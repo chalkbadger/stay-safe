@@ -1,7 +1,7 @@
 import json
 
 from stay_safe.report import inspect
-from tests.support import ConfigCase, copy_checkout, run_checkout
+from tests.support import ConfigCase, copy_checkout, run_checkout, section, without_rule_links
 
 
 class NamedAppValidationTests(ConfigCase):
@@ -25,7 +25,8 @@ class NamedAppValidationTests(ConfigCase):
         config = ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
                   'shell_environment_policy.inherit="none"\n[apps.calendar]\n'
                   'destructive_enabled=true\nopen_world_enabled=')
-        notes = '\n[apps.notes]\ndestructive_enabled=false\ndefault_tools_approval_mode="approve"\n'
+        notes = ('\n[apps.notes]\ndestructive_enabled=false\ndefault_tools_approval_mode="approve"\n'
+                 '[apps.notes.tools.archive]\napproval_mode="prompt"\n')
         child = '\n[apps.calendar.tools.erase]\nenabled=true\napproval_mode="approve"\n'
         notes_risk = ("config-1:apps.notes", "automatic_tools")
         calendar_risks = {("config-1:apps.calendar", "destructive_tools"),
@@ -38,6 +39,8 @@ class NamedAppValidationTests(ConfigCase):
                                    "--format", "json", cwd=self.root)
                 report = json.loads(run.stdout)
                 self.assertEqual(run.returncode, 0 if valid else 2)
+                rows = {e["id"]: e["observations"] for e in report["catalog"]}
+                self.assertIn("tool approval: prompt", rows["config-1:apps.notes.tools.archive"])
                 observed = {(r["entry"], r["rule"]) for r in report["risks"]}
                 self.assertEqual(observed, {notes_risk} | (calendar_risks if valid else set()))
                 if valid:
@@ -112,6 +115,13 @@ class NamedAppValidationTests(ConfigCase):
                             self.assertEqual(run.returncode, 2 if invalid else 0)
                             self.assertNotRegex(run.stdout + run.stderr, r"\byes\b")
                             if fmt == "markdown":
+                                findings = section(without_rule_links(run.stdout), "Findings")
+                                for rule in ("automatic_tools", "destructive_tools"):
+                                    self.assertIn(f"Rule `{rule}` · setting `config-1:apps.notes`", findings)
+                                if invalid or enabled == "false":
+                                    self.assertNotIn("`config-1:apps.cal", findings)
+                                else:
+                                    self.assertIn("Rule `automatic_tools` · setting `config-1:apps.cal.tools.archive`", findings)
                                 label = f"`apps.cal.{field}`"
                                 if not invalid:
                                     self.assertIn("0 things not checked", run.stdout)
@@ -128,7 +138,8 @@ class NamedAppValidationTests(ConfigCase):
                             self.assertEqual(report["inspection_gaps"], ["config-1: " + message] if invalid else [])
                             rows = {row["name"]: row["observations"] for row in report["catalog"]}
                             risks = {risk["entry"] for risk in report["risks"]}
-                            self.assertIn("config-1:apps.notes", risks)
+                            self.assertEqual({r["rule"] for r in report["risks"] if r["entry"] == "config-1:apps.notes"},
+                                             {"automatic_tools", "destructive_tools"})
                             if enabled == "false":
                                 self.assertIn("disabled", rows["apps.cal"])
                             elif invalid:

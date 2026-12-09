@@ -6,7 +6,7 @@ import sys
 
 from tests.see_every_connection_and_setting.test_config import FIXTURE
 from tests.findings_say_what_to_do.test_what_to_do import commands
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import finding_items, CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 from stay_safe.provenance import identify
@@ -54,7 +54,7 @@ class RiskOutputTests(ConfigCase):
         before = path.read_bytes()
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path)],
                              cwd=checkout, text=True, capture_output=True, timeout=10)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertEqual(run.stdout.splitlines()[2], "1 finding, 1 thing not checked.")
         self.assertEqual(section(run.stdout, "Your setup").splitlines(), SETUP)
         self.assertEqual(finding_items(run.stdout), [
@@ -81,7 +81,7 @@ class RiskOutputTests(ConfigCase):
                     run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(config),
                                           "--format", format_name], cwd=checkout, text=True,
                                          capture_output=True, timeout=10)
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     if format_name == "json":
                         report = json.loads(run.stdout)
                         self.assertEqual([(e["id"], e["kind"], e["observations"]) for e in report["catalog"]], catalog)
@@ -108,16 +108,16 @@ class RiskOutputTests(ConfigCase):
                 run = subprocess.run([sys.executable, "-m", "stay_safe", "--config", str(FIXTURE),
                                       "--format", format_name], cwd=ROOT, text=True,
                                      capture_output=True, timeout=10)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 if format_name == "json":
                     report = json.loads(run.stdout)
                     actual = [(r["rule"], r["entry"], r["incidents"]) for r in report["risks"]]
                     self.assertEqual(report["incident_status"], "reported, not verified")
                     self.assertEqual(set(report["incident_links"]), {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24", "I33"})
                     explanation = next(r["explanation"] for r in report["risks"] if r["rule"] == "self_described_tools")
-                    self.assertIn("Documented in source, not yet observed", explanation)
-                    self.assertIn("server-declared hints", explanation)
-                    self.assertIn("auto and writes use server-declared hints for tool approval", explanation)
+                    self.assertIn("Based on Codex's source code, not yet seen in a live run.", explanation)
+                    self.assertIn("server labels them read-only", explanation)
+                    self.assertIn("read-only", explanation)
                     for identifier, url in report["incident_links"].items():
                         self.assertTrue(url.startswith("https://github.com/chalkbadger/stay-safe/blob/" + identify()["source_revision"] + "/incidents.md#" + identifier.lower() + "-"))
                 else:

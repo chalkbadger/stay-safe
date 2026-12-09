@@ -37,12 +37,9 @@ class StartupHookChoicesTests(ConfigCase):
                 target = re.search(r"hook (\d+) of matcher group (\d+) under `hooks\.(\w+)`", line)
                 self.assertIsNotNone(target, line)
                 position, group, event = target.groups()
-                location = target.group()
-                advice = before.split(action, 1)[1].splitlines()
-                change = next(line for line in advice if line.startswith("*Change it:*"))
-                self.assertIn(location, change)
-                self.assertIn("`.claude/settings.json`", change)
-                self.assertIn("1 other startup command", change)
+                self.assertIn(f"**Where to edit:** `.claude/settings.json`, under `hooks.{event}`, "
+                              f"matcher group {group}, hook {position}.", before)
+                self.assertIn("leave the other hooks and permissions in place", before)
                 edited = json.loads(original)
                 items = edited["hooks"][event][int(group) - 1]["hooks"]
                 removed = items.pop(int(position) - 1)
@@ -70,10 +67,64 @@ class StartupHookChoicesTests(ConfigCase):
         self.assertNotIn("returns success without printing anything", report)
         self.assertNotIn("prints the working directory", report)
         self.assertNotIn("private-marker", report)
-        settings["disableAllHooks"] = True
         hooks.append({"type": "command", "command": "true"})
-        self.settings.write_text(json.dumps(settings))
-        run = run_home(self.home, "--agent", "claude", cwd=self.project)
-        self.assertIn("turned off by disableAllHooks", run.stdout)
-        self.assertNotIn("original position", run.stdout)
-        self.assertNotIn("returns success without printing anything", run.stdout)
+        for disabled in (True, False):
+            with self.subTest(disabled=disabled):
+                settings["disableAllHooks"] = disabled
+                self.settings.write_text(json.dumps(settings))
+                run = run_home(self.home, "--agent", "claude", cwd=self.project)
+                self.assertEqual("turned off by disableAllHooks" in run.stdout, disabled)
+                self.assertEqual("original position" in run.stdout, not disabled)
+                self.assertEqual("returns success without printing anything" in run.stdout, not disabled)
+
+    def test_an_unrecognized_startup_command_keeps_the_trust_advice_and_its_stricter_option(self):
+        self.settings.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+            {"type": "command", "command": "./setup.sh private-marker"}]}]}}))
+        report = self.report()
+        self.assertIn("*What to do:* For hook 1 of matcher group 1 under `hooks.SessionStart`: This command's purpose "
+                      "is unknown. Keep it if you trust the command it runs. Stricter: remove it to stop this entry "
+                      "from starting it.", report)
+        self.assertNotIn("Choose which startup action", report)
+        self.assertNotIn("private-marker", report)
+
+    def test_a_single_startup_hook_is_not_offered_as_a_choice(self):
+        self.settings.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+            {"type": "command", "command": "true"}]}]}}))
+        report = self.report()
+        self.assertIn("returns success without printing anything", report)
+        self.assertNotIn("Choose which startup action", report)
+
+    def test_only_a_group_that_matches_startup_gets_the_session_start_explanation(self):
+        matches_startup = {None: True, "": True, "*": True, "startup": True,
+                           "compact": False, "resume": False, "clear": False, "fork": False}
+        for matcher, explained in matches_startup.items():
+            with self.subTest(matcher=matcher):
+                group = {"hooks": [{"type": "command", "command": "pwd"}]}
+                if matcher is not None:
+                    group["matcher"] = matcher
+                self.settings.write_text(json.dumps({"hooks": {"SessionStart": [group]}}))
+                report = self.report()
+                self.assertEqual("working directory for Claude" in report, explained)
+                self.assertEqual("receive that directory at session start" in report, explained)
+                self.assertEqual("purpose is unknown. Keep it if you trust the command it runs." in report, not explained)
+
+    def test_the_explanation_says_it_may_not_hold_in_powershell(self):
+        for command in ("true", "pwd"):
+            with self.subTest(command=command):
+                self.settings.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+                    {"type": "command", "command": command}]}]}}))
+                report = self.report()
+                self.assertIn("On Windows without Git Bash", report)
+                self.assertIn("PowerShell", report)
+                self.assertIn("POSIX shell", report.split("## Claude Code findings", 1)[0])
+
+    def test_a_neighbor_requiring_its_own_advice_preserves_the_startup_decision(self):
+        for extra, expected in (({}, "can change a matching tool call"), ({"timeout": -1}, "invalid `timeout`")):
+            with self.subTest(extra=extra):
+                settings = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "pwd"}]}],
+                                      "PreToolUse": [{"hooks": [{"type": "command", "command": "other", **extra}]}]}}
+                self.settings.write_text(json.dumps(settings))
+                run = run_home(self.home, "--agent", "claude", cwd=self.project)
+                self.assertIn(expected, run.stdout)
+                self.assertIn("receive that directory at session start", run.stdout)
+                self.assertIn("original position", run.stdout)

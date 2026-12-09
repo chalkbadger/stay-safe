@@ -59,7 +59,7 @@ The `auto` default is defined by [AppToolApproval][tool-default].
 | Setting | Value | Meaning stay-safe uses | Source | Status |
 | --- | --- | --- | --- | --- |
 | `approval_policy` | `never` | Permitted commands do not ask for approval; the sandbox remains separate. Catalog: `never`. Rules: `commands_without_prompts`. Gap: no. | [approval] | documented |
-| `approval_policy` | `on-request` | The model decides when to request approval; this is not blanket preapproval. In a restricted sandbox, a command that no execution rule matches runs inside the sandbox without asking unless Codex flags it as dangerous, which `never` refuses and `on-request` can ask about ([fallback][restricted-commands]); a matching rule can still require a prompt, even for an ordinary command ([rules][rule-prompts]). Catalog: `on-request`. Rules: none. Gap: no. | [approval] | documented |
+| `approval_policy` | `on-request` | The model decides when to request approval; this is not blanket preapproval. In a restricted sandbox, a command that no execution rule matches runs inside the sandbox without asking unless Codex flags it as dangerous, which `never` refuses and `on-request` can ask about ([fallback][restricted-commands]); a matching rule can still require a prompt, even for an ordinary command ([rules][rule-prompts]). If the setting is omitted in a project recorded as untrusted, Codex can use its more restrictive [inherited policy][inherited-approval]. Catalog: `on-request`. Rules: none. Gap: no. | [approval] | documented |
 | `approval_policy` | `on-request with danger-full-access` | With no sandbox, a command that no execution rule matches runs without asking unless Codex flags it as dangerous ([decision][full-access-commands]); the flag covers forced deletes ([flag][dangerous-commands]). A matching rule can still ask; the reader does not read rules for this row. Catalog: `on-request`, `with danger-full-access, ordinary commands can run without asking`. Rules: `commands_without_prompts`. Gap: no. | [full-access-commands] | documented in source |
 | `approval_policy` | `never with danger-full-access` | With `never`, Codex can skip an MCP or App tool prompt even when the tool requests one. This path requires strict automatic review to be off and uses the server’s effective permission profile ([approval][full-access-tools], [call][full-access-tool-call]). The reader flags the configured combination when an enabled MCP server or the ChatGPT Apps connection is present. Catalog: `never`, `with danger-full-access, MCP and app tool calls can run without asking`. Rules: `commands_without_prompts`, `automatic_tools`. Gap: no. | [full-access-tools] | documented in source |
 | `approval_policy` | `untrusted` | The configuration reference retires this unsupported value; the reader leaves it unhandled. Catalog: none. Rules: none. Gap: yes. | [configuration-reference] | documented: retired |
@@ -76,12 +76,15 @@ The `auto` default is defined by [AppToolApproval][tool-default].
 | `sandbox_workspace_write.network_access` | `false` | This workspace-write option controls outbound network access. Catalog: `false`, `workspace-write option`. Rules: none. Gap: no. | [sandbox] | documented |
 | `sandbox_workspace_write.*` | `under read-only` | Workspace-write options are not selected by read-only mode. Catalog: `true`, `inactive or selection unknown`. Rules: none. Gap: no. | [schema] | documented |
 | `sandbox_workspace_write.writable_roots` | `paths under workspace-write` | Codex adds the listed folders to its workspace roots. Without a selected workspace the reader withholds the paths and leaves their effect unchecked. Catalog: none. Rules: none. Gap: yes. | [writable-roots] | documented in source |
-| `sandbox_workspace_write.writable_roots` | `direct grant to project .codex` | Legacy workspace-write [passes the roots to its permission profile][legacy-profile]. Codex reads [typed root paths][roots-type] in their [configuration layer][roots-layer], [expands `~` and `~/` against the user's home][roots-home], and [folds `..` lexically][roots-parents]. The writable workspace alone protects its top-level `.codex`; a direct write grant to that directory permits writes to its project configuration. Codex [distinguishes this project layer from user Codex home and checks project trust][project-layer]. An [explicitly selected built-in :workspace ignores the legacy list][explicit-workspace]. Catalog: `selected workspace's .codex directory explicitly listed`. Rules: `writable_project_settings`. Gap: yes. | [project-settings-write] | documented in source |
+| `sandbox_workspace_write.writable_roots` | `direct grant to project .codex` | Legacy workspace-write [passes the roots to its permission profile][legacy-profile]. Codex reads [typed root paths][roots-type] in their [configuration layer][roots-layer], [expands `~` and `~/` against the user's home][roots-home], and [folds `..` lexically][roots-parents]. The writable workspace alone protects its top-level `.codex`; a direct write grant to that directory permits writes to its project configuration. Codex [distinguishes this project layer from user Codex home and checks project trust][project-layer]. Its [project filter][project-profile-filter] removes the legacy profile selector before applying that layer, so the selected project file still supplies its direct grant. An [explicitly selected built-in :workspace ignores the legacy list][explicit-workspace]. Catalog: `selected workspace's .codex directory explicitly listed`. Rules: `writable_project_settings`. Gap: yes. | [project-settings-write] | documented in source |
+| `mcp_servers.codex_apps` | `enabled stdio command` | Codex [registers or removes][apps-connection] its own ChatGPT Apps connection above the file's transport ([precedence][apps-server-precedence]). An explicit `enabled = false` [disables the name][apps-server-veto] across [registration updates][apps-server-veto-copy]. App calls take approval from [app policy][apps-server-approval]. Session tool filters come from the [winning registration][apps-server-winner]. The configured command's use by [callers outside sessions][apps-server-status] remains unchecked. Catalog: `configured enabled`, `configured stdio command withheld`, `Codex reserves this name for ChatGPT Apps and ignores this transport in sessions`, `app tool approval comes from [apps]`. Rules: none. Gap: yes. | [apps-connection] | documented in source |
 | `mcp_servers.*.enabled` | `false` | A disabled server supplies no enabled program or tool condition. Catalog: `disabled`, `stdio; command withheld`, `tool approval: auto (default)`. Rules: none. Gap: no. | [mcp] | documented |
 | `mcp_servers.*.command` | `nonempty command, no url` | An enabled stdio server starts a configured command; contents are withheld. Catalog: `configured enabled`, `stdio; command withheld`, `tool approval: auto (default)`. Rules: `configured_program`, `self_described_tools`. Gap: no. | [mcp] | documented |
+| `mcp_servers.*.environment_id` | `non-local string on an enabled stdio server` | Codex [defaults an omitted ID to local][mcp-default-environment]. For a different ID, it selects the environment’s executor. An [unregistered environment][mcp-unknown-environment] prevents the launch. The report withholds the ID and names the server whose environment and host were not checked. Its command keeps the usual program finding. Catalog: none. Rules: none. Gap: yes. | [mcp-environment-launcher] | documented in source |
 | `mcp_servers.*.url` | `string, no command` | Codex uses HTTP for any string `url` without `command` ([field][mcp-url], [transport][mcp-transport]); the reader does not check its form, and the endpoint is not evidence of reachability or authentication. Catalog: `configured enabled`, `HTTP; endpoint withheld`, `tool approval: auto (default)`. Rules: `self_described_tools`. Gap: no. | [mcp-transport] | documented in source |
 | `mcp_servers.*.env` | `nonempty stdio table` | Codex passes literal environment values to the command. Check the values locally for credentials. Catalog: none. Rules: none. Gap: yes. | [mcp-inline-fields] | documented in source |
 | `mcp_servers.*.http_headers` | `nonempty HTTP table` | Codex takes literal HTTP header values from the table. Check the values locally for credentials. Catalog: none. Rules: none. Gap: yes. | [mcp-inline-fields] | documented in source |
+| `mcp_servers.*.http_headers` | `bearer token with local check` | The selected table contains an Authorization value in [bearer format](https://www.rfc-editor.org/rfc/rfc6750#section-2.1). Catalog: `literal bearer credentials`, `entry 1`. Rules: `inline_bearer_token`. Gap: no. | [mcp-inline-fields] | documented in source |
 | `mcp_servers.*.env_vars` | `stdio references` | Codex looks up values for the referenced variables. Catalog: none. Rules: none. Gap: no. | [mcp-inline-fields] | documented in source |
 | `mcp_servers.*.env_http_headers` | `HTTP references` | Codex looks up header values by environment variable name. Catalog: none. Rules: none. Gap: no. | [mcp-inline-fields] | documented in source |
 | `mcp_servers.*.bearer_token_env_var` | `HTTP reference` | Codex looks up the bearer token by environment variable name. Catalog: none. Rules: none. Gap: no. | [mcp-inline-fields] | documented in source |
@@ -130,13 +133,14 @@ The `auto` default is defined by [AppToolApproval][tool-default].
 | `model_providers.*.aws` | `credential commands` | Each `credential_export` or `auth_refresh` setting present is named as unchecked, whether or not the file selects the provider. Catalog: `configured; endpoint and credentials withheld`. Rules: none. Gap: yes. | [provider-auth] | documented in source |
 | `model_providers.*.gateway_oauth.credential_export` | `present` | Added in Codex 0.169.0 and checked at 0.172.0. Stay-safe lists the setting under "Not checked" whenever it is present, even with a malformed value. It does not work out whether this provider is selected. Catalog: `configured; endpoint and credentials withheld`. Rules: none. Gap: yes. | [gateway-export] | documented in source |
 | `otel.headers_helper` | `present` | Added in Codex 0.170.0 and checked at 0.172.0. Stay-safe lists the helper under "Not checked" whenever it is present, even with a malformed value. It does not check [whether the exporter is active][otel-helper-start] or read the rest of `[otel]`. Catalog: none. Rules: none. Gap: yes. | [otel-helper] | documented in source |
-| `notify` | `command list with nonempty program` | Notifications may spawn a configured external command; its contents are withheld. Catalog: `notification command configured; command withheld`. Rules: `configured_program`. Gap: no. | [notify-program] | documented in source |
+| `notify` | `command list with nonempty program` | On turn completion the configured notification program can receive [the turn’s input messages and last assistant message][notify-payload]. Removing this setting stops its handoff. [Built-in terminal notifications are separate][notify-terminal]. The program and arguments are withheld. Catalog: `notification command configured; command withheld`. Rules: `configured_program`. Gap: no. | [notify-program] | documented in source |
 | `hooks.*` | `command handler with nonempty command` | Codex runs a `type = "command"` handler whose command is not empty, in each matcher group of each [event][hook-events] whose matcher is a valid pattern ([groups][hook-groups]), whatever events the [matcher][hook-matcher] selects and whatever its [options][hook-handlers] such as `timeout`; the reader does not check matcher patterns, and trust and enablement in `hooks.state` are uninspected. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `hooks.*` | `command handler with empty command and nonempty Windows command` | On Windows, Codex runs the handler's `commandWindows` (alias `command_windows`) in place of `command` when it is set ([field][hook-command-windows], [choice][hook-windows-choice]); on other platforms it skips the empty `command`. The file may be used on either platform, so the handler counts. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `hooks.*` | `no command handler with nonempty command` | Codex skips `prompt` and `agent` handlers ([source][hook-skipped]) and empty commands ([source][hook-empty]); an `mcp_tool` handler calls a tool on an MCP server ([source][hook-mcp-tool]). Catalog: `contents withheld`. Rules: none. Gap: yes. | [hooks] | documented in source |
 | `hooks.state` | `trusts, distrusts or disables a hook` | Codex runs a hook from the user's `config.toml` only when this state enables and trusts it ([gate][hook-trust], [trust check][hook-trust-check], [state source][hook-state]); the reader does not inspect it, so a command handler keeps its risk. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `web_search` | `disabled` | The reader records this recognized configured mode without inferring live network availability. Catalog: `disabled`. Rules: none. Gap: no. | [schema] | documented |
-| `web_search` | `cached` | The reader records this recognized configured mode without inferring live network availability. Catalog: `cached`. Rules: none. Gap: no. | [schema] | documented |
+| `web_search` | `cached` | The reader records the configured preference. See the next row when the same file selects full access. Catalog: `cached`. Rules: none. Gap: no. | [schema] | documented |
+| `web_search` | `cached with danger-full-access` | Full access [disables the sandbox][legacy-profile]. With a cached preference Codex tries live search first when the provider supports external web access and the search-mode requirements permit it. Stay-safe checks neither condition. Codex tests [default capabilities][web-search-full-test] and [a restriction on live search][web-search-restriction]. Catalog: `cached`, `Codex can switch this preference to live search with full access`. Rules: none. Gap: yes. | [web-search-turn] | documented in source |
 | `web_search` | `indexed` | The reader records this recognized configured mode without inferring live network availability. Catalog: `indexed`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `live` | The reader records this recognized configured mode without inferring live network availability. Catalog: `live`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `unrecognized string` | An unrecognized mode is withheld and produces a coverage gap. Catalog: none. Rules: none. Gap: yes. | [schema] | open |
@@ -176,6 +180,44 @@ The source review through 2026-11-25 covered this check and the code that uses i
 at every stable release in the table ([first release][tool-approval-caller-0-167],
 [last release][tool-approval-caller-0-172]). Stay-safe does not detect the
 installed Codex version. Actual tool calls were outside this review.
+
+## Ruled-out statements
+
+A Codex report lists a rule under "Ruled out" when the reader evaluated it for an
+entry and its conditions did not hold. Each statement describes the selected file only.
+A file with anything under "Not checked" gets no statements, because stay-safe can't
+tell whether what it skipped changes the settings a rule reads. For example, a
+`PermissionRequest` hook can approve a command or MCP tool call without asking
+([hook decision][permission-hook-decision], [tool calls][permission-hook-tools]).
+This covers the file's own gaps and, when stay-safe finds the file in the Codex
+folder, gaps about that folder, such as an uninspected `hooks.json`. Gaps about
+stay-safe itself, such as its revision or one of its own files, and gaps in a
+separate rules file don't block statements.
+
+- `commands_without_prompts`: "Codex asks before a command runs outside the sandbox."
+  The statement appears for `approval_policy = "on-request"` with `sandbox_mode`
+  `read-only` or `workspace-write`. In a restricted sandbox, `on-request` prompts for a
+  command that requests a sandbox override and lets other unflagged commands run in the
+  sandbox without asking ([fallback][restricted-commands]), so the statement adds that
+  ordinary commands can still run inside the sandbox without asking, and that commands
+  a saved approval allows still run outside it. With `danger-full-access` the rule
+  matches instead.
+- `unrestricted_filesystem`: "The sandbox limits what commands can write." The
+  statement appears for `sandbox_mode` `read-only` or `workspace-write`
+  ([sandbox], [unrestricted-policy]). Extra writable folders under `workspace-write`
+  are listed under "Not checked", so they leave the file without statements.
+- `automatic_tools`: "Your `<name>` MCP server's tools ask before each call." The
+  statement appears for an enabled MCP server with a valid transport that sets
+  `default_tools_approval_mode = "prompt"` under `approval_policy = "on-request"`,
+  when no tool sets another `approval_mode`. `prompt`
+  always requires approval ([mode][mcp-prompt-mode]), and only `never` turns a prompt
+  into an automatic approval ([policy][full-access-tools]). Under `never`, a call that
+  needs approval is refused instead of asked ([refusal][mcp-never-refuses]), so no
+  statement is made. Approving a tool for the session stops later prompts for it
+  ([session][mcp-session-approval]), which the statement says; approving it
+  permanently writes `approval_mode = "approve"` for that tool to the file
+  ([write][mcp-persist-approval]), which the rule then reports. `auto` and `writes`
+  depend on server hints and get no statement.
 
 ## Saved approval records
 
@@ -223,7 +265,9 @@ it finds is an inspection gap.
 - `plugins/cache`: the plugin cache ([cache][plugin-cache], [store][plugin-store]). A plugin installs to
   `<marketplace>/<plugin>/<version>` ([install][plugin-install]); its active version is a folder inside
   `<marketplace>/<plugin>`, and with none no plugin loads ([active][plugin-active]).
-- `skills`: Codex loads skills from `skills` in the Codex home ([roots][skills-root]). A skill is a file named
+- `$CODEX_HOME/skills` and `~/.agents/skills`: Codex loads both folders as user skills. The first is the
+  deprecated location. The second uses the user's [home directory][skills-home] independently of
+  `CODEX_HOME` ([roots][skills-root]). Codex keeps each [root path once][skills-dedupe]. A skill is a file named
   exactly `SKILL.md` anywhere in the search ([name][skill-name], [discovery][skill-discovery],
   [recursive][skill-recursive]). The search starts at `skills` (depth 0) and enters folders below depth 6
   ([depth][skill-depth], [walk][skill-walk], [listing][skill-listing]), so `SKILL.md` six folders down is
@@ -309,6 +353,12 @@ observations, not source readings. The environment Check lists variable names wi
 [apps-alias]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/features/src/legacy.rs#L11-L15
 [apps-feature-order]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/features/src/lib.rs#L751-L852
 [apps-feature]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/features/src/lib.rs#L1783-L1788
+[apps-server-precedence]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/catalog.rs#L140-L157
+[apps-server-veto]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/catalog.rs#L627-L658
+[apps-server-veto-copy]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/catalog.rs#L771-L778
+[apps-server-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2172-L2184
+[apps-server-winner]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/catalog.rs#L565-L593
+[apps-server-status]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/mcp/mod.rs#L572-L610
 [apps-connection]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp.rs#L503-L525
 [apps-sign-in]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/mcp/mod.rs#L404-L406
 [app-links]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/types.rs#L526-L547
@@ -318,6 +368,9 @@ observations, not source readings. The environment Check lists variable names wi
 [roots-layer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L1661-L1698
 [roots-home]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/utils/absolute-path/src/lib.rs#L27-L56
 [roots-parents]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/utils/absolute-path/src/absolutize.rs#L22-L44
+[web-search-turn]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/mod.rs#L3331-L3375
+[web-search-full-test]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/config_tests.rs#L7128-L7137
+[web-search-restriction]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/config_tests.rs#L7204-L7226
 [legacy-profile]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/permission_config.rs#L80-L103
 [project-metadata-protection]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions.rs#L2422-L2429
 [full-access-selection]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions.rs#L2096-L2102
@@ -326,10 +379,17 @@ observations, not source readings. The environment Check lists variable names wi
 [project-layer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L1909-L1939
 [explicit-workspace]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/config_tests.rs#L3750-L3790
 [writable-roots]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/mod.rs#L3918-L3939
+[inherited-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/mod.rs#L4126-L4144
 [restricted-commands]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L897-L936
 [rule-prompts]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L436-L494
 [full-access-commands]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L897-L925
 [dangerous-commands]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/shell-command/src/command_safety/is_dangerous_command.rs#L132-L160
+[permission-hook-decision]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/tools/approvals.rs#L600-L626
+[permission-hook-tools]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1882
+[mcp-prompt-mode]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2908-L2920
+[mcp-never-refuses]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1923-L1931
+[mcp-session-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2676-L2714
+[mcp-persist-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2830-L2848
 [full-access-tools]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/mcp/mod.rs#L96-L115
 [full-access-tool-call]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1747-L1758
 [hooks]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs
@@ -346,6 +406,8 @@ observations, not source readings. The environment Check lists variable names wi
 [hook-trust]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L928-L934
 [hook-trust-check]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L1011-L1038
 [hook-state]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/config_rules.rs#L15-L45
+[notify-payload]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/legacy_notify.rs#L17-L42
+[notify-terminal]: https://developers.openai.com/codex/config-advanced/#notifications
 [notify-program]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/registry.rs#L412-L426
 [configuration-reference]: https://learn.chatgpt.com/docs/config-file/config-reference
 [tool-default]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs#L26-L34
@@ -360,6 +422,9 @@ observations, not source readings. The environment Check lists variable names wi
 [hook-events]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/hooks.rs#L113-L137
 [hook-group]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/hooks.rs#L140-L145
 [hook-group-written]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/app-server/tests/suite/v2/hooks_list.rs#L80-L87
+[mcp-default-environment]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs#L24-L25
+[mcp-environment-launcher]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/rmcp_client.rs#L1521-L1537
+[mcp-unknown-environment]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/runtime.rs#L1314-L1321
 [mcp-command]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs#L399-L403
 [mcp-headers-helper]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs#L417
 [sandbox-profile]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/permission_config.rs#L62-L74
@@ -377,7 +442,9 @@ observations, not source readings. The environment Check lists variable names wi
 [plugin-store]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugins/src/store.rs#L87-L88
 [plugin-install]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugins/src/store.rs#L112-L120
 [plugin-active]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugin-common/src/installed.rs#L47-L68
-[skills-root]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L151-L158
+[skills-home]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L70-L78
+[skills-root]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L151-L166
+[skills-dedupe]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/host_roots.rs#L451-L454
 [skill-name]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/mod.rs#L21
 [skill-discovery]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/discovery.rs#L147-L159
 [skill-recursive]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/skills/src/loader/host.rs#L105-L111

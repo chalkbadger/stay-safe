@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import re
-import tomllib
+from stay_safe import toml
 
 from tests.support import TABLES_GAP
 from tests.support import ConfigCase, copy_checkout, run_checkout, section
@@ -78,7 +78,7 @@ class ReviewTests(ConfigCase):
                 self.assertIsNotNone(markdown)
                 self.assertIsNotNone(machine)
                 if heading == "Profile example":
-                    settings = tomllib.loads(config[1])
+                    settings = toml.loads(config[1])
                     self.assertEqual(settings.get("profile"), "work")
                     self.assertTrue(settings["profiles"]["work"]["features"]["realtime_frames_local"])
                 path = str(self.config(config[1]))

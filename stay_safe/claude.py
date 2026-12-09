@@ -23,9 +23,141 @@ NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
 HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
                "agent": ("prompt",)}
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
+EFFECTS = {"Stop": "can block stopping and keep Claude working",
+           "SubagentStop": "can block the subagent from stopping",
+           "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
+           "TaskCreated": "can cancel the task"}
+MODEL_EFFECTS = ("Stop", "SubagentStop")
+TOOL_EVENTS_MATCHED = ("PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied")
+MATCHERS = {
+    **dict.fromkeys(TOOL_EVENTS_MATCHED, ("tool calls", "Bash")),
+    "SessionStart": ("session starts", "startup"), "Setup": ("setup runs", "init"),
+    "SessionEnd": ("session ends", "clear"), "Notification": ("notification types", "permission_prompt"),
+    "SubagentStart": ("agent types", "Explore"), "SubagentStop": ("agent types", "Explore"),
+    "PreCompact": ("compactions", "auto"), "PostCompact": ("compactions", "auto"),
+    "PreModelSwitch": ("model switches", "claude-opus-5"), "PostModelSwitch": ("model switches", "claude-opus-5"),
+    "ConfigChange": ("configuration sources", "user_settings"), "DirectoryAdded": ("ways a directory was added", "slash_command"),
+    "FileChanged": ("watched files", ".env"), "StopFailure": ("error types", "rate_limit"),
+    "InstructionsLoaded": ("load reasons", "session_start"), "UserPromptExpansion": ("command names", None),
+    "PreSkillShellCommand": ("shell tools", "Bash"), "Elicitation": ("MCP servers", None),
+    "ElicitationResult": ("MCP servers", None)}
+TESTED_SKIP = ("In our test, Claude Code skipped a command or HTTP hook with such a value; stay-safe can't tell "
+               "how other Claude Code versions or hook types treat it.")
+MATCHER_SKIP = ("In our test, Claude Code skipped a `SessionStart` matcher group whose `matcher` was a number "
+                "or a list, so none of its hooks ran; stay-safe can't tell how other Claude Code versions or events "
+                "treat it.")
 TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied",
                "PreSkillShellCommand"}
 ALL_TYPES = ("command", "http", "mcp_tool", "prompt", "agent")
+
+
+TESTED_KINDS = ("command", "http")
+
+
+class HookField:
+    def __init__(self, kinds, accepts=None, expected=None, reason=None, observed=()):
+        self.kinds = kinds
+        self.accepts = accepts
+        self.expected = expected
+        self.reason = reason
+        self.observed = observed
+
+
+APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
+ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)=(.*)", re.DOTALL)
+CREDENTIAL_NOTE = "may contain a credential"
+COLON_TEXT = "colon: read as text"
+
+
+def stored_value(value):
+    return bool(value) and not any(char in value for char in "$`*?")
+
+
+def approval_credential(command):
+    program = previous = None
+    pos = 0
+    while pos < len(command):
+        if command[pos] in " \t":
+            pos += 1
+            continue
+        if command[pos] == "#":
+            break
+        word = APPROVAL_WORD.match(command, pos)
+        if not word:
+            break
+        arg = word[0].replace('"', "").replace("'", "")
+        pos = word.end()
+        if pos < len(command) and command[pos] not in " \t\r\n;&|":
+            break
+        if program is None:
+            assignment = ASSIGNMENT.fullmatch(arg)
+            if assignment:
+                name = assignment[1]
+                if (name.isupper() and (name in ("TOKEN", "SECRET") or name.endswith(("_TOKEN", "_SECRET")))
+                        and stored_value(assignment[2])):
+                    return True
+            elif arg != "env":
+                program = arg
+        elif arg == "--":
+            break
+        elif program == "mysql" and arg.startswith("-p") and stored_value(arg[2:]):
+            return True
+        elif program == "curl":
+            if previous == "-u" and stored_value(arg.partition(":")[2]):
+                return True
+            if previous in ("-H", "--header"):
+                header = re.fullmatch(r"Authorization:[ \t]*Bearer[ \t]+(\S+)", arg, re.I | re.ASCII)
+                if header and stored_value(header[1]):
+                    return True
+        previous = arg
+    return False
+
+
+def seconds(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
+def boolean(value):
+    return isinstance(value, bool)
+
+
+def text(value):
+    return isinstance(value, str)
+
+
+def text_values(value):
+    return isinstance(value, dict) and all(isinstance(item, str) for item in value.values())
+
+
+def text_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+FIELD_TABLE = {
+    "timeout": HookField(ALL_TYPES, seconds, "a number of seconds above 0",
+                         "is not a number of seconds above 0. " + TESTED_SKIP, TESTED_KINDS),
+    "async": HookField(("command",), boolean, "`true` or `false`", "is not true or false. " + TESTED_SKIP,
+                       TESTED_KINDS),
+    "asyncRewake": HookField(("command",), boolean, "`true` or `false`", "is not true or false. " + TESTED_SKIP,
+                             TESTED_KINDS),
+    "onFailure": HookField(("command", "http", "mcp_tool"), lambda v: v in ("continue", "block"),
+                           '`"continue"` or `"block"`', 'is not "continue" or "block". ' + TESTED_SKIP, TESTED_KINDS),
+    "once": HookField(ALL_TYPES, boolean, "true or false", observed=("command",)),
+    "statusMessage": HookField(ALL_TYPES, text, "text", observed=("command",)),
+    "shell": HookField(("command",), lambda v: v in ("bash", "powershell"), '"bash" or "powershell"',
+                       observed=("command",)),
+    "headers": HookField(("http",), text_values, "an object with text values", observed=("http",)),
+    "allowedEnvVars": HookField(("http",), text_list, "a list of environment variable names written as text",
+                                observed=("http",)),
+    "input": HookField(("mcp_tool",), lambda v: isinstance(v, dict), "an object of tool arguments",
+                       observed=("mcp_tool",)),
+    "model": HookField(("prompt", "agent"), text, "text", observed=("prompt",)),
+    "type": HookField(ALL_TYPES), "if": HookField(ALL_TYPES), "command": HookField(("command",)),
+    "args": HookField(("command",)), "url": HookField(("http",)), "server": HookField(("mcp_tool",)),
+    "tool": HookField(("mcp_tool",)), "prompt": HookField(("prompt", "agent")),
+    "continueOnBlock": HookField(("prompt",))}
+FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *(name for name, row in FIELD_TABLE.items() if row.accepts))) +
+                       r") under hooks\.([A-Za-z]+) in matcher group ([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 EVENT_TYPES = {
     **dict.fromkeys(("PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop",
                      "SubagentStop", "TaskCompleted", "TaskCreated", "TeammateIdle", "UserPromptExpansion",
@@ -91,10 +223,14 @@ ALLOWLIST = "allowedHttpHookUrls is set; whether this address matches was not ch
 INVALID_FLAG = "not true or false"
 MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server without asking you; that server was not "
            "evaluated.")
+MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was not evaluated."
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
+SELECTED_MISSING = "stay-safe couldn't find the file you selected."
+SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON object."
+JSON_STOPPED = "The JSON parser stopped at line"
 
 
 MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
@@ -206,10 +342,15 @@ class SettingsReader(Reader):
             if spec in ("", "*"):
                 self.add(keys, "allow rule", ["tool: Bash", "broad: every command", *overrides], {"saved_approval": True})
                 return
-            first = re.split(r"[\s:]", spec, maxsplit=1)[0]
+            pattern = spec.removesuffix(":*")
+            first = next(iter(pattern.split()), "")
             observations = ["tool: Bash"]
             if first in PROGRAMS:
                 observations.append(f"program: {first}")
+            if ":*" in pattern:
+                observations.append(COLON_TEXT)
+            if approval_credential(spec):
+                observations.append(CREDENTIAL_NOTE)
             self.add(keys, "allow rule", [*observations, *overrides], {"saved_approval": True})
         elif found[1] == "WebFetch":
             spec = found[2]
@@ -355,7 +496,7 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
-        found = []
+        found, problems = [], {}
         for event, groups in value.items():
             if event not in HOOK_EVENTS:
                 self.gap(UNKNOWN_EVENT)
@@ -368,11 +509,27 @@ class SettingsReader(Reader):
                 if not isinstance(handlers, list):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
+                matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
+                if matcher_bad:
+                    problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
                     if valid_handler(handler):
-                        found.append(handler_record(event, group, position, handler))
+                        bad = malformed_fields(handler)
+                        for field in bad:
+                            if FIELD_TABLE[field].reason:
+                                problems.setdefault((event, group, field), []).append(position)
+                        record = handler_record(event, group, position, handler, bad, matcher_bad)
+                        if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
+                                and entry.get("matcher", "") in ("", "*", "startup")
+                                and handler["command"] in ("true", "pwd")
+                                and not any("command" in FIELD_TABLE[key].kinds
+                                            for key in (handler.keys() & FIELD_TABLE.keys()) - {"type", "command"})):
+                            record["startup_command"] = handler["command"]
+                        found.append(record)
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
+        for (event, group, field), positions in problems.items():
+            self.gap(hook_field_gap(field, event, group, positions))
         return found
 
     def sandbox(self, value):
@@ -414,19 +571,50 @@ def valid_handler(handler):
     return kind == "command" and isinstance(args, list) and all(isinstance(item, str) for item in args)
 
 
-def handler_record(event, group, position, handler):
+def field_reason(field, event):
+    if field != "matcher":
+        return FIELD_TABLE[field].reason or f"is invalid. Use {FIELD_TABLE[field].expected}."
+    if event not in MATCHERS:
+        return "is not text, and Claude Code documents no matcher for this event. " + MATCHER_SKIP
+    return "is not text. " + MATCHER_SKIP
+
+
+def hook_field_gap(field, event, group, positions):
+    where = ""
+    if positions:
+        numbers = [str(position) for position in sorted(positions)]
+        where = (", hooks " + ", ".join(numbers[:-1]) + " and " + numbers[-1]) if len(numbers) > 1 else (
+            f", hook {numbers[0]}")
+    return f"{field} under hooks.{event} in matcher group {group}{where} {field_reason(field, event)}"
+
+
+def matcher_step(event):
+    if event not in MATCHERS:
+        return "Remove `matcher`, because Claude Code documents none for this event."
+    target, example = MATCHERS[event]
+    if example is None:
+        return f"Set `matcher` to text that names the {target} you mean, or remove it."
+    return f'Set `matcher` to text that names the {target} you mean, such as `"{example}"`, or remove it.'
+
+
+def malformed_fields(handler):
+    kind = handler["type"]
+    return [field for field, row in FIELD_TABLE.items()
+            if row.accepts and kind in row.kinds and field in handler and not row.accepts(handler[field])]
+
+
+def handler_record(event, group, position, handler, bad, matcher_bad):
     kind = handler["type"]
     if "if" not in handler:
         condition = "none"
     else:
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
-    background = kind == "command" and (handler.get("async") is True or handler.get("asyncRewake") is True)
-    record = {"event": event, "group": group, "position": position, "kind": kind, "background": background,
-              "if_state": condition, "exec": "args" in handler}
-    if (event == "SessionStart" and kind == "command" and handler.keys() == {"type", "command"}
-            and handler["command"] in ("true", "pwd")):
-        record["startup_command"] = handler["command"]
-    return record
+    background = any(kind in FIELD_TABLE[name].kinds and handler.get(name) is True for name in ("async", "asyncRewake"))
+    return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
+            "if_state": condition, "exec": "args" in handler,
+            "invalid": (["matcher"] if matcher_bad else []) + list(bad),
+            "continue_on_block": handler.get("continueOnBlock") is True,
+            "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None}
 
 
 def supported(record):
@@ -438,17 +626,73 @@ def runs(record):
 
 
 def decides(record):
-    return (runs(record) and record["kind"] in FACTS and not record["background"]
+    return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["invalid"]
             and record["event"] in DECISION_EVENTS)
+
+
+def effect(record, disabled):
+    if disabled or not runs(record) or record["background"] or record["invalid"]:
+        return None
+    kind, event = record["kind"], record["event"]
+    if kind in FACTS or (kind in ("prompt", "agent") and event in MODEL_EFFECTS):
+        return EFFECTS.get(event)
+    if event == "TeammateIdle" and (kind == "agent" or kind == "prompt" and record["continue_on_block"]):
+        return EFFECTS[event]
+    return None
+
+
+def field_names(fields):
+    names = [f"`{field}`" for field in fields]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def invalid_field_groups(record):
+    grouped = {}
+    for field in record["invalid"]:
+        observed = record["kind"] in (FIELD_TABLE[field].observed if field in FIELD_TABLE else TESTED_KINDS)
+        grouped.setdefault(observed, []).append(field)
+    return grouped.items()
+
+
+def option_gaps(kind, records, disabled):
+    positions = {}
+    for record in records:
+        for field in record["invalid"]:
+            if field in FIELD_TABLE and not FIELD_TABLE[field].reason:
+                positions.setdefault((field, record["event"], record["group"]), []).append(record["position"])
+    gaps = []
+    for (field, event, group), numbers in positions.items():
+        gap = hook_field_gap(field, event, group, numbers)
+        if not disabled:
+            if kind in FIELD_TABLE[field].observed:
+                gap += " Claude Code skipped such a hook in our test."
+            else:
+                gap += " With this field, stay-safe can't tell whether Claude Code runs it."
+        gaps.append(gap)
+    return gaps
 
 
 def handler_note(record, disabled):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
+    if record["invalid"]:
+        if record["exec"]:
+            notes.append(EXEC)
+        if record["event"] == "PreSkillShellCommand":
+            notes.append(SKILL_VERSION)
+        if not disabled:
+            for observed, fields in invalid_field_groups(record):
+                outcome = ("Claude Code skipped such a hook in our test" if observed
+                           else "stay-safe can't tell whether Claude Code runs it")
+                notes.append(f"invalid {field_names(fields)}: {outcome}")
+        if not supported(record):
+            notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
+        return "; ".join(notes)
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [DECIDES] if decides(record) else []
+    notes += [effect(record, disabled)] if effect(record, disabled) else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent") and not disabled:
@@ -499,6 +743,7 @@ def resolve(entries, discovered):
                 if discovered:
                     gaps.append(COMMAND_SUPPRESSED.format(name))
             continue
+        gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         active = not disabled and any(runs(record) for record in facts["handlers"])
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
@@ -512,7 +757,8 @@ def resolve(entries, discovered):
         observations += [PROJECT] if facts["project"] else []
         entry["observations"] = observations
         if facts["kind"] == "mcp_tool" and active:
-            gaps.append(f"{entry['source']}: {MCP_GAP}")
+            message = MCP_INVALID_GAP if any(record["invalid"] for record in facts["handlers"]) else MCP_GAP
+            gaps.append(f"{entry['source']}: {message}")
     if discovered and disabled_any:
         gaps.append(UNREAD_ENABLE)
     return gaps
@@ -542,13 +788,17 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             return [], sorted(reader.gaps)
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
-            raise ValueError("not an object")
+            reader.gap(SELECTED_LIST if not discovered and isinstance(data, list) else UNREADABLE)
+            return [], sorted(reader.gaps)
     except FileNotFoundError:
         if cloud or not discovered:
-            reader.gap(UNREADABLE)
+            reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
         reader.add(["settings"], "settings file", ["absent"])
         return reader.read({})
+    except json.JSONDecodeError as error:
+        reader.gap(UNREADABLE if discovered else f"{JSON_STOPPED} {error.lineno}.")
+        return [], sorted(reader.gaps)
     except (OSError, RecursionError, ValueError):
         reader.gap(UNREADABLE)
         return [], sorted(reader.gaps)

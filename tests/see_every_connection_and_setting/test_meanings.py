@@ -38,7 +38,8 @@ class PublishedMeaningTests(ConfigCase):
                 workspace = self.root.resolve() if case.get("workspace") else None
                 config = case["config"].replace("{workspace}", str(workspace)) if workspace else case["config"]
                 with patch.dict(os.environ, {"CODEX_HOME": str(self.root.resolve() / "user-settings")}):
-                    report = inspect([self.config(config)], workspace=workspace)
+                    report = inspect([self.config(config)], workspace=workspace,
+                                     check_header_credentials=case.get("check_header_credentials", False))
                 catalog = {e["name"]: e["observations"] for e in report["catalog"]}
 
                 def assert_entry(name, row):

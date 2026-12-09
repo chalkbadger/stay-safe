@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 from stay_safe.report import inspect, render
 from tests.support import without_rule_links
-from tests.support import INCOMPLETE
-from tests.support import ConfigCase, ROOT
+from tests.support import closing_line
+from tests.support import ConfigCase, ROOT, finding_items
 
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 DEFAULTS = ['inherit: all (default)', 'ignore_default_excludes: true (default)']
@@ -14,12 +14,32 @@ EXPLANATION = ('The selected configuration starts shell command environments fro
                'apart from a few Codex launch variables. '
                'Inherited credentials could be misused, even with automatic name filtering enabled.')
 
-MARKDOWN_LEAD = ("**With these settings, commands Codex runs get your environment variables.** They start with the "
-                 "environment Codex was launched with, apart from a few Codex launch variables. Credentials in it "
-                 "could be misused, even if Codex filters out some variable names.")
+DEFAULT_TITLE = "By default, Codex passes environment variables to the commands it runs."
+EXPLICIT_TITLE = "Your config tells Codex to pass environment variables to the commands it runs."
+TOKEN_EXAMPLE = ("For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
+                 "the token has permission to read.")
 
 
 class EnvironmentInheritanceTests(ConfigCase):
+    def test_each_file_names_the_source_of_inheritance_in_the_overview_and_finding(self):
+        empty = self.config("", "empty.toml")
+        explicit = self.config('[shell_environment_policy]\ninherit = "all"', "explicit.toml")
+        for paths, titles in (([empty], [DEFAULT_TITLE]), ([explicit], [EXPLICIT_TITLE]),
+                              ([explicit, empty], [EXPLICIT_TITLE, DEFAULT_TITLE])):
+            with self.subTest(paths=paths):
+                markdown = render(inspect(paths), "markdown")
+                overview = markdown.split("\n## Findings (", 1)[0]
+                self.assertTrue(overview.split("\n\n")[2].startswith("stay-safe read "))
+                self.assertNotIn("No Codex config file found", overview)
+                blocks = finding_items(markdown)
+                self.assertEqual(len(blocks), len(titles))
+                for number, (block, title) in enumerate(zip(blocks, titles), 1):
+                    label = f" (`config-{number}`)" if len(paths) > 1 else ""
+                    self.assertIn(f"{number}. [{title}](#finding-{number}){label}\n", overview)
+                    self.assertTrue(block.startswith(f"**{title}** {TOKEN_EXAMPLE}"), block)
+                    self.assertIn(f"`config-{number}:shell_environment_policy`", block)
+                self.assertEqual(markdown.count("GITHUB_TOKEN"), len(titles))
+
     def test_absent_empty_partial_and_explicit_policies_identify_each_setting(self):
         for policy, observations in [
             ('', DEFAULTS),
@@ -110,7 +130,8 @@ class EnvironmentInheritanceTests(ConfigCase):
                     markdown = render(report)
                     if report["risks"]:
                         self.assertEqual(report["risks"][0]["explanation"], EXPLANATION + " " + scope)
-                        self.assertIn(MARKDOWN_LEAD + " " + scope, markdown)
+                        title = EXPLICIT_TITLE if inherit else DEFAULT_TITLE
+                        self.assertIn(f"**{title}** {TOKEN_EXAMPLE} {scope}", markdown)
                     self.assertIn("**Not checked: other fields under `[shell_environment_policy]`.** " + scope, markdown)
                     for fmt in ("plain", "markdown", "html", "json", "sarif"):
                         text = render(report, fmt)
@@ -141,7 +162,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                     run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path),
                                           '--format', format_name], cwd=ROOT, text=True,
                                          capture_output=True, timeout=10)
-                    self.assertEqual((run.returncode, run.stderr), (status, INCOMPLETE if status == 2 else ""))
+                    self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status == 2 else ""))
                     if format_name == 'json':
                         self.assertIn(EXPLANATION, run.stdout)
                         report = json.loads(run.stdout)
@@ -155,7 +176,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                         self.assertEqual(risk['rule_source'], prefix + 'stay_safe/rules.py')
                         self.assertEqual(report['incident_links']['I23'], prefix + 'incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command')
                     else:
-                        self.assertIn(MARKDOWN_LEAD + '\n\n*How it has gone wrong:* ', run.stdout)
+                        self.assertIn(f"**{DEFAULT_TITLE}** {TOKEN_EXAMPLE}" + '\n\n*How it has gone wrong:* ', run.stdout)
                         self.assertIn('\n\n*Rule `environment_inheritance` · setting `config-1:shell_environment_policy` = '
                                       + '`' + '; '.join(DEFAULTS) + '`*\n', without_rule_links(run.stdout))
                         self.assertIn('(reported, not verified)', run.stdout)

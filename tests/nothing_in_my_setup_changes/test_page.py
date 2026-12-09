@@ -11,7 +11,7 @@ from tests.see_every_connection_and_setting.test_plain_gaps import PLAIN
 ALLOWED = {"html": {"lang"}, "head": set(), "meta": {"charset", "http-equiv", "content", "name"}, "title": set(),
            "style": set(), "body": set(), "h1": set(), "h2": {"id"}, "h3": {"id"}, "hr": set(), "p": set(), "br": set(),
            "strong": set(), "em": set(), "code": set(), "a": {"href"}, "ul": set(), "ol": {"start"}, "li": set()}
-OWN = r"#finding-\d+|#not-checked"
+OWN = r"#finding-\d+|#not-checked-\d+"
 POLICY = "default-src 'none'; style-src 'unsafe-inline'"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 INLINE = {"a", "abbr", "b", "code", "em", "i", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub",

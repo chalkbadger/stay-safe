@@ -20,7 +20,8 @@ class ClaudeStatusLineRiskTests(ConfigCase):
                          [("settings-2:statusLine", HEADLINE)])
         self.assertEqual({risk["rule"] for risk in report["risks"]}, {"configured_program"})
         markdown = run_home(home, "--agent", "claude", cwd=project).stdout
-        self.assertIn("Remove `statusLine` from `.claude/settings.json` using a text editor.", markdown)
+        self.assertIn("If someone changes that command, updating your status line could run code you didn’t intend. "
+                      "To stop using the project’s command, remove `statusLine` from `.claude/settings.json`.", markdown)
         self.assertIn("`statusLine.command`", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 

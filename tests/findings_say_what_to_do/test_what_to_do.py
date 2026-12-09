@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from stay_safe.report import inspect, render
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import FIRST, NOTE_LABEL, SECOND, ConfigCase, ROOT, finding_items, section
 
 BACKING = {
@@ -75,36 +75,24 @@ def block(what, where, ask, check=None):
     return "\n\n".join(parts + ([f"*Check:* {check}"] if check else []))
 
 
-def automatic_group(kind, name, table, file=FILE):
-    allowlist = (", or list only the tools you use in `enabled_tools`"
-                 if kind == "MCP server" else "")
+def group_prompt(table, file=FILE):
     return block(
-        "Set `default_tools_approval_mode = \"writes\"` (uses server hints)"
-        f"{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"`.",
+        f'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[{table}]`. '
+        "Individual tools can still have their own approval settings.",
         f"under `[{table}]`",
-        f"Edit {file} to set `default_tools_approval_mode = \"writes\"` for my `{name}` {kind}")
-
-
-def labels_group(kind, name, table, file=FILE):
-    allowlist = (", or list only the tools you use in `enabled_tools`"
-                 if kind == "MCP server" else "")
-    return block(
-        "Set `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for tools you trust"
-        f"{allowlist}. Stricter: `default_tools_approval_mode = \"prompt\"` for every tool.",
-        f"under `[{table}]`, with each trusted tool's `approval_mode` under `[{table}.tools.<tool>]`",
-        f"Edit {file} so my `{name}` {kind} uses `default_tools_approval_mode = \"prompt\"` with `approval_mode = \"approve\"` only for these tools I trust: <tool names>")
+        f'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`')
 
 
 def tool_prompt(tool, kind, name, table, file=FILE):
     return block(
-        "Set `approval_mode = \"prompt\"` for this tool.",
+        f'To request approval for this tool, set `approval_mode = "prompt"` under `[{table}]`. Other tools keep their own settings.',
         f"under `[{table}]`",
         f"Edit {file} to set `approval_mode = \"prompt\"` for the `{tool}` tool of my `{name}` {kind}")
 
 
 def destructive_app(name, file=FILE):
     return block(
-        "Set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
+        "If you use this app only to read data, set `destructive_enabled = false` and leave `default_tools_enabled` unset (tools the app marks as not "
         "destructive stay on; tools marked destructive, or not marked, turn off). Stricter: `enabled = false`, if you "
         "don't need the app.",
         f"under `[apps.{name}]`, removing any `default_tools_enabled` line there",
@@ -114,20 +102,21 @@ def destructive_app(name, file=FILE):
 
 def destructive_tool(tool, app, file=FILE):
     return block(
-        "If you don't need this tool, set `enabled = false` for it.",
+        "Keep this tool if you need it to change data in the service. Setting `enabled = false` turns "
+        "off this tool. Other tools in the app keep their own settings.",
         f"under `[apps.{app}.tools.{tool}]`",
         f"Edit {file} to set `enabled = false` for the `{tool}` tool of my `{app}` app")
 
 
 def program_server(name, file=FILE, where=WHERE):
     return block(
-        "Keep it if you trust the program it starts. Stricter: `enabled = false`; if nothing you use stops working, "
-        "leave it off.",
+        "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting this "
+        "program through this server entry and makes those tools unavailable.",
         f"under `[mcp_servers.{name}]`",
         f"Edit {file} to set `enabled = false` for my `{name}` MCP server",
-        check=f"Under `[mcp_servers.{name}]` in {where}, the program is `command` with its `args` (or "
-              "`http_headers_helper`); for a launcher such as `npx`, `uvx`, `docker`, `node` or `python`, what runs "
-              "is named in `args`. Find out who publishes it before you trust it.")
+        check="This file does not identify which feature uses this program. Ask your local agent to "
+              "check installation records for the configured program without running it or sharing its path or "
+              "arguments. If the records do not identify it, leave its purpose unknown.")
 
 
 SAVED_STILL = "commands a saved approval allows still run outside the sandbox."
@@ -162,6 +151,13 @@ def commands(sandbox=None, file=FILE, where=WHERE, other=None, profile=False):
             f"{ASK}`approval_policy = \"on-request\"` without loosening the "
             f"`sandbox_mode = \"{value}\"` in `{label}`. {ORDINARY} But {SAVED_STILL}",
             approval_only, keep, check)
+    if sandbox is None:
+        return block(
+            f'{ASK}`approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
+            f"(commands can't write files). {ORDINARY} "
+            'If you want commands to write in your workspace, choose `sandbox_mode = "workspace-write"` '
+            f'instead and review any extra folders in `writable_roots`. Either way, {SAVED_STILL}',
+            TOP, f'Edit {file} to set `approval_policy = "on-request"` and `sandbox_mode = "read-only"`', check)
     return block(
         f"{ASK}`approval_policy = \"on-request\"` with `sandbox_mode = \"workspace-write\"` (commands can write in your "
         f"workspace and in any extra folders in `writable_roots`, so review that list). {ORDINARY} Stricter: "
@@ -170,34 +166,44 @@ def commands(sandbox=None, file=FILE, where=WHERE, other=None, profile=False):
         f"Edit {file} to set `approval_policy = \"on-request\"` and `sandbox_mode = \"workspace-write\"`", check)
 
 
-def full_access_tools(file=FILE):
-    return block(
-        "Set `sandbox_mode = \"workspace-write\"` (each server's and app's tool approval mode then applies, and Codex "
-        "refuses calls that need approval instead of asking), and review any extra folders in `writable_roots`. "
-        "Stricter: `sandbox_mode = \"read-only\"` (commands "
-        "can't write files).",
-        "`sandbox_mode` " + TOP, f"Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`")
+def full_access_tools(file=FILE, other=None):
+    primary = block(
+        'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of the file. '
+        'This leaves the filesystem sandbox off.',
+        "`approval_policy` " + TOP,
+        f'Edit {file} to set `approval_policy = "on-request"` without changing `sandbox_mode`')
+    if other:
+        sandbox_edit = f'Set `sandbox_mode = "read-only"`, as `{other}` does (commands can\'t write files).'
+    else:
+        sandbox_edit = ('Set `sandbox_mode = "workspace-write"` (commands can write in your workspace and in any '
+                        'extra folders in `writable_roots`, so review that list). Stricter: '
+                        '`sandbox_mode = "read-only"` (commands can\'t write files).')
+    return (primary + '\n\n*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
+            "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
 
 
 def sandbox(file=FILE, other=None):
     if other:
         return block(
-            f"Set `sandbox_mode = \"read-only\"`, as `{other}` does (commands can't write files).",
+            f"Set `sandbox_mode = \"read-only\"`, as `{other}` does (commands can't write files). "
+            "Keep full access only if the task needs to change files you cannot limit to specific folders.",
             TOP, f"Edit {file} to set `sandbox_mode = \"read-only\"`")
     return block(
         "Set `sandbox_mode = \"workspace-write\"` (commands can write in your workspace and in any extra folders in "
         "`writable_roots`, so review that list). Stricter: "
-        "`sandbox_mode = \"read-only\"` (commands can't write files).",
+        "`sandbox_mode = \"read-only\"` (commands can't write files). "
+            "Keep full access only if the task needs to change files you cannot limit to specific folders.",
         TOP, f"Edit {file} to set `sandbox_mode = \"workspace-write\"`")
 
 
-ENV_CHECK = ("In a terminal like the one you start Codex from, run `awk 'BEGIN { for (name in ENVIRON) print name }'` "
-             "to list the names of your environment variables without their values, and look for names that suggest "
-             "credentials.")
+ENV_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
+             "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
+             "that command.")
 
 
 def environment(file=FILE):
     return block(
+        "Keep inherited variables when commands need them, for example to authenticate. "
         "Set `inherit = \"core\"` (commands get only core variables, such as `HOME` and `PATH`, plus any you list "
         "under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "under `[shell_environment_policy]` (inside its `{ }` if it's on one line)",
@@ -206,7 +212,9 @@ def environment(file=FILE):
 
 def network(file=FILE):
     return block(
-        "Set `network_access = false` unless commands need the network.",
+        "Keep network access if commands need to fetch dependencies or call a service. Set "
+        "`network_access = false` to restrict network access for workspace-sandboxed commands. Commands that "
+        "need a connection may stop working.",
         "under `[sandbox_workspace_write]`",
         f"Edit {file} to set `network_access = false` under `[sandbox_workspace_write]`")
 
@@ -214,8 +222,9 @@ def network(file=FILE):
 def saved(line, file=None, where=None):
     file = where = file or passed("rules-1")
     return block(
-        "Replace it with a rule whose `pattern` has more words (it then covers only the commands you meant), for "
-        f"example `[\"git\", \"status\"]` instead of `[\"git\"]`. Stricter: delete line {line}.",
+        "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. To narrow it, "
+        'add words to its `pattern`, for example `["git", "status"]` instead of `["git"]`. '
+        f"Deleting line {line} removes this approval; another rule can still allow the same command.",
         f"on line {line}, add the next words of the command you meant to the `pattern` list",
         f"Edit {file} to replace line {line} with a rule that allows only <the command you meant>",
         f"Open {where} and read line {line}: its `pattern` lists the words a command must start with.")
@@ -223,21 +232,23 @@ def saved(line, file=None, where=None):
 
 def notify(file=FILE, where=WHERE):
     return block(
-        "Keep it if you trust the program it starts. Stricter: remove `notify` if you don't need notifications.",
+        "When a turn finishes, this program can receive your messages for the turn and Codex’s last reply. "
+        "Keep it for its alert or automation. Removing `notify` stops that handoff. Built-in terminal notifications "
+        "have a separate setting.",
         "delete the `notify` setting, including any lines its list continues on",
         f"Edit {file} to remove the `notify` setting",
-        f"In {where}, the first item in the `notify` list is the program it starts; for a launcher such as `node` or "
-        "`npx`, the next items name what runs. Find out who publishes it before you trust it.")
+        "If you don’t recognize the alert, ask your local agent to identify the first program in `notify` from "
+        "installation records without running it or sharing private values.")
 
 
 def hooks(event, file=FILE, where=WHERE):
     return block(
-        "Keep them if you trust the commands they run. Stricter: remove these hooks if you don't use them.",
+        f"Keep these hooks if you rely on their automation at {event}. Removing them stops the commands "
+        "configured for that event here. Hooks for other events stay in place.",
         f"delete each `[[hooks.{event}]]` section with everything under it, including its `[[hooks.{event}.hooks]]` "
         "sections",
         f"Edit {file} to remove my `{event}` hooks",
-        f"In {where}, each `command` in the `hooks` of `[[hooks.{event}]]`, often written as `[[hooks.{event}.hooks]]` "
-        "sections, is a command they run. Find out who publishes the program it starts before you trust it.")
+        f"Read the command or script in each `[[hooks.{event}.hooks]]` entry before deciding which to keep.")
 
 
 RULES = 'prefix_rule(pattern=["git", "seed-rule-word"], decision="allow")\n'
@@ -249,18 +260,18 @@ EXPECTED = {
     ("automatic_tools", "config-1:approval_policy"): full_access_tools(),
     ("configured_program", "config-1:notify"): notify(),
     ("configured_program", "config-1:mcp_servers.github"): program_server("github"),
-    ("self_described_tools", "config-1:mcp_servers.github"): labels_group("MCP server", "github", "mcp_servers.github"),
-    ("automatic_tools", "config-1:mcp_servers.search"): automatic_group("MCP server", "search", "mcp_servers.search"),
+    ("self_described_tools", "config-1:mcp_servers.github"): group_prompt("mcp_servers.github"),
+    ("automatic_tools", "config-1:mcp_servers.search"): group_prompt("mcp_servers.search"),
     ("self_described_tools", 'config-1:mcp_servers."team.wiki"'):
-        labels_group("MCP server", "team.wiki", 'mcp_servers."team.wiki"'),
+        group_prompt('mcp_servers."team.wiki"'),
     ("automatic_tools", "config-1:mcp_servers.docs.tools.publish"):
         tool_prompt("publish", "MCP server", "docs", "mcp_servers.docs.tools.publish"),
     ("self_described_tools", "config-1:mcp_servers.docs.tools.lookup"):
         tool_prompt("lookup", "MCP server", "docs", "mcp_servers.docs.tools.lookup"),
-    ("automatic_tools", "config-1:apps.calendar"): automatic_group("app", "calendar", "apps.calendar"),
+    ("automatic_tools", "config-1:apps.calendar"): group_prompt("apps.calendar"),
     ("destructive_tools", "config-1:apps.calendar"): destructive_app("calendar"),
     ("destructive_tools", "config-1:apps.drive"): destructive_app("drive"),
-    ("self_described_tools", "config-1:apps.drive"): labels_group("app", "drive", "apps.drive"),
+    ("self_described_tools", "config-1:apps.drive"): group_prompt("apps.drive"),
     ("automatic_tools", "config-1:apps.files.tools.delete"):
         tool_prompt("delete", "app", "files", "apps.files.tools.delete"),
     ("destructive_tools", "config-1:apps.files.tools.delete"): destructive_tool("delete", "files"),
@@ -308,7 +319,7 @@ class WhatToDoTests(ConfigCase):
                 step = gap.split("*What to do:* ")[1].split("\n\n")[0]
                 expected = (f"Review `default_permissions` in {selector_files} and any profile it names." if selector_files else
                             "Check the sandbox setting wherever you run Codex (the app or the command line). "
-                            'To set it in a file, add `sandbox_mode = "workspace-write"` or `"read-only"` to your config file.')
+                            'To set it in a file, add `sandbox_mode = "read-only"` or `"workspace-write"` to your config file.')
                 self.assertEqual(step, expected)
                 self.assertIn("**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles "
                               "or what commands they allow.", report)
@@ -320,7 +331,7 @@ class WhatToDoTests(ConfigCase):
     def run_cli(self, *args, env=None):
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT, env=env or {},
                              text=True, capture_output=True, timeout=10)
-        self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
+        self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run
 
     def findings(self, *args, env=None):
@@ -343,10 +354,15 @@ class WhatToDoTests(ConfigCase):
         return ["--config", str(self.config(FIRST, "first.toml")), "--config", str(self.config(SECOND, "second.toml")),
                 "--rules", str(self.config(RULES, "selected.rules"))]
 
-    def test_environment_check_lists_variable_names_without_values(self):
+    def test_environment_warning_offers_the_private_check_in_the_selected_session(self):
         found = self.findings(*self.explicit())
         check = found[("environment_inheritance", "config-1:shell_environment_policy")].split("\n\n")[-1]
-        command = re.search(r"run `([^`]+)`", check).group(1)
+        self.assertIn(ENV_CHECK, check)
+        self.assertNotIn("ENVIRON", check)
+
+    def test_environment_check_lists_variable_names_without_values(self):
+        guide = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
+        command = re.search(r"^```sh\n(awk [^\n]+)\n```", guide, re.M).group(1)
         env = {"PATH": "/usr/bin:/bin", "SAFE_NAME": "visible-value", "MULTI_LINE": "first-line\nsecret-line\nx=y"}
         run = subprocess.run(["/bin/sh", "-c", command], env=env, text=True, capture_output=True, timeout=10)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
@@ -370,19 +386,19 @@ class WhatToDoTests(ConfigCase):
         args = self.files(text)
         found = self.findings(*args)
         self.assertEqual(found[("automatic_tools", "config-1:apps._default")], block(
-            'Set `default_tools_approval_mode = "writes"` (uses server hints). Stricter: '
-            '`default_tools_approval_mode = "prompt"`. Apps you name without their own mode change too.',
+            'To request approval by default, set `default_tools_approval_mode = "prompt"` under `[apps._default]`. '
+            "Named apps that inherit this setting also change. Individual tools can still have their own approval settings.",
             "under `[apps._default]`",
-            f'Edit {FILE} to set `default_tools_approval_mode = "writes"` under `[apps._default]`'))
+            f'Edit {FILE} to set `default_tools_approval_mode = "prompt"` under `[apps._default]`'))
         self.assertEqual(found[("destructive_tools", "config-1:apps._default")], block(
-            "Set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, or "
+            "If you use unnamed apps only to read data, set `destructive_enabled = false` (tools marked as not destructive stay on; tools marked destructive, or "
             "not marked, turn off). Stricter: `enabled = false` (apps your config doesn't name turn off; apps you "
             "name stay on).",
             "under `[apps._default]`",
             f"Edit {FILE} to set `destructive_enabled = false` under `[apps._default]`"))
         markdown = self.run_cli(*args).stdout
-        self.assertIn("**Apps your config doesn't name use tool approval mode `approve`, set in `apps._default`.** "
-                      "Untrusted tool content could lead to unwanted actions.", markdown)
+        self.assertIn("**Codex can use tools of apps this file doesn't name without asking by default.** "
+                      'The setting is `default_tools_approval_mode = "approve"` under `[apps._default]`.', markdown)
         self.assertIn("**Apps your config doesn't name have tools that can change or delete data turned on, set in "
                       "`apps._default`.** A mistaken operation could change or delete data in the connected service.",
                       markdown)
@@ -410,7 +426,17 @@ class WhatToDoTests(ConfigCase):
                 found = self.findings("--config", str(self.config(text)))
                 self.assertEqual(found[("commands_without_prompts", "config-1:approval_policy")], commands(sandbox_mode))
 
-    def test_full_access_findings_on_the_approval_policy_say_to_change_the_sandbox(self):
+    def test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off(self):
+        for approval, first, second in (("never", "read-only", "workspace-write"),
+                                        ("on-request", "workspace-write", "read-only")):
+            with self.subTest(approval=approval):
+                result = self.run_cli(*self.files(f'approval_policy = "{approval}"\n'))
+                self.assertEqual(result.returncode, 2)
+                gap = section(result.stdout, "Not checked")
+                self.assertIn("**Not checked: your sandbox setting.**", gap)
+                self.assertIn(f'add `sandbox_mode = "{first}"` or `"{second}"` to your config file.', gap)
+
+    def test_full_access_command_finding_with_on_request_recommends_a_sandbox(self):
         args = ("--config", str(self.config('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n')))
         found = self.findings(*args)
         self.assertEqual(found[("commands_without_prompts", "config-1:approval_policy")], block(
@@ -425,7 +451,11 @@ class WhatToDoTests(ConfigCase):
                       '`sandbox_mode = "danger-full-access"`, ordinary commands can run without asking, including ones '
                       "that delete or change files. For commands without a matching rule, Codex asks first only if it "
                       "flags the command as dangerous, such as a forced `rm`.", self.run_cli(*args).stdout)
-        found = self.findings("--config", str(self.config('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n')))
+
+    def test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option(self):
+        file = self.config('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n'
+                           '[mcp_servers.git]\nurl = "https://example.invalid"\ndefault_tools_approval_mode = "prompt"\n')
+        found = self.findings("--config", str(file))
         self.assertEqual(found[("automatic_tools", "config-1:approval_policy")], full_access_tools())
 
     def test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review(self):
@@ -482,11 +512,10 @@ class WhatToDoTests(ConfigCase):
                 found = self.findings(*self.files(full, read_only))
                 self.assertEqual(found[("unrestricted_filesystem", "config-1:sandbox_mode")], sandbox(first, other="config-2"))
                 what = found[key]
-                self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "read-only"`, as `config-2` does'), what)
-                self.assertIn(f'ask Codex: "Edit {first} to set `sandbox_mode = "read-only"` without changing '
-                              '`approval_policy`', what)
                 self.assertNotIn("workspace-write", what)
-                if approval == "on-request":
+                if approval == "never":
+                    self.assertEqual(what, full_access_tools(first, other="config-2"))
+                else:
                     self.assertEqual(what, block(
                         'Set `sandbox_mode = "read-only"`, as `config-2` does, and keep `approval_policy = "on-request"` '
                         f"(commands can't write files). {ORDINARY} But {SAVED_STILL}",
@@ -495,7 +524,10 @@ class WhatToDoTests(ConfigCase):
                         f"Look for `approval_policy` and `sandbox_mode` in {first}."))
             with self.subTest(approval=approval, files="alone"):
                 what = self.findings(*self.files(full))[key]
-                self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "workspace-write"`'), what)
+                if approval == "never":
+                    self.assertEqual(what, full_access_tools(first))
+                else:
+                    self.assertTrue(what.startswith('*What to do:* Set `sandbox_mode = "workspace-write"`'), what)
 
     def test_a_selected_permission_profile_gets_no_sandbox_mode_advice(self):
         for mode in (None, "read-only", "danger-full-access"):
@@ -555,10 +587,10 @@ class WhatToDoTests(ConfigCase):
                 (codex / "rules").mkdir(parents=True)
                 (codex / "config.toml").write_text(config, encoding="utf-8")
                 (codex / "rules" / "default.rules").write_text(RULES, encoding="utf-8")
-                markdown = self.run_cli(env={variable: str(home)}).stdout
+                markdown = self.run_cli(env={"HOME": str(home), variable: str(home)}).stdout
                 self.assertEqual(section(markdown, "Findings").split("\n\n", 1)[0].split(),
                                  NOTE.format(placeholders="").split())
-                found = self.findings(env={variable: str(home)})
+                found = self.findings(env={"HOME": str(home), variable: str(home)})
                 file, rules = f"`{base}/config.toml`", f"`{base}/rules/default.rules`"
                 self.assertEqual(found, {
                     ("commands_without_prompts", "config-1:approval_policy"):
@@ -568,7 +600,7 @@ class WhatToDoTests(ConfigCase):
                     ("configured_program", "config-1:notify"): notify(file, file),
                     ("configured_program", "config-1:mcp_servers.github"): program_server("github", file, file),
                     ("self_described_tools", "config-1:mcp_servers.github"):
-                        labels_group("MCP server", "github", "mcp_servers.github", file),
+                        group_prompt("mcp_servers.github", file),
                     ("environment_inheritance", "config-1:shell_environment_policy"): environment(file),
                     ("saved_approval", "rules-1:prefix_rule.1"): saved(1, rules),
                 })

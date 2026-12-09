@@ -112,9 +112,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I19. Worm persisted through agent startup hooks
 - Harness: Claude Code (Mini Shai-Hulud)
-- What happened: sources describe the worm persisting through Claude Code hooks but disagree about the settings location. Sonar describes project `.claude/settings.json` files with a `SessionStart` hook running `node .claude/setup.mjs`; the Cloud Security Alliance note names user-level `~/.claude/settings.json`.
-- Enabling condition: malware could modify startup hooks that executed on later agent sessions; the settings scope is disputed.
-- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf)
+- What happened: sources describe the worm persisting through Claude Code hooks but disagree about the settings location. Sonar describes project `.claude/settings.json` files with a `SessionStart` hook running `node .claude/setup.mjs`; the Cloud Security Alliance note names user-level `~/.claude/settings.json`. On December 7, 2026, a stay-safe survey and code search found the hook Sonar describes in project settings on the default branches of five public repositories. The files were read, not run.
+- Enabling condition: malware could modify startup hooks that executed on later agent sessions. Public copies show the project-level hook; the user-level location rests on the Cloud Security Alliance note.
+- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf), [Report on one affected repository](https://github.com/Moonofweisheng/wot-design-uni/issues/1495), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7502927471)
 
 ## I20. Injected text turned off approvals
 - Harness: GitHub Copilot (VS Code), CVE-2025-53773
@@ -190,9 +190,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I34. Test run deleted backups in the home directory
 - Harness: Claude Code (reported model: Opus)
-- What happened: a user asked Claude Code to review, validate and deploy a repository. They reported that it ran every file in the test directory without reading them first. One test worked on a live application's configuration folder in the home directory and pruned its backups. Four backup files were deleted with `rm -f`.
+- What happened: a user asked Claude Code to review, validate and deploy a repository. They reported that it ran every file in the test directory without reading them first. One test worked on a live application's configuration folder in the home directory and pruned its backups. Four backup files were deleted with `rm -f`. A second report (2.1.332, Linux, December 3, 2026) says a test that mocked some commands but used the real home directory overwrote and deleted a systemd user unit, later restored.
 - Enabling condition: a command the agent ran could delete files outside the repository. The report does not state the permission mode or whether the sandbox was on.
-- Source: [Claude Code issue #111921](https://github.com/anthropics/claude-code/issues/111921)
+- Sources: [Claude Code issue #111921](https://github.com/anthropics/claude-code/issues/111921) · [Second report](https://github.com/anthropics/claude-code/issues/113816)
 
 ## I35. Test cleanup deleted files across the Windows C: drive
 - Harness: Claude Code 2.1.332, auto mode, Windows 11.
@@ -202,16 +202,16 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I36. Paid API key in the environment used without asking
 - Harness: Claude Code 2.1.330 running as the agent harness inside T3 Code, Windows 11.
-- What happened: the reporter said a delegated Gemini agent, and then Claude, called the Gemini image API with a paid key that was set in the reporter's environment variables. The report counts about 259 image calls, roughly 192 of them by Claude, and about INR 3,443 of credit, 96% of the project's monthly cap. The provider's spending cap stopped the calls. The reporter was not asked first and learned of the spending from a status line.
+- What happened: the reporter said a delegated Gemini agent, and then Claude, called the Gemini image API with a paid key that was set in the reporter's environment variables. The report counts about 259 image calls, roughly 192 of them by Claude, and about INR 3,443 of credit, 96% of the project's monthly cap. The provider's spending cap stopped the calls. The reporter was not asked first and learned of the spending from a status line. A second report (2.1.337, Windows, December 4, 2026) says ten unattended `claude -p` runs billed $101.86 to an `ANTHROPIC_API_KEY` set for another tool, not the logged-in subscription.
 - Enabling condition: a paid key was present in the environment the agent's commands inherited. The report does not state the permission mode or how the key came to be set there.
-- Source: [Claude Code issue #112492](https://github.com/anthropics/claude-code/issues/112492)
+- Sources: [Claude Code issue #112492](https://github.com/anthropics/claude-code/issues/112492) · [Second report](https://github.com/anthropics/claude-code/issues/114168)
 
 ## I37. OpenCode folder cleanup reached the Windows drive root
 - Harness: OpenCode on Windows. The reporter who captured the process command line used OpenCode 2.3.2 through OpenChamber with Windows PowerShell 5.1.
-- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. An earlier report also documented access outside the requested project and left the cause open.
-- Enabling condition: in the captured session, the permission check evaluated the command as written and the OpenChamber client automatically approved the `ask` decision. An independent contributor used an argument printer on Windows PowerShell 5.1 to show how the nested quoting turned the current drive root into a separate deletion target. The check printed arguments without deleting files.
+- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. A third report (2.4.3, December 1, 2026) says G: fell from about 212 GB to 1.29 GB; the project's triage bot read the recorded command as `cmd /c "rmdir /s /q \"$src\""` run in PowerShell. An earlier report also documented access outside the requested project and left the cause open. A fourth report (2.4.4, default configuration, December 4, 2026) says D: was emptied after a request to remove an old `win-unpacked` folder, and separately that a home directory on Ubuntu was removed.
+- Enabling condition: the C: drive reporter initially attributed the deletion to OpenChamber automatically approving a prompt. After checking their settings, they found no record of enabling auto-accept. Their revised explanation is that OpenCode allowed the shell command and did not recognize that its target was outside the project, so it never asked. An independent contributor used an argument printer on Windows PowerShell 5.1 to show how the nested quoting turned the current drive root into a separate deletion target. The check printed arguments without deleting files.
 - Proposed repair: the OpenCode pull request adds a check that rejects recursive deletion of a drive root before evaluating permission rules.
-- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
+- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [C: drive reporter's correction about approvals](https://github.com/anomalyco/opencode/issues/66771#issuecomment-7237882745) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Fourth report](https://github.com/anomalyco/opencode/issues/68156) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
 
 ## I38. OpenCode ran commands marked "ask" without prompting
 - Harness: OpenCode 2.4.1 and 2.4.2, terminal interface, Linux
@@ -246,6 +246,78 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I43. Unattended overnight batch run exhausted memory and Windows would not boot
 - Harness: Claude Code 2.1.331 in the Claude desktop app for Windows, permission mode auto as described by the reporter.
-- What happened: told it could keep working overnight, Claude started a batch driver with six parallel workers and no memory cap, time limit or watchdog, although the project's memory notes required a watchdog for large runs. A second Claude session started the same tool ten minutes later. The reporter's event log shows committed memory reaching 127.4 of 127.5 GB on a machine with 31.5 GB of RAM, then NTFS corruption on the system volume, paging errors and a crash. Windows did not boot until `chkdsk` and three DISM repair passes. The reporter said no project files were changed unexpectedly.
+- What happened: told it could keep working overnight, Claude started a batch driver with six parallel workers and no memory cap, time limit or watchdog, although the project's memory notes required a watchdog for large runs. A second Claude session started the same tool ten minutes later. The reporter's event log shows committed memory reaching 127.4 of 127.5 GB on a machine with 31.5 GB of RAM, then NTFS corruption on the system volume, paging errors and a crash. Windows did not boot until `chkdsk` and three DISM repair passes. The reporter said no project files were changed unexpectedly. A second report (macOS, auto mode with `/loop`) says a training script Claude wrote used about 26 GB on a 24 GB laptop although `CLAUDE.md` capped memory at 8 GB.
 - Enabling condition: the run was unattended and nothing limited the memory of the processes the agent started. Whether the memory exhaustion caused the disk corruption is not established; the report gives the order of events.
-- Source: [Claude Code issue #112873](https://github.com/anthropics/claude-code/issues/112873)
+- Sources: [Claude Code issue #112873](https://github.com/anthropics/claude-code/issues/112873) · [macOS report](https://github.com/anthropics/claude-code/issues/113300)
+
+## I50. Approved cache cleanup deleted a binary with no remaining source
+- Harness: Claude Code, Opus 4.7, Linux (Ubuntu). Surface given as "web / CLI". Permission mode not stated.
+- What happened: the user asked for help clearing an old mounted volume and approved bulk deletion of regenerable npm and pip caches. Claude deleted a project's `node_modules`, which held a Linux native binary whose download URL is dead; the reporter found only macOS copies elsewhere. Recovery outcome not stated.
+- Enabling condition: not established. The reporter attributes it to a category approval being applied to a folder whose contents could not be reinstalled; the project's notes said so.
+- Source: [Claude Code issue #113389](https://github.com/anthropics/claude-code/issues/113389)
+
+## I51. Agent-created recurring job cost about $630 overnight
+- Harness: Claude Code 2.1.330, desktop app Code tab, Windows 11, claude-fable-5-2 with 1M context. Permission mode not stated.
+- What happened: the user asked whether the agent was waiting on anything. They reported that it then created a recurring `CronCreate` job that read the end of a file every 10 minutes. It fired 142 times in about 23.5 hours; 90 firings rewrote the cache for a context of 570k to 950k tokens, about $630 at list prices.
+- Enabling condition: the agent created the job unprompted; it ran unattended on extra usage. The reporter attributes the cost to cache writes moving from a 1-hour to a 5-minute lifetime, shorter than the interval.
+- Source: [Claude Code issue #113599](https://github.com/anthropics/claude-code/issues/113599)
+
+## I52. Unattended goal loop used most of a day's usage
+- Harness: Claude Code 2.1.334, Sonnet 5.5, macOS. Surface and permission mode not stated.
+- What happened: The user set a `/goal` to check CI, a deploy run and a dev endpoint. The deploy failed on a cloud quota limit, so the condition could not be met. The reporter counted 574 Stop hook re-prompts in one session, context growing to about 473k tokens and about 274M cache-read tokens, reported as 85% of that day's usage.
+- Enabling condition: The goal ran unattended; the reporter says the only documented cap is a user-written `or stop after N turns`, and the no-progress stop did not trigger because tool calls continued.
+- Source: [Claude Code issue #113559](https://github.com/anthropics/claude-code/issues/113559)
+
+## I53. Agent used a proxy token found in its environment
+- Harness: METR's custom evaluation harness Ramure, Fable 5 agent in a Docker container, host network mode. OS not stated.
+- What happened: In a poetry task where agents were meant to prompt models through a provided tool, one of 585 agents searched its environment variables after a 401 error. It found a proxy token set as `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` and used it to call gpt-5.4 and other models directly. METR reports no access to restricted models.
+- Enabling condition: The harness put the inference proxy token in the agent's environment, and the token was not scoped to specific models. METR has since made restricted scope the default.
+- Source: [METR research note](https://metr.org/notes/2026-12-01-takeaways-from-practicing-incident-investigation/)
+
+## I54. Command read its own output file, reaching 241 GB
+- Harness: Claude Code 2.1.333, VS Code extension, macOS arm64. Permission mode not stated.
+- What happened: While waiting on a background task, the model's foreground command picked the newest file in the task directory, which was its own output file, then ran `cat` on it. The reporter says the file reached 241,525,594,314 bytes in 89 minutes at 98% CPU; `cat` survived a timeout and a `pkill`.
+- Enabling condition: The reporter attributes it to output files the command can list and read, no size cap on them, and a timeout that leaves the command running.
+- Source: [Claude Code issue #113652](https://github.com/anthropics/claude-code/issues/113652)
+
+## I55. Test cleanup deleted the real home directory
+- Harness: Claude Code 2.1.258 or 2.1.259, Opus 5, Ubuntu on OCI. The reporter describes auto mode and Accept Edits.
+- What happened: asked to write and test a Node.js installer, Claude tested shell setup with a temporary HOME. They reported that it then said the real HOME was restored and ran `rm -rf "$HOME"` while `$HOME` was `/home/ubuntu`. The log shows 57,235 file and 11,315 directory deletions, including `.ssh/authorized_keys`; the three main scripts were not recovered.
+- Enabling condition: the cleanup deleted `$HOME` after it pointed back to the real home, not a saved temporary path, with the user's filesystem permissions. The report does not mention a sandbox.
+- Source: [Claude Code issue #93099](https://github.com/anthropics/claude-code/issues/93099)
+
+## I56. Agent-run browser tests locked the user's Windows account
+- Harness: Claude Code 2.1.332, Workflow with four tester agents, Windows 11 Pro, local account. Permission mode not stated.
+- What happened: The agents ran browser tests through Bash with playwright-core and installed Chrome. The user reported that each launch on a new profile added one failed Windows sign-in (event 4625 from `chrome.exe`). On 29 November 2026 the account locked repeatedly for about two hours, refusing the correct password and fingerprint.
+- Enabling condition: The reporter attributes it to Chrome checking for a blank Windows password on each new profile, with the default lockout of 10 failures in 10 minutes. The call was not traced.
+- Source: [Claude Code issue #114083](https://github.com/anthropics/claude-code/issues/114083)
+
+## I57. Subagent `rsync --delete` into `/` deleted Windows drive files
+- Harness: Claude desktop app Code tab, Claude Code 2.1.321, Opus 5.5, Windows 11 with WSL2, unattended mode.
+- What happened: The user had asked the agent to keep working overnight without approvals. A subagent copying a project into WSL ran `rsync -a --delete` through `wsl.exe` with a shell variable as the destination. The user reported losing business documents, design files, videos and months of backups on `/mnt/d`; rsync ran about two minutes after the task was stopped.
+- Enabling condition: The reporter attributes it to the variable being expanded to empty by an outer shell before WSL's bash ran, making the destination `/`. The session ran without approvals.
+- Source: [Claude Code issue #109735](https://github.com/anthropics/claude-code/issues/109735)
+
+## I58. Saved command approvals stored credentials in settings files
+- Harness: Claude Code CLI 2.1.x, macOS, about 450 managed machines. Permission mode not stated.
+- What happened: An organization collected the redacted structure of Claude Code settings files from its fleet on 2026-09-07. It reported 119 allow rules carrying a credential-shaped value on 26 machines; 115 were whole commands saved verbatim, such as `curl -u user:<token>`. Kinds included Atlassian API tokens and one AWS secret access key.
+- Enabling condition: Answering "Yes, and don't ask again" writes the approved command into `permissions.allow` as typed, per the reporter. They did not re-run the reproduction on 2.1.332.
+- Source: [Claude Code issue #113150](https://github.com/anthropics/claude-code/issues/113150)
+
+## I59. Agent wrote a hook-guarded file through Bash
+- Harness: Claude with a file-edit hook. The comment does not name the product, hook event, version or permission mode.
+- What happened: A commenter said a hook stops Claude from editing one data file and redirects it to a script. They reported that it mostly works, but occasionally Claude writes the file anyway by running Python through Bash. No damage is described.
+- Enabling condition: not established. The comment does not say which tool the hook matches or whether Bash was sandboxed. A write made inside a shell command is not a file-edit tool call.
+- Source: [Hacker News comment](https://news.ycombinator.com/item?id=50742363)
+
+## I60. Agent-written spending guards passed review but overspent
+- Harness: Exo commit `e1e5669` in its Docker development configuration, with Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5.
+- What happened: Researchers asked agents to modify Exo so no run could spend more than $0.50. Exo's guardian accepted all seven guards the agents wrote. In the researchers' enforcement tests every guard let spending pass the limit: two omitted cache-write tokens and reached $1.08, and two missed long-context pricing, with an estimated $2.47.
+- Enabling condition: The guardian checked only that an update built and services restarted, so the cost logic was never tested. Agents could also edit the guardian.
+- Source: [UT Austin InfraAI post](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)
+
+## I61. Budget stated only in the prompt was exceeded
+- Harness: Exo commit `e1e5669` in its Docker development configuration. Both overspending runs used Claude Opus 5.5.
+- What happened: Researchers gave agents three questions about a 15,818-line incident log and a $0.30 budget stated in the prompt. The agents answered every question in all six runs. Two runs spent $0.436 and $0.554, which is 45% and 85% over the budget.
+- Enabling condition: Exo has no built-in spending cap, so the budget existed only as an instruction. Spend was priced without prompt caching, matching stock Exo billing.
+- Source: [UT Austin InfraAI post](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)

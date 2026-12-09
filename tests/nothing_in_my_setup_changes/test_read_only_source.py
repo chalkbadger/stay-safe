@@ -12,7 +12,7 @@ OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
 BANNED_NAMES = {"exec", "eval", "compile", "__import__", "open", "getattr", "importlib",
                 "__builtins__", "globals", "vars"}
 PATHLIB_ARGPARSE = set(dir(pathlib.Path)) | set(dir(argparse)) | set(dir(argparse.ArgumentParser))
-USED_NAMES = {"Path", "match", "relative_to", "absolute", "anchor", "parts", "home", "resolve", "parents", "parent", "name", "is_dir", "is_file", "stat", "read_text", "read_bytes", "as_uri",
+USED_NAMES = {"Path", "match", "relative_to", "absolute", "is_absolute", "anchor", "parts", "home", "resolve", "parents", "parent", "name", "is_dir", "is_file", "stat", "lstat", "read_text", "read_bytes", "as_uri",
               "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
 WRITER = "stay_safe/save.py"
 WRITER_MODULES = {"tempfile"}
@@ -44,6 +44,10 @@ def argument(call, position, keyword):
 def violations(source, filename):
     writer = filename == WRITER
     modules = MODULES | WRITER_MODULES if writer else MODULES
+    used_names = USED_NAMES
+    if filename in ("stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py"):
+        used_names = used_names | {"__init__", "group"}
+        modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
     tree = ast.parse(source, filename)
     found = []
@@ -77,7 +81,7 @@ def violations(source, filename):
             report(node, f"{node.attr} is not allowed")
         elif isinstance(node, (ast.Attribute, ast.alias)) and id(node) not in exempt:
             name = node.attr if isinstance(node, ast.Attribute) else node.name
-            if name in PATHLIB_ARGPARSE and name not in USED_NAMES:
+            if name in PATHLIB_ARGPARSE and name not in used_names:
                 report(node, f"{name} is outside the allowed pathlib and argparse names")
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and is_os(node.func.value):
             if node.func.attr == "open" and not read_only_flags(argument(node, 1, "flags")):

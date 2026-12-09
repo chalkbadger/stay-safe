@@ -3,11 +3,13 @@ import json
 import os
 import subprocess
 import sys
-from contextlib import chdir, redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+from tests.support import chdir
+from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import ConfigCase, INCOMPLETE, ROOT, finding_items, section
+from tests.support import ConfigCase, closing_line, ROOT, finding_items, section
 
 
 class WorkspaceSettingsTests(ConfigCase):
@@ -39,7 +41,7 @@ class WorkspaceSettingsTests(ConfigCase):
                 result = main(args)
             except SystemExit as error:
                 result = error.code
-        self.assertEqual((result, err.getvalue()), (status, INCOMPLETE if status == 2 else ""))
+        self.assertEqual((result, err.getvalue()), (status, closing_line(out.getvalue()) if status == 2 else ""))
         self.assertNotIn("private-project-name", out.getvalue())
         self.assertNotIn(str(self.root), out.getvalue())
         return json.loads(out.getvalue()) if fmt == "json" else out.getvalue()
@@ -139,7 +141,7 @@ class WorkspaceSettingsTests(ConfigCase):
         config = self.settings([str(self.target)])
         with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as rejected:
             main(["--config", str(config), "--workspace", "private-first", "--workspace", "private-second"])
-        self.assertEqual(rejected.exception.code, 2)
+        self.assertEqual(rejected.exception.code, 1)
         self.assertEqual(out.getvalue(), "")
         self.assertIn("--workspace", err.getvalue())
         self.assertNotIn("private-", err.getvalue())
@@ -181,6 +183,69 @@ class WorkspaceSettingsTests(ConfigCase):
                 if gap:
                     self.assertIn(gap, " ".join(report["inspection_gaps"]).lower())
 
+    def test_project_profile_keys_preserve_the_direct_grant_finding(self):
+        target = str(self.target)
+        project = self.target / "config.toml"
+        for selector in ("", 'profile="work"'):
+            for tables in ("", 'profiles.work={}'):
+                with self.subTest(selector=selector, tables=tables):
+                    self.settings([target], name=project, extra=selector + "\n" + tables)
+                    report = self.run_report(project)
+                    self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                                     [("writable_project_settings", "config-1:sandbox_workspace_write.writable_roots")])
+                    self.assertTrue(any("other effects of extra folders" in gap for gap in report["inspection_gaps"]))
+                    if selector:
+                        self.assertTrue(any("ignores this setting in project configuration" in gap
+                                            for gap in report["inspection_gaps"]))
+        self.settings([str(self.workspace)], name=project, extra='profile="work"')
+        self.assertEqual(self.run_report(project)["risks"], [])
+
+    def test_only_the_selected_workspace_config_ignores_its_legacy_selector(self):
+        user = self.root.resolve() / "user-home" / ".codex"
+        user.mkdir(parents=True)
+        project = self.target / "config.toml"
+        paths = [user / "config.toml", self.target / "other.toml", project]
+        with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
+            self.settings([str(self.target)], name=project, extra='profile="work"')
+            for path in paths[:2]:
+                os.link(project, path)
+            report = self.run_report(*paths)
+            self.assertEqual([r["entry"] for r in report["risks"]], ["config-3:sandbox_workspace_write.writable_roots"])
+            self.assertTrue(any(g.startswith("config-1:") and "rejects a top-level profile selector" in g
+                                for g in report["inspection_gaps"]))
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
+            self.assertEqual(self.run_report(project)["risks"], [])
+
+    def test_missing_project_settings_directory_preserves_the_user_selector_gaps(self):
+        user = self.root.resolve() / "user-home" / ".codex"
+        user.mkdir(parents=True)
+        selected = self.settings([str(self.target)], name=user / "config.toml", extra='profile="work"')
+        with patch.dict(os.environ, {"CODEX_HOME": str(user)}):
+            reference = self.run_report(selected)
+            self.target.rmdir()
+            report = self.run_report(selected)
+        self.assertEqual(report["risks"], [])
+        self.assertEqual(report["inspection_gaps"], reference["inspection_gaps"])
+
+    def test_unavailable_project_config_identity_names_the_unchecked_grant(self):
+        selected = self.settings([str(self.target)], name=self.target / "config.toml", extra='profile="work"')
+        original_lstat = Path.lstat
+
+        def lstat(path):
+            if path == selected:
+                raise PermissionError("private identity error")
+            return original_lstat(path)
+
+        with patch.object(Path, "lstat", lstat):
+            report = self.run_report(selected)
+            self.assertEqual(report["risks"], [])
+            self.assertTrue(any("could not tell whether the selected file is the project's settings file" in gap
+                                for gap in report["inspection_gaps"]))
+            markdown = self.run_report(selected, fmt="markdown")
+            self.assertIn("could not check the direct grant", markdown)
+            self.assertNotIn("check covers a direct grant", markdown)
+            self.assertNotIn("private identity error", markdown)
+
     def test_missing_workspace_and_unresolved_aliases_name_the_boundary(self):
         path = self.settings([str(self.target)])
         for fmt in ["json", "markdown"]:
@@ -194,7 +259,7 @@ class WorkspaceSettingsTests(ConfigCase):
         with chdir(self.workspace), redirect_stderr(err), redirect_stdout(io.StringIO()):
             with self.assertRaises(SystemExit) as invalid:
                 main(["--workspace", "", "--config", str(path)])
-        self.assertEqual(invalid.exception.code, 2)
+        self.assertEqual(invalid.exception.code, 1)
         self.assertIn("--workspace needs a directory", err.getvalue())
         alias = self.workspace / "private-alias"
         alias.symlink_to(self.target, target_is_directory=True)
@@ -218,6 +283,48 @@ class WorkspaceSettingsTests(ConfigCase):
                 report = self.run_report(path)
                 self.assertIn(expected, report["inspection_gaps"])
                 self.assertEqual(report["risks"], [])
+
+    def test_settings_folder_message_names_the_list_entry_and_its_edit(self):
+        build = str(self.workspace / "private-build-output")
+        home = str(self.target)
+        with patch.dict(os.environ, {"CODEX_HOME": home}):
+            for position, roots in [(2, [build, home]), (1, [home, build])]:
+                with self.subTest(position=position):
+                    report = self.run_report(self.settings(roots), fmt="markdown")
+                    self.assertIn(f"**Entry {position} in `writable_roots` lists your Codex settings folder "
+                                  "as writable.**", report)
+                    self.assertIn("settings and saved approvals that affect future sessions", report)
+                    self.assertIn(f"remove entry {position} under `[sandbox_workspace_write]`", report)
+                    self.assertIn("rerun stay-safe", report)
+                    self.assertIn("whether commands in your current session can write there", report)
+                    self.assertNotIn("Select the project directory", report)
+                    self.assertNotIn("private-build-output", report)
+        separate_home = self.workspace / "private-separate-home"
+        separate_home.mkdir()
+        with patch.dict(os.environ, {"CODEX_HOME": str(separate_home)}):
+            project = self.run_report(self.settings([build, home]), fmt="markdown")
+        self.assertIn("Your config lists the project's `.codex` directory as writable.", project)
+        self.assertNotIn("your Codex settings folder", project)
+
+    def test_repeated_settings_folder_lists_every_matching_position_together(self):
+        home = str(self.target)
+        build = str(self.workspace / "private-build-output")
+        same = str(self.workspace / "unused" / ".." / ".codex")
+        with patch.dict(os.environ, {"CODEX_HOME": home}):
+            report = self.run_report(self.settings([home, build, same]), fmt="markdown")
+        self.assertIn("**Entries 1, 3 in `writable_roots` list your Codex settings folder as writable.**", report)
+        self.assertIn("remove entries 1, 3 under `[sandbox_workspace_write]`", report)
+
+    def test_removing_only_the_settings_folder_leaves_the_other_folder_unchecked(self):
+        build = str(self.workspace / "private-build-output")
+        home = str(self.target)
+        with patch.dict(os.environ, {"CODEX_HOME": home}):
+            before = self.run_report(self.settings([build, home]), fmt="markdown")
+            after = self.run_report(self.settings([build]), fmt="markdown")
+        self.assertIn("lists your Codex settings folder as writable", before)
+        self.assertNotIn("your Codex settings folder", after)
+        self.assertIn("Not checked: other effects of extra writable folders", section(after, "Not checked"))
+        self.assertNotIn("private-build-output", after)
 
     def test_user_codex_home_is_outside_the_project_settings_check(self):
         path = self.settings([str(self.target)])
@@ -309,6 +416,6 @@ raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--for
         run = subprocess.run([sys.executable, "-B", "-c", script, str(self.workspace)],
                              cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
                              capture_output=True, text=True, timeout=10)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertNotIn("private-", run.stdout)
         self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["writable_project_settings"])

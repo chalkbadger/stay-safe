@@ -2,11 +2,12 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import ConfigCase
 
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
@@ -36,10 +37,10 @@ class SkillsAndEnvironmentsTests(ConfigCase):
 
     def run_report(self, home, args=(), env=None, fmt='json'):
         out, err = io.StringIO(), io.StringIO()
-        with patch.dict(os.environ, env or {'CODEX_HOME': str(home)}, clear=True), \
+        with patch.dict(os.environ, env or {'HOME': str(home.parent), 'CODEX_HOME': str(home)}, clear=True), \
                 redirect_stdout(out), redirect_stderr(err):
             code = main(['--format', fmt, *args])
-        self.assertEqual(err.getvalue(), INCOMPLETE if code == 2 else "")
+        self.assertEqual(err.getvalue(), closing_line(out.getvalue()) if code == 2 else "")
         text = out.getvalue()
         for private in PRIVATE:
             self.assertNotIn(private, text)
@@ -122,6 +123,147 @@ class SkillsAndEnvironmentsTests(ConfigCase):
             home = self.home('skills-file', [])
             (home / 'skills').write_text('')
             self.assertEqual(self.run_report(home), (0, []))
+
+    def test_user_skills_name_the_folder_to_review_with_either_codex_home(self):
+        home = self.home('user')
+        other = self.home('override', ['deploy/SKILL.md'])
+        skill = home.parent / '.agents/skills/team/private-skill/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text(SKILL)
+        skill.chmod(0)
+        self.addCleanup(skill.chmod, 0o600)
+        for override in ({}, {'CODEX_HOME': str(other)}):
+            with self.subTest(override=bool(override)):
+                env = {'HOME': str(home.parent), **override}
+                code, gaps = self.run_report(home, env=env)
+                self.assertEqual(code, 2)
+                agents_gaps = [gap for gap in gaps if '~/.agents/skills' in gap]
+                self.assertEqual(len(agents_gaps), 1)
+                self.assertIn('skills that were not inspected', agents_gaps[0])
+                self.assertEqual(gaps.count(SKILLS_GAP), int(bool(override)))
+                code, report = self.run_report(home, env=env, fmt='markdown')
+                self.assertIn('**Not checked: your Codex skills.**', report)
+                self.assertIn('Review the skills in `~/.agents/skills`', report)
+                self.assertNotIn(str(home.parent), report)
+                self.assertEqual(self.run_report(home, ['--config', str(home / 'config.toml')], env=env), (0, []))
+
+    def test_one_review_location_when_codex_home_is_the_agents_folder(self):
+        user = self.root / 'user'
+        codex = user / '.agents'
+        skill = codex / 'skills/demo/SKILL.md'
+        skill.parent.mkdir(parents=True)
+        skill.write_text(SKILL)
+        (codex / 'config.toml').write_text(CONFIG)
+        env = {'HOME': str(user), 'CODEX_HOME': str(codex)}
+        self.assertEqual(self.run_report(codex, env=env),
+                         (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
+
+    def test_one_review_location_when_both_skills_paths_reach_the_same_folder(self):
+        def dotdot(user):
+            (user / 'sub').mkdir()
+            return {'HOME': str(user), 'CODEX_HOME': str(user / 'sub' / '..' / '.agents')}
+
+        def linked_home(user):
+            link = self.root / f'{user.name}-link'
+            link.symlink_to(user, target_is_directory=True)
+            return {'HOME': str(link), 'CODEX_HOME': str(user / '.agents')}
+
+        def linked_skills(user):
+            codex = user / '.codex'
+            (codex / 'skills').mkdir(parents=True)
+            (user / '.agents' / 'skills').symlink_to(codex / 'skills', target_is_directory=True)
+            return {'HOME': str(user), 'CODEX_HOME': str(codex)}
+
+        cases = [('dot-dot in CODEX_HOME', dotdot),
+                 ('HOME through a link', linked_home),
+                 ('~/.agents/skills linked to the Codex skills folder', linked_skills)]
+        probe = self.root / 'Case-Probe'
+        probe.mkdir()
+        if (self.root / 'case-probe').exists():
+            cases.append(('CODEX_HOME in different letter case',
+                          lambda user: {'HOME': str(user),
+                                        'CODEX_HOME': str(user.parent / user.name.upper() / '.AGENTS')}))
+        for kind, setup in cases:
+            with self.subTest(kind=kind):
+                user = self.root / kind.replace(' ', '-').replace('/', '-').replace('~', '').lower()
+                (user / '.agents').mkdir(parents=True)
+                env = setup(user)
+                codex = user / '.codex' if (user / '.codex').exists() else user / '.agents'
+                (codex / 'config.toml').write_text(CONFIG)
+                skill = user / '.agents/skills/demo/SKILL.md'
+                skill.parent.mkdir(parents=True, exist_ok=True)
+                skill.write_text(SKILL)
+                self.assertEqual(self.run_report(codex, env=env),
+                                 (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
+
+    def test_unknown_home_folder_names_the_user_skills_folder_it_could_not_check(self):
+        unknown = 'Could not check ~/.agents/skills because the home folder could not be determined.'
+        home = self.home('no-home')
+
+        def no_home():
+            raise RuntimeError('private-error')
+
+        with self.subTest(kind='HOME is empty'):
+            self.assertEqual(self.run_report(home, env={'HOME': '', 'CODEX_HOME': str(home)}), (2, [unknown]))
+            _, report = self.run_report(home, env={'HOME': '', 'CODEX_HOME': str(home)}, fmt='markdown')
+            self.assertIn('Could not find your home folder, so `~/.agents/skills` wasn\'t checked.', report)
+            self.assertIn('Set `HOME` to your home folder and run stay-safe again.', report)
+        with self.subTest(kind='home lookup fails'), patch('pathlib.Path.home', no_home):
+            self.assertEqual(self.run_report(home, env={'CODEX_HOME': str(home)}), (2, [unknown]))
+        with self.subTest(kind='HOME is relative'):
+            self.assertEqual(self.run_report(home, env={'HOME': 'relative', 'CODEX_HOME': str(home)}), (0, []))
+
+    def test_a_found_skill_and_an_unlistable_user_skills_folder_each_give_their_gap(self):
+        home = self.home('mixed', ['deploy/SKILL.md'])
+        folder = home.parent / '.agents/skills/private-group'
+        folder.mkdir(parents=True)
+        real_listdir = os.listdir
+
+        def listdir(path):
+            if path == folder:
+                raise PermissionError('private-error')
+            return real_listdir(path)
+
+        with patch('os.listdir', listdir):
+            self.assertEqual(self.run_report(home),
+                             (2, [SKILLS_GAP, 'Could not check ~/.agents/skills. Check that you can open the folder.']))
+
+    def test_unlistable_user_skills_folder_names_the_folder_it_could_not_check(self):
+        home = self.home('denied')
+        folder = home.parent / '.agents/skills/private-group'
+        folder.mkdir(parents=True)
+        real_listdir = os.listdir
+
+        def listdir(path):
+            if path == folder:
+                raise PermissionError('private-error')
+            return real_listdir(path)
+
+        with patch('os.listdir', listdir):
+            code, gaps = self.run_report(home, env={'HOME': str(home.parent)})
+            self.assertEqual(code, 2)
+            self.assertEqual(len(gaps), 1)
+            self.assertIn('Could not check', gaps[0])
+            self.assertIn('~/.agents/skills', gaps[0])
+            self.assertNotIn('private-', gaps[0])
+            _, report = self.run_report(home, env={'HOME': str(home.parent)}, fmt='markdown')
+            self.assertIn('**Not checked: your Codex skills.**', report)
+            self.assertIn('Check that you can open `~/.agents/skills`', report)
+
+    def test_user_skill_discovery_observes_the_existing_search_boundaries(self):
+        home = self.home('boundaries')
+        env = {'HOME': str(home.parent)}
+        root = home.parent / '.agents/skills'
+        self.assertEqual(self.run_report(home, env=env), (0, []))
+        for folder in (root.parent / 'notskills/demo', root / '.hidden', root / '1/2/3/4/5/6/7'):
+            folder.mkdir(parents=True)
+            (folder / 'SKILL.md').write_text(SKILL)
+        (root / 'SKILL.md').symlink_to(root / '.hidden/SKILL.md')
+        self.assertEqual(self.run_report(home, env=env), (0, []))
+        (root / '1/2/3/4/5/link').symlink_to(root / '.hidden', target_is_directory=True)
+        code, gaps = self.run_report(home, env=env)
+        self.assertEqual(code, 2)
+        self.assertIn('~/.agents/skills', gaps[0])
 
     def test_unlistable_skills_folder_reports_failure_without_private_details(self):
         for level in ('', '/private-group'):
@@ -256,15 +398,15 @@ class SkillsAndEnvironmentsTests(ConfigCase):
         home = self.home('private-env-home')
         (home / 'environments.toml').write_text(ENVIRONMENTS)
         denied_path = home / 'environments.toml'
-        real = os.stat
+        real = Path.stat
 
         def denied(path, *args, **kwargs):
-            if os.fspath(path) == os.fspath(denied_path):
+            if path == denied_path:
                 raise PermissionError(13, 'private-error', str(path))
             return real(path, *args, **kwargs)
 
         for fmt in ('json', 'markdown'):
-            with self.subTest(format=fmt), patch('os.stat', denied):
+            with self.subTest(format=fmt), patch.object(Path, 'stat', denied):
                 code, result = self.run_report(home, fmt=fmt)
                 self.assertEqual(code, 2)
                 if fmt == 'json':

@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from stay_safe.report import inspect, markdown
+from stay_safe.report import inspect, markdown, render
 from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP
 from tests.support import ConfigCase, ROOT, items, section, gap_items
 
@@ -25,8 +25,9 @@ PLAIN = {
         '**Not checked: your config file.** The selected file is missing.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         "**Not checked: your config file.** The selected file is a symlink, so stay-safe didn't follow it.",
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        "**Not checked: your config file.** stay-safe couldn't read the selected file. Error details are left out of this report.",
+    **{f"{kind} config file could not be read. Check its permissions and that it is a readable regular file.":
+       "**Stay-safe couldn't read your Codex config file.** Stay-safe can't tell from this file whether "
+       "Codex passes variables such as `GITHUB_TOKEN` to commands." for kind in ("Selected", "Default")},
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
@@ -233,8 +234,10 @@ STEPS = {
         'Check the path supplied to --config.',
     'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
         'Select its target file explicitly with --config.',
-    'Selected config file could not be read. Check its permissions and that it is a readable regular file.':
-        'Check its permissions and that it is a readable regular file.',
+    **{f"{kind} config file could not be read. Check its permissions and that it is a readable regular file.":
+       "Check its permissions and that it is a readable regular file.\n\n*Check:* To see which common API key or "
+       "token names a command receives, rerun your stay-safe command with only `--check-env` in the Codex session "
+       "you want to check. A run in another terminal checks only that command." for kind in ("Selected", "Default")},
     'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
@@ -244,8 +247,9 @@ STEPS = {
     "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
         "Check that the file exists, is readable and is valid TOML; for a symlink, select the file it points to.",
     "approval_policy is absent; the reader does not infer its effective value.":
-        "Check the approval setting wherever you run Codex (the app or the command line). To set it in a file, add "
-        "`approval_policy = \"on-request\"` to your config file.",
+        "Leave `approval_policy` unset to keep the approval behavior Codex would otherwise use. "
+        "If you set `approval_policy = \"on-request\"`, Codex can run some commands without a prompt "
+        "that it would ask about in a project marked untrusted.",
     "approval_policy has a known but unhandled value; its behavior is not evaluated.":
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess.",
     "approval_policy is unsupported or invalid; its value was withheld.":
@@ -362,13 +366,13 @@ STEPS = {
 }
 ABSENT_STEPS = {
     "approval_policy is absent; the reader does not infer its effective value.":
-        "Check the approval setting wherever you run Codex (the app or the command line). To set it in a file, "
-        "create `~/.codex/config.toml` (or `config.toml` in the folder `CODEX_HOME` names) with "
-        "`approval_policy = \"on-request\"`.",
+        "You can leave `approval_policy` unset without creating a config file. "
+        "If you set `approval_policy = \"on-request\"`, Codex can run some commands without a prompt "
+        "that it would ask about in a project marked untrusted.",
     "sandbox_mode is absent; the reader does not infer its effective value.":
-        "Check the sandbox setting wherever you run Codex (the app or the command line). To set it in a file, "
-        "create `~/.codex/config.toml` (or `config.toml` in the folder `CODEX_HOME` names) with "
-        "`sandbox_mode = \"workspace-write\"` or `\"read-only\"`.",
+        "You can leave `sandbox_mode` unset without creating a config file. "
+        "To choose a mode, set `sandbox_mode = \"read-only\"` to prevent workspace writes or "
+        "`\"workspace-write\"` to allow commands to write in the workspace.",
 }
 RULES_GAPS = {message for message in PLAIN
               if message.startswith(("Rules", "Selected rules", "The rules", "Other rules", "A rules entry"))}
@@ -399,13 +403,27 @@ class PlainGapTests(ConfigCase):
         home = self.root / "empty-codex-home"
         home.mkdir()
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", f], cwd=ROOT,
-                               env={"CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
+                               env={"HOME": str(self.root), "CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
                 for f in ("json", "markdown")]
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertCountEqual([gap.split(": ", 1)[1] for gap in gaps], ABSENT)
         self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap, absent=True, file="$CODEX_HOME/config.toml")
                                                      for gap in gaps])
         self.assertNotIn("isn't in your config file", runs[1].stdout)
+
+    def test_an_omitted_approval_policy_offers_inheritance_before_the_on_request_edit(self):
+        config = self.config('sandbox_mode = "read-only"\nshell_environment_policy.inherit = "none"\n')
+        report = inspect([config])
+        self.assertEqual(report["inspection_gaps"],
+                         ["config-1: approval_policy is absent; the reader does not infer its effective value."])
+        for output in ("markdown", "plain", "html"):
+            with self.subTest(output=output):
+                text = render(report, output)
+                self.assertIn("Leave ", text)
+                step = text[text.index("Leave "):]
+                self.assertLess(step.index("unset"), step.index("on-request"))
+                self.assertIn("without a prompt", step)
+                self.assertIn("project marked untrusted", step)
 
     def test_every_gap_gets_its_own_paragraph_and_none_is_dropped(self):
         report = inspect([])
@@ -478,6 +496,9 @@ future_feature = 1
         gaps = json.loads(runs[0].stdout)["inspection_gaps"]
         self.assertGreaterEqual(len(gaps), 25)
         self.assertIn("config-3: approval_policy is absent; the reader does not infer its effective value.", gaps)
-        self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap) for gap in gaps])
+        problem = "config-2: Codex cannot load this configuration because [mcp_servers.broken] sets enabled to a non-boolean value."
+        self.assertIn(problem, gaps)
+        self.assertIn("Under `[mcp_servers.broken]`", section(runs[1].stdout, "Problems in your config file"))
+        self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap) for gap in gaps if gap != problem])
         self.assertNotIn("seed-", runs[1].stdout)
 

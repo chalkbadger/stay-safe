@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -88,11 +89,21 @@ network_access = true
 """
 
 
+@contextmanager
+def chdir(directory):
+    previous = Path.cwd()
+    os.chdir(directory)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
+
+
 def section(report, heading):
-    _, found, body = report.partition(f"\n## {heading}\n\n")
+    found = re.search(rf"\n## {re.escape(heading)}(?: \(\d+\))?\n\n", report)
     if not found:
         raise AssertionError(f"The report has no {heading!r} section.")
-    return body.split("\n\n## ", 1)[0].strip("\n")
+    return report[found.end():].split("\n\n## ", 1)[0].strip("\n")
 
 
 def full_scope(root=ROOT):
@@ -176,7 +187,7 @@ def copy_checkout(destination):
 
 def run_checkout(checkout, *args, cwd, env=None, user=None):
     return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd,
-                          env={**(env or {}), "PYTHONPATH": str(checkout)}, user=user,
+                          env={"HOME": _TEST_HOME.name, **(env or {}), "PYTHONPATH": str(checkout)}, user=user,
                           text=True, capture_output=True, timeout=10)
 
 
@@ -236,7 +247,7 @@ experimental_bearer_token = "{SEEDS['provider token']}"
 
 class ReportRuns:
     def run_cli(self, *args, env=None):
-        return subprocess.run([sys.executable, "-m", "stay_safe", *args], cwd=ROOT,
+        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT,
                               env=env, text=True, capture_output=True, timeout=10)
 
     def scope_and_setup(self, run, format_name):
@@ -255,7 +266,61 @@ class ReportRuns:
             groups[heading.split("`")[1]] = [line.removeprefix("- ") for line in lines]
         return cant_see, groups
 
-INCOMPLETE = "Inspection incomplete (exit 2). See the report for what wasn't checked.\n"
+def _count(number, one, many):
+    return f"{number} {one if number == 1 else many}"
+
+
+CONFIG_PROBLEM = re.compile(
+    r"config-\d+: Codex cannot load this configuration because "
+    r"(?:stdio MCP server [\w.-]+ sets http_headers"
+    r"|(?:\[mcp_servers\.[\w.\"-]+\]|MCP server table \d+) sets enabled to (?:quoted false|quoted true|a non-boolean value))\.")
+REPORT_TITLE = re.compile(r"^(?:# )?(Codex|Claude Code) configuration diagnostic$", re.M)
+REPORT_SUMMARY = re.compile(r"^(?:(\d+) config problems?, )?\d+ findings?, (\d+) things? not checked\.$", re.M)
+
+
+def closing_line(report):
+    try:
+        data = json.loads(report)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        if "runs" in data:
+            gaps = [note["message"]["text"] for run in data["runs"]
+                    for note in run["invocations"][0]["toolExecutionNotifications"]]
+            place = "toolExecutionNotifications"
+        else:
+            gaps = [gap for one in data.get("reports", [data]) for gap in one["inspection_gaps"]]
+            place = "inspection_gaps"
+        problems = sum(1 for gap in gaps if CONFIG_PROBLEM.fullmatch(gap))
+        parts = [_count(problems, "config problem", "config problems")] if problems else []
+        parts += [_count(len(gaps) - problems, "thing", "things") + " not checked"] if len(gaps) > problems else []
+        if not parts:
+            raise AssertionError("The report lists nothing as not checked or as a config problem.")
+        return f"{' and '.join(parts)}. See {place} in the report.\n"
+    titles = list(REPORT_TITLE.finditer(report))
+    if not titles:
+        raise AssertionError("The output has no report title.")
+    problems, unchecked, places = 0, 0, []
+    for title, following in zip(titles, titles[1:] + [None]):
+        body = report[title.end():following.start() if following else len(report)]
+        summary = REPORT_SUMMARY.search(body)
+        if not summary:
+            raise AssertionError(f"The {title[1]} report has no summary line.")
+        found = [(int(summary[1] or 0), "Problems in your config file"),
+                 (int(summary[2]), "Not checked" if title[1] == "Codex" else "Claude Code not checked")]
+        for number, heading in found:
+            if number:
+                if not re.search(rf"^(?:## )?{heading}(?: \({number}\))?$", body, re.M):
+                    raise AssertionError(f"The {title[1]} report has no {heading!r} section for {number} items.")
+                places.append(heading)
+        problems += found[0][0]
+        unchecked += found[1][0]
+    if not places:
+        raise AssertionError("The report lists nothing as not checked or as a config problem.")
+    parts = [_count(problems, "config problem", "config problems")] if problems else []
+    parts += [_count(unchecked, "thing", "things") + " not checked"] if unchecked else []
+    listed = ", ".join(places[:-1]) + (" and " if places[:-1] else "") + places[-1]
+    return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
 def agent_home(root, codex=None, claude=None):

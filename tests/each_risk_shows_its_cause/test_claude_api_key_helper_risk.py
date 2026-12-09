@@ -22,7 +22,9 @@ class ClaudeApiKeyHelperRiskTests(ConfigCase):
                          [("settings-2:apiKeyHelper", HEADLINE + TRUST)])
         self.assertEqual({risk["rule"] for risk in report["risks"]}, {"configured_program"})
         markdown = run_home(home, "--agent", "claude", cwd=project).stdout
-        self.assertIn("Remove `apiKeyHelper` from `.claude/settings.json` using a text editor.", markdown)
+        self.assertIn("If someone changes that command, getting a credential for model requests could run code you didn’t intend. "
+                      "To stop using the project’s command, remove `apiKeyHelper` from `.claude/settings.json`.", markdown)
+        self.assertIn(TRUST.strip(), markdown)
         self.assertIn("`git log -p -- .claude/`", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 

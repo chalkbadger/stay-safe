@@ -6,22 +6,22 @@ import os
 from pathlib import Path
 import re
 import stat
-import tomllib
 from urllib.parse import quote_from_bytes
+from . import toml
 
 from .git_objects import committed_files, metadata
 
 
-def tracked_files(index, wanted):
+def index_entries(index, wanted, fold=False, sparse=False):
     version = int.from_bytes(index[4:8], "big")
     if index[:4] != b"DIRC" or version not in (2, 3, 4):
-        return {}
+        raise ValueError
     for digest in (hashlib.sha1, hashlib.sha256):
         width = digest().digest_size
         if digest(memoryview(index)[:-width]).digest() == index[-width:]:
             break
     else:
-        return {}
+        raise ValueError
     end = len(index) - width
     pos, previous, tracked = 12, b"", {}
     for _ in range(int.from_bytes(index[8:12], "big")):
@@ -49,22 +49,29 @@ def tracked_files(index, wanted):
             prefix = previous[:len(previous) - remove]
         nul = index.index(0, pos, end)
         if len(prefix) + nul - pos > 4096:
-            return {}
+            raise ValueError
         previous = prefix + index[pos:nul]
         pos = nul + 1
         if version < 4:
             pos += (start - pos) % 8
-        if previous in wanted and mode in (0o100644, 0o100755) and not flags & 0x3000 and not extended & 0x2000:
-            tracked[previous] = blob_id
+        if (previous.lower() if fold else previous) in wanted:
+            tracked[previous] = (mode, flags, extended, blob_id)
     while pos < end:
         extension = index[pos:pos + 4]
         if pos + 8 > end:
-            return {}
+            raise ValueError
         size = int.from_bytes(index[pos + 4:pos + 8], "big")
-        if not 65 <= extension[0] <= 90 and (extension != b"sdir" or size != 0):
-            return {}
+        if not 65 <= extension[0] <= 90 and not (sparse and extension == b"sdir" and size == 0):
+            raise ValueError
         pos += 8 + size
-    return tracked if pos == end else {}
+    if pos != end:
+        raise ValueError
+    return tracked
+
+
+def tracked_files(index, wanted):
+    return {name: blob for name, (mode, flags, extended, blob) in index_entries(index, wanted, sparse=True).items()
+            if mode in (0o100644, 0o100755) and not flags & 0x3000 and not extended & 0x2000}
 
 
 @dataclass
@@ -95,7 +102,7 @@ def checkout_path(root, candidate):
             current = current.parent
         else:
             current = current / part
-            if stat.S_ISLNK(current.stat(follow_symlinks=False).st_mode):
+            if stat.S_ISLNK(current.lstat().st_mode):
                 return None
     return current
 
@@ -109,7 +116,7 @@ def selected_files(paths):
         for root in (cwd, *cwd.parents):
             gitdir = root / ".git"
             try:
-                mode = gitdir.stat(follow_symlinks=False).st_mode
+                mode = gitdir.lstat().st_mode
             except FileNotFoundError:
                 continue
             if stat.S_ISREG(mode):
@@ -131,7 +138,7 @@ def selected_files(paths):
             if candidate is None or candidate.resolve(strict=True) != candidate:
                 continue
             name = os.fsencode(candidate.relative_to(root))
-            info = candidate.stat(follow_symlinks=False)
+            info = candidate.lstat()
             if stat.S_ISREG(info.st_mode):
                 candidates[path] = (name, info)
         except (OSError, ValueError, RuntimeError):
@@ -152,9 +159,9 @@ KEY = r"""(?:[A-Za-z0-9_-]+|'[^'\n]*'|"(?:\\.|[^"\\\n])*")"""
 DOTTED = re.compile(KEY + r"(?:[ \t]*\.[ \t]*" + KEY + r")*")
 KEY_PART = re.compile(KEY)
 STRING = re.compile(
-    r'"""(?:\\[\s\S]|"(?!"")|[^"\\]++)*"{3,5}'
-    + r"|'''(?:'(?!'')|[^']++)*'{3,5}"
-    + r"""|"(?:\\.|[^"\\]++)*"|'[^']*'""")
+    r'"""[^"\\]*(?:(?:\\[\s\S]|"(?!""))[^"\\]*)*"{3,5}'
+    + r"|'''[^']*(?:'(?!'')[^']*)*'{3,5}"
+    + r"""|"[^"\\]*(?:\\.[^"\\]*)*"|'[^']*'""")
 DELIMITER = re.compile(r"""[#\n"'\[\]{}]""")
 SPACE = re.compile(r"\s*")
 
@@ -176,7 +183,7 @@ def toml_lines(text, line):
         key = DOTTED.match(text, SPACE.match(text, start).end())
         if key is None:
             return {}
-        pieces = tuple(tomllib.loads("v=" + k)["v"] if k[0] in "\"'" else k
+        pieces = tuple(toml.loads("v=" + k)["v"] if k[0] in "\"'" else k
                        for k in KEY_PART.findall(key[0]))
         if header:
             table = None if array else pieces
@@ -205,7 +212,7 @@ def toml_lines(text, line):
             fields[path] = line(pos)
             value = text[key.end():cursor].lstrip(" \t=").rstrip("\r\n")
             if value.startswith("{") and "\n" not in value:
-                values = tomllib.loads("v=" + value)["v"]
+                values = toml.loads("v=" + value)["v"]
                 def inline(items, parent):
                     for name, item in items.items():
                         fields[parent + (name,)] = line(pos)

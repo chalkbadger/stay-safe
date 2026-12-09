@@ -1,6 +1,6 @@
 import json
 
-from tests.support import INCOMPLETE, ConfigCase, agent_home, run_home
+from tests.support import closing_line, ConfigCase, agent_home, run_home
 
 
 def read_file(*args, **kwargs):
@@ -92,7 +92,7 @@ class ClaudeSettingsTests(ConfigCase):
                     project_file.write_text("{}", encoding="utf-8")
                 selected = [arg for path in paths for arg in ("--config", str(path))]
                 run = run_home(home, *args, *selected, "--format", "json", cwd=project)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertEqual(len(json.loads(run.stdout)["inspection_gaps"]), 1)
                 self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
 
@@ -100,13 +100,13 @@ class ClaudeSettingsTests(ConfigCase):
             with self.subTest(project_mode=restricted):
                 project_file.write_text(json.dumps({"permissions": {"defaultMode": restricted}}), encoding="utf-8")
                 run = run_home(home, *args, "--format", "json", cwd=project)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
 
         project_file.write_text('{"permissions": {"defaultMode": "plan"}, "sandbox": {"enabled": null}}',
                                 encoding="utf-8")
         run = run_home(home, *args, "--format", "json", cwd=project)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertEqual(json.loads(run.stdout)["inspection_gaps"],
                          ["settings-2: sandbox.enabled has an invalid boolean; its behavior is unknown."])
 
@@ -119,7 +119,7 @@ class ClaudeSettingsTests(ConfigCase):
         for selected in ((), ("--config", str(project))):
             with self.subTest(selected=selected):
                 run = run_home(home, "--agent", "claude", *selected, cwd=folder.parent)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertIn("set `permissions.defaultmode`", run.stdout.lower())
                 self.assertIn("`default`", run.stdout)
         project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
@@ -141,7 +141,7 @@ class ClaudeSettingsTests(ConfigCase):
             data = run_home(home, *selected, "--format", "json", cwd=folder.parent)
             markdown = run_home(home, *selected, cwd=folder.parent)
             for result in (data, markdown):
-                self.assertEqual((result.returncode, result.stderr), (status, INCOMPLETE if status else ""))
+                self.assertEqual((result.returncode, result.stderr), (status, closing_line(result.stdout) if status else ""))
             return json.loads(data.stdout), markdown.stdout
 
         report, markdown = reports(status=2)
@@ -169,7 +169,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn("Permission mode: `plan`", markdown)
 
         report, markdown = reports("--config", str(user), status=2)
-        self.assertIn("missing, unreadable", report["inspection_gaps"][0])
+        self.assertEqual(report["inspection_gaps"], ["settings-1: stay-safe couldn't find the file you selected."])
         self.assertNotIn("create", markdown.lower())
         user.write_text("{}", encoding="utf-8")
         report, markdown = reports("--config", str(user), status=2)
@@ -188,7 +188,7 @@ class ClaudeSettingsTests(ConfigCase):
         local = folder / "settings.local.json"
         local.write_text('{"permissions":{"defaultMode":"dontAsk"},"private-marker":42}', encoding="utf-8")
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder.parent)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
         self.assertEqual(report["sources_read"], ["settings-1", "settings-2"])
         self.assertEqual([(entry["source"], entry["observations"]) for entry in report["catalog"]
@@ -224,26 +224,53 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(gaps, ["settings-1: permissions.allow contains rules for tools outside reader coverage; "
                                 "they were not evaluated."])
 
+    def test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program(self):
+        for rule, observations in (
+            ("Bash(git:*)", ["tool: Bash", "program: git"]),
+            ("Bash(git push:*)", ["tool: Bash", "program: git"]),
+            ("Bash(git push *)", ["tool: Bash", "program: git"]),
+            ("Bash(git log * main)", ["tool: Bash", "program: git"]),
+            ("Bash(git)", ["tool: Bash", "program: git"]),
+            ("Bash(curl:*)", ["tool: Bash", "program: curl"]),
+            ("Bash(git:* push)", ["tool: Bash", "colon: read as text"]),
+            ("Bash(git:* push:*)", ["tool: Bash", "colon: read as text"]),
+            ("Bash(git:status)", ["tool: Bash"]),
+            ("Bash(curl:* https://seed.example)", ["tool: Bash", "colon: read as text"]),
+            ("Bash(git*)", ["tool: Bash"]),
+            ("Bash(* --version)", ["tool: Bash"]),
+            ("Bash(:*)", ["tool: Bash"]),
+        ):
+            with self.subTest(rule=rule):
+                entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": [rule]},
+                                           "sandbox": {"enabled": False}})
+                self.assertEqual(self.catalog(entries)["permissions.allow.1"], (observations, {"saved_approval"}))
+                self.assertEqual(gaps, [])
+
     def test_ask_and_deny_rules_and_uncovered_settings_are_gaps(self):
-        entries, gaps = self.read({"permissions": {"defaultMode": "plan", "allow": ["Bash"], "deny": ["Bash(rm *)"],
-                                                   "additionalDirectories": ["/seed-private-path"]},
-                                   "hooks": {"PreToolUse": []}, "env": {"TOKEN": "seed-secret"},
-                                   "seed-private-key": 1, "theme": "dark", "model": "opus"})
-        self.assertEqual(self.catalog(entries)["sandbox.enabled"], (["false (default)"], set()))
-        self.assertEqual(gaps, sorted([
-            "settings-1: permissions contains fields outside reader coverage; their values were withheld.",
-            "settings-1: permissions.deny contains rules that can take precedence over allow. Their matches were not checked.",
-            "settings-1: Settings outside reader coverage were not evaluated: env and other fields whose "
-            "names were withheld.",
-        ]))
-        self.assertNotIn("seed-", json.dumps([entries, gaps]))
+        for kind in ("ask", "deny"):
+            with self.subTest(kind=kind):
+                entries, gaps = self.read({"permissions": {"defaultMode": "plan", "allow": ["Bash"], kind: ["Bash(seed-private-rule)"],
+                                                           "additionalDirectories": ["/seed-private-path"]},
+                                           "hooks": {"PreToolUse": []}, "env": {"TOKEN": "seed-secret"},
+                                           "seed-private-key": 1, "theme": "dark", "model": "opus"})
+                self.assertEqual(self.catalog(entries)["sandbox.enabled"], (["false (default)"], set()))
+                self.assertEqual(gaps, sorted([
+                    "settings-1: permissions contains fields outside reader coverage; their values were withheld.",
+                    f"settings-1: permissions.{kind} contains rules that can take precedence over allow. Their matches were not checked.",
+                    "settings-1: Settings outside reader coverage were not evaluated: env and other fields whose "
+                    "names were withheld.",
+                ]))
+                self.assertNotIn("seed-", json.dumps([entries, gaps]))
 
     def test_unreadable_files_give_a_gap_and_no_entries(self):
         bad = ("settings-1: Settings file is missing, unreadable, a symlink, or not a JSON object; "
                "raw errors were withheld.")
-        for text in ("{not json", "[]", '"text"'):
+        for text, reason in (("{not json", "settings-1: The JSON parser stopped at line 1."),
+                             ("[]", "settings-1: This file contains a list. Claude Code settings need a JSON object."),
+                             ('"text"', bad)):
             with self.subTest(text=text):
-                self.assertEqual(self.read(text), ([], [bad]))
+                self.assertEqual(self.read(text), ([], [reason]))
+                self.assertEqual(self.read(text, discovered=True), ([], [bad]))
         template = '{"permissions":{"defaultMode":"default","allow":["Bash"]},"cleanupPeriodDays":%s}'
         for token in ("NaN", "Infinity", "-Infinity"):
             with self.subTest(token=token):
@@ -255,7 +282,8 @@ class ClaudeSettingsTests(ConfigCase):
         link = self.root / "link.json"
         link.symlink_to(self.config("{}", "target.json"))
         self.assertEqual(read_file(link, "settings-1"), ([], [bad]))
-        self.assertEqual(read_file(self.root / "missing.json", "settings-1"), ([], [bad]))
+        self.assertEqual(read_file(self.root / "missing.json", "settings-1"),
+                         ([], ["settings-1: stay-safe couldn't find the file you selected."]))
         entries, gaps = read_file(self.root / "missing.json", "settings-1", discovered=True)
         self.assertEqual(self.catalog(entries)["settings"], (["absent"], set()))
 
@@ -290,7 +318,7 @@ class ClaudeSettingsTests(ConfigCase):
                 data = run_home(home, *args, "json")
                 rendered = run_home(home, *args, "markdown")
                 for run in (data, rendered):
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     self.assertNotIn("private-rule-marker", run.stdout)
                 report = json.loads(data.stdout)
                 self.assertEqual(report["inspection_gaps"], ["settings-1: " + diagnosis])
@@ -311,7 +339,7 @@ class ClaudeSettingsTests(ConfigCase):
         data = run_home(home, *args, "json")
         markdown = run_home(home, *args, "markdown")
         for run in (data, markdown):
-            self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+            self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
             self.assertNotIn("private-marker", run.stdout)
         report = json.loads(data.stdout)
         text = "must be written as text."

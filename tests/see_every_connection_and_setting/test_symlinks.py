@@ -27,7 +27,7 @@ class SymlinkPolicyTests(ConfigCase):
 
     def report(self, *args):
         output = io.StringIO()
-        with patch.dict(os.environ, {'CODEX_HOME': str(self.home)}, clear=True), redirect_stdout(output):
+        with patch.dict(os.environ, {'HOME': str(self.root), 'CODEX_HOME': str(self.home)}, clear=True), redirect_stdout(output):
             status = main([*args, '--format', 'json'])
         report = json.loads(output.getvalue())
         return status, report['inspection_gaps'], sorted(e['id'] for e in report['catalog'])

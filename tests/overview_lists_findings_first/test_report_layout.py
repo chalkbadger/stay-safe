@@ -2,8 +2,8 @@ import json
 import subprocess
 import sys
 
-from tests.support import INCOMPLETE
-from tests.support import ConfigCase, ROOT, section
+from tests.report_support import ReportLayoutCase
+from tests.support import ROOT, section
 
 AFTER = ('approval_policy = "never"\nsandbox_mode = "read-only"\nprofile = "work"\nfuture_setting = 1\n'
          '[mcp_servers.github]\ncommand = "seed-command"\n')
@@ -24,13 +24,7 @@ CANT_SEE = [
 ]
 
 
-class ReportLayoutTests(ConfigCase):
-    def run_cli(self, text, format_name="markdown"):
-        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(self.config(text)),
-                              "--format", format_name], cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
-        self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
-        return run
-
+class ReportLayoutTests(ReportLayoutCase):
     def test_report_keeps_results_and_limits_visible(self):
         run = self.run_cli(AFTER)
         self.assertEqual(run.returncode, 2)
@@ -72,7 +66,7 @@ class ReportLayoutTests(ConfigCase):
                                           'shell_environment_policy = { inherit = "none" }\n')
         (home / "hooks.json").write_text("{}")
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", f], cwd=ROOT,
-                               env={"CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
+                               env={"HOME": str(self.root), "CODEX_HOME": str(home)}, text=True, capture_output=True, timeout=10)
                 for f in ("json", "markdown")]
         self.assertEqual(len(json.loads(runs[0].stdout)["inspection_gaps"]), 1)
         self.assertIn("0 findings, 1 thing not checked.", runs[1].stdout.splitlines())

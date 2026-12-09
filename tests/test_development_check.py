@@ -1,5 +1,6 @@
 import ast
 import difflib
+import hashlib
 import io
 import os
 import re
@@ -18,6 +19,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
+TOMLI_2_3_0 = {
+    "stay_safe/_tomli/__init__.py": "ab310697c40786a8103c2b8bcdf2b23c8b87dca28fb297fe5153db674a69043e",
+    "stay_safe/_tomli/_parser.py": "6cef2d5189a7c80d8aea6e139db41b7d4aa6205703bfb986d4ab82f60a915660",
+    "stay_safe/_tomli/_re.py": "9fcf88a3c64ad54f85ea3ce583b3da6dce3484b149b1ac04dae34b287f70ee25",
+    "stay_safe/_tomli/_types.py": "f864c6d9552a929c7032ace654ee05ef26ca75d21b027b801d77e65907138b74",
+}
+
+
 def comments_and_docstrings(root):
     names = subprocess.run(['git', 'ls-files', '-z', '--', '*.py'], cwd=root, check=True, capture_output=True,
                            text=True).stdout.split('\0')
@@ -27,6 +36,10 @@ def comments_and_docstrings(root):
         if not path.is_file():
             continue
         source = path.read_text(encoding='utf-8')
+        if name in TOMLI_2_3_0:
+            if hashlib.sha256(source.encode("utf-8")).hexdigest() != TOMLI_2_3_0[name]:
+                found.append(f"{name}: differs from pinned Tomli 2.3.0")
+            continue
         for token in tokenize.generate_tokens(io.StringIO(source).readline):
             if token.type == tokenize.COMMENT:
                 found.append(f'{name}:{token.start[0]}: comment')
@@ -147,7 +160,7 @@ class LayoutCheckTests(unittest.TestCase):
         script = ROOT / 'check_tests.py'
         if script.exists():
             shutil.copyfile(script, self.root / script.name)
-        develop = (ROOT / 'README.md').read_text().split('## Develop\n', 1)[1].split('\n## ', 1)[0]
+        develop = (ROOT / 'CONTRIBUTING.md').read_text().split('## Development tests\n', 1)[1].split('\n## ', 1)[0]
         command = re.search(r'`(python3 [^`]+)`', develop).group(1)
         self.command = [sys.executable, *shlex.split(command)[1:]]
 

@@ -50,7 +50,7 @@ class ScopeTests(ConfigCase):
                     args.extend(["--rules", str(rules)])
                 run = run_checkout(checkout, *args, "--format", "markdown", cwd=self.root)
                 self.assertEqual(run.returncode, status)
-                intro, heading, _ = run.stdout.partition("\n\n## Findings\n\n")
+                intro, heading, _ = run.stdout.partition("\n\n## Findings (")
                 self.assertTrue(heading)
                 self.assertEqual("your saved approvals (`rules-1`)" in intro, named)
                 self.assertEqual("your Codex settings (`config-1`)" in intro, config is not None)

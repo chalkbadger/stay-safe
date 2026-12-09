@@ -1,6 +1,6 @@
 # Using stay-safe
 
-Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the uv command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
+Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the Python command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
 
 ## Choose what to scan
 
@@ -8,11 +8,43 @@ From the project where you use your agent, run the quickstart with no flags to c
 
 Append `--agent codex` or `--agent claude` to choose one agent. Append `--agent codex --agent claude` to request both. A requested agent with an unavailable settings folder gets an inspection gap alongside the other agent’s report. With neither agent detected and no flags, stay-safe assesses Codex defaults. A nonempty, decodable `CODEX_HOME` or a nonempty `CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected.
 
+To check inline headers before sharing a Codex settings file, add `--check-header-credentials` to the same command.
+
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. The 0.3.1 release skips `.claude/settings.local.json`. Starting with the [project-local discovery change](https://github.com/chalkbadger/stay-safe/commit/a807b2b60223c22d1aae6852f32663b1d0c830bb), a project containing that file gets a Claude Code report naming it as unchecked and exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+
+For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
+
+stay-safe reads Git metadata without running Git, opening local settings or printing ignore rules. It supports ordinary indexes and common ignore patterns, including negation and ignored parent folders. If a setup needs other Git configuration, a split or sparse index, or rules it cannot interpret, the report gives a read-only Git command for that copy. The contents remain unchecked in every case.
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
+
+## Check which credential names a command receives
+
+From this checkout, run `python3 -m stay_safe --check-env` in an interactive terminal. With an installed version that supports the check, run `stay-safe --check-env`. Use the same launcher that produced the warning, with only `--check-env`. A run in a separate terminal describes the command in that terminal.
+
+To check a command inside Codex, ask it:
+
+> Run the same stay-safe launcher with only `--check-env` in an interactive terminal in this Codex session. Show me the recipient notice and wait for my reply. Only type “Show matching names” if I choose it here. If you cannot pause for my reply, stop.
+
+Anyone who can read that terminal can see a reveal. In Codex, the names enter the conversation when you choose **Show matching names**. Press Enter to finish with the names withheld. The ordinary report, including saved HTML and exports, never starts this check.
+
+| Service | Exact names checked |
+| --- | --- |
+| [GitHub CLI](https://cli.github.com/manual/gh_help_environment) | `GH_TOKEN`, `GITHUB_TOKEN` |
+| [OpenAI API](https://developers.openai.com/api/docs/quickstart) | `OPENAI_API_KEY` |
+| [Anthropic API](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python) | `ANTHROPIC_API_KEY` |
+
+An empty variable still counts as present. A match tells you which variable to remove from the environment you use to start Codex. The check reads only names. Credentials stored under other names go undetected.
+
+To see which of the names above your command receives, rerun stay-safe with only `--check-env` in the same Codex session or local terminal. When the prompt tells you who will see the result, choose **Show matching names**.
+
+If you also need to inspect names outside that list, run the following Unix command in your own terminal. It prints every variable name that command receives. The names can identify private projects.
+
+```sh
+awk 'BEGIN { for (name in ENVIRON) print name }'
+```
 
 ## Claude Code Cloud
 
@@ -20,22 +52,30 @@ With `--format json`, a single report is an object with a `harness` field. For t
 2. Connect just the repository you want to check, choose its branch, and paste this message:
 
 ```text
-Use these stay-safe instructions to check my repository’s Claude Code settings.
-Show me the report. If you can’t open the instructions, stop and tell me.
-https://github.com/chalkbadger/stay-safe/blob/13ab64319af07dff31235f21ed26471d41ccaea9/docs/claude-cloud-prompt.txt
+Before using any tools, confirm from session details or my answers that Anthropic
+hosts this Code session, exactly one repository is connected, and I opened it
+outside Claude Projects. If any fact is false or I can’t confirm it, say “No scan ran”.
+Tell me to open https://claude.ai/code outside Projects with one repository in an
+Anthropic-hosted environment, then stop. If a fact is missing, ask me and wait.
+A missing or empty Project field leaves that fact unknown.
+
+Only after confirmation, read the instructions below without changing the checkout
+or its Git metadata. If you can’t read them that way, say “No scan ran” and stop.
+Otherwise follow them and show me the report.
+https://github.com/chalkbadger/stay-safe/blob/v0.3.2/docs/claude-cloud-prompt.txt
 ```
 
-Claude uses a preview of stay-safe to read the settings. If you change a setting, paste the same message again to see what changed.
+Claude uses the released scanner to read the settings. If you change a setting, paste the same message again to see what changed.
 
 ## Python setup
 
-Stay Safe needs Python 3.11 or newer. In a terminal, check the Python you will use:
+The released scanner runs on Python 3.9 or newer. In a terminal, check the Python you will use:
 
 ```sh
 python3 --version
 ```
 
-If it reports 3.11 or newer, continue with the Git or ZIP instructions below. If the command
+If it reports 3.9 or newer, continue with the Git or ZIP instructions below. If the command
 is missing or the version is older, use a supported Python already installed, or
 install one yourself:
 
@@ -58,36 +98,85 @@ quoted absolute executable path. Use that same interpreter wherever these
 instructions say `python3`. Installing a newer version does not necessarily change
 what `python3` launches. No pip install or uv is needed for the clone/ZIP flow.
 
-The older-Python error may suggest an existing 3.11–3.13 command. If another
+The older-Python error may suggest an recognized command on your PATH. If another
 supported version is installed, verify and use its command as above. Releases
 before this guidance may say to install Python and run `python3.11`; use the version
 you actually installed instead.
 
 ## Other ways to run
 
-Keep your terminal in the project you want to scan. The last command in each example runs the scanner by its path. You can append the same options as in the README.
+Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent.
 
-### With Git
+### From PyPI
+
+The published package needs Python 3.9 or newer. Use the first of these routes that you have.
+
+On an older Python, pip, pipx and a virtual environment don't say that your Python is too old. They end with:
+
+```text
+ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.2 (from versions: none)
+ERROR: No matching distribution found for stay-safe==0.3.2
+```
+
+If `python3 --version` reports a version before 3.9, [select or install a newer Python](#python-setup), or use the `uvx` command below, which downloads its own Python.
+
+With uv, run the release without installing it:
+
+```sh
+uvx --python 3.11 stay-safe@0.3.2
+```
+
+With pipx, install it once, then run `stay-safe` from your project:
+
+```sh
+pipx install stay-safe==0.3.2
+```
+
+Otherwise, install it into its own virtual environment, then run it from your project:
+
+```sh
+python3 -m venv "$HOME/.stay-safe" &&
+  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.2
+"$HOME/.stay-safe/bin/stay-safe"
+```
+
+On Debian and Ubuntu, if `python3 -m venv` says `ensurepip is not available`, install the package it names, then run the commands again.
+
+Plain `pip install stay-safe` stops with `error: externally-managed-environment` on Ubuntu 24.04, Debian 12 and later, Alpine, Arch, and Homebrew's Python on macOS. The error protects the Python your system uses, and nothing is installed. Use one of the routes above instead of `--break-system-packages` or `sudo pip`. macOS has no `pip` command until you install one, so these instructions use `python3 -m pip`.
+
+If your shell says `stay-safe: command not found` or `stay-safe: not found` after an install, the folder holding the command isn't on your `PATH`, the list of folders your shell searches. After pipx, run `pipx ensurepath`, then open a new terminal. After a pip install outside a virtual environment, run the command by its full path:
+
+```sh
+"$(python3 -m site --user-base)/bin/stay-safe"
+```
+
+You can instead add the folder pip names in its `not on PATH` warning to your `PATH`. Don't run `python3 -m stay_safe` from your project: Python looks in that folder first, so a `stay_safe` folder there would run in place of the scanner.
+
+### Tagged release
+
+#### With Git
 
 ```sh
 scanner_dir=$(mktemp -d) &&
-  git clone --quiet --branch v0.3.1 https://github.com/chalkbadger/stay-safe.git "$scanner_dir/stay-safe" &&
-  python3 -I -B "$scanner_dir/stay-safe/stay_safe"
+  git -C "$scanner_dir" init --quiet &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.2 &&
+  git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
+  python3 -I -B "$scanner_dir/stay_safe"
 ```
 
-### Without Git
+#### Without Git
 
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) and extract it in your Downloads folder. From your project, run:
+[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip) and extract it in Downloads. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.1/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
 ```
 
-If you extracted the ZIP elsewhere, use the absolute path to its `stay_safe` folder.
+If you extracted the ZIP elsewhere, use its absolute path.
 
 ## Options
 
-There are no third-party dependencies. From this checkout:
+Python 3.9 and 3.10 use the bundled Tomli parser. No separate installation is needed. From this checkout:
 
 ```sh
 python3 -m stay_safe
@@ -110,7 +199,8 @@ project’s `.codex` directory, name the project you use with Codex:
 python3 -m stay_safe --workspace /path/to/project --config /path/to/config.toml
 ```
 
-You can also use `--workspace DIR` with the usual Codex settings discovery. The option supplies a
+You can also use `--workspace DIR` with the usual Codex settings discovery. Without `--agent`, you
+then always get a Codex report, even if stay-safe finds only Claude Code settings. The option supplies a
 directory for comparison. It does not select any additional configuration files. Use a direct
 path to the project. stay-safe compares each file's absolute and home-relative roots after applying
 Codex's path normalization. A home-relative root needs an absolute `HOME`. If it is missing or
@@ -126,10 +216,10 @@ under `$CODEX_HOME`. If the variable is unset or empty, the reader falls back to
 It uses the same fallback for invalid UTF-8 on Unix or an unpaired UTF-16 surrogate on Windows, as
 Codex does. Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).
-So are a `hooks.json` file, plugins in `plugins/cache`, skills in `skills` and an
+So are a `hooks.json` file, plugins in `plugins/cache`, user skills and an
 `environments.toml` file, which are not read, an `environments.toml` that is not a
 file, and a failure to check the last three. The default scan looks for visible user
-skills under the Codex skills folder. It skips hidden folders, including the bundled
+skills under `$CODEX_HOME/skills` and `~/.agents/skills`. It skips hidden folders, including the bundled
 `.system` folder. A
 `CODEX_HOME` that is missing or not a directory, or a home directory that cannot
 be determined, is an inspection gap and no defaults are assessed.
@@ -208,7 +298,7 @@ printed report. The page has the same content as the Markdown
 report, and no scripts or network requests: it uses only document structure, text and link
 elements ([HTML element index](https://html.spec.whatwg.org/multipage/indices.html#elements-3)), and its headings
 carry the [anchors GitHub gives them](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links), so the report's own links work on the page. It is the only file stay-safe's code writes,
-and only with `--save`; Python itself may cache compiled code in `stay_safe/__pycache__`. If the page can't be written, for example in a read-only sandbox,
+and only with `--save`; without `-B`, Python itself may write bytecode to its cache. If the page can't be written, for example in a read-only sandbox,
 stay-safe says so in one line and prints the report. `--save` can't be combined
 with `--format json` or `--format sarif`.
 
@@ -220,31 +310,27 @@ with `O_NOFOLLOW`, which [fails when the last part of the path is a link](https:
 ## Platforms
 
 stay-safe runs only on Unix. CI runs the test suite on Linux and macOS with
-Python 3.11 and the latest 3.x; Windows is untested.
+Python 3.9, 3.10, 3.11, and the latest stable 3.x; Windows is untested.
 
 ## Exit status
 
-Exit status `0` means the supported fields in the selected files were inspected;
-it is not a safety score. Status `2` means the report names inspection gaps (listed under Not checked), or the arguments were invalid and no report was produced.
+- `0`: the report was printed and every setting stay-safe supports in the files it read was inspected. It is not a safety score: the report can still list findings.
+- `2`: the report was printed and names things in your setup that were not checked. The last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In every format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.
+- `1`: no report was printed, for example because the arguments were invalid, Python is too old, or `--check-env` ran outside an interactive terminal. Read the error on stderr, not the output.
+
 See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
 for what accompanies a report with gaps.
 
+## Local scan recovery
+
+Use this route only if the chat can read the public repository and save files to a local temporary folder. No private repository or settings file needs to go through GitHub.
+
+1. Read the Git tree of `chalkbadger/stay-safe` at the commit identified by the release tag in the ZIP link. Resolve that tag to its full commit ID before copying files. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
+2. Check each file against its blob ID in that tree before executing any code. Git hashes the bytes of `blob `, the decimal file size, a NUL byte, and the file content with SHA-1. Then replace the literal `$Format:%H$` line in `stay_safe/release.txt` with that full commit ID, as Git does when creating the ZIP. Keep the final newline.
+3. From the original working directory, run the Python command in the [local chat request](../README.md#ask-codex-or-claude-code) with the path to the temporary copy and the selected agent flag. If any file is unavailable or fails verification, discard the temporary copy.
+
+If you have no GitHub connection, [download the pinned ZIP](#without-git) in your browser. If chat can’t read Downloads, attach the ZIP or give the agent a local path it can read.
+
 ## If the agent cannot download
 
-[Download the v0.3.1 ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.1.zip) on the computer where you use the agent. The ZIP supplies the scanner. The session also needs access to the project and home settings you want to inspect.
-
-In your local project session, replace `ARCHIVE_PATH` with the ZIP’s full path and paste this prompt:
-
-```text
-First identify where your tools run and confirm you can see my intended project,
-environment, and the ZIP at "ARCHIVE_PATH". If any is unavailable, stop and explain.
-Extract the ZIP into a new temporary folder outside my project. From my project's
-working directory, run python3 -I -B "/absolute/path/to/extracted/stay_safe",
-substituting the actual path to the stay_safe package folder. Use Python 3.11 or
-newer. If Python is missing or too old, point me to https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup
-and let me install it. Show the report exactly as printed and its exit status,
-then your notes under "Agent's own report". Don't open auth files, run configured
-commands, or change files outside the temporary folder.
-```
-
-The report marks its commit “(release archive)”. See [release provenance](report.md#the-commit-and-release-archives).
+[Download the release ZIP](#without-git) on the computer where your local agent runs. Reply with the ZIP’s full path in the same chat. The agent should continue from your original project. The report identifies its commit as a release archive. [How the scanner identifies its source](report.md#the-commit-and-release-archives).

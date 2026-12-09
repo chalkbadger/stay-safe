@@ -32,11 +32,14 @@ RULES = (
          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
          ("I13", "I14", "I19", "I33")),
     Rule("automatic_tools",
-         "Tool approval mode is approve; untrusted tool content could lead to unwanted operations.",
+         "The configured approval settings can allow a tool call without asking.",
          ("I15", "I20")),
     Rule("destructive_tools",
          "Destructive connector operations are enabled; a mistaken operation could change or delete connected data.",
          ("I7", "I8")),
+    Rule("inline_bearer_token",
+         "Sharing this file would share the configured bearer token. Anyone who gets a working token can use the access it grants.",
+         ("I7",)),
     Rule("network_access",
          "The configuration permits network access; injected instructions could send private data to an outside service.",
          ("I15", "I21")),
@@ -57,4 +60,12 @@ def evaluate(entries):
          "incidents": list(rule.incidents)}
         for entry in entries for rule in RULES
         if entry["facts"].get(rule.id) is True
+    ]
+
+
+def ruled_out(entries):
+    return [
+        {"rule": rule, "entry": entry["id"]}
+        for entry in entries for rule in entry["facts"].get("ruled_out", ())
+        if entry["facts"].get(rule) is False
     ]

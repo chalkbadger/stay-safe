@@ -2,14 +2,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
-import tomllib
 import unittest
 import zipfile
 
-from tests.support import ROOT, finding_items
+from tests.support import closing_line, ROOT, finding_items
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
 COMMIT_LINK = re.compile(r"https://github\.com/chalkbadger/stay-safe/blob/(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)/")
@@ -27,38 +27,99 @@ def first_quote(text):
 
 
 class ReadmeTests(unittest.TestCase):
+    def test_pypi_section_uses_the_usage_guide_install_commands(self):
+        readme = (ROOT / "README.md").read_text()
+        usage = (ROOT / "docs/usage.md").read_text()
+        guide = usage.split("### From PyPI\n", 1)[1].split("\n### ", 1)[0]
+        section = readme.split("## Install from PyPI\n", 1)[1].split("\n## ", 1)[0].split("<details>", 1)[0]
+        install, run = re.findall(r"^```sh\n(.*?)^```$", section, re.M | re.S)[0].splitlines()
+        self.assertIn(f"```sh\n{install}\n```", guide)
+        self.assertEqual(run, "stay-safe")
+        uvx, = re.findall(r"`(uvx [^`]+)`", section)
+        self.assertIn(f"```sh\n{uvx}\n```", guide)
+        self.assertIn("](docs/usage.md#from-pypi)", section)
+
+    def test_local_request_commands_select_codex_claude_or_both_without_uvx(self):
+        readme = (ROOT / "README.md").read_text()
+        request = readme.split("```text\n", 1)[1].split("```", 1)[0]
+        source = [line for line in request.splitlines() if line.startswith("python3 ")]
+        self.assertEqual(len(source), 1, "A reader with Python and no uvx needs the local request's source command")
+        source = source[0]
+        choices = re.findall(r"--agent (?:codex|claude)(?: --agent (?:codex|claude))?", " ".join(request.split()))
+        expected = {"--agent codex": ["Codex"], "--agent claude": ["Claude Code"],
+                    "--agent codex --agent claude": ["Codex", "Claude Code"]}
+        self.assertCountEqual(choices, expected.keys())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home, project, binaries = root / "home", root / "a different project", root / "bin"
+            (home / ".codex").mkdir(parents=True)
+            (home / ".claude").mkdir()
+            (home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}')
+            (home / ".codex/config.toml").write_text('notify = ["fixture-notifier"]\n')
+            (project / ".claude").mkdir(parents=True)
+            hook = {"type": "command", "command": "fixture-hook"}
+            (project / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}))
+            binaries.mkdir()
+            (binaries / "python3").symlink_to(sys.executable)
+            env = {"HOME": str(home), "PATH": str(binaries), "TMPDIR": tmp}
+            argv = [str(ROOT / "stay_safe") if a == "/actual/path/to/stay_safe" else a for a in shlex.split(source)]
+            for flags in choices:
+                with self.subTest(flags=flags):
+                    run = subprocess.run(argv + shlex.split(flags), cwd=project, env=env,
+                                         text=True, capture_output=True, timeout=30)
+                    headings = re.findall(r"^# (.+?) configuration diagnostic$", run.stdout, re.M)
+                    self.assertEqual(headings, expected[flags])
+                    self.assertEqual("hook 1 of matcher group 1 under `hooks.SessionStart`" in run.stdout, "Claude Code" in headings)
+                    self.assertEqual("Your `notify` setting" in run.stdout, "Codex" in headings)
+                    self.assertEqual(run.returncode, 2 if "Codex" in headings else 0, run.stderr)
+
     def test_git_and_zip_quickstarts_report_the_hook_in_my_project(self):
         readme = (ROOT / "README.md").read_text()
         usage = (ROOT / "docs/usage.md").read_text()
+        usage = usage.split("### Tagged release\n", 1)[1].split("\n## Options", 1)[0]
         blocks = re.findall(r"^```sh\n(.*?)^```$", readme + "\n" + usage, re.M | re.S)
-        clone, = [block for block in blocks if "git clone " in block]
+        clone, = [block for block in blocks if " fetch " in block]
         zip_section = usage.split("### Without Git", 1)[1].split("\n##", 1)[0]
-        archive_command, = re.findall(r"^```sh\n(.*?)^```$", zip_section, re.M | re.S)
-        version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+        archive_command, = [block for block in re.findall(r"^```sh\n(.*?)^```$", readme, re.M | re.S)
+                            if "/Downloads/" in block]
+        self.assertIn(archive_command, zip_section)
+        revision, = re.findall(r"https://github\.com/chalkbadger/stay-safe/archive/refs/tags/v(\d+\.\d+\.\d+)\.zip", zip_section)
+        local_request = readme.split("```text\n", 1)[1].split("```", 1)[0]
+        pinned_zip = f"https://github.com/chalkbadger/stay-safe/archive/refs/tags/v{revision}.zip"
+        self.assertIn(pinned_zip, local_request)
+        self.assertIn(f"https://github.com/chalkbadger/stay-safe/blob/v{revision}/docs/usage.md#local-scan-recovery",
+                      local_request)
+        self.assertIn(f"]({pinned_zip})", readme)
+        self.assertIn(revision, clone)
+        self.assertIn(revision, archive_command)
+        candidate = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source = root / "source"
-            env = dict(HOME=tmp, TMPDIR=tmp, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file")
+            home = root / "home"
+            home.mkdir()
+            env = dict(HOME=str(home), TMPDIR=tmp, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file",
+                       GIT_CONFIG_GLOBAL=str(root / "gitconfig"))
             binaries = root / "bin"
             binaries.mkdir()
             (binaries / "python3").symlink_to(sys.executable)
             env["PATH"] = str(binaries) + os.pathsep + os.environ["PATH"]
-            subprocess.run(["git", "clone", "-q", "--no-tags", "--local", str(ROOT), str(source)],
-                           env=env, check=True, timeout=30)
-            subprocess.run(["git", "tag", "v" + version], cwd=source, env=env, check=True, timeout=10)
-            subprocess.run(["git", "config", "--global", f"url.{source.as_uri()}.insteadOf",
+            upstream = root / "upstream.git"
+            subprocess.run(["git", "clone", "--bare", "--shared", str(ROOT), str(upstream)], env=env, check=True)
+            subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/tags/v{revision}", candidate], env=env, check=True)
+            subprocess.run(["git", "config", "--global", f"url.{upstream.as_uri()}.insteadOf",
                             "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True, timeout=10)
-            downloads = root / "Downloads"
+            downloads = home / "Downloads"
             downloads.mkdir()
-            archive = downloads / "source.zip"
-            subprocess.run(["git", "archive", "--format=zip", f"--prefix=stay-safe-{version}/",
-                            "-o", str(archive), "v" + version], cwd=source, env=env, check=True, timeout=10)
+            archive = root / "source.zip"
+            subprocess.run(["git", "archive", "--format=zip", f"--prefix=stay-safe-{revision}/",
+                            "-o", str(archive), candidate], cwd=ROOT, env=env, check=True, timeout=10)
             with zipfile.ZipFile(archive) as release:
                 release.extractall(downloads)
             project = root / "my project"
             (project / ".claude").mkdir(parents=True)
             hook = {"type": "command", "command": "true"}
             (project / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}))
+            before = set(home.rglob("*"))
             for route, command in (("Git", clone), ("ZIP", archive_command)):
                 with self.subTest(route=route):
                     run = subprocess.run(["sh", "-ec", command], cwd=project, env=env,
@@ -66,6 +127,7 @@ class ReadmeTests(unittest.TestCase):
                     self.assertIn("stay-safe read your Claude Code settings (`.claude/settings.json`)", run.stdout)
                     self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", run.stdout)
                     self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(set(home.rglob("*")), before)
 
     def test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status(self):
         usage = (ROOT / "docs/usage.md").read_text()
@@ -76,9 +138,7 @@ class ReadmeTests(unittest.TestCase):
         prompt = (ROOT / COMMIT_LINK.sub("", links[0], count=1)).read_text()
         command = prompt[prompt.index("stop_scan()"):prompt.index("\n\nShow the scanner")]
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        command, count = re.subn(r"^revision=(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$", "revision=" + head,
-                                 command, flags=re.M)
-        self.assertEqual(count, 1)
+        version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             bins = root / "bin"
@@ -104,11 +164,19 @@ class ReadmeTests(unittest.TestCase):
             blocked = scan()
             self.assertEqual((blocked.returncode, blocked.stdout), (1, ""))
             self.assertIn("No scan ran. The pinned scanner is unavailable", blocked.stderr)
-            subprocess.run(["git", "config", "--global", f"url.{ROOT.as_uri()}.insteadOf",
+            upstream = root / "upstream.git"
+            subprocess.run(["git", "clone", "--bare", "--no-tags", "--depth=1", ROOT.as_uri(), str(upstream)],
+                           env=env, check=True, timeout=30)
+            subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/heads/v{version}", head], env=env, check=True)
+            subprocess.run(["git", "config", "--global", f"url.{upstream.as_uri()}.insteadOf",
                             "https://github.com/chalkbadger/stay-safe.git"], env=env, check=True)
             (project / ".claude").mkdir()
             settings = project / ".claude/settings.json"
             settings.write_text('{"permissions":{"allow":["WebFetch"]}}')
+            branch_only = scan()
+            self.assertEqual((branch_only.returncode, branch_only.stdout), (1, ""))
+            self.assertIn("No scan ran. The pinned scanner is unavailable", branch_only.stderr)
+            subprocess.run(["git", "-C", str(upstream), "update-ref", f"refs/tags/v{version}", head], env=env, check=True)
             good = scan()
             self.assertEqual(good.returncode, 0, good.stderr)
             self.assertIn("WebFetch allow rule", good.stdout)
@@ -116,7 +184,7 @@ class ReadmeTests(unittest.TestCase):
             gap = scan()
             self.assertEqual(gap.returncode, 2, gap.stderr)
             self.assertIn("It isn't a list", gap.stdout)
-            self.assertIn("Inspection incomplete (exit 2)", gap.stderr)
+            self.assertEqual(gap.stderr.splitlines(True)[-1], closing_line(gap.stdout))
 
     def test_readme_excerpt_and_full_example_match_the_printed_finding(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -131,4 +199,4 @@ class ReadmeTests(unittest.TestCase):
         full = COMMIT_LINK.sub("<commit>/", first_quote(example))
         self.assertEqual([full], [COMMIT_LINK.sub("<commit>/", item) for item in finding_items(run.stdout)])
         excerpt = COMMIT_LINK.sub("<commit>/", first_quote(readme))
-        self.assertEqual(excerpt, "\n\n".join(full.split("\n\n")[:2]))
+        self.assertEqual(excerpt, re.match(r"^\*\*.+?\*\*", full).group())

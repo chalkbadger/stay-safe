@@ -1,0 +1,28 @@
+name: Incident catalog
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  incident-diff:
+    name: Catalog change only adds
+    if: startsWith(github.head_ref, 'incidents/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Check the proposed merge with the checker on main
+        run: |
+          git fetch --no-tags origin "$MERGE"
+          python -I scripts/check_incident_diff.py "$BASE" "$MERGE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          MERGE: ${{ github.sha }}

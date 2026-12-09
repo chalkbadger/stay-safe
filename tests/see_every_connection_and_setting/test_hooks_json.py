@@ -5,7 +5,7 @@ import os
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import ConfigCase
 
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
@@ -25,7 +25,7 @@ class HooksJsonTests(ConfigCase):
         out, err = io.StringIO(), io.StringIO()
         with patch.dict(os.environ, env, clear=True), redirect_stdout(out), redirect_stderr(err):
             code = main(['--format', 'json'])
-        self.assertEqual(err.getvalue(), INCOMPLETE if code == 2 else "")
+        self.assertEqual(err.getvalue(), closing_line(out.getvalue()) if code == 2 else "")
         return code, out.getvalue()
 
     def test_hooks_json_file_gives_a_gap_naming_it_and_exits_2(self):
@@ -40,7 +40,7 @@ class HooksJsonTests(ConfigCase):
                     (home / 'hooks.json').symlink_to(target)
                 else:
                     (home / 'hooks.json').write_text(HOOKS)
-                env = {'CODEX_HOME': str(home)}
+                env = {'HOME': str(home.parent), 'CODEX_HOME': str(home)}
                 if kind == 'CODEX_HOME unset':
                     env = {'HOME': str(home.parent)}
                 elif kind == 'CODEX_HOME empty':
@@ -61,6 +61,6 @@ class HooksJsonTests(ConfigCase):
                 home = self.home(kind.replace(' ', '-'))
                 if kind == 'directory named hooks.json':
                     (home / 'hooks.json').mkdir()
-                code, out = self.run_report({'CODEX_HOME': str(home)})
+                code, out = self.run_report({'HOME': str(home.parent), 'CODEX_HOME': str(home)})
                 report = json.loads(out)
                 self.assertEqual((code, report['inspection_gaps']), (0, []))

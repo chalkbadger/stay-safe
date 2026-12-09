@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stay-safe"
-version = "0.3.1"
+version = "0.3.2"
 description = "Check Codex and Claude Code settings and saved Codex approvals"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.9"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 
@@ -19,4 +19,7 @@ Issues = "https://github.com/chalkbadger/stay-safe/issues"
 stay-safe = "stay_safe.cli:main"
 
 [tool.setuptools]
-packages = ["stay_safe"]
+packages = ["stay_safe", "stay_safe._tomli"]
+
+[tool.setuptools.package-data]
+"stay_safe._tomli" = ["LICENSE"]

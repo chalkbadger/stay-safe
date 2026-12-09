@@ -143,6 +143,15 @@
     ]
   },
   {
+    "setting": "mcp_servers.codex_apps",
+    "value": "enabled stdio command",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.codex_apps]\ncommand=\"synthetic-command\"",
+    "entry": "mcp_servers.codex_apps",
+    "gaps": [
+      "mcp_servers.codex_apps configures a program that Codex sessions ignore. Stay-safe did not check whether it can start outside a session."
+    ]
+  },
+  {
     "setting": "mcp_servers.*.enabled",
     "value": "false",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\ncommand=\"synthetic-command\"\nenabled=false",
@@ -153,6 +162,13 @@
     "value": "nonempty command, no url",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\ncommand=\"synthetic-command\"",
     "entry": "mcp_servers.remote"
+  },
+  {
+    "setting": "mcp_servers.*.environment_id",
+    "value": "non-local string on an enabled stdio server",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.remote]\ncommand=\"synthetic-command\"\nenvironment_id=\"synthetic-environment\"",
+    "entry": "mcp_servers.remote.environment_id",
+    "gaps": ["mcp_servers.remote selects a named environment to run its program. stay-safe did not check whether the environment exists or which machine would run the program."]
   },
   {
     "setting": "mcp_servers.*.url",
@@ -175,8 +191,15 @@
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.docs]\nurl=\"https://example.invalid\"\ndefault_tools_approval_mode=\"prompt\"\nhttp_headers={Private=\"example\"}\n",
     "entry": "mcp_servers.docs.http_headers",
     "gaps": [
-      "mcp_servers.docs.http_headers contains inline values. Check the entries for credentials."
+      "mcp_servers.docs.http_headers contains inline values. Run the same command with --check-header-credentials to check these entries on your computer."
     ]
+  },
+  {
+    "setting": "mcp_servers.*.http_headers",
+    "value": "bearer token with local check",
+    "check_header_credentials": true,
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[mcp_servers.docs]\nurl=\"https://example.invalid\"\nhttp_headers={Authorization=\"Bearer synthetic\"}\n",
+    "entry": "mcp_servers.docs.http_headers"
   },
   {
     "setting": "mcp_servers.*.env_vars",
@@ -568,6 +591,15 @@
     "value": "cached",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nweb_search=\"cached\"",
     "entry": "web_search"
+  },
+  {
+    "setting": "web_search",
+    "value": "cached with danger-full-access",
+    "config": "approval_policy=\"never\"\nsandbox_mode=\"danger-full-access\"\nweb_search=\"cached\"",
+    "entry": "web_search",
+    "gaps": [
+      "With cached web search and full access, the provider's external web access and the allowed search modes were not checked."
+    ]
   },
   {
     "setting": "web_search",

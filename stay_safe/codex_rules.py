@@ -77,7 +77,7 @@ def other_files(path, source):
         if name in ('.rules', 'default.rules') or not name.endswith('.rules'):
             continue
         try:
-            mode = (directory / name).stat(follow_symlinks=False).st_mode
+            mode = (directory / name).lstat().st_mode
         except OSError:
             gaps.add(f'{source}: A rules entry could not be checked to determine whether it is a file.')
         else:

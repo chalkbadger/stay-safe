@@ -47,6 +47,15 @@ class ClaudeSshHostCommandsTests(ConfigCase):
                 self.assertEqual(self.programs(entries), {})
                 self.assertNotIn("seed", json.dumps([entries, gaps]))
 
+        for field in ("id", "name", "command"):
+            with self.subTest(missing=field):
+                connection = {"id": "second", "name": "seed-second", "command": "seed-command"}
+                del connection[field]
+                entries, gaps = self.read({"sshHostCommands": [*VALID["sshHostCommands"], connection]})
+                self.assertEqual(len(gaps), 1)
+                self.assertIn(f"Connection 2 in sshHostCommands is missing {field}.", gaps[0])
+                self.assertNotIn("seed", json.dumps([entries, gaps]))
+
     def test_invalid_and_duplicate_connection_fields_are_reported_by_position(self):
         connections = [{"id": identifier, "name": label, "command": "secret-marker"}
                        for identifier, label in [("same", "first"), ("same", "second"),

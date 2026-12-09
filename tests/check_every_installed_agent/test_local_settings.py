@@ -1,0 +1,107 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home
+
+
+GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
+
+
+@unittest.skipIf(os.name == "nt", "repository local settings use the starting folder on Windows")
+class LocalSettingsTests(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        self.repo = self.home / "private-checkout-name"
+        self.sub = self.repo / "private-subfolder"
+        self.sub.mkdir(parents=True)
+
+    def git(self, root, *args):
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
+                       cwd=root, env={"HOME": str(self.home), "PATH": GIT_PATH, "GIT_CONFIG_NOSYSTEM": "1",
+                            **{name: os.environ[name] for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")}},
+                       capture_output=True, check=True, timeout=10)
+
+    def local(self, root):
+        folder = root / ".claude"
+        folder.mkdir(exist_ok=True)
+        (folder / "settings.local.json").write_text('{"permissions":{"allow":["Bash(private-content)"]}}')
+
+    def check(self, root, *roles, args=("--agent", "claude")):
+        run = run_home(self.home, *args, "--format", "json", cwd=root)
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if roles else (0, ""))
+        result = json.loads(run.stdout)
+        self.assertEqual(result["risks"], [])
+        gaps = result["inspection_gaps"]
+        self.assertEqual(len(gaps), len(roles), gaps)
+        for role in roles:
+            self.assertTrue(any(role in gap and "settings.local.json" in gap for gap in gaps), gaps)
+        return gaps
+
+    def test_subfolder_discovery_names_both_root_and_starting_copies(self):
+        self.git(self.repo, "init", "-q")
+        self.local(self.repo)
+        self.check(self.sub, "repository root", args=())
+        self.local(self.sub)
+        self.check(self.sub, "repository root", "is present and was not inspected")
+        self.check(self.repo, "was not inspected")
+
+    def test_worktree_discovery_reports_the_unread_main_checkout_file_privately(self):
+        self.git(self.repo, "init", "-q")
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
+        wt = self.home / "private-linked-tree"
+        self.git(self.repo, "worktree", "add", "--detach", str(wt))
+        self.local(self.repo)
+        self.check(wt, "main checkout")
+        checkout = copy_checkout(self.root / "scanner")
+        script = """
+import os
+import sys
+from stay_safe.cli import main
+from unittest.mock import patch
+
+def guard(event, args):
+    if event == "open" and isinstance(args[0], (str, bytes)) and os.path.basename(os.fsdecode(args[0])) == "settings.local.json":
+        raise AssertionError("opened local settings")
+
+sys.addaudithook(guard)
+with patch.object(sys.stdout, "isatty", return_value=True):
+    raise SystemExit(main(sys.argv[1:]))
+"""
+        for args in (("--format", "json"), ("--format", "sarif"), ("--format", "markdown"), (), ("--save",)):
+            with self.subTest(args=args):
+                run = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", *args],
+                                     cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": str(checkout)},
+                                     capture_output=True, text=True, timeout=10)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout
+                self.assertIn("main checkout", output)
+                for private in (str(self.home), self.repo.name, wt.name, "private-content"):
+                    self.assertNotIn(private, output + run.stderr)
+        (wt / ".git").unlink()
+        self.check(wt)
+
+    def test_uncertain_location_keeps_the_starting_copy_visible(self):
+        (self.repo / ".git").write_text("gitdir: missing\n")
+        self.check(self.sub, "could not")
+        self.local(self.sub)
+        self.check(self.sub, "could not", "was not inspected")
+
+    def test_an_unresolved_git_marker_alone_keeps_the_default_codex_report(self):
+        (self.repo / ".git").write_text("gitdir: missing\n")
+        empty_home = self.root / "empty-home"
+        empty_home.mkdir()
+        run = run_home(empty_home, "--format", "json", cwd=self.sub)
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(json.loads(run.stdout)["harness"], "Codex")
+
+    def test_outside_git_and_home_root_ignore_a_parent_copy(self):
+        self.local(self.repo)
+        self.check(self.sub)
+        self.git(self.home, "init", "-q")
+        self.local(self.home)
+        self.check(self.sub)

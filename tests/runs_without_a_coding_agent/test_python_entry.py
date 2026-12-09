@@ -24,7 +24,7 @@ except SystemExit as stop:
 print(json.dumps(sorted(name for name in sys.modules if name == "tomllib" or name.startswith("stay_safe."))))
 sys.exit(status)
 """
-TOO_OLD = "stay-safe needs Python 3.11 or newer; this is Python 3.9.6. "
+TOO_OLD = "stay-safe needs Python 3.9 or newer; this is Python 3.8.20. "
 FAKE = "#!/bin/sh\necho started > \"$(dirname \"$0\")/started-$(basename \"$0\")\"\n"
 
 
@@ -33,7 +33,7 @@ def run(*args, env=None):
                           timeout=20)
 
 
-def old_python(way, path, version="3.9.6"):
+def old_python(way, path, version="3.8.20"):
     return run("-c", OLD_PYTHON, way, version, "--config", str(SAMPLE), env={"PATH": path})
 
 
@@ -62,7 +62,7 @@ class PythonEntryTests(unittest.TestCase):
         self.assertEqual((sample.returncode, sample.stderr), (0, ""))
         self.assertIn("/blob/", sample.stdout)
 
-    def test_too_old_python_names_the_newest_python_on_the_path_and_exits_2(self):
+    def test_too_old_python_names_the_newest_python_on_the_path_and_exits_1(self):
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second, \
                 tempfile.TemporaryDirectory() as third:
             (Path(third) / "python3.13").mkdir()
@@ -72,42 +72,45 @@ class PythonEntryTests(unittest.TestCase):
                 with self.subTest(way=way):
                     result = old_python(way, path)
                     self.assertEqual((result.returncode, result.stderr, result.stdout),
-                                     (2, TOO_OLD + "Run: python3.12 -m stay_safe\n" + FEEDBACK, "[]\n"))
+                                     (1, TOO_OLD + "Rerun your original command using python3.12 as the interpreter.\n" + FEEDBACK, "[]\n"))
+            for name in ("python3.9", "python3.10"):
+                with tempfile.TemporaryDirectory() as only:
+                    commands(only, [name])
+                    result = old_python("folder", only)
+                    self.assertEqual((result.returncode, result.stderr, result.stdout),
+                                     (1, TOO_OLD + f"Rerun your original command using {name} as the interpreter.\n"
+                                      + FEEDBACK, "[]\n"))
+                    self.assertFalse((Path(only) / ("started-" + name)).exists())
             commands(second, ["python3.13"])
             result = old_python("module", path)
-            self.assertEqual((result.returncode, result.stderr), (2, TOO_OLD + "Run: python3.13 -m stay_safe\n" + FEEDBACK))
+            self.assertEqual((result.returncode, result.stderr), (1, TOO_OLD + "Rerun your original command using python3.13 as the interpreter.\n" + FEEDBACK))
             self.assertEqual(sorted(p.name for p in [*Path(first).iterdir(), *Path(second).iterdir()]
                                     if p.name.startswith("started-")), [])
 
-    def test_too_old_python_without_a_recognized_command_links_setup_and_exits_2(self):
+    def test_too_old_python_without_a_recognized_command_links_setup_and_exits_1(self):
         install = "Select or install a supported Python: https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup\n" + FEEDBACK
         with tempfile.TemporaryDirectory() as folder:
-            path = commands(folder, ["python3", "python3.9", "python3.10", "python3.14", "python3.15"]) + ":/" + "a" * 5000
+            path = commands(folder, ["python3", "python3.8", "python3.14", "python3.15"]) + ":/" + "a" * 5000
             for way in ("module", "folder"):
                 with self.subTest(way=way):
                     result = old_python(way, path)
-                    self.assertEqual((result.returncode, result.stderr, result.stdout), (2, TOO_OLD + install, "[]\n"))
-                with self.subTest(way=way, version="3.10.19"):
-                    result = old_python(way, path, "3.10.19")
+                    self.assertEqual((result.returncode, result.stderr, result.stdout), (1, TOO_OLD + install, "[]\n"))
+                with self.subTest(way=way, version="3.7.17"):
+                    result = old_python(way, path, "3.7.17")
                     self.assertEqual((result.returncode, result.stderr, result.stdout),
-                                     (2, "stay-safe needs Python 3.11 or newer; this is Python 3.10.19. " + install,
+                                     (1, "stay-safe needs Python 3.9 or newer; this is Python 3.7.17. " + install,
                                       "[]\n"))
-                with self.subTest(way=way, version="3.11.0"):
-                    result = old_python(way, path, "3.11.0")
-                    report = run("-m", "stay_safe", "--config", str(SAMPLE))
-                    self.assertEqual((result.returncode, result.stderr), (0, ""))
-                    self.assertTrue(result.stdout.startswith(report.stdout), result.stdout[:300])
 
-    def test_version_check_runs_before_any_module_needing_3_11_and_parses_as_python_3_9(self):
+    def test_version_check_precedes_scanner_imports_and_parses_as_python_3_8(self):
         with tempfile.TemporaryDirectory() as folder:
             for way in ("module", "folder"):
                 with self.subTest(way=way):
                     result = old_python(way, folder)
-                    self.assertEqual((result.returncode, result.stdout), (2, "[]\n"))
+                    self.assertEqual((result.returncode, result.stdout), (1, "[]\n"))
         for name in ("__init__.py", "__main__.py"):
             with self.subTest(name=name):
                 tree = ast.parse((ROOT / "stay_safe" / name).read_text(encoding="utf-8"), filename=name,
-                                 feature_version=(3, 9))
+                                 feature_version=(3, 8))
                 newer = [type(node).__name__ for node in ast.walk(tree)
                          if isinstance(node, (ast.JoinedStr, ast.AnnAssign))
                          or isinstance(node, ast.arg) and node.annotation is not None

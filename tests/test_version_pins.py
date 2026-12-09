@@ -24,6 +24,8 @@ class VersionPinTests(unittest.TestCase):
             for name in set_version.FILES:
                 (copy / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, copy / name)
+            with (copy / "docs/usage.md").open("a", encoding="utf-8") as usage:
+                usage.write("\nhttps://github.com/example/upstream/blob/v1.0.0/guide.md\n")
             before = {name: (copy / name).read_text(encoding="utf-8") for name in set_version.FILES}
             set_version.write("9.8.7", copy)
             self.assertEqual(set_version.problems("9.8.7", copy), [])
@@ -41,11 +43,28 @@ class VersionPinTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, copy / name)
             readme = copy / "README.md"
             current = self.project_version()
-            readme.write_text(readme.read_text(encoding="utf-8").replace(f"stay-safe@{current}", "stay-safe@0.0.1"),
-                              encoding="utf-8")
+            zip_pin = f"refs/tags/v{current}.zip"
+            text = readme.read_text(encoding="utf-8").replace(zip_pin, "refs/tags/v0.0.1.zip", 1)
+            readme.write_text(text, encoding="utf-8")
             wrong = set_version.problems(current, copy)
             self.assertEqual(len(wrong), 1)
             self.assertRegex(wrong[0], r"^README\.md:\d+: 0\.0\.1, expected ")
+
+    def test_a_stale_pypi_install_pin_is_reported_with_its_file_and_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder)
+            for name in set_version.FILES:
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, copy / name)
+            usage = copy / "docs/usage.md"
+            current = self.project_version()
+            pin = f"pipx install stay-safe=={current}"
+            text = usage.read_text(encoding="utf-8")
+            self.assertIn(pin, text)
+            usage.write_text(text.replace(pin, "pipx install stay-safe==0.0.1", 1), encoding="utf-8")
+            wrong = set_version.problems(current, copy)
+            self.assertEqual(len(wrong), 1)
+            self.assertRegex(wrong[0], r"^docs/usage\.md:\d+: 0\.0\.1, expected ")
 
 
 if __name__ == "__main__":

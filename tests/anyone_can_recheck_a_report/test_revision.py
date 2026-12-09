@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from stay_safe.provenance import identify
 from stay_safe.report import inspect, render
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import full_scope, items, section, gap_items
 from tests.anyone_can_recheck_a_report.git_support import GitCase
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
@@ -24,7 +24,7 @@ class RevisionTests(GitCase):
         config = self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n[mcp_servers.docs]\nurl="https://example.invalid/mcp"')
         with patch("stay_safe.report.identify", return_value=identify(checkout)):
             report = inspect([config])
-        modules = sorted(p.relative_to(checkout).as_posix() for p in (checkout / "stay_safe").glob("*.py"))
+        modules = sorted(p.relative_to(checkout).as_posix() for p in (checkout / "stay_safe").rglob("*.py"))
         self.assertIn("stay_safe/save.py", modules)
         paths = (*modules, "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")
         hashes = {p: hashlib.sha256((checkout / p).read_bytes()).hexdigest() for p in paths}
@@ -61,7 +61,7 @@ class RevisionTests(GitCase):
         original = identify(checkout)
         self.assertEqual(self.git(checkout, "status", "--porcelain"), "")
         for name in ("stay_safe/rules.py", "stay_safe/codex.py", "stay_safe/codex_rules.py", "incidents.md",
-                     "harnesses/claude-code.md"):
+                     "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py"):
             path = checkout / name
             before = path.read_bytes()
             path.write_bytes(before + b"\n# local edit\n")
@@ -99,7 +99,7 @@ class RevisionTests(GitCase):
         shutil.rmtree(checkout / ".git")
         for format_name in ("markdown", "json"):
             run = self.run_cli(checkout, config, format_name)
-            self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+            self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
             self.assertIn("commands_without_prompts", run.stdout)
             self.assertNotIn("/blob/", run.stdout)
             if format_name == "json":

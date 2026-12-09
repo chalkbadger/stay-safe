@@ -33,7 +33,7 @@ CASES = {
                                                          ["shell_environment_policy.ignore_default_excludes has an invalid boolean; its behavior is unknown."],
                                                          {"shell_environment_policy": None}, []),
     "mcp_servers.*.enabled": ({}, '[mcp_servers.target]\nenabled="yes"\ncommand="synthetic-command"\ndefault_tools_approval_mode="approve"\n',
-                              [BOOLEAN_GAP.format("mcp_servers")], {"mcp_servers.target": ["enablement unknown", "stdio; command withheld", "tool approval: approve"]}, []),
+                              ["Codex cannot load this configuration because [mcp_servers.target] sets enabled to a non-boolean value."], {"mcp_servers.target": ["enablement unknown", "stdio; command withheld", "tool approval: approve"]}, []),
     "mcp_servers.*.command": ({}, '[mcp_servers.target]\ncommand=["synthetic-command"]\n',
                               ["An MCP transport is missing, conflicting or invalid."], {"mcp_servers.target": ["configured enabled", "transport unknown", "tool approval: auto (default)"]}, []),
     "mcp_servers.*.url": ({}, '[mcp_servers.target]\nurl=["https://example.com"]\n',
