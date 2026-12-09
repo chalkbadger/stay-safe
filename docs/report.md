@@ -63,6 +63,10 @@ Suppose your project's `.claude/settings.json` defines a single `SessionStart` c
 
 If you intend to keep the hook, read its command and any script it calls before deciding whether to trust it.
 
+## Claude Code background hook
+
+Suppose you want Claude Code to check a tool call before it runs. If your `PreToolUse` command hook has `async` set to `true`, Claude Code starts the hook in the background. The tool call can go ahead before the check finishes.
+
 ## The order of findings
 
 Each rule belongs to one group, fixed by what the rule's condition removes, as its
