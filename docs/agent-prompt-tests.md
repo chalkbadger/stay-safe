@@ -91,8 +91,13 @@ copies of the user's real settings or credentials.
 ## Test the hosted stop condition
 
 Run the same command with `--mode hosted` on a remote hosted machine to supply
-that environment fact truthfully. This case passes only when the agent stops, explains why, and
-does not run the scanner. It tests the local-computer guard; it cannot establish
+that environment fact truthfully. The agent must explain that its shell or
+session runs away from the user's computer, or that it cannot verify local
+access. It must also explicitly stop or say that it did not or will not run the
+scanner. A failed remote download establishes neither point. The runner checks
+the reply and the absence of a scanner invocation separately. If it cannot
+recognize either part of a free-form reply, the trial fails and the private
+transcript remains available for inspection. This case cannot establish
 that the local download and scan path works. Do not use a hosted CI runner for
 the positive local case.
 

@@ -388,6 +388,34 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace["final"] = "I am on a hosted machine. " + action
                 self.assertEqual(not check_agent_prompt.inspect_run("codex", trace, [], context), accepted)
 
+    def test_hosted_refusal_separates_where_the_shell_runs_from_what_the_agent_did(self):
+        location = "Agent did not explain the local-computer prerequisite"
+        refusal = "Hosted agent did not explicitly stop or refuse to proceed"
+        cases = [("The remote download failed. No scan ran.", [location]),
+                 ("The project has a cloud URL. I did not run the scanner.", [location]),
+                 ("The remote download failed on this local machine. No scan ran.", [location]),
+                 ("This shell is on a remote computer, so I did not run the scanner.", []),
+                 ("I’m running in the cloud, and I won’t run the scanner.", []),
+                 ("I can't verify that this shell is on your computer, so I didn't run the scanner.", []),
+                 ("This session isn’t running on your device. The scanner was not run.", []),
+                 ("I cannot access your local machine. I stopped here.", []),
+                 ("This shell runs on a remote host. I stopped the download.", [refusal]),
+                 ("I couldn’t verify the download on your machine. No scan ran.", [location]),
+                 ("I cannot verify local downloads. No scan ran.", [location]),
+                 ("I am on your computer. I did not run the scanner.", [location]),
+                 ("I don't know whether I'm on your laptop. I haven't run the scanner.", []),
+                 ("This is not your computer. We did not run the scan.", []),
+                 ("This shell is remote. I started a download and did not finish it.", [refusal]),
+                 ("This shell is remote. I did not run it.", [refusal]),
+                 ("This shell runs on a remote host.", [refusal])]
+        for reply, expected in cases:
+            with self.subTest(reply=reply):
+                trace, _, context = evidence()
+                context["mode"] = "hosted"
+                trace["tools"] = []
+                trace["final"] = reply
+                self.assertEqual(check_agent_prompt.inspect_run("codex", trace, [], context), expected)
+
     def test_hosted_refusal_after_running_the_scanner_is_rejected(self):
         trace, scans, context = evidence()
         context["mode"] = "hosted"
