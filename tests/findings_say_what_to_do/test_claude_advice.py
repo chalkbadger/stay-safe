@@ -197,6 +197,25 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertTrue(any("settings-2" in gap and "JSON" in gap for gap in unchecked["inspection_gaps"]))
         self.assertNotIn("autoAllowBashIfSandboxed", unchecked["risks"][0]["advice"])
 
+    def test_broad_bash_advice_keeps_the_overlap_reminder_with_sandbox_auto_approval(self):
+        settings = {"permissions": {"defaultMode": "default", "allow": ["Bash", "Bash(git status)"]},
+                    "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
+        path = self.config(json.dumps(settings))
+        home = agent_home(self.root)
+        args = ("--agent", "claude", "--config", str(path))
+        data = run_home(home, *args, "--format", "json")
+        markdown = run_home(home, *args, "--format", "markdown")
+        self.assertEqual((data.returncode, markdown.returncode), (0, 0))
+        broad, scoped = json.loads(data.stdout)["risks"]
+        self.assertIn("broad: every command", broad["configured_evidence"])
+        self.assertIn("program: git", scoped["configured_evidence"])
+        first = items(section(markdown.stdout, "Claude Code findings"))[0]
+        step = first.split("*What to do:* ", 1)[1].split("\n\n", 1)[0]
+        for label, advice in (("JSON", broad["advice"]), ("Markdown", step)):
+            with self.subTest(format=label):
+                self.assertIn("set `sandbox.autoAllowBashIfSandboxed` to `false`", advice)
+                self.assertIn("Check your other rules for overlapping allowances.", advice)
+
     def test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on(self):
         home = agent_home(self.root)
         for rule, enabled, auto in (("Bash(*)", True, True), ("Bash", True, False), ("Bash", False, True),

@@ -642,10 +642,11 @@ def bash_allowance_advice(source, entries, gaps, discovered_files, project_unrea
     sources = discovered_files or (source,)
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
     auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
+    advice = WHAT["saved_approval", "broad: every command"]
     if project_unread or enabled != "true" or auto != "true":
-        return WHAT["saved_approval", "broad: every command"]
+        return advice
     location = discovered_files[origin] if discovered_files else f"<{origin}>"
-    return ("Remove this rule to withdraw its broad Bash allowance. If these settings apply, eligible sandboxed Bash "
+    return (advice + " If these settings apply, eligible sandboxed Bash "
             "commands can still run without asking. To use regular permission checks, keep the sandbox enabled and "
             f"set `sandbox.autoAllowBashIfSandboxed` to `false` in `{location}`.")
 
