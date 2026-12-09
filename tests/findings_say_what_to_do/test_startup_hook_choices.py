@@ -56,6 +56,19 @@ class StartupHookChoicesTests(ConfigCase):
                 self.assertEqual(self.report(), before)
         self.assertIn("original position", before)
 
+    def test_removing_one_of_two_directory_hooks_only_stops_that_hook_from_supplying_the_directory(self):
+        hooks = [{"type": "command", "command": "pwd"} for _ in range(2)]
+        settings = {"hooks": {"SessionStart": [{"hooks": hooks}]}}
+        for count in (2, 1):
+            with self.subTest(handlers=count):
+                self.settings.write_text(json.dumps(settings))
+                advice = [line for line in self.report().splitlines() if "prints the working directory" in line]
+                self.assertEqual(len(advice), count)
+                for position, line in enumerate(advice, 1):
+                    self.assertIn(f"hook {position} of matcher group 1", line)
+                    self.assertIn("Removing it stops this hook from supplying the directory.", line)
+            hooks.pop(0)
+
     def test_other_commands_and_disabled_hooks_do_not_get_a_placeholder_or_directory_recommendation(self):
         hooks = [{"type": "command", "command": "true && private-marker"},
                  {"type": "command", "command": "pwd", "args": ["private-marker"]},

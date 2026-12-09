@@ -378,7 +378,8 @@ STARTUP_CHOICES = {
     "true": ("success-only placeholder in a POSIX shell", "The standard `true` command returns success without printing "
              "anything. You can keep this placeholder or remove it."),
     "pwd": ("working directory for Claude in a POSIX shell", "The standard `pwd` command prints the working directory. "
-            "Keep it if you want Claude to receive that directory at session start. Removing it drops that input."),
+            "Keep it if you want Claude to receive that directory at session start. Removing it stops this hook from "
+            "supplying the directory."),
 }
 
 
