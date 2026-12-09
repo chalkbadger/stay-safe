@@ -259,7 +259,14 @@ def file_mark(path):
 
 def snapshot(project, protected):
     paths = [project, *project.rglob("*"), *protected]
-    return {str(path): file_mark(path) for path in paths}
+    marks = {}
+    for path in paths:
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        marks[str(path)] = (mode, file_mark(path))
+    return marks
 
 
 def source_manifest(root, names):

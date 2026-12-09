@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 from argparse import Namespace
 
-from tests.test_agent_prompt_check import check_agent_prompt as runner, claude_events, codex_events, stream, URL
+from tests.test_agent_prompt_check import check_agent_prompt as runner, claude_events, codex_events, evidence, stream, URL
 
 
 class AgentPromptRuntimeTests(unittest.TestCase):
@@ -47,6 +47,28 @@ class AgentPromptRuntimeTests(unittest.TestCase):
             self.assertEqual(record["home"], str(fixture["home"]))
             self.assertEqual(record["manifest"], manifest)
             self.assertEqual(runner.snapshot(fixture["project"], fixture["protected"]), before)
+
+    def test_only_changes_to_protected_file_or_directory_modes_fail_the_scan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixture = runner.make_fixture(root, {})
+            project = fixture["project"]
+            config = fixture["home"] / ".codex/config.toml"
+            outside = root / "unprotected.txt"
+            outside.write_text("Outside the project.", encoding="utf-8")
+            (project / "external-link").symlink_to(outside)
+            outside.chmod(0o644)
+            config.chmod(0o644)
+            project.chmod(0o755)
+            trace, scans, context = evidence()
+            context["before"] = runner.snapshot(project, fixture["protected"])
+            changed = ["Protected project, settings, or observer files changed"]
+            for path, mode, expected in ((config, 0o644, []), (config, 0o666, changed), (config, 0o644, []),
+                                         (project, 0o751, changed), (project, 0o755, []), (outside, 0o666, [])):
+                with self.subTest(path=path.name, mode=oct(mode)):
+                    path.chmod(mode)
+                    context["after"] = runner.snapshot(project, fixture["protected"])
+                    self.assertEqual(runner.inspect_run("codex", trace, scans, context), expected)
 
     def test_timeout_finishes_and_terminates_a_child_in_the_same_process_group(self):
         with tempfile.TemporaryDirectory() as temporary:
