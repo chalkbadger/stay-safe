@@ -26,14 +26,19 @@ python3 scripts/check_agent_prompt.py \
 The output directory must be new. `--agent both` is the default and starts two
 separate sessions, each with its own disposable home and project. To test one
 agent, select `--agent codex` or `--agent claude` and provide only its model and
-key. The runner records the chosen models and installed CLI versions.
+key. The runner records the requested model, the model reported during the run,
+and the installed CLI version separately.
 
 Codex must expose `--ignore-user-config`, `--ignore-rules`, `--ephemeral`, and
-JSON events. Claude Code must be version 2.1.286 or newer for the documented
-bare-mode and sandbox behavior. An unsupported CLI stops during setup.
+JSON events. For Codex the runner enables the `codex_core::session` diagnostic
+and reads the model the server reported. Codex 0.169.0 logs it for both matching
+and rerouted requests when the provider supplies model metadata. Claude Code must
+be version 2.1.286 or newer for the documented bare-mode and sandbox behavior.
+An unsupported CLI stops during setup.
 
 `--mode local` acknowledges that this is your computer. The runner rejects that
-mode when CI, SSH, or other recognized remote-environment indicators are present.
+mode when CI, SSH, Claude Code Cloud (`CLAUDE_CODE_REMOTE=true`), or another
+recognized remote-environment indicator is active.
 Run it from a local terminal; do not remove those indicators to relabel a remote
 machine. The README's instruction to confirm locality remains in the prompt.
 
@@ -94,8 +99,10 @@ public repository's pull requests. Run them explicitly on an appropriate host.
 
 Missing prerequisites never become a passing skipped test. Keep the result for
 each agent, including the tested README revision, CLI version, selected model,
-mode, observed scanner status, and failing assertions. Record setup failures as
-not run, separately from a scanner's own exit status.
+model reported by the CLI, mode, observed scanner status, and failing assertions.
+Claude uses the model in its main assistant messages. In both modes, absent or
+conflicting model evidence fails the trial, even if the agent completes it.
+Record setup failures as not run, separately from a scanner's own exit status.
 
 Results are private by default: the new directory has mode `0700`, files have
 mode `0600`, known API-key values are redacted, and nothing uploads automatically.
@@ -118,6 +125,8 @@ scanner for it.
 
 - [Codex noninteractive execution](https://developers.openai.com/codex/noninteractive/)
   and [CLI reference](https://developers.openai.com/codex/cli/reference/).
+- Codex 0.169.0 [server-model handling](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/session/mod.rs)
+  and [`exec` diagnostic output](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/exec/src/lib.rs).
 - [Claude Code headless execution](https://code.claude.com/docs/en/headless),
   [CLI reference](https://code.claude.com/docs/en/cli-reference), and
   [sandbox settings](https://code.claude.com/docs/en/sandboxing).

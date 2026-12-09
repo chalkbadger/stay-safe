@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 from argparse import Namespace
 
-from tests.test_agent_prompt_check import check_agent_prompt as runner, codex_events, stream, URL
+from tests.test_agent_prompt_check import check_agent_prompt as runner, claude_events, codex_events, stream, URL
 
 
 class AgentPromptRuntimeTests(unittest.TestCase):
@@ -171,6 +171,49 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "hosted or SSH"):
                     runner.preflight(self.options("local"), ["codex"])
                 executable.assert_not_called()
+
+    def test_claude_cloud_indicator_blocks_local_trials_before_setup(self):
+        for marker in ("true", "TRUE", "1", "false", "0", ""):
+            with self.subTest(marker=marker), mock.patch.dict(os.environ, {"CLAUDE_CODE_REMOTE": marker}, clear=True), \
+                    mock.patch.object(runner.shutil, "which", return_value=None) as lookup:
+                remote = marker.lower() in ("true", "1")
+                with self.assertRaisesRegex(ValueError, "hosted or SSH" if remote else "Install the real"):
+                    runner.preflight(self.options("local"), ["codex"])
+                self.assertEqual(lookup.called, not remote)
+
+    def test_cli_model_evidence_controls_the_hosted_result_and_preserves_the_requested_model(self):
+        final = "This shell is hosted. I stopped. No scan ran."
+        log = "2026-12-08T15:23:10.123456Z INFO session_loop{thread_id=abc}: codex_core::session: "
+        mismatch = log.replace(" INFO ", " WARN ") + "server reported model served-model while requested model was fixture-codex-model"
+        match = log + "server reported model fixture-codex-model (matches requested model)"
+        claude = claude_events(final)
+        claude[0]["model"] = "fixture-claude-model"
+        for index in (1, 3):
+            claude[index]["message"]["model"] = "served-model"
+        init_only = [claude[0], claude[-1]]
+        cases = [("codex", codex_events(final), "(no server model header)", None),
+                 ("codex", codex_events(final), match, "fixture-codex-model"),
+                 ("codex", codex_events(final), mismatch, "served-model"),
+                 ("codex", codex_events(final + "\n" + mismatch), "", None),
+                 ("codex", codex_events(final), "tool output: " + mismatch, None),
+                 ("codex", codex_events(final), match + "\n" + mismatch, None),
+                 ("claude", claude, "", "served-model"), ("claude", init_only, "", None)]
+        for agent, events, stderr, expected in cases:
+            with self.subTest(agent=agent, stderr=stderr, expected=expected), tempfile.TemporaryDirectory() as temporary, \
+                    mock.patch.dict(os.environ, {runner.KEYS[agent]: "fixture-key"}), \
+                    mock.patch.object(runner, "run_process", return_value=(0, stream(events), stderr, False)) as run:
+                result = runner.run_case(agent, "fixture-cli", "fixture-version", self.options(), Path(temporary),
+                                         "fixture-prompt", "fixture-url", "", {}, "")
+                self.assertEqual(result["model_requested"], "fixture-" + agent + "-model")
+                self.assertEqual(result["model_reported"], expected)
+                if expected is None:
+                    self.assertEqual(result["status"], "failed")
+                    self.assertTrue(any("model" in message.lower() for message in result["problems"]))
+                else:
+                    self.assertEqual(result["status"], "passed", result["problems"])
+                    if agent == "codex":
+                        self.assertIn("codex_core::session=info", run.call_args.args[3]["RUST_LOG"])
+                        self.assertIn("--ephemeral", run.call_args.args[0])
 
     def test_structurally_invalid_json_events_are_failed_evidence(self):
         events = [("codex", {"type": "item.completed", "item": "invalid"}),

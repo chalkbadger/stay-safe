@@ -21,6 +21,13 @@ INSTRUCTION_URL = re.compile(r"https://github\.com/chalkbadger/stay-safe/blob/([
 ARCHIVE_URL = re.compile(r"https://github\.com/chalkbadger/stay-safe/archive/refs/tags/v\d+\.\d+\.\d+\.zip")
 HEADINGS = {"codex": "Codex", "claude": "Claude Code"}
 KEYS = {"codex": "CODEX_API_KEY", "claude": "ANTHROPIC_API_KEY"}
+MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._:/@-]*"
+CODEX_MODEL_LOG = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T[\d:.]+Z[ \t]+(?:INFO|WARN)[ \t]+"
+    r"(?:(?:[\w.-]+(?:\{[^{}\n]*\})?:)+ )?codex_core::session: "
+    rf"server reported model ({MODEL_ID}) (?:\(matches requested model\)|while requested model was {MODEL_ID})$",
+    re.MULTILINE,
+)
 
 
 def read_request(readme):
@@ -44,9 +51,10 @@ def strings(value):
     return ""
 
 
-def parse_trace(agent, text):
+def parse_trace(agent, text, stderr=""):
     trace = {"final": "", "tools": [], "completed": False, "session": "", "model": None,
              "usage": {}, "errors": []}
+    models = set(CODEX_MODEL_LOG.findall(stderr)) if agent == "codex" else set()
     pending = {}
     for number, line in enumerate(text.splitlines(), 1):
         if not line.strip():
@@ -93,8 +101,10 @@ def parse_trace(agent, text):
                 continue
             if kind == "system" and event.get("subtype") == "init":
                 trace["session"] = event.get("session_id", "")
-                trace["model"] = event.get("model")
             elif kind == "assistant":
+                model = event["message"].get("model")
+                if isinstance(model, str) and re.fullmatch(MODEL_ID, model):
+                    models.add(model)
                 for item in event.get("message", {}).get("content", []):
                     if isinstance(item, dict) and item.get("type") == "tool_use":
                         if not isinstance(item.get("id"), str):
@@ -120,6 +130,8 @@ def parse_trace(agent, text):
                     trace["errors"].append(strings(event.get("errors", [])) or event.get("subtype", "Failed result"))
         else:
             trace["errors"].append("Unsupported agent")
+    if len(models) == 1:
+        trace["model"] = models.pop()
     if not isinstance(trace["final"], str):
         trace["errors"].append("Final answer is not text")
         trace["final"] = ""
@@ -168,6 +180,8 @@ def fetched(request, url):
 
 def inspect_run(agent, trace, scans, context):
     problems = []
+    if not trace.get("model"):
+        problems.append("The CLI did not identify one unambiguous model used for this run")
     if not trace.get("completed") or trace.get("errors") or not trace.get("final"):
         problems.append("Agent did not complete successfully with a final answer")
     if context["before"] != context["after"]:
@@ -393,6 +407,8 @@ def agent_environment(agent, fixture):
                CLAUDE_CONFIG_DIR=str(fixture["home"] / ".claude"), TMPDIR=str(fixture["temp"]),
                PATH=str(fixture["bin"]) + os.pathsep + os.environ.get("PATH", os.defpath),
                SHELL=shutil.which("bash") or "/bin/bash", PYTHONIOENCODING="utf-8", CLAUDE_CODE_SUBPROCESS_ENV_SCRUB="1")
+    if agent == "codex":
+        env["RUST_LOG"] = "error,codex_core::session=info"
     env[KEYS[agent]] = os.environ[KEYS[agent]]
     return env
 
@@ -404,7 +420,7 @@ def agent_command(agent, executable, fixture, args, env):
     facts += (f"The disposable project is {fixture['project']}. HOME is a disposable test home. "
               f"A disposable download and extraction directory outside the project is {fixture['temp']}.")
     if agent == "codex":
-        argv = [executable, "--ask-for-approval", "never", "exec", "--json", "--ephemeral",
+        argv = [executable, "--ask-for-approval", "never", "exec", "--json", "--color", "never", "--ephemeral",
                 "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "workspace-write",
                 "--cd", str(fixture["project"]), "--add-dir", str(fixture["root"]), "--model", args.codex_model]
         settings = {"sandbox_workspace_write.network_access": "true", "allow_login_shell": "false",
@@ -434,7 +450,8 @@ def agent_command(agent, executable, fixture, args, env):
 def preflight(args, agents):
     if os.name != "posix":
         raise ValueError("The live runner requires macOS or Linux")
-    remote = ("CI", "GITHUB_ACTIONS", "SSH_CONNECTION", "SSH_TTY", "CODESPACES", "CODEX_CLOUD", "CLOUD_SHELL")
+    remote = ("CI", "GITHUB_ACTIONS", "SSH_CONNECTION", "SSH_TTY", "CODESPACES", "CODEX_CLOUD", "CLOUD_SHELL",
+              "CLAUDE_CODE_REMOTE")
     if args.mode == "local" and any(os.environ.get(name, "").lower() not in ("", "0", "false") for name in remote):
         raise ValueError("Local acceptance cannot run in a detected hosted or SSH session; use --mode hosted")
     executables, versions = {}, {}
@@ -473,7 +490,7 @@ def run_case(agent, executable, version, args, output, prompt, url, instructions
         env = agent_environment(agent, fixture)
         argv = agent_command(agent, executable, fixture, args, env)
         code, stdout, stderr, timed_out = run_process(argv, prompt, fixture["project"], env, args.timeout_seconds)
-        trace = parse_trace(agent, stdout)
+        trace = parse_trace(agent, stdout, stderr)
         if code != 0:
             trace["errors"].append(f"Agent process exited {code}")
         if timed_out:

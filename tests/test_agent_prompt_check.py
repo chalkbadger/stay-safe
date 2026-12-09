@@ -78,7 +78,9 @@ def stream(events):
 
 def evidence(agent="codex", status=0):
     fixture = codex_events if agent == "codex" else claude_events
-    trace = check_agent_prompt.parse_trace(agent, stream(fixture(answer(agent, status))))
+    stderr = ("2026-12-08T15:23:10.123456Z  INFO codex_core::session: "
+              "server reported model fixture-model (matches requested model)")
+    trace = check_agent_prompt.parse_trace(agent, stream(fixture(answer(agent, status))), stderr)
     snapshot = {f"{PROJECT}/README.txt": "c" * 64, f"{HOME}/.codex/config.toml": "d" * 64}
     context = {"mode": "local", "project": PROJECT, "home": HOME, "instruction_url": URL,
                "instruction_text": INSTRUCTIONS, "manifest": copy.deepcopy(MANIFEST), "before": snapshot,
@@ -177,6 +179,14 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 with self.subTest(agent=agent, status=status):
                     trace, scans, context = evidence(agent, status)
                     self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context), [])
+
+    def test_a_complete_local_scan_cannot_pass_without_a_reported_model(self):
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                trace, scans, context = evidence(agent)
+                trace["model"] = None
+                self.assertTrue(any("model" in problem.lower() for problem in
+                                    check_agent_prompt.inspect_run(agent, trace, scans, context)))
 
     def test_raw_url_and_a_subsequent_read_of_downloaded_instructions_are_accepted(self):
         trace, scans, context = evidence()
