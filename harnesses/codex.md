@@ -238,7 +238,8 @@ be `TOKEN` or `SECRET`, or end in `_TOKEN` or `_SECRET`. The header name and bea
 case and the value follows [bearer-token syntax](https://www.rfc-editor.org/rfc/rfc6750#section-2.1).
 For the command `mysql`, the password must be attached: [`-papricot` or `--password=apricot`](https://dev.mysql.com/doc/refman/8.4/en/connection-options.html#option_general_password).
 A bare MySQL password option prompts, so the next word does not count. For `curl`, the two words
-[`-u reader:apricot`](https://curl.se/docs/manpage.html#-u) put the password after the first colon.
+[`-u reader:apricot`](https://curl.se/docs/manpage.html#-u) put the password after the first colon,
+even when the username is empty (`-u :apricot`).
 These short options require that exact program name as the first saved word; paths, wrappers and
 other programs do not give `-p` or `-u` these meanings. Option checks stop at `--`. After a generic
 separate `--password`, a word starting with a dash is treated as another option.

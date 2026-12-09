@@ -25,9 +25,7 @@ def has_saved_credential(words):
         if program == "mysql" and word.startswith("-p"):
             value = word[2:]
         elif program == "curl" and word == "-u" and index + 1 < len(words):
-            user, separator, value = words[index + 1].partition(":")
-            if not separator or not user:
-                continue
+            value = words[index + 1].partition(":")[2]
         elif program and program != "mysql" and word == "--password" and index + 1 < len(words):
             value = words[index + 1]
             if value.startswith("-"):

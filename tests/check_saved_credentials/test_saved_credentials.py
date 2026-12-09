@@ -38,7 +38,7 @@ class SavedCredentialTests(ConfigCase):
                 self.assertIn("rules-1: Rules contain lines that are not inspected.", report["inspection_gaps"])
 
     def test_mysql_and_curl_password_options_require_a_literal_in_the_right_command(self):
-        for command in (["mysql", "-p{}"], ["curl", "-u", "reader:{}"]):
+        for command in (["mysql", "-p{}"], ["curl", "-u", "reader:{}"], ["curl", "-u", ":{}"]):
             with self.subTest(command=command):
                 lines = [record([word.format(value) for word in command])
                          for value in ("", "$DB_PASSWORD", "apricot", "${DB_PASSWORD}", "%DB_PASSWORD%")]
