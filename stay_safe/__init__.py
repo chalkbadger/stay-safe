@@ -25,4 +25,4 @@ if sys.version_info < (3, 9):
         NEXT = "Select or install a supported Python: https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup"
     sys.stderr.write("stay-safe needs Python 3.9 or newer; this is Python %s. %s\n" % (THIS, NEXT))
     sys.stderr.write(FEEDBACK)
-    sys.exit(2)
+    sys.exit(1)

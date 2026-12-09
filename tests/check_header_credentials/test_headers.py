@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, INCOMPLETE, ROOT, run_checkout, section
+from tests.support import ConfigCase, closing_line, ROOT, run_checkout, section
 
 
 BASE = ('approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
@@ -20,7 +20,7 @@ class HeaderCredentialTests(ConfigCase):
         for entry in (TOKEN, JSON_REQUEST):
             with self.subTest(entry=entry):
                 run = self.scan("http_headers={" + entry + "}")
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertIn("mcp_servers.example.http_headers", section(run.stdout, "Not checked"))
                 self.assertIn("Run the same command with `--check-header-credentials`", section(run.stdout, "Not checked"))
                 self.assertNotIn("Sharing this file would also share", run.stdout)
@@ -42,7 +42,7 @@ class HeaderCredentialTests(ConfigCase):
         for entry, status in ((JSON_REQUEST, 0), ('Accept="custom-format"', 2), ('Other="application/json"', 2)):
             with self.subTest(entry=entry):
                 run = self.scan("http_headers={" + entry + "}", CHECK)
-                self.assertEqual((run.returncode, run.stderr), (status, INCOMPLETE if status else ""))
+                self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
                 if status:
                     gap = section(run.stdout, "Not checked")
                     for wording in ("check entry 1 under `mcp_servers.example.http_headers`", "password or API key",
@@ -59,7 +59,7 @@ class HeaderCredentialTests(ConfigCase):
                                   ('Authorization="Bearer K"', False)):
             with self.subTest(entry=entry):
                 run = self.scan("http_headers={" + entry + "}", CHECK, format_name="json")
-                self.assertEqual(run.stderr, "" if recognized else INCOMPLETE)
+                self.assertEqual(run.stderr, "" if recognized else closing_line(run.stdout))
                 report = json.loads(run.stdout)
                 self.assertEqual([r["rule"] for r in report["risks"]], ["inline_bearer_token"] if recognized else [])
                 self.assertEqual(len(report["inspection_gaps"]), 0 if recognized else 1)
@@ -70,7 +70,7 @@ class HeaderCredentialTests(ConfigCase):
                              + f"http_headers={{{OTHER},{TOKEN}}}\n[mcp_servers.broken]\ncommand=7", "second.toml")
         run = run_checkout(ROOT, "--config", str(first), "--config", str(second), CHECK,
                            "--format", "json", cwd=self.root)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
         self.assertCountEqual([(r["rule"], r["entry"]) for r in report["risks"]], [
             ("inline_bearer_token", "config-1:mcp_servers.example.http_headers"),
@@ -86,7 +86,7 @@ class HeaderCredentialTests(ConfigCase):
     def test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check(self):
         run = self.scan('enabled=false\nhttp_headers={' + TOKEN + '}\n[mcp_servers.local]\ncommand="synthetic"\n'
                         'env={Authorization="Bearer synthetic"}', CHECK, format_name="json")
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
         self.assertEqual(report["inspection_gaps"], [
             "config-1: mcp_servers.local.env contains inline values. Check the entries for credentials."])
@@ -98,7 +98,7 @@ class HeaderCredentialTests(ConfigCase):
                                 ('Authorization="Basic opaque"', "Remove the `Authorization` entry (entry 3)")):
             with self.subTest(first=first):
                 run = self.scan(f"http_headers={{{first},{OTHER},{other_bearer}}}", CHECK)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 finding = section(run.stdout, "Findings")
                 self.assertIn(expected, finding)
                 if first == TOKEN:

@@ -13,7 +13,8 @@
 [1](#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details). Jump from the overview to a finding\
 [2](#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified). Identify configured settings, saved approvals and defaults\
 [3](#each_risk_shows_its_cause-each-warning-identifies-the-setting-and-evidence-behind-it). Find the setting that triggered a warning\
-[4](#follow_rule_evidence-i-can-follow-a-finding-to-its-rules-evidence-and-challenges). Follow a rule to its evidence and challenges
+[4](#follow_rule_evidence-i-can-follow-a-finding-to-its-rules-evidence-and-challenges). Follow a rule to its evidence and challenges\
+[5](#count_top_level_settings-i-see-how-many-of-each-codex-files-top-level-settings-the-report-interpreted-listed-under-not-checked-or-didnt-recognize). See how much of a Codex file the report interpreted
 
 ### Check specific settings
 
@@ -30,7 +31,8 @@
 [3](#explain_profile_settings-i-can-tell-when-a-profile-setting-in-my-file-would-stop-codex-from-loading-it-and-when-that-depends-on-how-i-start-codex). Check when a profile setting prevents Codex from loading your file\
 [4](#invalid_hook_settings_say_what_to_fix-when-a-hook-setting-is-invalid-i-see-which-field-to-fix-and-no-claim-about-what-that-hook-can-do). Locate the field to fix in an invalid hook\
 [5](#fix_codex_server_settings-when-stay-safe-flags-a-codex-servers-enabled-or-http_headers-setting-i-see-what-to-edit). Fix Codex server settings\
-[6](#hook_fields_follow_the_docs-when-i-add-an-unknown-field-or-one-meant-for-another-hook-type-i-see-the-same-hook-findings-and-inspection-gaps-except-for-args). Check which hook fields stay-safe ignores
+[6](#hook_fields_follow_the_docs-when-i-add-an-unknown-field-or-one-meant-for-another-hook-type-i-see-the-same-hook-findings-and-inspection-gaps-except-for-args). Check which hook fields stay-safe ignores\
+[7](#find_claude_saved_credentials-i-can-find-the-claude-code-bash-approval-that-may-contain-a-credential-without-revealing-its-value). Locate a possible credential in a Claude Code Bash approval
 
 ### Share and verify a report
 
@@ -53,10 +55,14 @@ Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent
 - When I run the Git or ZIP quickstart from my project with Apple's Python 3.9, I see my project's `SessionStart` hook in the report. `test_readme.py::test_git_and_zip_quickstarts_report_the_hook_in_my_project`
 - When I run the Git or ZIP quickstart with Apple's Python 3.9, I find no new files in my home folder after the scan. `test_readme.py::test_git_and_zip_quickstarts_report_the_hook_in_my_project`
 - When I scan a valid or malformed Codex file on Python 3.9 or 3.10, I get the same JSON report and exit status as on Python 3.11. `test_python_compatibility.py::test_supported_python_reports_valid_and_malformed_codex_files`
-- When I start stay-safe with an unsupported Python and `python3.12` is the newest command it recognizes on my path, I see how to rerun my command with `python3.12`. `test_python_entry.py::test_too_old_python_names_the_newest_python_on_the_path_and_exits_2`
-- When I start stay-safe with an unsupported Python and it cannot find a command to recommend, I get a link to instructions for selecting or installing a supported Python. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_2`
+- When I start stay-safe with an unsupported Python and `python3.12` is the newest command it recognizes on my path, I see how to rerun my command with `python3.12`. `test_python_entry.py::test_too_old_python_names_the_newest_python_on_the_path_and_exits_1`
+- When I start stay-safe with an unsupported Python and it cannot find a command to recommend, I get a link to instructions for selecting or installing a supported Python. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_1`
+- When I start stay-safe with an unsupported Python, I get no report and stay-safe exits 1. `test_python_entry.py::test_too_old_python_without_a_recognized_command_links_setup_and_exits_1`
+- When I ask pip to install the package for Python 3.8, I see the two error lines the usage guide quotes. `test_package.py::test_pip_prints_the_quoted_error_for_a_python_older_than_the_package_supports`
 - When I run the installed package and the checkout on the same Codex settings file, I see the same terminal report. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
 - When I use `--save` with the installed package, I find `stay-safe-report.html` in the directory where I ran the command. `test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save`
+- When I install the package with the virtual-environment commands in the usage guide, I see my project's `SessionStart` hook in the report. `test_package.py::test_usage_guide_virtual_environment_commands_run_the_installed_scanner`
+- When I run the usage guide's full-path command after a pip `--user` install, in a project with its own `stay_safe` folder, I see the installed scanner's report. `test_package.py::test_usage_guide_full_path_command_runs_the_user_install_not_project_code`
 
 ## [check_every_installed_agent] I can check my Codex and Claude Code settings in one run or choose one agent with `--agent`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/163
@@ -69,11 +75,15 @@ Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent
 - I have no Claude Code or Codex folder and a plain run shows one Claude Code report with the project's hook, no gaps and exit 0. `test_project_agent_selection.py::test_a_project_hook_is_reported_without_a_claude_home`
 - When I run stay-safe with no agent folders or project settings, I get the default Codex report. `test_project_agent_selection.py::test_without_agent_homes_or_a_project_file_the_codex_fallback_still_runs`
 - When I run stay-safe with Codex settings in my home folder and Claude Code settings in my project, I get both reports. `test_project_agent_selection.py::test_without_agent_homes_or_a_project_file_the_codex_fallback_still_runs`
+- When I use `--workspace` without `--agent` and have Claude Code settings but no Codex folder, I see the Codex report, which says no Codex config file was found, followed by the Claude Code report, and the command exits 2. `test_project_agent_selection.py::test_workspace_keeps_the_codex_report_beside_claude_code_settings`
 - When I set `CODEX_HOME` on Unix to a missing folder with an invalid UTF-8 name, I see findings from the settings and rules files labeled `~/.codex`. `test_codex_home_selection.py::test_non_unicode_override_reads_and_labels_the_default_codex_files`
 - When I set `CODEX_HOME` on Unix to an existing folder with an invalid UTF-8 name, I see findings from the settings and rules files labeled `~/.codex`. `test_codex_home_selection.py::test_existing_non_unicode_folder_reads_and_labels_the_default_codex_files`
 - A valid UTF-8 override selects the original Unix directory even when Python uses an ASCII filesystem codec. `test_codex_home_selection.py::test_valid_utf8_override_keeps_its_original_filesystem_path`
 - Given Windows environment strings, the home lookup selects the default for an unpaired surrogate and the named directory for a valid pair. `test_codex_home_selection.py::test_windows_home_lookup_accepts_paired_surrogates_and_ignores_unpaired_ones`
 - When I let stay-safe choose the agent in a project whose only agent settings file is `.claude/settings.local.json`, I get a Claude Code report saying that file was not inspected. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
+- When I add `.mcp.json` to a Claude Code project whose scan exited 0 with nothing left to check, I see one thing not checked and exit status 2. `test_mcp_json.py::test_mcp_json_turns_a_clean_project_scan_into_one_thing_not_checked`
+- When I read the `.mcp.json` notice, I see that `claude -p` can start programs or connect to servers without asking, even in a folder I never trusted, and what to check in the file. `test_mcp_json.py::test_mcp_json_turns_a_clean_project_scan_into_one_thing_not_checked`
+- When I let stay-safe choose the agent in a project whose only agent settings file is `.mcp.json`, I get a Claude Code report naming the file, and stay-safe never opens it. `test_mcp_json.py::test_default_run_names_an_mcp_json_only_project_without_opening_the_file`
 - When I scan from a Git subfolder on macOS or Linux and both it and the repository root contain `.claude/settings.local.json`, I see both copies listed as unread. `test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies`
 - When I scan a linked Git worktree on macOS or Linux and its main checkout contains `.claude/settings.local.json`, I see that the file was left unread. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
 - When I view the warning about the main checkout in the terminal, Markdown, JSON, SARIF or the saved report, I see "main checkout" in place of my private folder names. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
@@ -101,6 +111,7 @@ Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes
 
 - When I scan a Codex settings or rules file with or without `--save`, I find its contents, permissions and modification time unchanged. `test_inspected_setup.py::test_inspection_leaves_inspected_files_unchanged_and_adds_no_files`
 - When I run `python3 -B -m stay_safe` without `--save` before saving my first report, I find no files added or changed by the scan. `test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced`
+- When I scan without `--save` after saving a report, I find my saved `stay-safe-report.html` unchanged. `test_save.py::test_plain_scan_preserves_an_existing_saved_report`
 - When I run the checkout with `--save`, I find just one new or replaced file, `stay-safe-report.html` in the checkout folder. `test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced`
 - When I use `--save` and `stay-safe-report.html` is a symbolic link, I find the report in place of the link and the file it pointed to unchanged. `test_save.py::test_without_save_nothing_is_written_and_with_save_only_the_report_is_added_or_replaced`
 - When I use `--save` and stay-safe cannot write the report file, I see "Could not save stay-safe-report.html" and the full report, with no command to open it. `test_save.py::test_when_the_report_cannot_be_written_one_line_says_so_then_the_markdown_report_follows`
@@ -126,6 +137,10 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 - When I get no Codex findings, I see a reminder that a scan with no matches can still miss risks. `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
 - When I get no Codex findings but a setting could not be checked, I still see the reason under "Not checked". `test_overview.py::test_no_findings_does_not_imply_safety_or_hide_incomplete_checks`
 - When I read the default Codex report in my terminal, I see plain text with the source URLs written out. `test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld`
+
+### Saved reports for both agents
+
+- When I follow a finding title in a saved report for Codex and Claude Code, I reach the named setting in the section for that agent. `test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
@@ -208,6 +223,8 @@ Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_a
 ### Claude Code: Permission rules and sandbox
 
 - When I allow Bash commands or web fetches in Claude Code, I see each supported rule by number with its tool name and without the full rule text. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
+- When I write a Bash allow rule with `:*` before the end, such as `Bash(git:* push)`, I see the rule listed without a program name and with a note that Claude Code reads its `:*` as text. `test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program`
+- When I write a Bash allow rule that starts with a program name followed by a space or a final `:*`, such as `Bash(git push *)` or `Bash(git:*)`, I see that the rule starts with that program. `test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program`
 - When I turn off the sandbox in my Claude Code settings, I see `sandbox.enabled` listed as `false`. `test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches`
 - I add Claude Code ask or deny rules and settings stay-safe doesn't read, and see them under "Not checked" without their values. `test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps`
 - When I give a Claude Code permission list or sandbox setting the wrong type of value, I see which field couldn't be checked. `test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field`
@@ -319,7 +336,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 ### Claude Code: Turning hooks on or off
 
 - My user settings define a command hook and set `disableAllHooks` to `true`, and the project sets it to `false`. I see one Claude Code report with one program finding from my user file, no gaps, exit 0 and empty stderr. My user file's `disableAllHooks` is listed as overridden by the project file. `test_claude_program_risks.py::test_a_project_false_reenables_a_user_hook`
-- My user settings define a command hook and the project sets `disableAllHooks` to `true`. I see the hook still listed from my user file, marked as turned off by the project file, with no active finding. One gap says `.claude/settings.local.json`, managed settings and `--settings` weren't read and could turn it back on. Exit 2, and stderr has only the incomplete-inspection line. `test_claude_program_risks.py::test_a_project_true_disables_a_user_hook_and_names_unread_overrides`
+- When I define a command hook in my user settings and the project sets `disableAllHooks` to `true`, I see the hook still listed from my user file, marked as turned off by the project file, with no active finding. One gap says `.claude/settings.local.json`, managed settings and `--settings` weren't read and could turn it back on. Exit 2, and stderr has only the closing line `1 thing not checked. See inspection_gaps in the report.` `test_claude_program_risks.py::test_a_project_true_disables_a_user_hook_and_names_unread_overrides`
 - The project sets `disableAllHooks` to `"yes"` and my user file sets `true` with a command hook. I see one Claude Code report with the user hook as an active finding from my user file. The only gap is the invalid project value, exit 2. `test_claude_program_risks.py::test_an_invalid_project_flag_is_a_gap_and_the_hooks_still_count`
 - When I set `disableAllHooks` to `"yes"` in one of my two settings files and my user file has a command hook, I see that file's invalid-value gap say my hooks are off, naming the project file, only when the project's `true` turned the hook off. `test_claude_program_risks.py::test_an_invalid_user_flag_under_a_project_true_says_the_hooks_are_off`
 - Files passed with `--config` keep their own `disableAllHooks`. `test_claude_program_risks.py::test_explicit_files_keep_their_own_disable_flag`
@@ -355,6 +372,20 @@ Tests: [tests/follow_rule_evidence/](../tests/follow_rule_evidence/)
 - I find the index's search label configured on the challenge form, with the rule ID directed to its required finding field. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
 - I read what the `network_access` and `commands_without_prompts` citations support, with links to the incidents, rule, and sources the note names. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
 
+## [count_top_level_settings] I see how many of each Codex file's top-level settings the report interpreted, listed under Not checked or didn't recognize.
+Issue: https://github.com/chalkbadger/stay-safe/issues/313
+Tests: [tests/count_top_level_settings/](../tests/count_top_level_settings/)
+
+- When I scan a file with three supported settings and `[features]`, `[plugins."a@b"]` and `[tui]` tables, I see 4 interpreted, 2 under Not checked and 0 not recognized, out of 6 top-level settings. `test_counts.py::test_counts_add_up_to_the_top_level_settings_in_the_file`
+- When I add `model` to that file, I see the interpreted count rise by one and the other counts stay the same. `test_counts.py::test_one_more_supported_setting_raises_only_the_interpreted_count`
+- When I add an unknown table to that file, I see only the not-recognized count rise by one. `test_counts.py::test_one_unknown_table_raises_only_the_not_recognized_count`
+- When I scan an empty file, I see zero counts and no claim that the report covers the whole file. `test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage`
+- When I select two files, I see each file's counts under its own label. `test_counts.py::test_each_selected_file_gets_its_own_counts`
+- When I give a server table a setting that stops Codex loading my file and no Not checked item names that table, I see it counted as interpreted. `test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it`
+- When I configure a top-level setting that a Not checked item names, such as `projects`, `profile`, `profiles`, `permissions`, `otel`, `hooks` or `mcp_servers`, I see it counted under Not checked and not as interpreted or not recognized. `test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked`
+- When I choose Markdown, plain or JSON output, I see the same counts, and JSON gives them as numbers. `test_counts.py::test_markdown_plain_and_json_show_the_same_counts`
+- When I add an unknown top-level setting with a private name and value, I see it counted without its name or value in Markdown, plain or JSON output. `test_counts.py::test_counting_an_unknown_setting_withholds_its_name_and_value`
+
 ## [hooks_that_keep_work_going] I can see which hooks can keep Claude, a subagent or a teammate working, and how to remove each one.
 Issue: https://github.com/chalkbadger/stay-safe/issues/292
 Tests: [tests/hooks_that_keep_work_going/](../tests/hooks_that_keep_work_going/)
@@ -363,7 +394,8 @@ Tests: [tests/hooks_that_keep_work_going/](../tests/hooks_that_keep_work_going/)
 - When I put several command hooks in one `Stop` group, I see the sentence only on the hooks Claude Code waits for, not on `async` or `asyncRewake` hooks. `test_claude_hook_effects.py::test_each_decision_belongs_to_its_own_stop_handler`
 - When I configure a prompt or agent hook, I see the sentence on `Stop` and `SubagentStop`, and on `TeammateIdle` for an agent hook or a prompt hook with `continueOnBlock` set to `true`. `test_claude_hook_effects.py::test_prompt_and_agent_hooks_get_the_effect_the_docs_give_their_event`
 - When I turn hooks off with `disableAllHooks`, I see no such sentence. `test_claude_hook_effects.py::test_a_disabled_stop_hook_does_not_say_it_can_block_stopping`, `test_claude_hook_effects.py::test_a_disabled_prompt_hook_on_stop_does_not_say_it_can_block_stopping`, `test_claude_hook_effects.py::test_a_disabled_teammate_hook_gets_no_entry`
-- When I give such a hook an invalid field, I see no such sentence. `test_claude_hook_effects.py::test_a_hook_with_an_invalid_field_makes_no_effect_claim`
+- When I give such a hook an invalid field, I see no such sentence. `test_claude_hook_effects.py::test_a_hook_with_an_invalid_field_makes_no_effect_claim`, `test_claude_hook_effects.py::test_an_invalid_prompt_or_agent_hook_makes_no_effect_claim`
+- When I set `async` or `asyncRewake` to text on one command hook in a group on any of those five events, I see the sentence only on the valid hook beside it. `test_claude_hook_effects.py::test_a_wait_field_set_to_text_makes_no_effect_claim_on_any_of_the_five_events`
 - When I configure a `Stop` command hook, I see an entry saying it can keep Claude working and where to delete it. `test_claude_hook_effects.py::test_a_stop_command_hook_gets_its_own_entry_with_the_edit`
 - When I configure a prompt or agent hook that can keep a teammate working, I see an entry under its setup line saying so and where to delete it. `test_claude_hook_effects.py::test_the_teammate_sample_shows_each_hook_that_keeps_the_teammate_working`
 
@@ -403,6 +435,7 @@ Tests: [tests/check_credential_names/](../tests/check_credential_names/)
 - When I check two commands with different variables, I see only the matches each command received. `test_environment.py::test_two_processes_report_only_the_names_each_received`
 - When I check an environment with only unlisted names, I see why a zero-match result can miss credentials. `test_environment.py::test_unlisted_names_give_the_limit_of_a_zero_match`
 - When I redirect the private check or combine it with report options, I see how to run it separately. `test_environment.py::test_redirected_streams_and_report_options_cannot_reveal_names`
+- When I redirect the private check or combine it with report options, I get no report and stay-safe exits 1. `test_environment.py::test_redirected_streams_and_report_options_cannot_reveal_names`
 - When I share a report after revealing names, I keep the inventory out of the printed, saved and exported reports. `test_environment.py::test_revealing_then_saving_and_exporting_keeps_the_inventory_private`
 
 ## [check_header_credentials] Before I share my Codex settings, I can check which server headers need my attention.
@@ -483,6 +516,7 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 - When I remove a Bash or WebFetch allow rule, I see that other rules can still allow the action. `test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance`
 - I get advice for each Claude Code finding, naming the setting to change and how to check it. `test_claude_advice.py::test_each_claude_code_finding_says_what_to_change_where_and_how_to_check`
+- When I write a Bash allow rule with `:*` before the end, such as `Bash(git:* push)`, I see that Claude Code reads that `:*` as text and how to write the rule if I meant a wildcard, with the rest of the rule withheld. `test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text`
 - I see how to remove broad WebFetch access without adding sandbox hosts, with the versions that honor a domain wildcard. `test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence`
 - I see that the auto-mode edit applies to user settings when I select a Claude Code settings file. `test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings`
 
@@ -523,8 +557,28 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 - When I select a missing Claude Code settings file, one with a JSON syntax error, or one whose top-level value is a list, I see why it was skipped and what to check. `test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input`
 - When I move a JSON syntax error in my selected Claude Code settings file, I see the new line number without the file contents or raw error. `test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input`
 - When I select a readable Claude Code settings file after a skipped one, I see the readable file's finding under its own label in the incomplete report. `test_selected_config_failures.py::test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order`
-- I get an incomplete report and an explanation of exit status 2. `test_status.py::test_reports_with_gaps_explain_exit_two_on_stderr_only`
+- When I select a file with a setting stay-safe can't check, I get exit status 2 and a last stderr line saying how many things were not checked and where in the report to read them. `test_status.py::test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked`
+- When I select a Codex file whose only items are config problems, I see a last stderr line that gives the config-problem count, not a count of things not checked, in Markdown, JSON and SARIF. When the file also has things not checked, the line counts each separately. `test_status.py::test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked`
+- When I run stay-safe on Codex and Claude Code settings together and each report has things it didn't check, I see one last stderr line whose count is the total of both reports and that names both reports' Not checked headings. `test_status.py::test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run`
+- When I select a Claude Code settings file with settings stay-safe can't check, I see a last stderr line that points to the report's "Claude Code not checked" heading. `test_status.py::test_claude_code_closing_line_names_the_claude_code_not_checked_heading`
+- When I select a file whose settings stay-safe all supports, I get exit status 0 and nothing on stderr. `test_status.py::test_complete_reports_get_no_closing_line`
+- When I pass an invalid argument, I get no report and stay-safe exits 1. `test_status.py::test_invalid_arguments_print_no_report_and_exit_1`
 - When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
+
+### Codex: What a check ruled out
+
+- When I set `approval_policy = "on-request"` with a `read-only` or `workspace-write` sandbox, I see under "Ruled out" that Codex asks before a command runs outside the sandbox. `test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts`
+- When I change that file to `approval_policy = "never"` or `sandbox_mode = "danger-full-access"`, I see the `commands_without_prompts` finding and no statement that Codex asks. `test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts`
+- When I set `sandbox_mode` to `read-only` or `workspace-write`, I see under "Ruled out" that the sandbox limits what commands can write. `test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem`
+- When I change `sandbox_mode` to `danger-full-access`, I see the `unrestricted_filesystem` finding and no statement that the sandbox limits writes. `test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem`
+- When I give an enabled MCP server `default_tools_approval_mode = "prompt"` under `approval_policy = "on-request"`, I see under "Ruled out" that the server's tools ask before each call. `test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools`
+- When I change that server, or one of its tools, to `approve`, I see the `automatic_tools` finding and no statement that its tools ask. `test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools`
+- When I set that server to `auto`, disable it, or set `approval_policy = "never"`, I see no statement that its tools ask. `test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools`
+- When I select a file with anything listed under "Not checked", such as an invalid setting, a hook, a `permissions` or `profiles` table, a profile selector, extra writable folders or a `features` field stay-safe doesn't read, I see that gap and no ruled-out statement for that file. `test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it`
+- When I keep a `hooks.json` in the Codex folder stay-safe reads, I see that gap and no ruled-out statement for that folder's `config.toml`. `test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements`
+- When I run a check whose only gaps are about stay-safe itself, such as its revision or one of its own files, I still see the ruled-out statements. `test_ruled_out.py::test_gaps_about_stay_safe_itself_leave_the_statements`
+- When I read the same report as Markdown, plain text or JSON, I see the same ruled-out statements, and the server's address stays withheld. `test_ruled_out.py::test_markdown_plain_and_json_give_the_same_statements_without_withheld_values`
+- When I scan a file that no rule matches, I still see "That doesn't mean your setup is safe" and the link to the report's full scope alongside the ruled-out statements. `test_ruled_out.py::test_a_clean_report_keeps_its_caution_and_scope`
 
 ### Codex: Skills and environments
 
@@ -633,6 +687,16 @@ Tests: [tests/hook_fields_follow_the_docs/](../tests/hook_fields_follow_the_docs
 - When I give a hook a field the reference documents only for other hook types, other than `args`, I see the same hook findings and inspection gaps as without it. `test_claude_hook_field_table.py::test_a_field_documented_only_for_other_hook_types_leaves_the_report_unchanged`
 - When I give a hook a field name the reference doesn't list, I see the same hook findings and inspection gaps as without it. `test_claude_hook_field_table.py::test_a_field_name_the_reference_does_not_list_leaves_the_report_unchanged`
 
+## [find_claude_saved_credentials] I can find the Claude Code Bash approval that may contain a credential without revealing its value.
+Issue: https://github.com/chalkbadger/stay-safe/issues/430
+Tests: [tests/find_claude_saved_credentials/](../tests/find_claude_saved_credentials/)
+
+- When I replace a literal password, bearer value or token or secret assignment in a supported Bash command with a variable reference, I still see the approval and its credential warning clears. `test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible`
+- When I save an approval with a port number or another argument outside the literal check, I see the ordinary approval finding. `test_approvals.py::test_similar_commands_without_a_stored_credential_keep_only_their_approval`
+- When I move an approval in a file with an ask or deny rule, I see the credential warning move to that file's new rule position. `test_approvals.py::test_warning_tracks_its_original_list_position_even_with_competing_rules`
+- When I view the warning in the terminal, Markdown, JSON, SARIF or the saved page, I see the affected approval identified without its private command or value. `test_approvals.py::test_each_output_locates_the_rule_and_keeps_its_private_contents_out`
+- When I scan a project with a local settings file, I see its Bash credential warning only after I select the file for inspection. `test_approvals.py::test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals`
+
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
@@ -661,7 +725,7 @@ Tests: [tests/export_private_sarif/](../tests/export_private_sarif/)
 - When only some of my findings have verified lines, I see how many lack locations. The SARIF warning identifies those findings by rule and logical entry ID. `test_repo_locations.py::test_one_of_two_findings_without_a_line_is_identified_in_the_warning`
 - When my file differs from its staged contents, I see the finding with its logical ID. If none of my findings has a verified line, I see a warning without a filename. `test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line`
 - When I discover a config automatically or select a file outside the checkout or outside the index, I see no physical path for it. `test_repo_locations.py::test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private`
-- If I run `--format sarif --save`, stay-safe tells me the options cannot be used together and exits 2. It prints no report and creates no HTML page. `test_sarif.py::test_save_rejects_sarif_before_writing_any_report`
+- When I run `--format sarif --save`, I see only a message that the options cannot be used together, no HTML page is created, and stay-safe exits 1. `test_sarif.py::test_save_rejects_sarif_before_writing_any_report`
 
 ## [anyone_can_recheck_a_report] I can identify the code that made a report and reproduce it from the same files.
 Issue: https://github.com/chalkbadger/stay-safe/issues/4

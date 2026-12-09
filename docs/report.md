@@ -16,15 +16,27 @@ may omit heading anchors, so pasted reports use the matching finding numbers the
 In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking).
 When stay-safe cannot read any selected file, the introduction points to Not checked for the reason. Multiple config labels share one description.
+For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#count_top_level_settings-i-see-how-many-of-each-codex-files-top-level-settings-the-report-interpreted-listed-under-not-checked-or-didnt-recognize). The JSON report gives them as numbers under `top_level_settings`.
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
 [meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it; some
-findings add a Check that changes nothing. Each thing not checked says what is missing, why and what to do, followed by
+findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
+[rules stay-safe checked that didn't match](../harnesses/codex.md#ruled-out-statements). Each line says what
+the file rules out and ends with the rule and entry ID, so I can challenge it
+like a finding; the JSON report lists the same statements under `ruled_out`. Each thing not checked says what is missing, why and what to do, followed by
 its source label, such as `config-1`, when it has one. Then come your setup in plain
 words, links to the rules and meanings sources, and what the report can't see, with a
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
+
+In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
+can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
+agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't
+count it as a finding: findings cover what Claude Code can do without asking you, and this
+hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
+command, posts nothing to a URL and approves no tool call. In setup,
+[the entry says what the hook can do and where to delete it](../contracts/claims.md#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one).
 
 ## Example finding
 

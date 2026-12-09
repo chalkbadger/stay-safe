@@ -16,6 +16,13 @@ UNKNOWN = 'Configuration contains fields outside reader coverage; their values w
 INCOMPLETE = 'projects contains malformed or unsupported data; its declarations could not be fully assessed.'
 
 
+def checked(data):
+    entries = Reader('config-1').read(data)[0]
+    for entry in entries:
+        entry['facts'].pop('ruled_out', None)
+    return entries
+
+
 def count_message(n):
     return f'projects contains {n} recognized trusted declarations; project settings were not inspected.'
 
@@ -27,7 +34,7 @@ class UncheckedSectionsTests(ConfigCase):
                 with self.subTest(section=section, value=value):
                     entries, gaps = Reader('config-1').read(BASE | {section: value})
                     self.assertEqual(gaps, [f'config-1: Unchecked section {section}; its settings were not evaluated.'])
-                    self.assertEqual(entries, Reader('config-1').read(BASE)[0])
+                    self.assertEqual(entries, checked(BASE))
         self.assertEqual(Reader('config-1').read(BASE | {'tui': {'private-key': 'secret'}})[1], [])
         self.assertEqual(Reader('config-1').read(BASE | {'private-arbitrary-key': 'secret'})[1],
                          ['config-1: ' + UNKNOWN])
@@ -52,7 +59,7 @@ class UncheckedSectionsTests(ConfigCase):
                 entries, gaps = Reader('config-1').read(BASE | {'projects': projects})
                 expected = ([count_message(count)] if count is not None else []) + ([INCOMPLETE] if incomplete else [])
                 self.assertEqual(gaps, sorted('config-1: ' + x for x in expected))
-                self.assertEqual(entries, Reader('config-1').read(BASE)[0])
+                self.assertEqual(entries, checked(BASE))
         self.assertEqual(Reader('config-1').read(BASE)[1], [])
 
     def test_both_formats_keep_file_counts_findings_and_private_identifiers_withheld(self):
