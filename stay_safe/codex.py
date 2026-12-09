@@ -75,6 +75,11 @@ PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoni
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
                "show_raw_agent_reasoning", "suppress_unstable_features_warning"}
+UNCHECKED_SECTIONS = {"plugins", "marketplaces", "desktop"}
+TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
+    "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
+    "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
+    "profiles", "features"}
 
 
 def codex_home_override():
@@ -180,16 +185,24 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None, *, check_header_credentials=False):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False, folder_gaps=()):
         self.check_header_credentials = check_header_credentials
+        self.folder_gaps = folder_gaps
         self.source = source
         self.workspace = workspace
         self.project_config = False
         self.entries = []
         self.gaps = set()
+        self.settings = ()
+        self.named_by = {}
 
-    def gap(self, message):
-        self.gaps.add(f"{self.source}: {message}")
+    def gap(self, message, *settings):
+        text = f"{self.source}: {message}"
+        self.gaps.add(text)
+        self.named_by.setdefault(text, set()).update(settings or self.settings)
+
+    def top_level(self, data):
+        return {key: (key in TOP_LEVEL, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
 
     def add(self, parts, kind, observations, facts=None):
         name = config_name(parts)
@@ -279,9 +292,11 @@ class Reader:
                  {"writable_project_settings": True})
 
     def sandbox(self, data):
+        self.settings = ("sandbox_mode",)
         profile = "default_permissions" in data
         if profile or "permissions" in data:
-            self.gap("Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.")
+            self.gap("Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.",
+                     "default_permissions", "permissions")
         mode = data.get("sandbox_mode")
         if isinstance(mode, str) and mode in SANDBOXES:
             self.add(["sandbox_mode"], "permission", [mode, "permission-profile selection is uninspected"] if profile else [mode],
@@ -291,7 +306,9 @@ class Reader:
         elif not profile:
             self.gap(MISSING_SANDBOX)
         if profile and "sandbox_mode" in data:
-            self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.")
+            self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.",
+                     "default_permissions", "sandbox_mode")
+        self.settings = ("sandbox_workspace_write",)
         if "sandbox_workspace_write" in data:
             table = self.table(data["sandbox_workspace_write"], "sandbox_workspace_write")
             self.unknown(table, {"network_access", "writable_roots", "exclude_tmpdir_env_var", "exclude_slash_tmp"}, "sandbox_workspace_write")
@@ -476,6 +493,10 @@ class Reader:
                 if program:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
+            facts["asks_each_call"] = (enabled is True and not reserved
+                                       and server.get("default_tools_approval_mode") == "prompt"
+                                       and all(config.get("approval_mode", "prompt") == "prompt"
+                                               for config in tool_tables(server).values()))
             environment = server.get("environment_id", "local")
             if facts["configured_program"] and stdio and environment == "local" and app_bundle_program(command):
                 obs.append("configured program path in Codex app bundle")
@@ -611,8 +632,9 @@ class Reader:
             self.gap("projects contains malformed or unsupported data; its declarations could not be fully assessed.")
 
     def profiles(self, data):
+        self.settings = ("profiles",)
         if "profile" in data:
-            self.gap(LEGACY_PROFILE_SELECTOR if isinstance(data["profile"], str) else INVALID_PROFILE_SELECTOR)
+            self.gap(LEGACY_PROFILE_SELECTOR if isinstance(data["profile"], str) else INVALID_PROFILE_SELECTOR, "profile", "profiles")
             if "profiles" in data:
                 self.table(data["profiles"], "profiles")
         elif "profiles" in data:
@@ -623,18 +645,22 @@ class Reader:
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
     def read(self, data):
-        unchecked = {"plugins", "marketplaces", "desktop"}
-        for section in unchecked & data.keys():
-            self.gap(f"Unchecked section {section}; its settings were not evaluated.")
+        for section in UNCHECKED_SECTIONS & data.keys():
+            self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
+        self.settings = ("projects",)
         if "projects" in data:
             self.projects(data["projects"])
         self.profiles(data)
+        self.settings = ("approval_policy",)
         self.approval(data)
         self.sandbox(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
+        self.settings = ("shell_environment_policy",)
         self.shell_environment(data)
+        self.settings = ("mcp_servers",)
         apps_server_off = self.mcp(data)
+        self.settings = ("model_providers",)
         if "model_providers" in data:
             for name, provider in self.named(self.table(data["model_providers"], "model_providers"), "model_providers"):
                 self.add(["model_providers", name], "model provider", ["configured; endpoint and credentials withheld"])
@@ -647,9 +673,11 @@ class Reader:
                 gateway = self.table(provider.get("gateway_oauth", {}), "gateway_oauth")
                 if "credential_export" in gateway:
                     self.gap("Model-provider setting gateway_oauth.credential_export is for a credential command. Stay-safe did not check its value.")
+        self.settings = ("otel",)
         otel = data.get("otel")
         if isinstance(otel, dict) and "headers_helper" in otel:
             self.gap("otel.headers_helper is for a command that supplies telemetry headers. Stay-safe did not check its value.")
+        self.settings = ("notify",)
         if "notify" in data:
             notify = data["notify"]
             if (isinstance(notify, list) and notify and all(isinstance(p, str) for p in notify)
@@ -660,6 +688,7 @@ class Reader:
                 self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
+        self.settings = ("hooks",)
         if "hooks" in data:
             hooks = self.table(data["hooks"], "hooks")
             self.unknown(hooks, HOOKS | {"state"}, "hooks")
@@ -679,6 +708,7 @@ class Reader:
                         for h in group.get("hooks", []))
                 self.add(["hooks", name], "automation", ["contents withheld"], {"configured_program": program})
             self.gap("Hook execution policy is outside reader coverage.")
+        self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")
         apps_enabled = self.boolean(features, "apps", True, "features.apps")
@@ -691,7 +721,9 @@ class Reader:
                      "which is not checked", "features.apps = false turns it off", self.unnamed_apps(data)])
         elif apps_enabled is False and features.get("connectors", False) is False:
             apps_off = "disabled by features.apps = false"
+        self.settings = ("apps",)
         self.apps(data, apps_off)
+        self.settings = ("web_search",)
         if "web_search" in data:
             value = data["web_search"]
             if isinstance(value, str) and value in WEB_SEARCH_MODES:
@@ -702,14 +734,28 @@ class Reader:
                 self.add(["web_search"], "connection policy", observations)
             else:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
-        known = PREFERENCES | unchecked | {"projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps",
-                               "model_providers", "notify", "hooks", "web_search", "default_permissions", "permissions",
-                               "shell_environment_policy", "profile", "profiles", "features"}
-        self.unknown(data, known, "Configuration")
+        self.settings = ()
+        self.unknown(data, TOP_LEVEL, "Configuration")
         if approval and full:
             self.full_access(approval, apps_enabled is True and not apps_server_off)
+        if not (self.gaps or self.folder_gaps):
+            self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
+
+    def rule_out(self, data):
+        restricted = data.get("sandbox_mode") in ("read-only", "workspace-write")
+        on_request = data.get("approval_policy") == "on-request"
+        for entry in self.entries:
+            facts, ruled_out = entry["facts"], []
+            if entry["name"] == "approval_policy" and on_request and restricted:
+                ruled_out.append("commands_without_prompts")
+            if entry["name"] == "sandbox_mode" and restricted:
+                ruled_out.append("unrestricted_filesystem")
+            if entry["kind"] == "MCP server" and on_request and facts.get("asks_each_call"):
+                ruled_out.append("automatic_tools")
+            if ruled_out:
+                facts["ruled_out"] = ruled_out
 
     def full_access(self, approval, apps_connection):
         if approval["observations"] == ["on-request"]:
@@ -740,9 +786,10 @@ def open_input(path, *, dir_fd=None):
 
 
 @exclude_account_files
-def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False):
+def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
+              coverage=None, folder_gaps=()):
     path = Path(path)
-    reader = Reader(source, workspace, check_header_credentials=check_header_credentials)
+    reader = Reader(source, workspace, check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
     try:
         try:
             fd = open_input(path)
@@ -785,4 +832,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
             reader.project_config = UNKNOWN
     if location:
         location.capture(info, content, "Codex")
-    return reader.read(data)
+    result = reader.read(data)
+    if coverage is not None:
+        coverage[source] = reader.top_level(data)
+    return result

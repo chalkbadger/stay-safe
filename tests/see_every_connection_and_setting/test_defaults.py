@@ -13,7 +13,7 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items, run_home
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
@@ -51,7 +51,7 @@ class DefaultConfigTests(ConfigCase):
         for format_name in ('markdown', 'json'):
             with self.subTest(format=format_name):
                 run = self.cli('--format', format_name)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertNotIn('Input is missing', run.stdout)
                 if format_name == 'json':
                     self.assertIn(NOTICE, run.stdout)
@@ -100,7 +100,7 @@ class DefaultConfigTests(ConfigCase):
                 if with_rules:
                     (rules / "default.rules").write_text(ALLOW)
                 run = self.cli("--agent", "codex", "--format", "markdown")
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 self.assertEqual(run.stdout.split("\n\n")[2], "No Codex config file found. Stay-safe checked the defaults.")
                 overview = run.stdout.split("\n## Findings (", 1)[0]
                 self.assertIn(f"[{title}](#finding-", overview)
@@ -174,7 +174,7 @@ class DefaultConfigTests(ConfigCase):
         self.require_no_system_folder()
         os.mkfifo(self.root / 'config.toml')
         run = self.cli('--format', 'json')
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
         self.assertEqual(report['inspection_gaps'], ['config-1: Input is not a regular file.'])
         self.assertEqual(report['risks'], [])

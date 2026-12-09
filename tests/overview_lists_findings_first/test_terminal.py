@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from stay_safe import cli
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, ROOT, SEEDED, SEEDS, INCOMPLETE, copy_checkout, COPY_REVISION
+from tests.support import ConfigCase, ROOT, SEEDED, SEEDS, closing_line, copy_checkout, COPY_REVISION
 
 HINT = "Use --save to save a formatted HTML report.\n"
 
@@ -73,7 +73,7 @@ class TerminalTests(ConfigCase):
         checkout = copy_checkout(self.root / 'checkout')
         status, output, errors = self.terminal('--config', str(path), cwd=checkout)
         self.assertEqual(status, 2)
-        self.assertEqual(errors, HINT + INCOMPLETE)
+        self.assertEqual(errors, HINT + closing_line(output))
         self.assertTrue(output.startswith('Codex configuration diagnostic\n\n'))
         headings = ['Findings (6)', 'Not checked (2)', 'Your setup', 'Sources', "What this report can't see"]
         positions = [output.index('\n' + heading + '\n') for heading in headings]
@@ -157,5 +157,5 @@ class TerminalTests(ConfigCase):
         with patch('sys.stdout', out), patch('sys.stderr', err):
             self.assertEqual(cli.main(['--config', str(path)]), 2)
         self.assertIn('Not checked: your sandbox setting.', out.getvalue())
-        self.assertEqual(err.getvalue(), HINT + INCOMPLETE)
+        self.assertEqual(err.getvalue(), HINT + closing_line(out.getvalue()))
         self.assertLess(events.index('flushed'), events.index(HINT))

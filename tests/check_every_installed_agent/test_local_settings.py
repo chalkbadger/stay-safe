@@ -1,10 +1,14 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, INCOMPLETE, REPORT, agent_home, copy_checkout, run_home
+from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home
+
+
+GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
 
 
 @unittest.skipIf(os.name == "nt", "repository local settings use the starting folder on Windows")
@@ -18,7 +22,7 @@ class LocalSettingsTests(ConfigCase):
 
     def git(self, root, *args):
         subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
-                       cwd=root, env={"HOME": str(self.home), "PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1",
+                       cwd=root, env={"HOME": str(self.home), "PATH": GIT_PATH, "GIT_CONFIG_NOSYSTEM": "1",
                             **{name: os.environ[name] for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0")}},
                        capture_output=True, check=True, timeout=10)
 
@@ -29,7 +33,7 @@ class LocalSettingsTests(ConfigCase):
 
     def check(self, root, *roles, args=("--agent", "claude")):
         run = run_home(self.home, *args, "--format", "json", cwd=root)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE) if roles else (0, ""))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if roles else (0, ""))
         result = json.loads(run.stdout)
         self.assertEqual(result["risks"], [])
         gaps = result["inspection_gaps"]

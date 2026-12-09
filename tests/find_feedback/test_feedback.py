@@ -39,7 +39,7 @@ class FeedbackTests(unittest.TestCase):
             with self.subTest(args=args):
                 result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT,
                                         capture_output=True, text=True, timeout=20)
-                self.assertEqual((result.returncode, result.stdout), (2, ""))
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
                 self.assertEqual(result.stderr.count(LABEL + ": " + URL), 1)
                 self.assertNotIn(private, result.stderr)
         help_run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--help"], cwd=ROOT,

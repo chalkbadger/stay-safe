@@ -2,7 +2,7 @@ import json
 
 import re
 
-from tests.support import INCOMPLETE, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
+from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
 
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
             "sandbox": {"enabled": False}}
@@ -97,7 +97,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                         path.write_text(json.dumps({"permissions": permissions}))
                     args = ("--agent", "claude")
                     run = run_home(home, *args, "--format", "json", cwd=project)
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     report = json.loads(run.stdout)
                     self.assertEqual(report["inspection_gaps"], [f"{source}: permissions.{key} contains rules "
                                                                  "that can take precedence over allow. "
@@ -108,14 +108,14 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertIn(f"{key} rules that could {effect}", lead)
                     self.assertIn("matches were not checked", lead)
                     run = run_home(home, *args, cwd=project)
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     overview, details = run.stdout.split("## Claude Code findings", 1)
                     self.assertIn(lead, overview)
                     self.assertIn(lead, details)
 
                     selected = run_home(home, *args, "--config", str(user), "--config", str(shared),
                                         "--format", "json", cwd=project)
-                    self.assertEqual((selected.returncode, selected.stderr), (2, INCOMPLETE))
+                    self.assertEqual((selected.returncode, selected.stderr), (2, closing_line(selected.stdout)))
                     independent, = json.loads(selected.stdout)["risks"]
                     self.assertNotIn(f"{key} rules", independent["explanation"])
 
@@ -133,7 +133,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                         values.insert(3, valid_rule)
                     shared.write_text(json.dumps({"permissions": {kind: values}}))
                     run = run_home(home, *args, "--format", "json", cwd=project)
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     report = json.loads(run.stdout)
                     risk, = report["risks"]
                     gaps = [f"settings-2: Rule {n} in permissions.{kind} must be written as text."
@@ -150,7 +150,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertCountEqual(report["inspection_gaps"], gaps)
                     self.assertNotIn("private-competitor", run.stdout)
                     markdown = run_home(home, *args, cwd=project)
-                    self.assertEqual((markdown.returncode, markdown.stderr), (2, INCOMPLETE))
+                    self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
                     self.assertNotIn("private-competitor", markdown.stdout)
                     overview, details = markdown.stdout.split("## Claude Code findings", 1)
                     self.assertIn(risk["explanation"], overview)

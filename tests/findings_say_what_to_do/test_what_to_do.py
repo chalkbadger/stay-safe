@@ -3,7 +3,7 @@ import re
 import subprocess
 
 from stay_safe.report import inspect, render
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import FIRST, NOTE_LABEL, SECOND, ConfigCase, ROOT, run_checkout, finding_items, section
 
 BACKING = {
@@ -329,7 +329,7 @@ class WhatToDoTests(ConfigCase):
 
     def run_cli(self, *args, env=None):
         run = run_checkout(ROOT, *args, cwd=self.root, env=env)
-        self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
+        self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run
 
     def findings(self, *args, env=None):

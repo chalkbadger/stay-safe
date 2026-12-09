@@ -12,7 +12,7 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. Account data, managed settings and plugin contents are outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
 For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
 
@@ -105,11 +105,52 @@ you actually installed instead.
 
 ## Other ways to run
 
-Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent. If you have uv installed, you can run the published release from any project:
+Keep your terminal in the project you want to scan. Append `--agent codex` or `--agent claude` to select one agent.
+
+### From PyPI
+
+The published package needs Python 3.9 or newer. Use the first of these routes that you have.
+
+On an older Python, pip, pipx and a virtual environment don't say that your Python is too old. They end with:
+
+```text
+ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.2 (from versions: none)
+ERROR: No matching distribution found for stay-safe==0.3.2
+```
+
+If `python3 --version` reports a version before 3.9, [select or install a newer Python](#python-setup), or use the `uvx` command below, which downloads its own Python.
+
+With uv, run the release without installing it:
 
 ```sh
 uvx --python 3.11 stay-safe@0.3.2
 ```
+
+With pipx, install it once, then run `stay-safe` from your project:
+
+```sh
+pipx install stay-safe==0.3.2
+```
+
+Otherwise, install it into its own virtual environment, then run it from your project:
+
+```sh
+python3 -m venv "$HOME/.stay-safe" &&
+  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.2
+"$HOME/.stay-safe/bin/stay-safe"
+```
+
+On Debian and Ubuntu, if `python3 -m venv` says `ensurepip is not available`, install the package it names, then run the commands again.
+
+Plain `pip install stay-safe` stops with `error: externally-managed-environment` on Ubuntu 24.04, Debian 12 and later, Alpine, Arch, and Homebrew's Python on macOS. The error protects the Python your system uses, and nothing is installed. Use one of the routes above instead of `--break-system-packages` or `sudo pip`. macOS has no `pip` command until you install one, so these instructions use `python3 -m pip`.
+
+If your shell says `stay-safe: command not found` or `stay-safe: not found` after an install, the folder holding the command isn't on your `PATH`, the list of folders your shell searches. After pipx, run `pipx ensurepath`, then open a new terminal. After a pip install outside a virtual environment, run the command by its full path:
+
+```sh
+"$(python3 -m site --user-base)/bin/stay-safe"
+```
+
+You can instead add the folder pip names in its `not on PATH` warning to your `PATH`. Don't run `python3 -m stay_safe` from your project: Python looks in that folder first, so a `stay_safe` folder there would run in place of the scanner.
 
 ### Tagged release
 
@@ -158,7 +199,8 @@ project’s `.codex` directory, name the project you use with Codex:
 python3 -m stay_safe --workspace /path/to/project --config /path/to/config.toml
 ```
 
-You can also use `--workspace DIR` with the usual Codex settings discovery. The option supplies a
+You can also use `--workspace DIR` with the usual Codex settings discovery. Without `--agent`, you
+then always get a Codex report, even if stay-safe finds only Claude Code settings. The option supplies a
 directory for comparison. It does not select any additional configuration files. Use a direct
 path to the project. stay-safe compares each file's absolute and home-relative roots after applying
 Codex's path normalization. A home-relative root needs an absolute `HOME`. If it is missing or
@@ -272,8 +314,10 @@ Python 3.9, 3.10, 3.11, and the latest stable 3.x; Windows is untested.
 
 ## Exit status
 
-Exit status `0` means the supported fields in the selected files were inspected;
-it is not a safety score. Status `2` means the report names inspection gaps (listed under Not checked), or the arguments were invalid and no report was produced.
+- `0`: the report was printed and every setting stay-safe supports in the files it read was inspected. It is not a safety score: the report can still list findings.
+- `2`: the report was printed and names things in your setup that were not checked. The last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In every format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.
+- `1`: no report was printed, for example because the arguments were invalid, Python is too old, or `--check-env` ran outside an interactive terminal. Read the error on stderr, not the output.
+
 See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
 for what accompanies a report with gaps.
 

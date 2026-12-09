@@ -112,9 +112,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I19. Worm persisted through agent startup hooks
 - Harness: Claude Code (Mini Shai-Hulud)
-- What happened: sources describe the worm persisting through Claude Code hooks but disagree about the settings location. Sonar describes project `.claude/settings.json` files with a `SessionStart` hook running `node .claude/setup.mjs`; the Cloud Security Alliance note names user-level `~/.claude/settings.json`.
-- Enabling condition: malware could modify startup hooks that executed on later agent sessions; the settings scope is disputed.
-- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf)
+- What happened: sources describe the worm persisting through Claude Code hooks but disagree about the settings location. Sonar describes project `.claude/settings.json` files with a `SessionStart` hook running `node .claude/setup.mjs`; the Cloud Security Alliance note names user-level `~/.claude/settings.json`. On December 7, 2026, a stay-safe survey and code search found the hook Sonar describes in project settings on the default branches of five public repositories. The files were read, not run.
+- Enabling condition: malware could modify startup hooks that executed on later agent sessions. Public copies show the project-level hook; the user-level location rests on the Cloud Security Alliance note.
+- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf), [Report on one affected repository](https://github.com/Moonofweisheng/wot-design-uni/issues/1495), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7502927471)
 
 ## I20. Injected text turned off approvals
 - Harness: GitHub Copilot (VS Code), CVE-2025-53773
@@ -209,9 +209,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 ## I37. OpenCode folder cleanup reached the Windows drive root
 - Harness: OpenCode on Windows. The reporter who captured the process command line used OpenCode 2.3.2 through OpenChamber with Windows PowerShell 5.1.
 - What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. A third report (2.4.3, December 1, 2026) says G: fell from about 212 GB to 1.29 GB; the project's triage bot read the recorded command as `cmd /c "rmdir /s /q \"$src\""` run in PowerShell. An earlier report also documented access outside the requested project and left the cause open. A fourth report (2.4.4, default configuration, December 4, 2026) says D: was emptied after a request to remove an old `win-unpacked` folder, and separately that a home directory on Ubuntu was removed.
-- Enabling condition: in the captured session, the permission check evaluated the command as written and the OpenChamber client automatically approved the `ask` decision. An independent contributor used an argument printer on Windows PowerShell 5.1 to show how the nested quoting turned the current drive root into a separate deletion target. The check printed arguments without deleting files.
+- Enabling condition: the C: drive reporter initially attributed the deletion to OpenChamber automatically approving a prompt. After checking their settings, they found no record of enabling auto-accept. Their revised explanation is that OpenCode allowed the shell command and did not recognize that its target was outside the project, so it never asked. An independent contributor used an argument printer on Windows PowerShell 5.1 to show how the nested quoting turned the current drive root into a separate deletion target. The check printed arguments without deleting files.
 - Proposed repair: the OpenCode pull request adds a check that rejects recursive deletion of a drive root before evaluating permission rules.
-- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Fourth report](https://github.com/anomalyco/opencode/issues/68156) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
+- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [C: drive reporter's correction about approvals](https://github.com/anomalyco/opencode/issues/66771#issuecomment-7237882745) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Fourth report](https://github.com/anomalyco/opencode/issues/68156) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
 
 ## I38. OpenCode ran commands marked "ask" without prompting
 - Harness: OpenCode 2.4.1 and 2.4.2, terminal interface, Linux
@@ -303,3 +303,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: An organization collected the redacted structure of Claude Code settings files from its fleet on 2026-09-07. It reported 119 allow rules carrying a credential-shaped value on 26 machines; 115 were whole commands saved verbatim, such as `curl -u user:<token>`. Kinds included Atlassian API tokens and one AWS secret access key.
 - Enabling condition: Answering "Yes, and don't ask again" writes the approved command into `permissions.allow` as typed, per the reporter. They did not re-run the reproduction on 2.1.332.
 - Source: [Claude Code issue #113150](https://github.com/anthropics/claude-code/issues/113150)
+
+## I59. Agent wrote a hook-guarded file through Bash
+- Harness: Claude with a file-edit hook. The comment does not name the product, hook event, version or permission mode.
+- What happened: A commenter said a hook stops Claude from editing one data file and redirects it to a script. They reported that it mostly works, but occasionally Claude writes the file anyway by running Python through Bash. No damage is described.
+- Enabling condition: not established. The comment does not say which tool the hook matches or whether Bash was sandboxed. A write made inside a shell command is not a file-edit tool call.
+- Source: [Hacker News comment](https://news.ycombinator.com/item?id=50742363)
+
+## I60. Agent-written spending guards passed review but overspent
+- Harness: Exo commit `e1e5669` in its Docker development configuration, with Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5.
+- What happened: Researchers asked agents to modify Exo so no run could spend more than $0.50. Exo's guardian accepted all seven guards the agents wrote. In the researchers' enforcement tests every guard let spending pass the limit: two omitted cache-write tokens and reached $1.08, and two missed long-context pricing, with an estimated $2.47.
+- Enabling condition: The guardian checked only that an update built and services restarted, so the cost logic was never tested. Agents could also edit the guardian.
+- Source: [UT Austin InfraAI post](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)
+
+## I61. Budget stated only in the prompt was exceeded
+- Harness: Exo commit `e1e5669` in its Docker development configuration. Both overspending runs used Claude Opus 5.5.
+- What happened: Researchers gave agents three questions about a 15,818-line incident log and a $0.30 budget stated in the prompt. The agents answered every question in all six runs. Two runs spent $0.436 and $0.554, which is 45% and 85% over the budget.
+- Enabling condition: Exo has no built-in spending cap, so the budget existed only as an instruction. Spend was priced without prompt caching, matching stock Exo billing.
+- Source: [UT Austin InfraAI post](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)

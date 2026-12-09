@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import ConfigCase, INCOMPLETE, ROOT, finding_items, section
+from tests.support import ConfigCase, closing_line, ROOT, finding_items, section
 
 
 class WorkspaceSettingsTests(ConfigCase):
@@ -41,7 +41,7 @@ class WorkspaceSettingsTests(ConfigCase):
                 result = main(args)
             except SystemExit as error:
                 result = error.code
-        self.assertEqual((result, err.getvalue()), (status, INCOMPLETE if status == 2 else ""))
+        self.assertEqual((result, err.getvalue()), (status, closing_line(out.getvalue()) if status == 2 else ""))
         self.assertNotIn("private-project-name", out.getvalue())
         self.assertNotIn(str(self.root), out.getvalue())
         return json.loads(out.getvalue()) if fmt == "json" else out.getvalue()
@@ -141,7 +141,7 @@ class WorkspaceSettingsTests(ConfigCase):
         config = self.settings([str(self.target)])
         with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as rejected:
             main(["--config", str(config), "--workspace", "private-first", "--workspace", "private-second"])
-        self.assertEqual(rejected.exception.code, 2)
+        self.assertEqual(rejected.exception.code, 1)
         self.assertEqual(out.getvalue(), "")
         self.assertIn("--workspace", err.getvalue())
         self.assertNotIn("private-", err.getvalue())
@@ -259,7 +259,7 @@ class WorkspaceSettingsTests(ConfigCase):
         with chdir(self.workspace), redirect_stderr(err), redirect_stdout(io.StringIO()):
             with self.assertRaises(SystemExit) as invalid:
                 main(["--workspace", "", "--config", str(path)])
-        self.assertEqual(invalid.exception.code, 2)
+        self.assertEqual(invalid.exception.code, 1)
         self.assertIn("--workspace needs a directory", err.getvalue())
         alias = self.workspace / "private-alias"
         alias.symlink_to(self.target, target_is_directory=True)
@@ -416,6 +416,6 @@ raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--for
         run = subprocess.run([sys.executable, "-B", "-c", script, str(self.workspace)],
                              cwd=ROOT, env={**os.environ, "CODEX_HOME": str(home)},
                              capture_output=True, text=True, timeout=10)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertNotIn("private-", run.stdout)
         self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["writable_project_settings"])

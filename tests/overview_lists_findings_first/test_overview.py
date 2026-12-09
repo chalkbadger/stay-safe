@@ -8,7 +8,7 @@ from stay_safe.report import inspect, render
 from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
 from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
-from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
+from tests.support import closing_line, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
 GROUP_2 = "**Network access, credentials, and connected tools**"
 GROUP_3 = "**Something else has to be tampered with first**"
@@ -264,16 +264,18 @@ class OverviewTests(OverviewCase):
             '[mcp_servers.github]\ncommand = "seed-command"\n', encoding="utf-8")
         (home / ".codex" / "rules" / "default.rules").write_text("# no saved approvals yet\n", encoding="utf-8")
         runs = [run_home(home, "--format", name, cwd=self.root) for name in ("json", "markdown")]
-        self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, INCOMPLETE)] * 2)
+        self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, closing_line(run.stdout)) for run in runs])
         report = json.loads(runs[0].stdout)
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]),
                          ["configured_program", "configured_program", "self_described_tools"])
         self.assertEqual(len(report["inspection_gaps"]), 2)
-        self.assertEqual(overview(runs[1].stdout)[:5], [
+        self.assertEqual(overview(runs[1].stdout)[:6], [
             "3 findings, 2 things not checked.",
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
             "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
             "in Codex.",
+            "`~/.codex/config.toml` has 7 top-level settings: stay-safe interpreted 5, lists 1 under Not checked "
+            "and doesn't recognize 1.",
             "stay-safe found 3 risky settings. 2 matter only if something else is tampered with first. "
             "1 rests on Codex's source code alone.",
             "2 parts of your setup could not be verified because they are missing from those files or outside what "
@@ -366,7 +368,7 @@ class UnchangedTests(ConfigCase):
                                        cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
                         for name in ("json", "markdown")]
                 self.assertEqual([(run.returncode, run.stderr) for run in runs],
-                                 [(status, INCOMPLETE if status else "")] * 2)
+                                 [(status, closing_line(run.stdout) if status else "") for run in runs])
                 report = json.loads(runs[0].stdout)
                 self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                                  [("commands_without_prompts", "config-1:approval_policy"),
