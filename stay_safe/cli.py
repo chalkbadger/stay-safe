@@ -8,7 +8,7 @@ from . import claude_report
 from .codex import codex_home_override
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
-from .report import inspect, render_all
+from .report import count, inspect, render_all, report_problems
 from .repo_locations import selected_files
 from .save import NAME, save
 from .provenance import INSTALLED
@@ -35,7 +35,7 @@ class Parser(argparse.ArgumentParser):
         super().exit(status, message)
 
     def error(self, message):
-        self.exit(2, "Invalid arguments. Use --help.\n")
+        self.exit(1, "Invalid arguments. Use --help.\n")
 
 
 def user_home():
@@ -291,6 +291,14 @@ def claude_project(home):
     return folder / "settings.json", has_local, None
 
 
+def has_mcp_json():
+    try:
+        Path(".mcp.json").lstat()
+    except OSError:
+        return False
+    return True
+
+
 def claude_run(home, label, status, path, local_gaps, project_gap, required):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
@@ -326,14 +334,17 @@ def discover_runs(args, agents):
     root_gap = repository_local_gap(local_gaps)
     if root_gap:
         local_gaps.append(root_gap)
+    has_mcp = has_mcp_json()
+    if has_mcp:
+        local_gaps.append(claude_report.MCP_JSON_GAP)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = path is not None or has_local or root_gap in claude_report.GIT_LOCAL_GAPS
+        found_project = path is not None or has_local or has_mcp or root_gap in claude_report.GIT_LOCAL_GAPS
         include_claude = status != "missing" or configured or found_project or project_gap is not None
         include_codex = True
-        if (status == "directory" or found_project) and not codex_home_override():
+        if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
             include_codex = codex is not None and directory_status(codex) != "missing"
     runs = [codex_run(args)] if include_codex else []
@@ -354,7 +365,7 @@ CREDENTIAL_SERVICES = {
 def check_environment_names():
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.stderr.write("Run --check-env in an interactive terminal so you can choose who sees the names.\n")
-        return 2
+        return 1
     matches = sorted(name for name in os.environ if name in CREDENTIAL_SERVICES)
     print("We checked this command’s environment for variable names commonly used to store API keys and tokens.")
     if not matches:
@@ -405,30 +416,30 @@ def main(argv=None):
     args, extra = parser.parse_known_args(argv)
     if args.check_env:
         if argv != ["--check-env"]:
-            parser.exit(2, "Use --check-env on its own for a private check.\n")
+            parser.exit(1, "Use --check-env on its own for a private check.\n")
         return check_environment_names()
     if args.save and len(extra) == 1 and not extra[0].startswith("-"):
-        parser.exit(2, f"--save takes no path. It saves {NAME} in {SAVE_FOLDER}.\n")
+        parser.exit(1, f"--save takes no path. It saves {NAME} in {SAVE_FOLDER}.\n")
     if extra:
         parser.error("Unexpected arguments.")
     if args.workspace and len(args.workspace) > 1:
-        parser.exit(2, "Select only one directory with --workspace.\n")
+        parser.exit(1, "Select only one directory with --workspace.\n")
     args.workspace = args.workspace[0] if args.workspace else None
     if args.workspace == "":
-        parser.exit(2, "--workspace needs a directory. Use --help.\n")
+        parser.exit(1, "--workspace needs a directory. Use --help.\n")
     if args.rules and len(args.rules) != 1:
         parser.error("Only one rules file may be selected.")
     if args.save and args.format in ("json", "sarif"):
-        parser.exit(2, f"--save can't be combined with --format {args.format}. Use --help.\n")
+        parser.exit(1, f"--save can't be combined with --format {args.format}. Use --help.\n")
     if args.sarif_repo_locations and args.format != "sarif":
-        parser.exit(2, "--sarif-repo-locations needs --format sarif.\n")
+        parser.exit(1, "--sarif-repo-locations needs --format sarif.\n")
     agents = list(dict.fromkeys(args.agent or []))
     if args.config and len(agents) > 1:
-        parser.exit(2, "--config needs one --agent: choose codex or claude.\n")
+        parser.exit(1, "--config needs one --agent: choose codex or claude.\n")
     if args.workspace is not None and agents == ["claude"]:
-        parser.exit(2, "--workspace checks Codex settings only.\n")
+        parser.exit(1, "--workspace checks Codex settings only.\n")
     if args.rules and "claude" in agents:
-        parser.exit(2, "--rules reads Codex files only.\n")
+        parser.exit(1, "--rules reads Codex files only.\n")
     if args.config or args.rules:
         paths = [Path(p) for p in args.config or []]
         selected = selected_files(paths) if args.sarif_repo_locations else {}
@@ -453,8 +464,38 @@ def main(argv=None):
         sys.stderr.write("Use --save to save a formatted HTML report.\n")
     if status == 2:
         sys.stdout.flush()
-        sys.stderr.write("Inspection incomplete (exit 2). See the report for what wasn't checked.\n")
+        sys.stderr.write(closing_line(runs, args.format))
     return status
+
+
+def closing_line(runs, format_name):
+    problems, unchecked, places = 0, 0, []
+    for result, _ in runs:
+        found = result["inspection_gaps"]
+        if result["harness"] == claude_report.HARNESS:
+            missed = found
+            heading = f"{claude_report.HARNESS} not checked"
+        else:
+            missed = report_problems(found)[1]
+            heading = "Not checked"
+        if len(missed) < len(found):
+            problems += len(found) - len(missed)
+            places.append("Problems in your config file")
+        if missed:
+            unchecked += len(missed)
+            places.append(heading)
+    parts = []
+    if problems:
+        parts.append(count(problems, "config problem", "config problems"))
+    if unchecked:
+        parts.append(count(unchecked, "thing", "things") + " not checked")
+    if format_name == "json":
+        listed = "inspection_gaps"
+    elif format_name == "sarif":
+        listed = "toolExecutionNotifications"
+    else:
+        listed = ", ".join(places[:-1]) + (" and " if places[:-1] else "") + places[-1]
+    return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
 def codex_run(args, repo_files=None):

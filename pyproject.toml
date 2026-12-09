@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stay-safe"
-version = "0.3.1"
+version = "0.3.2"
 description = "Check Codex and Claude Code settings and saved Codex approvals"
 readme = "README.md"
 requires-python = ">=3.9"

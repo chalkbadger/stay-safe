@@ -118,7 +118,7 @@ class EnvironmentCheckTests(ConfigCase):
         for args, stdin, stdout in cases:
             with self.subTest(args=args, stdin=stdin, stdout=stdout):
                 status, out, err = self.check({"GH_TOKEN": "fixture-value"}, REVEAL + "\n", args, stdin, stdout)
-                self.assertEqual((status, out), (2, ""))
+                self.assertEqual((status, out), (1, ""))
                 self.assertIn("--check-env", err)
                 self.assertNotIn("GH_TOKEN", err)
                 self.assertNotIn("fixture-value", err)

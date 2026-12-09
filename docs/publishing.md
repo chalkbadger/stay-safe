@@ -6,12 +6,10 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
 
 1. Choose the next version. Published versions cannot be uploaded again.
 2. Run `python3 scripts/set_version.py X.Y.Z`. It rewrites the version in
-   `pyproject.toml` and in every install command in the README and `docs/usage.md`.
+   `pyproject.toml` and in the README, the usage guide and the hosted scanner instructions.
    PyPI shows the README from the uploaded package, and it cannot be changed after
    upload, so these change before the build.
-   For the first release with the [cloud quickstart](usage.md#claude-code-cloud), use the release tag in both
-   the message's instructions link and the scanner revision in [those instructions](claude-cloud-prompt.txt).
-   Include both in the version-pin checks and run the published message through
+   For the first release with the [cloud quickstart](usage.md#claude-code-cloud), run the published message through
    [the hosted acceptance cases](https://github.com/chalkbadger/stay-safe/issues/300).
 3. Write `release-notes/vX.Y.Z.md`. Write `RELEASE_COMMIT` wherever the notes name
    or link the source commit; the workflow replaces it with the tagged commit.

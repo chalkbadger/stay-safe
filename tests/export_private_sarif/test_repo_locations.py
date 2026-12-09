@@ -76,7 +76,10 @@ class RepoLocationTests(ConfigCase):
         (home / "config.toml").write_bytes(self.sample.read_bytes())
         (home / "rules" / "default.rules").write_text('prefix_rule(pattern=["PRIVATE_COMMAND"], decision="allow")')
         self.git("add", "--", "home")
-        self.assertFalse(any(self.export("--agent", "codex", env={"CODEX_HOME": str(home)}).values()))
+        self.commit()
+        result, run = self.run_export("--agent", "codex", env={"CODEX_HOME": str(home)})
+        self.assertIn("commands_without_prompts", {item["ruleId"] for item in run["results"]})
+        self.assertNotIn('"physicalLocation"', result.stdout)
         self.assertFalse(any(self.export("--rules", home / "rules" / "default.rules").values()))
 
     def test_symlinks_and_paths_that_leave_the_checkout_keep_locations_private(self):
@@ -322,5 +325,5 @@ class RepoLocationTests(ConfigCase):
 
     def test_location_flag_requires_sarif_before_reading_config(self):
         result = run_checkout(ROOT, "--config", str(self.sample), "--sarif-repo-locations", cwd=self.repo)
-        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
         self.assertIn("--sarif-repo-locations needs --format sarif.", result.stderr)

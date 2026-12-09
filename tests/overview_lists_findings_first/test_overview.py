@@ -8,7 +8,7 @@ from stay_safe.report import inspect, render
 from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
 from tests.support import SELECTOR_GAP
 from tests.support import without_rule_links
-from tests.support import INCOMPLETE, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
+from tests.support import closing_line, REPORT, ROOT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
 GROUP_2 = "**Network access, credentials, and connected tools**"
 GROUP_3 = "**Something else has to be tampered with first**"
@@ -62,21 +62,35 @@ class Targets(HTMLParser):
     def __init__(self, text):
         super().__init__(convert_charrefs=True)
         self.links, self.overview_links, self.ids, self.text, self.tags, self.words = [], [], [], {}, [], []
-        self.current = None
+        self.current = self.link_start = None
+        self.in_list = False
+        self.finding_links = []
         self.feed(text)
         self.close()
 
     def handle_starttag(self, tag, attrs):
         self.tags.append(tag)
         attributes = dict(attrs)
+        if tag == "ol":
+            self.in_list = True
         if "href" in attributes:
             self.links.append(attributes["href"])
             if self.current is None:
                 self.overview_links.append(attributes["href"])
+                if self.in_list:
+                    self.link_start = len(self.words)
         if "id" in attributes:
-            self.current = attributes["id"]
-            self.ids.append(self.current)
-            self.text[self.current] = ""
+            self.ids.append(attributes["id"])
+            if tag in ("h2", "h3"):
+                self.current = attributes["id"]
+                self.text[self.current] = ""
+
+    def handle_endtag(self, tag):
+        if tag == "ol":
+            self.in_list = False
+        if tag == "a" and self.link_start is not None:
+            self.finding_links.append(("".join(self.words[self.link_start:]), self.links[-1]))
+            self.link_start = None
 
     def handle_data(self, data):
         self.words.append(data)
@@ -193,6 +207,31 @@ class OverviewTests(OverviewCase):
                          [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
 
+    def test_saved_overview_links_reach_each_agents_own_finding_details(self):
+        home = agent_home(self.root, codex=SANDBOX_ONLY,
+                          claude=json.dumps({"permissions": {"defaultMode": "default", "allow": ["Bash"]}}))
+        checkout = copy_checkout(self.root / "checkout")
+        run = run_checkout(checkout, "--agent", "codex", "--agent", "claude", "--save",
+                           cwd=self.root, env={"HOME": str(home)})
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        html = (checkout / REPORT).read_text(encoding="utf-8")
+        ids = Targets(html).ids
+        parts = re.split(r"<h1[^>]*>(.*?)</h1>", html, flags=re.S)
+        sections = dict(zip(parts[1::2], parts[2::2]))
+        expected = {
+            "Codex": {SANDBOX_OFF: "config-1:sandbox_mode", MOST_COMMANDS: "config-1:approval_policy"},
+            "Claude Code": {"This file has an allow rule for every Bash command.": "settings-1:permissions.allow.1"},
+        }
+        for agent, settings in expected.items():
+            page = Targets(sections[f"{agent} configuration diagnostic"])
+            self.assertCountEqual([title for title, href in page.finding_links], settings.keys(), agent)
+            for title, href in page.finding_links:
+                with self.subTest(agent=agent, title=title, href=href):
+                    self.assertTrue(href.startswith("#"), href)
+                    target = href[1:]
+                    self.assertEqual(ids.count(target), 1, href)
+                    self.assertIn(f"setting {settings[title]} =", page.text.get(target, ""))
+
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
         network = QUIET.replace("read-only", "workspace-write") + "[sandbox_workspace_write]\nnetwork_access = true\n"
         cases = [
@@ -227,16 +266,18 @@ class OverviewTests(OverviewCase):
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--format", name], cwd=ROOT,
                                env={"HOME": str(home)}, text=True, capture_output=True, timeout=10)
                 for name in ("json", "markdown")]
-        self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, INCOMPLETE)] * 2)
+        self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, closing_line(run.stdout)) for run in runs])
         report = json.loads(runs[0].stdout)
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]),
                          ["configured_program", "configured_program", "self_described_tools"])
         self.assertEqual(len(report["inspection_gaps"]), 2)
-        self.assertEqual(overview(runs[1].stdout)[:5], [
+        self.assertEqual(overview(runs[1].stdout)[:6], [
             "3 findings, 2 things not checked.",
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
             "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
             "in Codex.",
+            "`~/.codex/config.toml` has 7 top-level settings: stay-safe interpreted 5, lists 1 under Not checked "
+            "and doesn't recognize 1.",
             "stay-safe found 3 risky settings. 2 matter only if something else is tampered with first. "
             "1 rests on Codex's source code alone.",
             "2 parts of your setup could not be verified because they are missing from those files or outside what "
@@ -329,7 +370,7 @@ class UnchangedTests(ConfigCase):
                                        cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
                         for name in ("json", "markdown")]
                 self.assertEqual([(run.returncode, run.stderr) for run in runs],
-                                 [(status, INCOMPLETE if status else "")] * 2)
+                                 [(status, closing_line(run.stdout) if status else "") for run in runs])
                 report = json.loads(runs[0].stdout)
                 self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                                  [("commands_without_prompts", "config-1:approval_policy"),

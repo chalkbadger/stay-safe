@@ -31,13 +31,13 @@ def main():
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
                                      timeout=60)
                 started = sorted(p.name for p in Path(path).iterdir() if p.name.startswith("started-"))
-                ok = (run.returncode, run.stdout, run.stderr, started) == (2, "", expected, [])
+                ok = (run.returncode, run.stdout, run.stderr, started) == (1, "", expected, [])
                 failures += not ok
                 print("%s: %s with PATH=<%s>: exit %d, stdout %r, stderr %r, started %r" % (
                     "ok" if ok else "FAIL", " ".join(["python"] + way), "empty" if path == empty else "newer",
                     run.returncode, run.stdout, run.stderr, started))
                 if not ok:
-                    print("  expected: exit 2, stdout '', stderr %r, started []" % expected)
+                    print("  expected: exit 1, stdout '', stderr %r, started []" % expected)
     print("Python %s at %s: %d failure(s)" % (this, sys.executable, failures))
     return 1 if failures else 0
 

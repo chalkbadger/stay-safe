@@ -1,7 +1,7 @@
 import json
 
 from stay_safe.report import inspect
-from tests.support import ConfigCase, INCOMPLETE, ROOT, run_checkout, section
+from tests.support import ConfigCase, closing_line, ROOT, run_checkout, section
 
 
 BASE = 'approval_policy="on-request"\nsandbox_mode="workspace-write"\nshell_environment_policy.inherit="none"\n'
@@ -21,7 +21,7 @@ class McpEnvironmentTests(ConfigCase):
                 self.assertIn(("configured_program", "config-1:mcp_servers.remote_tool"),
                               [(risk["rule"], risk["entry"]) for risk in report["risks"]])
                 self.assertEqual(report["inspection_gaps"], gaps)
-                self.assertEqual((run.returncode, run.stderr), (status, INCOMPLETE if gaps else ""))
+                self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if gaps else ""))
 
     def test_only_the_enabled_named_environment_stdio_server_gets_the_location_gap(self):
         path = self.config(BASE + SERVER + 'environment_id="devbox"\n'

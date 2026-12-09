@@ -1,7 +1,7 @@
 import json
 
 from tests.agent_selection_support import HOOK, LINE, ClaudeHookReportCase
-from tests.support import INCOMPLETE, agent_home, run_home
+from tests.support import closing_line, agent_home, run_home
 
 
 class ProjectAgentSelectionTests(ClaudeHookReportCase):
@@ -27,7 +27,7 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
         empty = self.root / "elsewhere"
         empty.mkdir()
         run = run_home(home, "--format", "json", cwd=empty)
-        self.assertEqual((run.returncode, run.stderr, json.loads(run.stdout)["harness"]), (2, INCOMPLETE, "Codex"))
+        self.assertEqual((run.returncode, run.stderr, json.loads(run.stdout)["harness"]), (2, closing_line(run.stdout), "Codex"))
 
         (self.root / "with-codex").mkdir()
         home = agent_home(self.root / "with-codex", codex='approval_policy = "untrusted"\n')
@@ -36,3 +36,20 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
         (folder / ".claude" / "settings.json").write_text(json.dumps(HOOK), encoding="utf-8")
         reports = json.loads(run_home(home, "--format", "json", cwd=folder).stdout)["reports"]
         self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
+
+    def test_workspace_keeps_the_codex_report_beside_claude_code_settings(self):
+        settings = '{"permissions":{"defaultMode":"default"}}'
+        folder = self.root / "repo"
+        (folder / ".claude").mkdir(parents=True)
+        (folder / ".claude" / "settings.json").write_text(settings, encoding="utf-8")
+        empty = self.root / "empty"
+        empty.mkdir()
+        (self.root / "with-claude").mkdir()
+        for home, cwd in ((agent_home(self.root), folder),
+                          (agent_home(self.root / "with-claude", claude=settings), empty)):
+            with self.subTest(cwd=cwd.name):
+                run = run_home(home, "--workspace", ".", "--format", "json", cwd=cwd)
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                reports = json.loads(run.stdout).get("reports", [])
+                self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
+                self.assertIn("No default Codex configuration file was found.", json.dumps(reports[0]))

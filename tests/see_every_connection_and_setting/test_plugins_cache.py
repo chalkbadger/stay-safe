@@ -5,7 +5,7 @@ import os
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import ConfigCase
 
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
@@ -26,7 +26,7 @@ class PluginsCacheTests(ConfigCase):
         with patch.dict(os.environ, {'HOME': str(self.root), 'CODEX_HOME': str(home)}, clear=True), \
                 redirect_stdout(out), redirect_stderr(err):
             code = main(['--format', 'json', *args])
-        self.assertEqual(err.getvalue(), INCOMPLETE if code == 2 else "")
+        self.assertEqual(err.getvalue(), closing_line(out.getvalue()) if code == 2 else "")
         return code, json.loads(out.getvalue())['inspection_gaps']
 
     def test_version_folder_gives_the_gap_and_exits_2(self):
@@ -81,7 +81,7 @@ class PluginsCacheTests(ConfigCase):
                             patch('os.listdir', denied), redirect_stdout(out), redirect_stderr(err):
                         code = main(['--format', fmt])
                     self.assertEqual(code, 2)
-                    self.assertEqual(err.getvalue(), INCOMPLETE)
+                    self.assertEqual(err.getvalue(), closing_line(out.getvalue()))
                     text = out.getvalue()
                     if fmt == 'json':
                         report = json.loads(text)

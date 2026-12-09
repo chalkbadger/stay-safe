@@ -1,7 +1,7 @@
 import json
 
 from tests.agent_selection_support import HOOK, LINE, ClaudeHookReportCase
-from tests.support import INCOMPLETE, agent_home, run_home
+from tests.support import closing_line, agent_home, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
 START = ("This file's `hooks` setting runs a command hook on your computer: on `SessionStart` (matcher group 1, "
@@ -95,7 +95,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 handlers = [{"type": "command", "command": "seed-hook"}, {"type": kind, "command": "seed-other"}]
                 home, folder = self.case(f"bad-{number}", {}, {"hooks": {"SessionStart": [{"hooks": handlers}]}})
                 run, report = self.run_json(home, folder)
-                self.assertEqual(self.result(run, report), (2, INCOMPLETE, "Claude Code",
+                self.assertEqual(self.result(run, report), (2, closing_line(run.stdout), "Claude Code",
                                                             [("settings-2:hooks", "configured_program")], [INVALID]))
                 self.assertNotIn("seed", run.stdout)
 
@@ -113,14 +113,14 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
     def test_a_project_true_disables_a_user_hook_and_names_unread_overrides(self):
         home, folder = self.case("disable", HOOK, {"disableAllHooks": True})
         run, report = self.run_json(home, folder)
-        self.assertEqual(self.result(run, report), (2, INCOMPLETE, "Claude Code", [], [UNREAD]))
+        self.assertEqual(self.result(run, report), (2, closing_line(run.stdout), "Claude Code", [], [UNREAD]))
         self.assertEqual(self.catalog(report, "hooks"),
                          {"settings-1": ["command withheld", LINE, "turned off by disableAllHooks in settings-2"]})
         self.assertEqual(self.catalog(report, "disableAllHooks"), {"settings-2": ["true"]})
 
         home, folder = self.case("disable-own", {**HOOK, "disableAllHooks": True}, {})
         run, report = self.run_json(home, folder)
-        self.assertEqual(self.result(run, report), (2, INCOMPLETE, "Claude Code", [], [UNREAD]))
+        self.assertEqual(self.result(run, report), (2, closing_line(run.stdout), "Claude Code", [], [UNREAD]))
         self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", LINE, DISABLED]})
         self.assertNotIn("seed", run.stdout)
 
@@ -137,11 +137,38 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         home, folder = self.case("invalid", {**HOOK, "disableAllHooks": True}, {"disableAllHooks": "yes"})
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
-                         (2, INCOMPLETE, "Claude Code", [("settings-1:hooks", "configured_program")], [BAD_FLAG]))
+                         (2, closing_line(run.stdout), "Claude Code", [("settings-1:hooks", "configured_program")], [BAD_FLAG]))
         self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", LINE]})
         self.assertEqual(self.catalog(report, "disableAllHooks"),
                          {"settings-1": ["true", "overridden by settings-2"], "settings-2": ["not true or false"]})
         self.assertNotIn("seed", run.stdout)
+
+    def test_an_invalid_user_flag_under_a_project_true_says_the_hooks_are_off(self):
+        user_gap = BAD_FLAG.replace("settings-2", "settings-1")
+        on = "**Not checked: `disableAllHooks`.** It isn't `true` or `false`, so stay-safe treats your hooks as on."
+        off = ("**Not checked: `disableAllHooks`.** It isn't `true` or `false` in this file. `.claude/settings.json` "
+               "sets it to `true`, so stay-safe treats your hooks as off.")
+        step = "\n\n*What to do:* Set it to `true` or `false`.\n\n*File `~/.claude/settings.json`*"
+        cases = {"true": ({"disableAllHooks": True}, [], [user_gap, UNREAD],
+                          [LINE, "turned off by disableAllHooks in settings-2"], off),
+                 "false": ({"disableAllHooks": False}, [("settings-1:hooks", "configured_program")], [user_gap],
+                           [LINE], on),
+                 "unset": ({}, [("settings-1:hooks", "configured_program")], [user_gap], [LINE], on)}
+        for name, (project, risks, gaps, hooks, lead) in cases.items():
+            with self.subTest(project=name):
+                home, folder = self.case(f"user-invalid-{name}", {**HOOK, "disableAllHooks": "yes"}, project)
+                run, report = self.run_json(home, folder)
+                self.assertEqual(self.result(run, report), (2, closing_line(run.stdout), "Claude Code", risks, gaps))
+                self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", *hooks]})
+                markdown = run_home(home, cwd=folder).stdout
+                self.assertIn(lead + step, markdown)
+                self.assertNotIn(on if lead == off else off, markdown)
+                self.assertNotIn("seed", run.stdout + markdown)
+        home, folder = self.case("project-invalid-user-true", {**HOOK, "disableAllHooks": True},
+                                 {"disableAllHooks": "yes"})
+        markdown = run_home(home, cwd=folder).stdout
+        self.assertIn(on + step.replace("~/.claude/settings.json", ".claude/settings.json"), markdown)
+        self.assertNotIn("treats your hooks as off", markdown)
 
     def test_a_background_pre_tool_use_command_cannot_decide(self):
         line = "PreToolUse: matcher group 1, hook 1"
@@ -255,7 +282,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
 
         (folder / ".claude" / "settings.json").write_text(json.dumps({"disableAllHooks": True}), encoding="utf-8")
         run, report = self.run_json(home, folder)
-        self.assertEqual(self.result(run, report), (2, INCOMPLETE, "Claude Code", [], [UNREAD]))
+        self.assertEqual(self.result(run, report), (2, closing_line(run.stdout), "Claude Code", [], [UNREAD]))
 
     def test_an_exec_form_hook_points_to_its_args(self):
         exec_hook = {"type": "command", "command": "node", "args": ["seed-check.js"]}
@@ -301,7 +328,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
             with self.subTest(case=name):
                 home, folder = self.case(name, user, project_settings)
                 run, report = self.run_json(home, folder)
-                self.assertEqual(self.result(run, report), (status, INCOMPLETE, "Claude Code", [], gaps))
+                self.assertEqual(self.result(run, report), (status, closing_line(run.stdout), "Claude Code", [], gaps))
                 self.assertEqual(self.catalog(report, "hooks.mcp_tool"), {"settings-2": observations})
                 self.assertNotIn("seed", run.stdout)
 
