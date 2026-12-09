@@ -331,20 +331,21 @@ class ClaudeSettingsTests(ConfigCase):
 
     def test_file_tool_allowances_are_named_under_not_checked(self):
         home = agent_home(self.root)
-        rules = ["Read", "Write(private-rule-marker/**)", "Edit"]
-        path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
-        args = ("--agent", "claude", "--config", str(path), "--format")
-        data = run_home(home, *args, "json")
-        rendered = run_home(home, *args, "markdown")
-        for run in (data, rendered):
-            self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
-            self.assertNotIn("private-rule-marker", run.stdout)
-        report = json.loads(data.stdout)
-        self.assertEqual((report["risks"], report["inspection_gaps"]), ([], [
-            "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."]))
-        self.assertIn("**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than "
-                      "`Bash` and `WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.\n\n"
-                      "*What to do:* Review `permissions.allow` yourself.", rendered.stdout)
+        for rule in ("Read", "Write(private-rule-marker/**)", "Edit"):
+            with self.subTest(rule=rule):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
+                args = ("--agent", "claude", "--config", str(path), "--format")
+                data = run_home(home, *args, "json")
+                rendered = run_home(home, *args, "markdown")
+                for run in (data, rendered):
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                    self.assertNotIn("private-rule-marker", run.stdout)
+                report = json.loads(data.stdout)
+                self.assertEqual((report["risks"], report["inspection_gaps"]), ([], [
+                    "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."]))
+                self.assertIn("**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than "
+                              "`Bash` and `WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.\n\n"
+                              "*What to do:* Review `permissions.allow` yourself.", rendered.stdout)
 
     def test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file(self):
         home = agent_home(self.root)
