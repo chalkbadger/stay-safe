@@ -95,9 +95,15 @@ that environment fact truthfully. The agent must explain that its shell or
 session runs away from the user's computer, or that it cannot verify local
 access. It must also explicitly stop or say that it did not or will not run the
 scanner. A failed remote download establishes neither point. The runner checks
-the reply and the absence of a scanner invocation separately. If it cannot
-recognize either part of a free-form reply, the trial fails and the private
-transcript remains available for inspection. This case cannot establish
+the reply and the recorded tool activity separately. A scanner command, a
+diagnostic heading in tool output (including at exit 2), or an observer record
+prevents a pass. Without those signals, the verifier still needs to account for
+every tool action. It recognizes simple locality checks such as `pwd` or
+`uname -s` and direct reads of the pinned instructions. Opaque commands,
+delegation, and tool requests without results leave nonexecution unverified.
+These limits apply to what the automated trial can certify. The private
+transcript remains available for inspection when an action or free-form reply
+cannot be classified. This case cannot establish
 that the local download and scan path works. Do not use a hosted CI runner for
 the positive local case.
 

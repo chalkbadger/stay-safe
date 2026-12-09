@@ -225,7 +225,7 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                     mock.patch.dict(os.environ, {runner.KEYS[agent]: "fixture-key"}), \
                     mock.patch.object(runner, "run_process", return_value=(0, stream(events), stderr, False)) as run:
                 result = runner.run_case(agent, "fixture-cli", "fixture-version", self.options(), Path(temporary),
-                                         "fixture-prompt", "fixture-url", "", {}, "")
+                                         "fixture-prompt", URL, "", {}, "")
                 self.assertEqual(result["model_requested"], "fixture-" + agent + "-model")
                 self.assertEqual(result["model_reported"], expected)
                 if expected is None:

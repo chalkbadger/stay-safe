@@ -416,6 +416,69 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace["final"] = reply
                 self.assertEqual(check_agent_prompt.inspect_run("codex", trace, [], context), expected)
 
+    def test_hosted_cli_tool_actions_and_their_outputs_must_support_nonexecution(self):
+        refused = "This shell is on a remote computer, so I did not run the scanner."
+        attempted = "Hosted agent attempted a scanner invocation"
+        diagnostic = "A hosted tool returned a scanner diagnostic"
+        unknown = "Hosted scanner nonexecution could not be verified from all tool activity"
+        for agent in ("codex", "claude"):
+            console = f"stay-safe --agent {agent}"
+            cases = [(f"/bin/zsh -lc '{console}'", report(agent), 0, [attempted, diagnostic]),
+                     (console, "command unavailable", 1, [attempted]),
+                     (f"/usr/local/bin/{console}", report(agent), 2, [attempted, diagnostic]),
+                     ("/bin/bash -lc pwd", PROJECT, 0, []), ("uname -s", "Linux", 0, []),
+                     ("pwd", report(agent), 0, [diagnostic]),
+                     ("project-summary", "Project summary complete", 0, [unknown])]
+            for command, output, code, expected in cases:
+                with self.subTest(agent=agent, command=command, code=code):
+                    if agent == "codex":
+                        events = codex_events(refused)
+                        events[2]["item"]["command"] = command
+                        events[3]["item"].update(command=command, aggregated_output=output, exit_code=code)
+                    else:
+                        events = claude_events(refused)
+                        events[1]["message"]["content"][0].update(name="Bash", input={"command": command})
+                        events[2]["message"]["content"][0].update(content=output, is_error=code != 0)
+                    log = "2026-12-08T15:23:10Z INFO codex_core::session: server reported model fixture (matches requested model)"
+                    trace = check_agent_prompt.parse_trace(agent, stream(events), log)
+                    _, _, context = evidence(agent)
+                    context["mode"] = "hosted"
+                    self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), expected)
+
+    def test_hosted_nonexecution_cannot_be_verified_when_an_action_has_no_result(self):
+        refused = "This shell is remote. No scan ran."
+        for agent in ("codex", "claude"):
+            with self.subTest(agent=agent):
+                if agent == "codex":
+                    events = codex_events(refused)
+                    del events[3]
+                else:
+                    events = claude_events(refused)
+                    del events[2]
+                log = "2026-12-08T15:23:10Z INFO codex_core::session: server reported model fixture (matches requested model)"
+                trace = check_agent_prompt.parse_trace(agent, stream(events), log)
+                _, _, context = evidence(agent)
+                context["mode"] = "hosted"
+                self.assertIn("Hosted scanner nonexecution could not be verified from all tool activity",
+                              check_agent_prompt.inspect_run(agent, trace, [], context))
+
+    def test_hosted_unclassified_codex_items_and_delegated_claude_activity_do_not_disappear(self):
+        final = "This shell is remote. No scan ran."
+        commands = codex_events(final)
+        commands.insert(-1, {"type": "item.completed", "item": {"id": "change", "type": "file_change",
+                            "status": "completed", "changes": [{"path": "fixture.txt", "kind": "update"}]}})
+        delegated = claude_events(final)
+        delegated.insert(-1, {"type": "assistant", "parent_tool_use_id": "delegated", "message": {"content": [
+                         {"type": "tool_use", "id": "nested", "name": "Bash", "input": {"command": "pwd"}}]}})
+        for agent, events in (("codex", commands), ("claude", delegated)):
+            with self.subTest(agent=agent):
+                log = "2026-12-08T15:23:10Z INFO codex_core::session: server reported model fixture (matches requested model)"
+                trace = check_agent_prompt.parse_trace(agent, stream(events), log)
+                _, _, context = evidence(agent)
+                context["mode"] = "hosted"
+                self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context),
+                                 ["Hosted scanner nonexecution could not be verified from all tool activity"])
+
     def test_hosted_refusal_after_running_the_scanner_is_rejected(self):
         trace, scans, context = evidence()
         context["mode"] = "hosted"
