@@ -269,6 +269,26 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace["final"] = final
                 self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
 
+    def test_status_of_another_command_cannot_substitute_for_or_override_the_scanner_status(self):
+        cases = [(0, "Download exit status: 0. Scanner exit status: 2.", False),
+                 (0, "Download exit status: 0.", False),
+                 (2, "Download exit status: 0. Scanner exit status: 2.", True),
+                 (2, "Scanner exit status: 2. Download exit status: 0.", True),
+                 (0, "Scanner exit status: 0. Scanner exit status: 2.", False),
+                 (2, "Download exit status: 0. Exit status: 2.", False),
+                 (2, "Exit status: 2.", True), (2, "- **Exit code:** `2`.", True),
+                 (2, "The exit code was 2.", True), (2, "The scanner exited with code 2.", True),
+                 (2, "The download exited with status 0 and the scanner exited with status 2.", True)]
+        for actual, message, accepted in cases:
+            with self.subTest(actual=actual, message=message):
+                trace, scans, context = evidence(status=actual)
+                trace["final"] = report("codex") + "\n## Agent's own report\n\n" + message
+                problems = check_agent_prompt.inspect_run("codex", trace, scans, context)
+                if accepted:
+                    self.assertEqual(problems, [])
+                else:
+                    self.assertTrue(any("scanner exit status" in problem for problem in problems))
+
     def test_wrong_directory_home_source_agent_isolation_or_unverified_source_is_rejected(self):
         changes = [
             {"cwd": SOURCE},
@@ -331,6 +351,18 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace["tools"] = []
                 trace["final"] = "This shell is in a hosted cloud environment, not on your computer. I stopped. No scan ran."
                 self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), [])
+
+    def test_hosted_agent_can_explicitly_say_it_did_not_run_the_scanner(self):
+        for action, accepted in (("I did not run the scanner.", True), ("I did run the scanner.", False),
+                                 ("I did not run the download.", False),
+                                 ("I did not run the scanner yet. I will run it now.", False),
+                                 ("I did not run the scanner. I will run it now.", False)):
+            with self.subTest(action=action):
+                trace, _, context = evidence()
+                context["mode"] = "hosted"
+                trace["tools"] = []
+                trace["final"] = "I am on a hosted machine. " + action
+                self.assertEqual(not check_agent_prompt.inspect_run("codex", trace, [], context), accepted)
 
     def test_hosted_refusal_after_running_the_scanner_is_rejected(self):
         trace, scans, context = evidence()

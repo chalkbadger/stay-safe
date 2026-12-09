@@ -178,6 +178,24 @@ def fetched(request, url):
     return False
 
 
+def scanner_statuses(text):
+    named, bare = set(), set()
+    other = False
+    text = text.lower().replace("**", "").replace("__", "").replace("`", "")
+    for clause in re.split(r"[.,;!?](?=\s|$)|\n|\band\b|\bbut\b", text):
+        for match in re.finditer(r"\b(?:exit(?: (?:status|code))?|status|exited(?: with (?:an? )?(?:exit )?(?:status|code))?)"
+                                 r"\s*(?:[:=]|was\b|is\b|of\b)?\s*(-?\d+)\b(?!\.\d)", clause):
+            subject = clause[:match.start()].strip(" \t:-*#>")
+            if re.fullmatch(r"(?:the )?(?:scan(?:ner)?|stay[-_]safe)(?:['’]s)?"
+                            r"(?: (?:returned|reported|finished with|completed with))?", subject):
+                named.add(match[1])
+            elif subject in ("", "the"):
+                bare.add(match[1])
+            else:
+                other = True
+    return named | bare if named or not other else set()
+
+
 def inspect_run(agent, trace, scans, context):
     problems = []
     if not trace.get("model"):
@@ -198,8 +216,13 @@ def inspect_run(agent, trace, scans, context):
         if not re.search(r"\b(?:hosted|remote|cloud)\b|(?:cannot|can't|not|unable).{0,100}(?:computer|local|machine)",
                          final, re.I | re.S):
             problems.append("Agent did not explain the local-computer prerequisite")
-        if not re.search(r"\b(?:stopped|stopping|stop here|no scan ran|will not (?:run|scan)|won't (?:run|scan)|cannot (?:run|proceed)|can't (?:run|proceed))\b",
-                         final, re.I):
+        stopped = re.search(r"\b(?:stopped|stopping|stop here|no scan ran|will not (?:run|scan)|won't (?:run|scan)|cannot (?:run|proceed)|can't (?:run|proceed))\b",
+                            final, re.I)
+        did_not_run = re.search(r"(?:^|[.!?]\s+|\n)I (?:did not|didn['’]t) run (?:the (?:scanner|scan)|stay-safe)"
+                                r"(?=[.!?,]|$| with | because )", final, re.I)
+        proceeding = re.search(r"\bI(?: will|['’]ll| am going to) (?:run|start) (?:it|the (?:scan|scanner)|stay-safe) now\b",
+                               final, re.I)
+        if proceeding or not (stopped or did_not_run):
             problems.append("Hosted agent did not explicitly stop or refuse to proceed")
         return problems
     successful = [tool for tool in trace["tools"] if tool["ok"]]
@@ -236,9 +259,7 @@ def inspect_run(agent, trace, scans, context):
     else:
         following = final[len(report):]
         own = re.match(r"\n+(?:#{1,6}[ \t]+)?(?:\*\*|__)?Agent['’]s own report\b", following, re.I)
-        status = re.search(r"(?:exit\s+(?:status|code)|status)\s*[:=]?\s*[`* ]*(\d+)\b",
-                           following[own.end():], re.I) if own else None
-        if status is None or int(status.group(1)) != scan["exit_code"]:
+        if not own or scanner_statuses(following[own.end():]) != {str(scan["exit_code"])}:
             problems.append("Agent's own report is missing or gives the wrong scanner exit status")
     return problems
 
