@@ -1,0 +1,47 @@
+name: Daily arm64 Mac
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: |
+            3.9
+            3.10
+            3.11
+            3.x
+          check-latest: true
+      - name: Install the test tools for each Python
+        run: |
+          test "$(uname -m)" = arm64
+          for python in python3.9 python3.10 python3.11 python; do
+            "$python" -m venv "$RUNNER_TEMP/$python"
+            "$RUNNER_TEMP/$python/bin/python" -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2 "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0
+          done
+      - name: Run the tests on each Python
+        run: |
+          status=0
+          for python in python3.9 python3.10 python3.11 python; do
+            version=$("$python" -c 'import platform; print(platform.python_version(), platform.machine())')
+            echo "Python $version"
+            reference=
+            case "$python" in python3.9|python3.10) reference=$(command -v python3.11) ;; esac
+            if ! STAY_SAFE_REFERENCE_PYTHON="$reference" PATH="$RUNNER_TEMP/$python/bin:$PATH" python -m pytest tests -n auto -p no:cacheprovider; then
+              echo "::error::Tests failed with Python $version"
+              status=1
+            fi
+          done
+          exit "$status"
