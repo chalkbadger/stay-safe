@@ -22,7 +22,8 @@
 [2](#check_workspace_settings-i-name-my-codex-workspace-and-see-when-my-settings-grant-commands-write-access-to-its-project-settings-directory). Check whether Codex settings let commands write to the project settings directory\
 [3](#check_credential_names-i-can-choose-whether-to-reveal-the-common-credential-names-my-command-received). Choose whether to show credential names a command received\
 [4](#check_header_credentials-before-i-share-my-codex-settings-i-can-check-which-server-headers-need-my-attention). Review server headers before sharing Codex settings\
-[5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits
+[5](#keep_local_settings_local-i-can-tell-whether-git-can-pick-up-my-local-claude-code-settings). Keep local Claude Code settings out of commits\
+[6](#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value). Find saved Codex approvals that may contain credentials
 
 ### Decide what to do next
 
@@ -468,6 +469,17 @@ Tests: [tests/keep_local_settings_local/](../tests/keep_local_settings_local/)
 - When I scan with an invalid Git configuration, I see that stay-safe could not check how Git handles my file. `test_git_status.py::test_malformed_unrelated_git_setting_withholds_both_assurances_until_repaired`
 - When I use a Git setting value that stay-safe cannot interpret, I see that my Git configuration needs checking. `test_git_status.py::test_worktree_config_and_invalid_core_options_do_not_promise_the_wrong_git_status`
 - When I follow the suggested Git checks, I can check this copy without starting my configured filesystem monitor. `test_git_status.py::test_printed_status_checks_run_with_the_configured_filesystem_monitor_disabled`
+
+## [check_saved_credentials] I can find a saved Codex approval that may contain a credential without revealing its value.
+Issue: https://github.com/chalkbadger/stay-safe/issues/79
+Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
+
+- When I read a flagged approval in a complete or incomplete rules file, I see its line and possible credential first, followed by what can override the approval. `test_saved_credentials.py::test_credential_headline_comes_first_and_keeps_qualifications_in_each_report`
+- When I scan saved approvals containing literal credentials beside variable references and an unchecked line, I see the credential warning on the literal value's line. `test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines`
+- When I save a MySQL or curl password option, I see the warning on the line that carries the password value. `test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command`
+- When I scan similarly named options, assignments and headers, I see the saved approvals without a credential warning. `test_saved_credentials.py::test_nearby_words_are_not_treated_as_literal_credentials`
+- When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
+- When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
