@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
@@ -15,7 +19,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-latest]
         python: ['3.9', '3.10', '3.11', '3.x']
-    runs-on: ${{ matrix.os == 'macos-latest' && (matrix.python == '3.11' || matrix.python == '3.x') && 'macos-26-intel' || matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -24,7 +28,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           check-latest: ${{ matrix.python == '3.x' }}
-      - run: python -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2
+      - run: python -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2 "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0
       - name: Set up Python 3.11 for the report comparison
         if: matrix.python == '3.9' || matrix.python == '3.10'
         id: reference
@@ -32,10 +36,18 @@ jobs:
         with:
           python-version: '3.11'
           update-environment: false
-      - run: python check_tests.py
+      - id: pytest
+        run: python -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-${{ matrix.os }}-${{ matrix.python }}.xml"
         env:
           STAY_SAFE_REFERENCE_PYTHON: ${{ steps.reference.outputs.python-path }}
           STAY_SAFE_EVIDENCE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Upload the test report, also when a test failed
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: junit-${{ matrix.os }}-${{ matrix.python }}
+          path: ${{ runner.temp }}/junit-${{ matrix.os }}-${{ matrix.python }}.xml
+          if-no-files-found: error
       - name: Require a real Codex home with an invalid UTF-8 name
         if: runner.os == 'Linux' && matrix.python == '3.11'
         run: |
@@ -49,12 +61,12 @@ jobs:
         run: |
           /usr/bin/python3 -I -B -c 'import sys; print(sys.version); assert sys.version_info[:2] == (3, 9)'
           /usr/bin/python3 -B -m unittest tests.runs_without_a_coding_agent.test_readme.ReadmeTests.test_git_and_zip_quickstarts_report_the_hook_in_my_project
-      - name: Run the local chat request’s uv fallback from a project using the wheel under review
+      - name: Run the usage guide’s uv command from a project using the wheel under review
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.11'
         run: |
           python -m pip install uv
           python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/wheels"
-          command=$(sed -n '/^```text$/,/^```$/p' README.md | grep '^uvx ')
+          command=$(grep '^uvx --python .* stay-safe@' docs/usage.md)
           project="$RUNNER_TEMP/Claude project"
           mkdir -p "$project/.claude" "$RUNNER_TEMP/empty-home"
           echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}' > "$project/.claude/settings.json"
@@ -66,25 +78,47 @@ jobs:
           grep -F 'stay-safe read your Claude Code settings (`.claude/settings.json`)' "$RUNNER_TEMP/quickstart.md"
           grep -F 'hook 1 of matcher group 1 under `hooks.SessionStart`' "$RUNNER_TEMP/quickstart.md"
       - if: matrix.python == '3.11'
-        run: python -m pip install git+https://github.com/chalkbadger/wirth@a606a9d380bd6f7a608b95ab6b758c287ca94a47
-      - if: matrix.python == '3.11'
+        run: python -m pip install git+https://github.com/chalkbadger/wirth@85f75083eabe91e1082557af64118cc9a84cf5da
+      - name: Validate the contract against the commit this pull request is merged onto (chalkbadger/wirth#69)
+        if: matrix.python == '3.11' && github.event_name == 'pull_request'
+        run: wirth validate --base HEAD^1
+      - if: matrix.python == '3.11' && github.event_name != 'pull_request'
         run: wirth validate
+  cited-tests:
+    name: Every cited test ran and passed
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: junit-*
+          path: reports
+          merge-multiple: true
+      - run: python -m pip install git+https://github.com/chalkbadger/wirth@85f75083eabe91e1082557af64118cc9a84cf5da
+      - name: Eight reports arrived, one from each test job
+        run: test "$(ls reports/junit-*.xml | wc -l)" -eq 8
+      - run: wirth check reports/junit-*.xml
   old-python:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.8'
-      - name: Python 3.8 names the command to run and where to share feedback, and exits 2
+      - name: Python 3.8 names the command to run and where to share feedback, and exits 1
         run: python tests/runs_without_a_coding_agent/old_python_check.py
   python-recovery:
     name: Python 3.8 to 3.15 recovery
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - name: Download the source archive for this commit
@@ -127,7 +161,7 @@ jobs:
           set -e
           cat "$RUNNER_TEMP/old.stdout" "$RUNNER_TEMP/old.stderr"
           echo "Old Python exit status: $status"
-          test "$status" = 2
+          test "$status" = 1
           test ! -s "$RUNNER_TEMP/old.stdout"
           grep -F 'stay-safe needs Python 3.9 or newer; this is Python 3.8.' "$RUNNER_TEMP/old.stderr"
           grep -F 'https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup' "$RUNNER_TEMP/old.stderr"

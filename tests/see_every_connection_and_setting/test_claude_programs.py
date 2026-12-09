@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import INCOMPLETE, ConfigCase, agent_home, run_home
+from tests.support import closing_line, ConfigCase, agent_home, run_home
 
 HOOK = {"SessionStart": [{"hooks": [{"type": "command", "command": "seed-hook-command --token sk-seed"}]}]}
 DECIDES = "can approve or change tool calls"
@@ -149,7 +149,7 @@ class ClaudeProgramSettingsTests(ConfigCase):
         with patch.dict(os.environ, {"HOME": str(home)}, clear=True), \
                 patch("stay_safe.cli.os.listdir", listdir), redirect_stdout(output), redirect_stderr(errors):
             status = main(["--agent", "claude", "--format", "json"])
-        self.assertEqual((status, errors.getvalue()), (2, INCOMPLETE))
+        self.assertEqual((status, errors.getvalue()), (2, closing_line(output.getvalue())))
         report = json.loads(output.getvalue())
         self.assertEqual(report["sources_read"], ["settings-1"])
         self.assertEqual(report["inspection_gaps"],

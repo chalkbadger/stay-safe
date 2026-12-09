@@ -66,6 +66,7 @@ class HookField:
 APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
 ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)=(.*)", re.DOTALL)
 CREDENTIAL_NOTE = "may contain a credential"
+COLON_TEXT = "colon: read as text"
 
 
 def stored_value(value):
@@ -341,10 +342,13 @@ class SettingsReader(Reader):
             if spec in ("", "*"):
                 self.add(keys, "allow rule", ["tool: Bash", "broad: every command", *overrides], {"saved_approval": True})
                 return
-            first = re.split(r"[\s:]", spec, maxsplit=1)[0]
+            pattern = spec.removesuffix(":*")
+            first = next(iter(pattern.split()), "")
             observations = ["tool: Bash"]
             if first in PROGRAMS:
                 observations.append(f"program: {first}")
+            if ":*" in pattern:
+                observations.append(COLON_TEXT)
             if approval_credential(spec):
                 observations.append(CREDENTIAL_NOTE)
             self.add(keys, "allow rule", [*observations, *overrides], {"saved_approval": True})

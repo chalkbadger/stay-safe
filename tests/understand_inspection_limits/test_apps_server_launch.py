@@ -1,7 +1,7 @@
 import json
 
 from stay_safe.report import render
-from tests.support import ConfigCase, INCOMPLETE, ROOT, run_checkout, section
+from tests.support import ConfigCase, closing_line, ROOT, run_checkout, section
 
 
 class AppsServerLaunchTests(ConfigCase):
@@ -17,7 +17,7 @@ class AppsServerLaunchTests(ConfigCase):
                 self.assertEqual(risks, {("configured_program", "config-1:mcp_servers.helper"),
                                          ("self_described_tools", "config-1:mcp_servers.helper")})
                 continue
-            self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+            self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
             self.assertEqual(risks, set())
             gap, = report["inspection_gaps"]
             self.assertIn("mcp_servers.codex_apps", gap)

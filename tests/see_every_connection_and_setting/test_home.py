@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from tests.agent_selection_support import POLICY, CodexHomeCase
-from tests.support import INCOMPLETE, ROOT
+from tests.support import closing_line, ROOT
 
 SET_GAP = ('Codex home: CODEX_HOME is set but is missing, not a directory or cannot be checked; '
            'Codex would not start, so no default files were inspected.')
@@ -26,7 +26,7 @@ class CodexHomeTests(CodexHomeCase):
         run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--format', 'json'], cwd=self.work,
                              env={'HOME': str(self.home), 'PYTHONPATH': str(ROOT), **env},
                              text=True, capture_output=True, timeout=10)
-        self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
+        self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run.returncode, json.loads(run.stdout)
 
     def in_process(self, env):

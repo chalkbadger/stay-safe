@@ -448,3 +448,39 @@ class ClaudeAdviceTests(ConfigCase):
              + " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."],
         ])
         self.assertNotIn("seed", run.stdout)
+
+    def test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text(self):
+        home = agent_home(self.root)
+        rules = ["Bash(git:* seed-private-word)", "Bash(git seed-private-word:*)", "Bash(git:seed-private-word)",
+                 "Bash(curl:* seed-private-host:*)"]
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules},
+                                       "sandbox": {"enabled": False}}))
+        args = ("--agent", "claude", "--config", str(path))
+        plain = "This file has an allow rule for matching Bash commands."
+        colon = (plain + " Claude Code reads a `:*` that isn't at the end of a rule as text, so this rule doesn't "
+                 "match the program its first word names.")
+        data = json.loads(run_home(home, *args, "--format", "json").stdout)
+        self.assertEqual(data["inspection_gaps"], [])
+        self.assertEqual([(r["entry"], r["explanation"], r["configured_evidence"]) for r in data["risks"]], [
+            ("settings-1:permissions.allow.1", colon, ["tool: Bash", "colon: read as text"]),
+            ("settings-1:permissions.allow.2", plain, ["tool: Bash", "program: git"]),
+            ("settings-1:permissions.allow.3", plain, ["tool: Bash"]),
+            ("settings-1:permissions.allow.4", colon, ["tool: Bash", "colon: read as text"]),
+        ])
+        run = run_home(home, *args)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        found = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
+        advice = [next(p for p in item.split("\n\n") if p.startswith("*What to do:*")) for item in found]
+        fix = ("*What to do:* If you meant a wildcard, replace that `:*` with a space and `*`, for example "
+               "`Bash(git push *)`. Remove the rule if you don't need it. Your other rules can still allow matching "
+               "commands.")
+        shortcut = ("*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove "
+                    "it to withdraw this allowance. Your other rules can still allow matching commands.")
+        self.assertEqual(advice, [fix, shortcut, shortcut, fix])
+        self.assertIn(f"**{colon}**", found[0])
+        setup = [line for line in run.stdout.splitlines() if line.startswith("- Allow rule")]
+        self.assertEqual(setup, ["- Allow rule 1: `Bash`, Claude Code reads its `:*` as text",
+                                 "- Allow rule 2: `Bash`, starts with `git`",
+                                 "- Allow rule 3: `Bash` (details left out)",
+                                 "- Allow rule 4: `Bash`, Claude Code reads its `:*` as text"])
+        self.assertNotIn("seed-private", run.stdout + json.dumps(data))

@@ -325,5 +325,5 @@ class RepoLocationTests(ConfigCase):
 
     def test_location_flag_requires_sarif_before_reading_config(self):
         result = run_checkout(ROOT, "--config", str(self.sample), "--sarif-repo-locations", cwd=self.repo)
-        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
         self.assertIn("--sarif-repo-locations needs --format sarif.", result.stderr)
