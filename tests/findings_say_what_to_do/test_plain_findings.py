@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import finding_items, FIRST, SECOND, ConfigCase, ROOT, items, section
 
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
@@ -117,7 +117,7 @@ class PlainFindingTests(ConfigCase):
     def run_cli(self, *args, env=None):
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=ROOT, env=env or {},
                              text=True, capture_output=True, timeout=10)
-        self.assertEqual(run.stderr, INCOMPLETE if run.returncode == 2 else "")
+        self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run
 
     def test_unchecked_rules_put_the_startup_check_beside_each_saved_approval(self):

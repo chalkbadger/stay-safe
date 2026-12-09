@@ -1,7 +1,7 @@
 import json
 
 from tests.support import INLINE_OVERRIDE, SELECTOR_GAP, TABLES_GAP
-from tests.support import ConfigCase, INCOMPLETE, copy_checkout, run_checkout, section
+from tests.support import ConfigCase, closing_line, copy_checkout, run_checkout, section
 
 
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
@@ -36,7 +36,7 @@ class ProfileTests(ConfigCase):
                                   "and a name defined here, the matching table stops Codex from loading.", message)
                     self.assertIn("Starting with a name this file doesn’t define does not trigger that conflict.", message)
                 for run in (human, machine):
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     self.assertNotIn("private-name", run.stdout)
                     self.assertNotIn("other-private", run.stdout)
 
@@ -52,7 +52,7 @@ class ProfileTests(ConfigCase):
         self.assertIn("Run stay-safe with `--config` and the path to that file", limits)
         machine = run_checkout(checkout, "--config", str(main), "--config", str(profile),
                                "--format", "json", cwd=self.root)
-        self.assertEqual((machine.returncode, machine.stderr), (2, INCOMPLETE))
+        self.assertEqual((machine.returncode, machine.stderr), (2, closing_line(machine.stdout)))
         report = json.loads(machine.stdout)
         self.assertIn("A separately selected profile file can override the main config.", " ".join(report["scope"]))
         affected = [risk["entry"] for risk in report["risks"] if risk["rule"] == "unrestricted_filesystem"]
@@ -73,7 +73,7 @@ class ProfileTests(ConfigCase):
         self.assertIn("**This file defines a profile but doesn’t select it.**", messages[1])
         self.assertIn("*File `config-2`*", messages[1])
         for run in (human, machine):
-            self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+            self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
 
     def test_selector_does_not_hide_a_malformed_profiles_value(self):
         checkout = copy_checkout(self.root / "checkout")
@@ -91,7 +91,7 @@ class ProfileTests(ConfigCase):
                 self.assertIn("*What to do:* Remove the malformed `profiles` value. If you want to use a profile, "
                               "put its settings in a separate profile file in your Codex folder.", unchecked)
                 for run in (human, machine):
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     self.assertNotIn("private-name", run.stdout)
                     self.assertNotIn("private-value", run.stdout)
         both = str(self.config(BASE + 'profile="private-name"\n[profiles.private-name]\n', "both.toml"))
@@ -115,4 +115,4 @@ class ProfileTests(ConfigCase):
                     self.assertIn(expected, message)
                     self.assertIn("gnores this setting in project configuration", message)
                     self.assertNotIn("undisclosed", run.stdout)
-                    self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))

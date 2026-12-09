@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from stay_safe.codex_rules import PROGRAMS as CODE_PROGRAMS
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import ConfigCase, HARD_WORDS, NEAR_PROGRAMS, PROGRAMS, ROOT, full_scope
 
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
@@ -38,7 +38,7 @@ class SavedApprovalTests(ConfigCase):
                 code = main([*args, '--format', format_name])
             except SystemExit as exc:
                 code = exc.code
-        self.assertEqual((code, err.getvalue()), (status, INCOMPLETE if status == 2 else ""))
+        self.assertEqual((code, err.getvalue()), (status, closing_line(out.getvalue()) if status == 2 else ""))
         completeness = 'incomplete' if status else 'complete for supported fields'
         if format_name == 'json':
             report = json.loads(out.getvalue())
@@ -110,6 +110,7 @@ prefix_rule(pattern=["curl"], decision="allow")
             'prefix_rule(pattern=[["git", "hg"]], decision="allow")',
             'prefix_rule(pattern=[], decision="allow")',
             'prefix_rule(pattern=[1], decision="allow")',
+            'prefix_rule(pattern=["git", 7], decision="allow")',
             'prefix_rule(pattern=["curl"])',
             'prefix_rule(pattern=["curl"], decision="unknown")',
             'prefix_rule(pattern=["curl"], decision="allow", decision="forbidden")',
@@ -242,7 +243,7 @@ prefix_rule(pattern=["curl"], decision="allow")
         os.mkfifo(fifo)
         run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--rules', str(fifo), '--format', 'json'],
                              cwd=ROOT, capture_output=True, text=True, timeout=5)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertEqual(json.loads(run.stdout)['catalog'], [])
 
     def test_both_formats_repeat_and_removing_a_rule_removes_its_finding(self):

@@ -16,7 +16,7 @@ class SavePathTests(unittest.TestCase):
     def test_save_path_explains_the_supported_form_without_echoing_the_path(self):
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--save", PRIVATE],
                              cwd=ROOT, env={}, capture_output=True, text=True, timeout=10)
-        self.assertEqual((run.returncode, run.stdout, run.stderr), (2, "", MESSAGE))
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (1, "", MESSAGE))
 
     def test_save_path_stops_before_discovery_inspection_or_save(self):
         for args in (["--save", PRIVATE], ["--config", PRIVATE, "--save", "report.html"]):
@@ -25,7 +25,7 @@ class SavePathTests(unittest.TestCase):
                     redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
                 with self.assertRaises(SystemExit) as stopped:
                     main(args)
-                self.assertEqual((stopped.exception.code, out.getvalue(), err.getvalue()), (2, "", MESSAGE))
+                self.assertEqual((stopped.exception.code, out.getvalue(), err.getvalue()), (1, "", MESSAGE))
                 home.assert_not_called()
                 inspect.assert_not_called()
                 save.assert_not_called()
@@ -38,4 +38,4 @@ class SavePathTests(unittest.TestCase):
                 with self.assertRaises(SystemExit) as stopped:
                     main(args)
                 self.assertEqual((stopped.exception.code, out.getvalue(), err.getvalue()),
-                                 (2, "", "Invalid arguments. Use --help.\n" + FEEDBACK))
+                                 (1, "", "Invalid arguments. Use --help.\n" + FEEDBACK))

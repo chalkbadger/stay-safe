@@ -1,5 +1,8 @@
+from concurrent.futures import ThreadPoolExecutor
 import argparse
 from pathlib import Path
+import os
+import re
 import subprocess
 import sys
 
@@ -24,8 +27,22 @@ def main():
         for marker in sorted(missing):
             print(f'Missing package marker: {marker}', file=sys.stderr)
         return 1
-    return subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'],
-                          cwd=root).returncode
+    modules = sorted((p for p in tests.rglob('test*.py') if p.is_file()), key=lambda p: -p.stat().st_size)
+
+    def run(path):
+        name = '.'.join(path.relative_to(root).with_suffix('').parts)
+        return subprocess.run([sys.executable, '-m', 'unittest', '-v', name], cwd=root,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    failed = ran = 0
+    with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+        for result in pool.map(run, modules):
+            print(result.stdout, end='', flush=True)
+            count = re.search(r'^Ran (\d+) test', result.stdout, re.M)
+            ran += int(count[1]) if count else 0
+            failed += result.returncode != 0
+    print(f'Ran {ran} tests in {len(modules)} modules; {failed} failed')
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':

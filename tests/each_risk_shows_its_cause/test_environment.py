@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from stay_safe.report import inspect, render
 from tests.support import without_rule_links
-from tests.support import INCOMPLETE
+from tests.support import closing_line
 from tests.support import ConfigCase, ROOT, finding_items
 
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
@@ -162,7 +162,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                     run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(path),
                                           '--format', format_name], cwd=ROOT, text=True,
                                          capture_output=True, timeout=10)
-                    self.assertEqual((run.returncode, run.stderr), (status, INCOMPLETE if status == 2 else ""))
+                    self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status == 2 else ""))
                     if format_name == 'json':
                         self.assertIn(EXPLANATION, run.stdout)
                         report = json.loads(run.stdout)
