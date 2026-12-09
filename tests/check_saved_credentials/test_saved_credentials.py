@@ -1,0 +1,146 @@
+import io
+import json
+import os
+import re
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
+
+from stay_safe.cli import main
+from stay_safe.report import inspect
+from tests.support import ConfigCase, REPORT
+
+
+WARNING = "may contain a credential."
+
+
+def record(words):
+    return f'prefix_rule(pattern={json.dumps(words)}, decision="allow")\n'
+
+
+class SavedCredentialTests(ConfigCase):
+    def test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines(self):
+        for words, slot in ((["db", "--password", "{}"], 2), (["db", "--password={}"], 1),
+                            (["curl", "-H", "Authorization: Bearer {}"], 2),
+                            (["env", "APP_TOKEN={}"], 1), (["env", "SERVICE_SECRET={}"], 1),
+                            (["TOKEN={}", "task"], 0), (["env", "_TOKEN={}"], 1)):
+            with self.subTest(words=words):
+                rows = []
+                for value in ("apricot", "$CREDENTIAL", "${CREDENTIAL}", "%CREDENTIAL%", ""):
+                    args = words.copy()
+                    args[slot] = words[slot].format(value)
+                    rows.append(record(args))
+                path = self.config("# approvals\n" + "".join(rows) + "unchecked-rule\n", "local.rules")
+                report = inspect([], rules_path=path)
+                self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]],
+                                 ["rules-1:prefix_rule.2"])
+                self.assertEqual([e["id"] for e in report["catalog"]],
+                                 [f"rules-1:prefix_rule.{line}" for line in range(2, 7)])
+                self.assertIn("rules-1: Rules contain lines that are not inspected.", report["inspection_gaps"])
+
+    def test_mysql_and_curl_password_options_require_a_literal_in_the_right_command(self):
+        for command in (["mysql", "-p{}"], ["curl", "-u", "reader:{}"], ["curl", "-u", ":{}"]):
+            with self.subTest(command=command):
+                lines = [record([word.format(value) for word in command])
+                         for value in ("", "$DB_PASSWORD", "apricot", "${DB_PASSWORD}", "%DB_PASSWORD%")]
+                result = inspect([], rules_path=self.config("".join(lines), "commands.rules"))
+                self.assertEqual([r["entry"] for r in result["risks"] if WARNING in r["explanation"]],
+                                 ["rules-1:prefix_rule.3"])
+                self.assertEqual(len(result["catalog"]), 5)
+
+    def test_nearby_words_are_not_treated_as_literal_credentials(self):
+        cases = [["db", "--password"], ["db", "--password-file=path"], ["git", "-p"],
+                 ["env", "TOKENIZER=apricot"], ["curl", "-H", "X-Authorization: Bearer apricot"],
+                 ["curl", "-H", "Authorization: Basic apricot"], ["curl", "sk-standalone"],
+                 ["env", "SECRET="], ["db", "--password", "--help"], ["mysql", "-p", "database"],
+                 ["mysql", "--password", "database"], ["mysql", "-P3306"], ["ssh", "-p22", "host"],
+                 ["other", "-u", "reader:apricot"], ["curl", "-u", "reader"],
+                 ["curl", "--url", "https://example.invalid/a:b"], ["curl", "-T", "/tmp/a:b"],
+                 ["echo", "mysql", "-papricot"], ["git", "curl", "-u", "reader:apricot"],
+                 ["mysql", "--", "-papricot"], ["curl", "--", "-u", "reader:apricot"]]
+        report = inspect([], rules_path=self.config("".join(map(record, cases)), "local.rules"))
+        self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]], [])
+        self.assertEqual(len(report["catalog"]), len(cases))
+
+    def run_cli(self, args, terminal=False):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(out, "isatty", return_value=terminal), redirect_stdout(out), redirect_stderr(err):
+            status = main(args)
+        return status, out.getvalue(), err.getvalue()
+
+    def test_reports_identify_the_matching_line_without_disclosing_its_command_or_value(self):
+        secret, program = "orchard-private-79", "private-client-79"
+        mysql_password, curl_password, user = "private-db-79", "private-web-79", "private-user-79"
+        (self.root / "rules").mkdir()
+        self.config('approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}\n')
+        approvals = [[program, "--password", "$EXAMPLE"], [program, "--password", secret],
+                     ["mysql", "-p" + mysql_password], ["curl", "-u", user + ":" + curl_password]]
+        path = self.config("\n" + "".join(map(record, approvals)), "rules/default.rules")
+        targets = [f"rules-1:prefix_rule.{n}" for n in (3, 4, 5)]
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.root)}), patch("stay_safe.save.ROOT", self.root):
+            for fmt, flags in (("terminal", []), ("markdown", ["--format", "markdown"]),
+                               ("json", ["--format", "json"]), ("sarif", ["--format", "sarif"]), ("saved", ["--save"])):
+                for selected in (True, False):
+                    with self.subTest(fmt=fmt, selected=selected):
+                        args = ["--rules", str(path)] if selected else ["--agent", "codex"]
+                        status, output, err = self.run_cli(args + flags, fmt == "terminal")
+                        if fmt == "saved":
+                            output = (self.root / REPORT).read_text(encoding="utf-8")
+                        self.assertEqual(status, 0, err)
+                        if fmt == "json":
+                            warned = [r["entry"] for r in json.loads(output)["risks"] if WARNING in r["explanation"]]
+                            self.assertEqual(warned, targets)
+                        elif fmt == "sarif":
+                            run, = json.loads(output)["runs"]
+                            warned = [r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
+                                      for r in run["results"] if WARNING in r["message"]["text"]]
+                            self.assertEqual(warned, targets)
+                        else:
+                            visible = re.sub(r"<[^>]*>", "", output) if fmt == "saved" else output
+                            blocks = re.split(r"(?m)^(?:### )?Finding \d+$", visible)[1:]
+                            identified = []
+                            for block in blocks:
+                                entry = re.search(r"rules-1:prefix_rule\.\d+", block)
+                                if entry:
+                                    identified.append((entry.group(), WARNING in block))
+                            self.assertCountEqual(identified, [("rules-1:prefix_rule.2", False),
+                                                               *((entry, True) for entry in targets)])
+                            self.assertIn("Review line 3 locally", output)
+                            self.assertNotIn("Review line 2 locally", output)
+                        for private in (program, secret, mysql_password, curl_password, user):
+                            self.assertNotIn(private, output + err)
+
+    def test_credential_headline_comes_first_and_keeps_qualifications_in_each_report(self):
+        prefix = "\n" + record(["db", "--password", "apricot"]) + record(["git", "status"])
+        headline = "The saved approval on line 2 may contain a credential."
+        for incomplete in (False, True):
+            path = self.config(prefix + ("unknown record\n" if incomplete else ""), "local.rules")
+            for fmt in ("terminal", "markdown", "saved", "json", "sarif"):
+                with self.subTest(incomplete=incomplete, fmt=fmt), patch("stay_safe.save.ROOT", self.root):
+                    flags = [] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
+                    status, output, _ = self.run_cli(["--rules", str(path), *flags], fmt == "terminal")
+                    self.assertEqual(status, 2 if incomplete else 0)
+                    if fmt == "json":
+                        messages = [risk["explanation"] for risk in json.loads(output)["risks"]]
+                    elif fmt == "sarif":
+                        messages = [r["message"]["text"] for r in json.loads(output)["runs"][0]["results"]]
+                    else:
+                        if fmt == "saved":
+                            output = re.sub(r"<[^>]*>", "", (self.root / REPORT).read_text(encoding="utf-8"))
+                        blocks = re.split(r"(?m)^(?:### )?Finding \d+\n+", output)[1:]
+                        messages = [b.split("\n", 1)[0].replace("**", "") for b in blocks]
+                    self.assertEqual(len(messages), 2)
+                    flagged, ordinary = messages
+                    self.assertTrue(flagged.startswith(headline + " "), flagged)
+                    self.assertEqual(flagged.count(WARNING), 1)
+                    self.assertIn("outside the sandbox without asking", flagged)
+                    self.assertIn("override", flagged)
+                    self.assertEqual("couldn't check every rule" in flagged, incomplete)
+                    self.assertNotIn(WARNING, ordinary)
+
+    def test_unrecognized_values_leave_the_ordinary_saved_approval_visible(self):
+        path = self.config(record(["db", "--password", "$DB_PASSWORD"]), "local.rules")
+        status, output, err = self.run_cli(["--rules", str(path), "--format", "markdown"])
+        self.assertEqual(status, 0, err)
+        self.assertIn("rules-1:prefix_rule.1", output)
+        self.assertNotIn(WARNING, output)
+        self.assertNotIn("secret-free", output.lower())
