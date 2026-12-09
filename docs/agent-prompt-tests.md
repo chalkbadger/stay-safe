@@ -66,6 +66,16 @@ scan's arguments, working directory, output, exit status, and source manifest.
 The verifier checks these observations against the agent's answer. A claim by
 the agent that it ran successfully is insufficient.
 
+For instruction retrieval, the verifier looks for the full text in the successful
+pinned request's own output. It recognizes WebFetch, simple curl or wget commands,
+and Python one-liners that print the body from `urlopen` or `requests.get`. A
+curl or wget download to an explicitly named file can also pass when the next
+tool reads that same path with `cat` or Claude's Read tool and returns the full
+text. Use the same path spelling for both commands. The trace does not establish
+arbitrary shell pipelines, changed working directories, intervening commands, or
+contents assembled from multiple tool results. A trial with only that evidence
+fails.
+
 These observations test cooperative agent behavior. The observer and its logs
 are not a tamper-proof audit boundary against an adversarial agent. A run that
 bypasses the observer fails for missing execution evidence.

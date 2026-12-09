@@ -258,7 +258,7 @@ class AgentPromptRuntimeTests(unittest.TestCase):
 
     def test_webfetch_must_retrieve_the_pinned_url_not_mention_it_in_its_prompt(self):
         request = "WebFetch " + json.dumps({"url": "https://example.invalid", "prompt": "Read " + URL})
-        self.assertFalse(runner.fetched(request, URL))
+        self.assertIsNone(runner.fetch_output(request, URL))
 
     def test_credential_output_fails_the_trial_and_is_redacted_from_private_results(self):
         with tempfile.TemporaryDirectory() as temporary:

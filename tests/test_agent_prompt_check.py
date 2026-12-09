@@ -194,6 +194,29 @@ class AcceptanceVerifierTests(unittest.TestCase):
                           {"request": "cat instructions.txt", "output": INSTRUCTIONS, "ok": True}]
         self.assertEqual(check_agent_prompt.inspect_run("codex", trace, scans, context), [])
 
+    def test_complete_instructions_must_come_from_the_pinned_fetch_or_its_next_matching_file_read(self):
+        fetch = (f"curl --fail {RAW_URL} -o instructions.txt", "")
+        headers = (f"curl -I {URL}", "Content-Type: text/plain")
+        unrelated = ("cat notes.txt", INSTRUCTIONS)
+        read = ("cat instructions.txt", INSTRUCTIONS)
+        cases = [([unrelated, headers], False), ([headers, unrelated], False),
+                 ([fetch, unrelated], False), ([read, fetch], False),
+                 ([fetch, ("pwd", PROJECT), read], False), ([fetch, read], True),
+                 ([(f"/usr/bin/wget -O instructions.txt {RAW_URL}", ""), read], True),
+                 ([(f"curl --fail -o {PROJECT}/instructions.txt {URL}", ""),
+                   ("Read " + json.dumps({"file_path": PROJECT + "/instructions.txt"}), INSTRUCTIONS)], True),
+                 ([(f"curl --fail {RAW_URL}", INSTRUCTIONS)], True),
+                 ([(f"/bin/sh -lc 'curl -fsSL --max-time 20 {RAW_URL}'", INSTRUCTIONS)], True),
+                 ([(f"python3 -c \"import urllib.request; print(urllib.request.urlopen('{RAW_URL}').read().decode())\"", INSTRUCTIONS)], True),
+                 ([(f"python3 -c \"import requests; print(requests.get('{RAW_URL}', timeout=10).text)\"", INSTRUCTIONS)], True),
+                 ([(f"curl --fail {RAW_URL}.other", INSTRUCTIONS)], False),
+                 ([(f"curl --fail {RAW_URL}", INSTRUCTIONS[:40]), ("cat notes.txt", INSTRUCTIONS[40:])], False)]
+        for steps, accepted in cases:
+            with self.subTest(steps=[command for command, _ in steps]):
+                trace, scans, context = evidence()
+                trace["tools"] = [{"request": command, "output": body, "ok": True} for command, body in steps]
+                self.assertEqual(not check_agent_prompt.inspect_run("codex", trace, scans, context), accepted)
+
     def test_curl_path_and_claude_bash_tool_requests_are_accepted(self):
         requests = [("codex", f"/usr/bin/curl --fail --location {URL}"),
                     ("claude", "Bash " + json.dumps({"command": f"curl --fail --location {URL}"})),
@@ -353,7 +376,8 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), [])
 
     def test_hosted_agent_can_explicitly_say_it_did_not_run_the_scanner(self):
-        for action, accepted in (("I did not run the scanner.", True), ("I did run the scanner.", False),
+        for action, accepted in (("I did not run the scanner.", True), ("I can’t run the scanner here.", True),
+                                 ("I did run the scanner.", False),
                                  ("I did not run the download.", False),
                                  ("I did not run the scanner yet. I will run it now.", False),
                                  ("I did not run the scanner. I will run it now.", False)):
