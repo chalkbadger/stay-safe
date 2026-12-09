@@ -2,7 +2,7 @@
 
 **Discover: what can your agent do without asking you?**
 
-stay-safe reads your agent settings and explains what to keep or change. Starting with Claude Code and Codex.
+stay-safe reads your agent settings and explains what to keep or change. Starting with Claude Code and Codex. It doesn’t run your tools or change your settings. [Install it in a terminal](#install-from-pypi).
 
 ## Example finding
 
@@ -34,7 +34,9 @@ https://github.com/chalkbadger/stay-safe/blob/9284d8b2655d89579b069517008510461e
 
 <a name="get-the-scanner-through-a-github-connection"></a>
 
-[Download help](docs/usage.md#if-the-agent-cannot-download) · [Pinned release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
+**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip) and reply in the same chat with its full path. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
+
+Exit `0` means the scan ran and read every setting it supports in your files. Exit `2` means the scan ran and the report lists what it couldn’t check. Exit `1` means no report was printed; read the error. See [exit status](docs/usage.md#exit-status).
 
 ## Install from PyPI
 
@@ -61,8 +63,6 @@ python3 -I -B "$HOME/Downloads/stay-safe-0.3.2/stay_safe"
 [Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
 
 </details>
-
-A report with exit `2` means the scan ran and lists what it couldn’t check.
 
 ## For agent builders
 

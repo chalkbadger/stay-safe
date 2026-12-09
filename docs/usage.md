@@ -314,8 +314,10 @@ Python 3.9, 3.10, 3.11, and the latest stable 3.x; Windows is untested.
 
 ## Exit status
 
-Exit status `0` means the supported fields in the selected files were inspected;
-it is not a safety score. Status `2` means the report names inspection gaps (listed under Not checked), or the arguments were invalid and no report was produced.
+- `0`: the report was printed and every setting stay-safe supports in the files it read was inspected. It is not a safety score: the report can still list findings.
+- `2`: the report was printed and names things in your setup that were not checked. The last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In every format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.
+- `1`: no report was printed, for example because the arguments were invalid, Python is too old, or `--check-env` ran outside an interactive terminal. Read the error on stderr, not the output.
+
 See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
 for what accompanies a report with gaps.
 

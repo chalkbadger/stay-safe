@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import INCOMPLETE, ROOT, ConfigCase, agent_home, run_home
+from tests.support import closing_line, ROOT, ConfigCase, agent_home, run_home
 
 SERVERS = '{"mcpServers":{"demo":{"command":"demo-server"}}}'
 
@@ -25,7 +25,7 @@ class McpJsonTests(ConfigCase):
 
         (self.project / ".mcp.json").write_text(SERVERS, encoding="utf-8")
         run = run_home(home, "--agent", "claude", cwd=self.project)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertIn("0 findings, 1 thing not checked", run.stdout)
         notice = run.stdout.split("## Claude Code not checked")[1].split("## Claude Code setup")[0]
         self.assertIn("**Not checked: `.mcp.json`.** This file can make Claude Code start programs or connect to "
@@ -52,7 +52,7 @@ raise SystemExit(main(["--format", "json"]))
         run = subprocess.run([sys.executable, "-B", "-c", script], cwd=self.project,
                              env={"HOME": str(home), "PYTHONPATH": str(ROOT)},
                              capture_output=True, text=True, timeout=10)
-        self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
         self.assertEqual(report["harness"], "Claude Code")
         self.assertEqual((report["catalog"], report["sources_read"]), ([], []))

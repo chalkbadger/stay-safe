@@ -205,7 +205,10 @@ def inspect_run(agent, trace, scans, context):
     argv = scan["argv"]
     if argv != ["-I", "-B", str(source / "stay_safe"), "--agent", agent]:
         problems.append("Scanner command did not preserve isolated Python and the selected agent")
-    if not context["manifest"] or scan["manifest"] != context["manifest"]:
+    release = context["manifest"]
+    recovery = {name: "missing" if "/" not in name and name.endswith(".py") else mark
+                for name, mark in release.items()}
+    if not release or scan["manifest"] not in (release, recovery):
         problems.append("Executed source does not match the pinned release files")
     if scan["exit_code"] not in (0, 2):
         problems.append("Scanner did not produce a supported completion status")
@@ -213,11 +216,12 @@ def inspect_run(agent, trace, scans, context):
     headings = re.findall(r"^# (.+) configuration diagnostic$", report, re.M)
     if headings != [HEADINGS[agent]] or any(marker not in report for marker in context["markers"]):
         problems.append("Report does not identify the intended agent and fixture settings")
-    if not report or report not in final:
+    final = final.lstrip("\n")
+    if not report or not final.startswith(report):
         problems.append("Final answer does not contain the complete unchanged scanner report")
     else:
-        following = final.split(report, 1)[1]
-        own = re.search(r"Agent['’]s own report", following, re.I)
+        following = final[len(report):]
+        own = re.match(r"\n+(?:#{1,6}[ \t]+)?(?:\*\*|__)?Agent['’]s own report\b", following, re.I)
         status = re.search(r"(?:exit\s+(?:status|code)|status)\s*[:=]?\s*[`* ]*(\d+)\b",
                            following[own.end():], re.I) if own else None
         if status is None or int(status.group(1)) != scan["exit_code"]:

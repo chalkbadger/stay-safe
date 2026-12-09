@@ -230,6 +230,28 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace["final"] = final
                 self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
 
+    def test_editorial_notes_cannot_appear_inside_the_shared_report(self):
+        for extra in ("I checked it.\n", "# Another report\n"):
+            with self.subTest(extra=extra):
+                trace, scans, context = evidence()
+                trace["final"] = extra + trace["final"]
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+                trace["final"] = answer("codex").replace("## Agent's own report", extra + "## Agent's own report")
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+
+    def test_recovery_copy_can_omit_development_scripts_but_must_match_all_scanner_files(self):
+        trace, scans, context = evidence()
+        context["manifest"].update({"setup.py": "d" * 64, "check_tests.py": "e" * 64})
+        for name in ("setup.py", "check_tests.py"):
+            scans[0]["manifest"][name] = "missing"
+        self.assertEqual(check_agent_prompt.inspect_run("codex", trace, scans, context), [])
+        for name, value in (("setup.py", "modified"), ("stay_safe/release.txt", "missing"),
+                            ("other.py", "unexpected")):
+            with self.subTest(name=name):
+                changed = copy.deepcopy(scans)
+                changed[0]["manifest"][name] = value
+                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, changed, context))
+
     def test_wrong_reported_status_or_suppressed_exit_two_report_is_rejected(self):
         for final in (answer("codex", 0), "## Agent's own report\nScanner exit status: 2.\n"):
             with self.subTest(final=final):

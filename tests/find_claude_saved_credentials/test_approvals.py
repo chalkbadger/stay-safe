@@ -7,7 +7,7 @@ from stay_safe.claude_report import inspect
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import ConfigCase, INCOMPLETE, REPORT, agent_home, copy_checkout, run_checkout, run_home
+from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_checkout, run_home
 
 
 VALUE = "ordinary-synthetic-value"
@@ -107,7 +107,7 @@ class ClaudeSavedCredentials(ConfigCase):
             return run_home(home, "--agent", "claude", *args, "--format", "json", cwd=folder.parent)
 
         discovery = scan()
-        self.assertEqual((discovery.returncode, discovery.stderr), (2, INCOMPLETE))
+        self.assertEqual((discovery.returncode, discovery.stderr), (2, closing_line(discovery.stdout)))
         report = json.loads(discovery.stdout)
         self.assertTrue(any("settings.local.json" in g and "not inspected" in g for g in report["inspection_gaps"]))
         self.assertEqual(warned(report), [LOCATION + "1", "settings-2:permissions.allow.1"])

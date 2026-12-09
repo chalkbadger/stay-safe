@@ -3,7 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import ConfigCase, INCOMPLETE, REPORT, copy_checkout, run_checkout
+from tests.support import ConfigCase, closing_line, REPORT, copy_checkout, run_checkout
 
 
 class HeaderPrivacyTests(ConfigCase):
@@ -15,7 +15,7 @@ class HeaderPrivacyTests(ConfigCase):
         for flags in (("--format", "json"), ("--format", "sarif"), ("--save",)):
             with self.subTest(flags=flags):
                 run = run_checkout(checkout, *args, *flags, cwd=checkout)
-                self.assertEqual((run.returncode, run.stderr), (2, INCOMPLETE))
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                 outputs = [run.stdout]
                 if flags == ("--save",):
                     outputs.append((checkout / REPORT).read_text(encoding="utf-8"))

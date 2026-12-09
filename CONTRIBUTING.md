@@ -53,6 +53,15 @@ development virtual environment. Before the first run, install the build tools
 with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2`.
 This checks test-folder package markers before running unittest discovery.
 
+The hosted checks run the same tests on each platform with
+`python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`,
+after `python3 -m pip install "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0`.
+A final job runs
+[`wirth check`](https://github.com/chalkbadger/wirth/blob/main/docs/usage.md#check-cited-test-results)
+on every platform's report. To run it locally on the report that command writes,
+use `wirth check report.xml` from the repository root. One platform's report can
+fail it for a test that runs only on another platform.
+
 ### Testing the first run
 
 Run `python3 -m unittest tests.runs_without_a_coding_agent.test_readme` for the
