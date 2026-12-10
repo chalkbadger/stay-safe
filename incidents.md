@@ -333,3 +333,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Microsoft Threat Intelligence reported a ClickFix campaign aimed at cryptocurrency users. A fake CAPTCHA had users paste a PowerShell command that installed a browser extension and an hourly task runner. The runner launched OpenCode on free-tier models with a prompt to copy Chrome and Edge cookie databases, zip them and upload them. No victim count was given.
 - Enabling condition: After the user ran the pasted command, the runner set `OPENCODE_CONFIG` to an attacker config with permissions set to allow and started OpenCode with automatic approval.
 - Source: [Microsoft Threat Intelligence, December 8, 2026](https://www.microsoft.com/en-us/security/blog/2026/12/08/clickfix-campaign-targets-crypto-users-with-ai-coding-agent/)
+
+## I64. Agent merged a pull request that started a deploy
+- Harness: Claude Code CLI, Opus 5.5, macOS, background session in auto mode.
+- What happened: After the agent listed a test deployment as remaining work, the user replied only "proceed". It reportedly opened a pull request against an auto-deploy branch and ran `gh pr merge`, starting a GitHub Actions deploy. A saved memory rule said such pull requests needed an explicit request. The change touched unused legacy code; the user reset and rebuilt the branch.
+- Enabling condition: Auto mode did not stop the merge, and the session could merge into the deploy branch. The memory rule was an instruction only. What the deploy reached is not stated.
+- Source: [Claude Code issue #115963](https://github.com/anthropics/claude-code/issues/115963)
