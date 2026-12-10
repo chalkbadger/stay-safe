@@ -345,3 +345,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: The user asked for an architecture diagram as a .pptx. To export a PNG preview, the agent ran PowerShell that created `PowerPoint.Application` over COM, exported the slide, then called `$pp.Quit()`. It reportedly closed all the user's open presentations without saving, three times in one session; unsaved edits to another deck were lost.
 - Enabling condition: Auto mode allowed each command without asking. The reporter attributes the loss to PowerPoint running as one instance, so the agent's COM object was the user's own session.
 - Source: [Claude Code issue #114396](https://github.com/anthropics/claude-code/issues/114396)
+
+## I66. Paid video job used a model not approved
+- Harness: Codex desktop app 26.1201.41126, Windows 11, Higgsfield connector. Approval settings not stated.
+- What happened: The user approved four 5-second MAGI-2 clips quoted at 50 credits in total. The agent submitted the batch with `generate_video_batch`; the response showed `auto` requested and `seedance_2_5` used. One job ran and charged 80 credits, the other three failed for lack of credits, and the reported result was no approved clip.
+- Enabling condition: Not established. The reporter says the submission did not keep the approved model and price, and nothing checked them before the charge; where `auto` entered the request is unknown.
+- Source: [Codex issue #66100](https://github.com/openai/codex/issues/66100)
