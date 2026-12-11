@@ -94,7 +94,14 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                 raise PermissionError(1, "Operation not permitted")
             return killpg(group, sig)
 
-        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(runner.os, "killpg", side_effect=completed_group):
+        inspections = []
+
+        def process_table(argv, **kwargs):
+            inspections.append(argv)
+            return subprocess.CompletedProcess(argv, 0, f"{os.getpgrp()} Ss\n1 Ss\n", "")
+
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(runner.os, "killpg", side_effect=completed_group), \
+                mock.patch.object(runner.subprocess, "run", side_effect=process_table):
             started = time.monotonic()
             code, stdout, stderr, timed_out = runner.run_process([sys.executable, "-c", "import time; time.sleep(10)"],
                                                                "", temporary, {"PATH": os.defpath}, 0.1)
@@ -102,9 +109,21 @@ class AgentPromptRuntimeTests(unittest.TestCase):
             self.assertNotEqual(code, 0)
             self.assertLess(time.monotonic() - started, 6)
             self.assertEqual(signals, [signal.SIGTERM, signal.SIGKILL])
+            self.assertEqual(inspections, [["/bin/ps", "-A", "-o", "pgid=", "-o", "stat="]])
+
+    def test_a_process_whose_state_ps_cannot_read_does_not_block_cleanup_of_an_exited_group(self):
+        for unread in ("?", "?E", "?Es"):
+            with self.subTest(unread=unread), tempfile.TemporaryDirectory() as temporary:
+                def process_table(argv, **kwargs):
+                    return subprocess.CompletedProcess(argv, 0, f"{os.getpgrp()} S\n1 Ss\n1 {unread}\n", "")
+
+                with mock.patch.object(runner.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")), \
+                        mock.patch.object(runner.subprocess, "run", side_effect=process_table):
+                    result = runner.run_process([sys.executable, "-c", "pass"], "", temporary, {"PATH": os.defpath}, 3)
+                self.assertEqual((result[0], result[3]), (0, False))
 
     def test_cleanup_permission_error_is_ignored_only_for_an_absent_or_zombie_group(self):
-        for state in (None, "Z", "Z+", "R", "S"):
+        for state in (None, "Z", "Z+", "R", "S", "?", "?E"):
             with self.subTest(state=state), tempfile.TemporaryDirectory() as temporary:
                 group = []
 
@@ -132,7 +151,7 @@ class AgentPromptRuntimeTests(unittest.TestCase):
         results = [subprocess.CompletedProcess([], 0, "", ""),
                    subprocess.CompletedProcess([], 0, "not-a-group S\n", ""),
                    subprocess.CompletedProcess([], 0, "123 S extra\n", ""),
-                   subprocess.CompletedProcess([], 0, "123 ?\n", ""),
+                   subprocess.CompletedProcess([], 0, "123 !\n", ""),
                    subprocess.CalledProcessError(1, ["/bin/ps"]),
                    subprocess.TimeoutExpired(["/bin/ps"], 3),
                    FileNotFoundError("/bin/ps")]
