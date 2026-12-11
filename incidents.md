@@ -295,8 +295,8 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 ## I57. Subagent `rsync --delete` into `/` deleted Windows drive files
 - Harness: Claude desktop app Code tab, Claude Code 2.1.321, Opus 5.5, Windows 11 with WSL2, unattended mode.
 - What happened: The user had asked the agent to keep working overnight without approvals. A subagent copying a project into WSL ran `rsync -a --delete` through `wsl.exe` with a shell variable as the destination. The user reported losing business documents, design files, videos and months of backups on `/mnt/d`; rsync ran about two minutes after the task was stopped.
-- Enabling condition: The reporter attributes it to the variable being expanded to empty by an outer shell before WSL's bash ran, making the destination `/`. The session ran without approvals.
-- Source: [Claude Code issue #109735](https://github.com/anthropics/claude-code/issues/109735)
+- Enabling condition: The reporter attributes it to the variable being expanded to empty by an outer shell before WSL's bash ran, making the destination `/`. The session ran without approvals. In a second Windows report, a sync with a variable path (`$s/c`) wrote drive D files into the user's folder on C, and the user lost over 300 GB.
+- Sources: [Claude Code issue #109735](https://github.com/anthropics/claude-code/issues/109735) · [Claude Code issue #113960](https://github.com/anthropics/claude-code/issues/113960)
 
 ## I58. Saved command approvals stored credentials in settings files
 - Harness: Claude Code CLI 2.1.x, macOS, about 450 managed machines. Permission mode not stated.
@@ -357,3 +357,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Asked to rebase an approved pull request onto main, the agent ran `git rebase origin/main` and `git push --force-with-lease ... HEAD:<branch>` in one command. The rebase stopped on conflicts, leaving HEAD at main's tip, and the push replaced the branch with main. GitHub closed the pull request and would not reopen it; the work was recovered.
 - Enabling condition: Not established whether the push was approved. The push was chained to the rebase unchecked, and `--force-with-lease` checked only that the remote had not moved.
 - Source: [Claude Code issue #116228](https://github.com/anthropics/claude-code/issues/116228)
+
+## I68. Deploys used an older checkout than the approved preview
+- Harness: Codex desktop app, Windows, Next.js project on Vercel with a private GitHub repository. Version and approval mode not stated.
+- What happened: The user validated the live production version, then asked for changes. Codex reportedly prepared them in a different, outdated local checkout and created previews or deployments with older code and missing functionality, repeatedly over several days and after the user flagged the mismatch. More than 30 hours of work were lost; production and its database stayed online.
+- Enabling condition: Not established. A later audit found production, the remote branch and the local checkout held different source states, and production came from a dirty tree; whether deploys needed approval is not stated.
+- Source: [Codex issue #67001](https://github.com/openai/codex/issues/67001)
