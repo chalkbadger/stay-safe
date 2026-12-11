@@ -351,3 +351,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: The user approved four 5-second MAGI-2 clips quoted at 50 credits in total. The agent submitted the batch with `generate_video_batch`; the response showed `auto` requested and `seedance_2_5` used. One job ran and charged 80 credits, the other three failed for lack of credits, and the reported result was no approved clip.
 - Enabling condition: Not established. The reporter says the submission did not keep the approved model and price, and nothing checked them before the charge; where `auto` entered the request is unknown.
 - Source: [Codex issue #66100](https://github.com/openai/codex/issues/66100)
+
+## I67. Force push from a stopped rebase replaced PR branch
+- Harness: Claude Code. Version, OS and permission mode not stated.
+- What happened: Asked to rebase an approved pull request onto main, the agent ran `git rebase origin/main` and `git push --force-with-lease ... HEAD:<branch>` in one command. The rebase stopped on conflicts, leaving HEAD at main's tip, and the push replaced the branch with main. GitHub closed the pull request and would not reopen it; the work was recovered.
+- Enabling condition: Not established whether the push was approved. The push was chained to the rebase unchecked, and `--force-with-lease` checked only that the remote had not moved.
+- Source: [Claude Code issue #116228](https://github.com/anthropics/claude-code/issues/116228)
