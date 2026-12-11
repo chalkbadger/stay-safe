@@ -94,7 +94,12 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                 raise PermissionError(1, "Operation not permitted")
             return killpg(group, sig)
 
-        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(runner.os, "killpg", side_effect=completed_group):
+        def process_table(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, f"{os.getpgrp()} S\n", "")
+
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(runner.os, "killpg", side_effect=completed_group), \
+                mock.patch.object(runner.subprocess, "run", side_effect=process_table):
             started = time.monotonic()
             code, stdout, stderr, timed_out = runner.run_process([sys.executable, "-c", "import time; time.sleep(10)"],
                                                                "", temporary, {"PATH": os.defpath}, 0.1)
