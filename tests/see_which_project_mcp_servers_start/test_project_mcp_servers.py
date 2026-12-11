@@ -86,7 +86,7 @@ class ProjectMcpServerTests(ConfigCase):
         for name in ("files", "remote"):
             notes = self.server(report, name)["observations"]
             self.assertIn("an interactive session asks first", notes)
-            self.assertIn("`claude -p` starts it without asking", notes)
+            self.assertIn("claude -p starts it without asking", notes)
 
     def test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings(self):
         cases = (("project", {}, {"enableAllProjectMcpServers": True}, PROJECT_APPROVAL),
@@ -123,8 +123,8 @@ class ProjectMcpServerTests(ConfigCase):
                 _, report = self.report(home, folder)
                 self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.other"])
                 notes = self.server(report, "files")["observations"]
-                self.assertIn(f"rejected by `disabledMcpjsonServers` in `{file}`", notes)
-                self.assertNotIn("`claude -p` starts it without asking", notes)
+                self.assertIn(f"rejected by disabledMcpjsonServers in {file}", notes)
+                self.assertNotIn("claude -p starts it without asking", notes)
                 shown = self.scan(home, folder).stdout
                 self.assertIn(f"- MCP server `files`: stdio, starts `npx`, rejected by `disabledMcpjsonServers` in "
                               f"`{file}`", shown)

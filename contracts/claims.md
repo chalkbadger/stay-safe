@@ -30,7 +30,8 @@
 [10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin\
 [11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project\
 [12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-an-install-folder-inside-the-claude-code-plugins-cache). Check which plugin install folder stay-safe accepts\
-[13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds
+[13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds\
+[14](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first
 
 ### Decide what to do next
 
@@ -93,9 +94,7 @@ Tests: [tests/check_every_installed_agent/](../tests/check_every_installed_agent
 - A valid UTF-8 override selects the original Unix directory even when Python uses an ASCII filesystem codec. `test_codex_home_selection.py::test_valid_utf8_override_keeps_its_original_filesystem_path`
 - Given Windows environment strings, the home lookup selects the default for an unpaired surrogate and the named directory for a valid pair. `test_codex_home_selection.py::test_windows_home_lookup_accepts_paired_surrogates_and_ignores_unpaired_ones`
 - When I let stay-safe choose the agent in a project whose only agent settings file is `.claude/settings.local.json`, I get a Claude Code report saying that file was not inspected. `test_agents.py::test_default_run_names_a_project_local_only_file_without_opening_it`
-- When I add `.mcp.json` to a Claude Code project whose scan exited 0 with nothing left to check, I see one thing not checked and exit status 2. `test_mcp_json.py::test_mcp_json_turns_a_clean_project_scan_into_one_thing_not_checked`
-- When I read the `.mcp.json` notice, I see that `claude -p` can start programs or connect to servers without asking, even in a folder I never trusted, and what to check in the file. `test_mcp_json.py::test_mcp_json_turns_a_clean_project_scan_into_one_thing_not_checked`
-- When I let stay-safe choose the agent in a project whose only agent settings file is `.mcp.json`, I get a Claude Code report naming the file, and stay-safe never opens it. `test_mcp_json.py::test_default_run_names_an_mcp_json_only_project_without_opening_the_file`
+- When I let stay-safe choose the agent in a project whose only agent settings file is `.mcp.json`, I get a Claude Code report that lists the file's server. `test_mcp_json.py::test_default_run_lists_the_server_of_an_mcp_json_only_project`
 - When I scan from a Git subfolder on macOS or Linux and both it and the repository root contain `.claude/settings.local.json`, I see both copies listed as unread. `test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies`
 - When I scan a linked Git worktree on macOS or Linux and its main checkout contains `.claude/settings.local.json`, I see that the file was left unread. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
 - When I view the warning about the main checkout in the terminal, Markdown, JSON, SARIF or the saved report, I see "main checkout" in place of my private folder names. `test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately`
@@ -640,6 +639,24 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I turn on two plugins, I see a gap for each that says stay-safe read nothing in it but its hooks, and none for a plugin another file turns off. `test_plugin_text.py::test_each_plugin_that_is_on_says_which_parts_stay_safe_did_not_read`
 - When I look up the plugin files stay-safe opens, I see the same files in the meanings table and in the usage guide's list. `test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match`
 - When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file and manifest, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_three_plugin_files_and_starts_no_process`
+
+## [see_which_project_mcp_servers_start] When my project has `.mcp.json`, I see which MCP servers it sets up and whether Claude Code asks before starting them.
+Issue: https://github.com/chalkbadger/stay-safe/issues/632
+Tests: [tests/see_which_project_mcp_servers_start/](../tests/see_which_project_mcp_servers_start/)
+
+### Claude Code: project MCP servers
+
+- When my `.mcp.json` has a stdio server and an HTTP server, I see both by name and transport in the terminal report, JSON and the saved page, a finding for the stdio server in SARIF too, and none of their commands, arguments, URLs, headers or `env` values in any of them. `test_project_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format`
+- When no settings file approves a server, I see that an interactive session asks before starting it and that `claude -p`, the Agent SDK and cloud sessions start it without asking. `test_project_mcp_servers.py::test_without_approval_settings_an_interactive_session_asks_and_claude_p_does_not`
+- When `enableAllProjectMcpServers` is `true` in my project settings, I see the server approved once I trust the folder; in my user settings, approved with no trust condition; and when my project sets it to `false` over a user `true`, I see that an interactive session asks. `test_project_mcp_servers.py::test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings`
+- When `enabledMcpjsonServers` names one of two servers, I see only that server approved. `test_project_mcp_servers.py::test_enabled_mcpjson_servers_approves_only_the_named_server`
+- When `disabledMcpjsonServers` in my user or project settings names a server, I see it rejected in that file and no finding for it, even with `enableAllProjectMcpServers` set to `true`. `test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved`
+- When a stdio server's `command` is exactly `npx`, I see `npx`; for `/usr/bin/npx`, `Npx`, `./run.sh` or `npx -y`, I see that the command is withheld. `test_project_mcp_servers.py::test_only_an_exact_program_list_word_is_named`
+- When a server's name isn't one stay-safe can show, I see the server by its position with the name withheld. `test_project_mcp_servers.py::test_a_server_name_outside_the_shareable_rule_is_withheld`
+- When `.mcp.json` isn't JSON or isn't an object, its `mcpServers` isn't an object, or a server isn't an object, has an unknown `type`, has no text `command` or sets `headersHelper`, I see a Not checked item that says so, its values withheld, and exit status 2. `test_project_mcp_servers.py::test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked`
+- When `.mcp.json` is a symbolic link, I see a Not checked item and no server from its target. `test_project_mcp_servers.py::test_a_symlinked_mcp_json_is_not_followed`
+- When `.mcp.json` was the only thing a project scan left unchecked, I see its server's finding, no Not checked item, and exit status 0. `test_project_mcp_servers.py::test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0`
+- When I scan a project whose `.mcp.json` has a stdio and an HTTP server, stay-safe starts no process and opens no network connection. `test_project_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
