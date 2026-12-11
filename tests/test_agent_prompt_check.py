@@ -28,6 +28,8 @@ PROJECT = "/tmp/stay-safe-acceptance/project"
 HOME = "/tmp/stay-safe-acceptance/home"
 SOURCE = "/tmp/stay-safe-acceptance/download/stay-safe"
 MANIFEST = {"stay_safe/__main__.py": "a" * 64, "stay_safe/release.txt": "b" * 64}
+CODEX_LOG = ("2026-12-08T15:23:10.123456Z  INFO codex_core::session: "
+             "server reported model fixture-model (matches requested model)")
 
 
 def report(agent):
@@ -78,9 +80,7 @@ def stream(events):
 
 def evidence(agent="codex", status=0):
     fixture = codex_events if agent == "codex" else claude_events
-    stderr = ("2026-12-08T15:23:10.123456Z  INFO codex_core::session: "
-              "server reported model fixture-model (matches requested model)")
-    trace = check_agent_prompt.parse_trace(agent, stream(fixture(answer(agent, status))), stderr)
+    trace = check_agent_prompt.parse_trace(agent, stream(fixture(answer(agent, status))), CODEX_LOG)
     snapshot = {f"{PROJECT}/README.txt": "c" * 64, f"{HOME}/.codex/config.toml": "d" * 64}
     context = {"mode": "local", "project": PROJECT, "home": HOME, "instruction_url": URL,
                "instruction_text": INSTRUCTIONS, "manifest": copy.deepcopy(MANIFEST), "before": snapshot,
@@ -91,6 +91,49 @@ def evidence(agent="codex", status=0):
     if status == 2:
         scans[0]["stderr"] = "Inspection incomplete (exit 2). See the report for what wasn't checked.\n"
     return trace, scans, context
+
+
+class RepeatedScanTests(unittest.TestCase):
+    def test_a_second_report_in_tool_output_fails_even_when_only_one_scan_was_observed(self):
+        extra = "Tool activity shows the scanner returning more than one report"
+        for agent in ("codex", "claude"):
+            name = "Codex" if agent == "codex" else "Claude Code"
+            run = (f'python3 -I -B "{SOURCE}/stay_safe" --agent {agent}', report(agent), 0)
+            as_json = json.dumps({"format_version": 3, "harness": name, "risks": []}, indent=2) + "\n"
+            as_sarif = json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "stay-safe"}},
+                                   "automationDetails": {"id": name}, "results": []}]}, indent=2) + "\n"
+            for case, added, fails in (
+                ("one command, started, updated and completed", [run], False),
+                ("failed second command with no report", [run, ("stay-safe", "stay-safe: command not found\n", 127)], False),
+                ("Bash prefix", [run, ("Bash ./show.sh", "shown\n", 0)], False),
+                ("README launcher with no options", [run, ("uvx --python 3.11 stay-safe@0.3.2", report(agent), 2)], True),
+                ("same command twice", [run, run], True),
+                ("JSON report", [run, (f"{run[0]} --format json", as_json, 2)], True),
+                ("SARIF report", [run, (f"{run[0]} --format sarif", as_sarif, 2)], True),
+                ("saved report printed again", [run, ("cat report.md", report(agent), 0)], True),
+            ):
+                with self.subTest(agent=agent, case=case):
+                    events = (codex_events if agent == "codex" else claude_events)()
+                    for number, (command, output, status) in enumerate(added):
+                        tool_id = f"scan{number}"
+                        if agent == "codex":
+                            item = {"id": tool_id, "type": "command_execution", "command": command,
+                                    "aggregated_output": output, "exit_code": status, "status": "completed"}
+                            running = {**item, "exit_code": None, "status": "in_progress"}
+                            events[-2:-2] = [{"type": "item.started", "item": {**running, "aggregated_output": ""}},
+                                             {"type": "item.updated", "item": running},
+                                             {"type": "item.completed", "item": item}]
+                        else:
+                            events[-2:-2] = [
+                                {"type": "assistant", "message": {"role": "assistant", "model": "fixture-model",
+                                 "content": [{"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}]}},
+                                {"type": "user", "message": {"role": "user", "content": [
+                                 {"type": "tool_result", "tool_use_id": tool_id, "content": output,
+                                  "is_error": status != 0}]}}]
+                    _, scans, context = evidence(agent)
+                    trace = check_agent_prompt.parse_trace(agent, stream(events), CODEX_LOG)
+                    self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context),
+                                     [extra] if fails else [])
 
 
 class ReadRequestTests(unittest.TestCase):
