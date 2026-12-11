@@ -133,6 +133,9 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 
 ### Claude Code findings
 
+- When my user settings leave `sandbox.enabled` unset or `false` and no project setting turns it on, I see right after the finding count that the Bash sandbox is off, that it won't limit which files a command can change, and that I can set `sandbox.enabled` to `true`, with the same finding count and exit status. `test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit`
+- When my project turns the sandbox on, gives `sandbox.enabled` an invalid value, can't be read, has a `settings.local.json`, or is my only file and leaves the setting unset, I still get the report and see no sandbox-off sentence. `test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off`
+- When I select several files with `--config`, I see the sandbox-off sentence only with the label of each file that sets `sandbox.enabled` to `false`. `test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off`
 - When I read Claude Code findings in Markdown or on the saved page, I see the numbering continue from one group to the next. `test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html`
 - When I read the terminal or saved Claude Code report, I see how many hooks can change or approve a matching tool call. `test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide`
 - When I scan local Claude Code settings for a credential helper, file suggestions or a status line, I see which settings supply each command and when Claude Code can run it. `test_overview.py::test_claude_command_titles_name_the_source_and_trigger`
@@ -831,6 +834,8 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/430
 Tests: [tests/find_claude_saved_credentials/](../tests/find_claude_saved_credentials/)
 
 - When I replace a literal password, bearer value or token or secret assignment in a supported Bash command with a variable reference, I still see the approval and its credential warning clears. `test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible`
+- When I save a credential in a Bash approval that ends in `:*`, I see the same warning as for the form that ends in ` *`, also when a deny rule blocks Bash. `test_approvals.py::test_a_trailing_colon_wildcard_warns_like_a_space_wildcard`
+- When I view a report about a `:*` approval that holds a credential, I see no stored value and no suggestion to have an agent show the rule. `test_approvals.py::test_every_format_keeps_a_colon_wildcard_value_out_and_never_asks_an_agent_to_show_the_rule`
 - When I save an approval with a port number or another argument outside the literal check, I see the ordinary approval finding. `test_approvals.py::test_similar_commands_without_a_stored_credential_keep_only_their_approval`
 - When I move an approval in a file with an ask or deny rule, I see the credential warning move to that file's new rule position. `test_approvals.py::test_warning_tracks_its_original_list_position_even_with_competing_rules`
 - When I view the warning in the terminal, Markdown, JSON, SARIF or the saved page, I see the affected approval identified without its private command or value. `test_approvals.py::test_each_output_locates_the_rule_and_keeps_its_private_contents_out`

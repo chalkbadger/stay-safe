@@ -49,7 +49,7 @@ stay-safe checks the words at the start of a saved Bash command for these forms.
 | Bearer value in a curl header | `curl -H "Authorization: Bearer apricot"` |
 | Leading uppercase shell assignment named `TOKEN` or `SECRET`, or ending in `_TOKEN` or `_SECRET` | `APP_TOKEN=apricot ./client` or `env _SECRET=apricot ./client` |
 
-The check recognizes direct `mysql` and `curl` command names and simple quoted words. It stops checking options at `--`. A bare MySQL `-p` prompts for a password. The same option on `ssh` selects a port. A value containing a variable reference, command substitution or wildcard is outside the literal check. Shell scripts, shell expansion and other credential forms remain unchecked. The warning describes text stored in the file, including when an ask or deny rule could take precedence.
+The check recognizes direct `mysql` and `curl` command names and simple quoted words. A final `:*` is removed before the check, as for the `permissions.allow` with `Bash` row above. It stops checking options at `--`. A bare MySQL `-p` prompts for a password. The same option on `ssh` selects a port. A value containing a variable reference, command substitution or wildcard is outside the literal check. Shell scripts, shell expansion and other credential forms remain unchecked. The warning describes text stored in the file, including when an ask or deny rule could take precedence.
 
 [MySQL password option](https://github.com/mysql/mysql-server/blob/dc86e412f18b36ce271f791026714e8caa0ec919/client/include/multi_factor_passwordopt-longopts.h) · [curl user option](https://github.com/curl/curl/blob/7eb8c048470ed2cc14dca75be9c1cdae7ac8498b/docs/cmdline-opts/user.md) · [reported examples](https://github.com/anthropics/claude-code/issues/113150)
 

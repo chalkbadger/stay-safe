@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '47 8 * * *'
 
 permissions:
   contents: read
@@ -19,6 +21,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-latest]
         python: ['3.9', '3.10', '3.11', '3.x']
+        # Pull requests skip macOS on 3.10 and 3.11; pushes to main and the daily run use all eight jobs.
+        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","python":"3.10"},{"os":"macos-latest","python":"3.11"}]') || fromJSON('[]') }}
     runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -105,8 +109,10 @@ jobs:
           path: reports
           merge-multiple: true
       - run: python -m pip install git+https://github.com/chalkbadger/wirth@85f75083eabe91e1082557af64118cc9a84cf5da
-      - name: Eight reports arrived, one from each test job
-        run: test "$(ls reports/junit-*.xml | wc -l)" -eq 8
+      - name: One report arrived from each test job, six on pull requests and eight otherwise
+        env:
+          EXPECTED_REPORTS: ${{ github.event_name == 'pull_request' && 6 || 8 }}
+        run: test "$(ls reports/junit-*.xml | wc -l)" -eq "$EXPECTED_REPORTS"
       - run: wirth check reports/junit-*.xml
   old-python:
     strategy:
@@ -136,7 +142,7 @@ jobs:
               source_repository="${PR_HEAD_REPOSITORY:?missing pull request head repository}"
               source_revision="${PR_HEAD_SHA:?missing pull request head SHA}"
               ;;
-            push)
+            push|schedule)
               source_repository="$GITHUB_REPOSITORY"
               source_revision="$GITHUB_SHA"
               ;;

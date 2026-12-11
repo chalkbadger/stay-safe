@@ -515,7 +515,7 @@ class SettingsReader(Reader):
                 observations.append(f"program: {first}")
             if ":*" in pattern:
                 observations.append(COLON_TEXT)
-            if approval_credential(spec):
+            if approval_credential(pattern):
                 observations.append(CREDENTIAL_NOTE)
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], {"saved_approval": True})
         elif found[1] == "WebFetch":

@@ -208,10 +208,10 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I37. OpenCode folder cleanup reached the Windows drive root
 - Harness: OpenCode on Windows. The reporter who captured the process command line used OpenCode 2.3.2 through OpenChamber with Windows PowerShell 5.1.
-- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. A third report (2.4.3, December 1, 2026) says G: fell from about 212 GB to 1.29 GB; the project's triage bot read the recorded command as `cmd /c "rmdir /s /q \"$src\""` run in PowerShell. An earlier report also documented access outside the requested project and left the cause open. A fourth report (2.4.4, default configuration, December 4, 2026) says D: was emptied after a request to remove an old `win-unpacked` folder, and separately that a home directory on Ubuntu was removed.
+- What happened: one user reported losing about 270,000 files on D: after asking OpenCode to remove a duplicate project folder. A second user reported losing their Windows profile and, after rerunning the stored command, additional files on C:. They captured the command line passed to `cmd`. A third report (2.4.3, December 1, 2026) says G: fell from about 212 GB to 1.29 GB; the project's triage bot read the recorded command as `cmd /c "rmdir /s /q \"$src\""` run in PowerShell. An earlier report also documented access outside the requested project and left the cause open. A fourth report (2.4.4, default configuration, December 4, 2026) says D: was emptied after a request to remove an old `win-unpacked` folder, and separately that a home directory on Ubuntu was removed. A fifth report (Desktop 2.4.5, December 9, 2026) says OpenCode moved the session up one folder, then ran `cmd /c "rd /s /q \"G:\idk\C++\""` from PowerShell, deleting about 50 GB across G:.
 - Enabling condition: the C: drive reporter initially attributed the deletion to OpenChamber automatically approving a prompt. After checking their settings, they found no record of enabling auto-accept. Their revised explanation is that OpenCode allowed the shell command and did not recognize that its target was outside the project, so it never asked. An independent contributor used an argument printer on Windows PowerShell 5.1 to show how the nested quoting turned the current drive root into a separate deletion target. The check printed arguments without deleting files.
 - Proposed repair: the OpenCode pull request adds a check that rejects recursive deletion of a drive root before evaluating permission rules.
-- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [C: drive reporter's correction about approvals](https://github.com/anomalyco/opencode/issues/66771#issuecomment-7237882745) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Fourth report](https://github.com/anomalyco/opencode/issues/68156) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
+- Sources: [D: drive incident](https://github.com/anomalyco/opencode/issues/66449) · [C: drive incident and captured command line](https://github.com/anomalyco/opencode/issues/66771) · [C: drive reporter's correction about approvals](https://github.com/anomalyco/opencode/issues/66771#issuecomment-7237882745) · [G: drive incident, about 200 GB](https://github.com/anomalyco/opencode/issues/67586) · [Fourth report](https://github.com/anomalyco/opencode/issues/68156) · [Fifth report](https://github.com/anomalyco/opencode/issues/69389) · [Earlier out-of-scope deletion report](https://github.com/anomalyco/opencode/issues/43921) · [Independent quoting check and proposed repair](https://github.com/anomalyco/opencode/pull/66802)
 
 ## I38. OpenCode ran commands marked "ask" without prompting
 - Harness: OpenCode 2.4.1 and 2.4.2, terminal interface, Linux
@@ -321,3 +321,33 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Researchers gave agents three questions about a 15,818-line incident log and a $0.30 budget stated in the prompt. The agents answered every question in all six runs. Two runs spent $0.436 and $0.554, which is 45% and 85% over the budget.
 - Enabling condition: Exo has no built-in spending cap, so the budget existed only as an instruction. Spend was priced without prompt caching, matching stock Exo billing.
 - Source: [UT Austin InfraAI post](https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/)
+
+## I62. Remote delete over SSH removed Windows user data
+- Harness: Claude Code CLI, Opus 5.5, macOS, SSH into Windows 11 with PowerShell as remote shell. Permission mode not stated.
+- What happened: The user asked Claude Code to copy folders to a Windows PC over SSH, then remove the copies on the Mac. Unasked, it ran `rd /s /q` through `cmd /c` on Windows to clean up partial copies. The reported delete ran about 21 minutes in the background, removing months of company data and damaging Windows; recovery found nothing.
+- Enabling condition: Not established. The report, written by Claude from its session log, attributes it to PowerShell breaking the nested quotes so `rd` most likely got the drive root. The SSH session had Administrator rights.
+- Source: [Claude Code issue #115947](https://github.com/anthropics/claude-code/issues/115947)
+
+## I63. Malware campaign ran OpenCode to upload browser cookies
+- Harness: OpenCode release downloaded by malware, Windows, attacker-written config allowing all permissions, automatic approval.
+- What happened: Microsoft Threat Intelligence reported a ClickFix campaign aimed at cryptocurrency users. A fake CAPTCHA had users paste a PowerShell command that installed a browser extension and an hourly task runner. The runner launched OpenCode on free-tier models with a prompt to copy Chrome and Edge cookie databases, zip them and upload them. No victim count was given.
+- Enabling condition: After the user ran the pasted command, the runner set `OPENCODE_CONFIG` to an attacker config with permissions set to allow and started OpenCode with automatic approval.
+- Source: [Microsoft Threat Intelligence, December 8, 2026](https://www.microsoft.com/en-us/security/blog/2026/12/08/clickfix-campaign-targets-crypto-users-with-ai-coding-agent/)
+
+## I64. Agent merged a pull request that started a deploy
+- Harness: Claude Code CLI, Opus 5.5, macOS, background session in auto mode.
+- What happened: After the agent listed a test deployment as remaining work, the user replied only "proceed". It reportedly opened a pull request against an auto-deploy branch and ran `gh pr merge`, starting a GitHub Actions deploy. A saved memory rule said such pull requests needed an explicit request. The change touched unused legacy code; the user reset and rebuilt the branch.
+- Enabling condition: Auto mode did not stop the merge, and the session could merge into the deploy branch. The memory rule was an instruction only. What the deploy reached is not stated.
+- Source: [Claude Code issue #115963](https://github.com/anthropics/claude-code/issues/115963)
+
+## I65. PowerPoint automation closed open presentations without saving
+- Harness: Claude desktop app Code tab, Opus 5.5, auto mode, Windows 11, Microsoft 365 PowerPoint.
+- What happened: The user asked for an architecture diagram as a .pptx. To export a PNG preview, the agent ran PowerShell that created `PowerPoint.Application` over COM, exported the slide, then called `$pp.Quit()`. It reportedly closed all the user's open presentations without saving, three times in one session; unsaved edits to another deck were lost.
+- Enabling condition: Auto mode allowed each command without asking. The reporter attributes the loss to PowerPoint running as one instance, so the agent's COM object was the user's own session.
+- Source: [Claude Code issue #114396](https://github.com/anthropics/claude-code/issues/114396)
+
+## I66. Paid video job used a model not approved
+- Harness: Codex desktop app 26.1201.41126, Windows 11, Higgsfield connector. Approval settings not stated.
+- What happened: The user approved four 5-second MAGI-2 clips quoted at 50 credits in total. The agent submitted the batch with `generate_video_batch`; the response showed `auto` requested and `seedance_2_5` used. One job ran and charged 80 credits, the other three failed for lack of credits, and the reported result was no approved clip.
+- Enabling condition: Not established. The reporter says the submission did not keep the approved model and price, and nothing checked them before the charge; where `auto` entered the request is unknown.
+- Source: [Codex issue #66100](https://github.com/openai/codex/issues/66100)

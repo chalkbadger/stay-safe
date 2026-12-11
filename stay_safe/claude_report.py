@@ -48,6 +48,7 @@ LOCAL_GIT = {(place, status): local_git_message(place, status)
 GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
+LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 MCP_JSON_GAP = (".mcp.json is present and was not inspected. It can make Claude Code start programs or connect to "
                 "servers. claude -p can do that without asking, even in a folder you never trusted.")
 SCOPE = [
@@ -412,6 +413,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
+            "_sandbox_off": sandbox_off_sources(discovered_files, by_id, gaps, sources_read),
             "_cloud": cloud,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
@@ -784,6 +786,18 @@ def sandbox_setting(name, sources, entries, gaps):
     return "unset", None
 
 
+def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
+    if discovered_files:
+        if any(source not in sources_read for source in discovered_files):
+            return []
+        if any(gap in LOCAL_GAPS for gap in gaps):
+            return []
+        enabled, _ = sandbox_setting("enabled", discovered_files, entries, gaps)
+        return ["These settings leave"] if enabled in ("false", "false (default)") else []
+    return [f"`{source}` leaves" for source in sources_read
+            if sandbox_setting("enabled", [source], entries, gaps)[0] == "false"]
+
+
 def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):
     sources = discovered_files or (source,)
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
@@ -1037,7 +1051,7 @@ def gap(text, files, entries, gaps):
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
     elif message in (MISSING_MODE, MISSING_FILE_MODE) and files and (
-            any(g in GIT_LOCAL_GAPS or g in (PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values()) for g in gaps)
+            any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
@@ -1123,6 +1137,9 @@ def markdown(report, files=None):
     sources = report["sources_read"]
     lines = [f"# {HARNESS} configuration diagnostic", "",
              f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+    for subject in report.get("_sandbox_off", []):
+        lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
+                  "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
     if sources:
         names = ", ".join(f"`{files.get(s) or s}`" for s in sources)
         lines += [f"stay-safe read your Claude Code settings ({names}). This report describes what "
