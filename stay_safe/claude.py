@@ -949,7 +949,7 @@ def always_exits_zero(handler):
     if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
         return False
     words = shell_words(command) if isinstance(command, str) else None
-    if not words or {"set", "exec", "exit", "trap"} & set(words[:-2]):
+    if not words or {"set", "exec", "exit", "trap", "eval", ".", "source", "return", "kill"} & set(words[:-2]):
         return False
     return len(words) > 2 and (words[-2:] in (["||", "true"], ["||", ":"]) or words[-3:] == [";", "exit", "0"])
 

@@ -4,7 +4,7 @@ from tests.support import ConfigCase, copy_checkout, run_checkout, run_home, sec
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import PluginHookCase
 
 ZERO = ("When `sh` or Git Bash runs it, its command always exits 0, so its program can block this call only by "
-        "printing a JSON decision; exiting 2 doesn't block. If the program fails or is missing, the call then goes "
+        "printing a JSON decision; exiting 2 doesn't block. If the program fails or is missing, the call goes "
         'ahead to Claude Code\'s normal permission checks, even with `"onFailure": "block"`.')
 WINDOWS = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 TIMEOUT = ("Outside Code Mode, Claude Code 2.1.295 or later still blocks the call if this hook times out or prints "
@@ -63,6 +63,11 @@ class HookExitCodeHidden(ConfigCase):
                                 ("exec private-guard || true", {}),
                                 ("private-guard || exit 3; exit 0", {}),
                                 ("trap 'exit 2' EXIT; private-guard || true", {}),
+                                ('eval "exit 2" || true', {}),
+                                (". ./private-guard.sh; exit 0", {}),
+                                ("source ./private-guard.sh || true", {}),
+                                ("return 2; exit 0", {}),
+                                ("kill -9 $$; exit 0", {}),
                                 ("private-guard || true", {"args": ["pre-command"]}),
                                 ("private-guard || true", {"shell": "powershell"})):
             with self.subTest(command=command, fields=fields):
