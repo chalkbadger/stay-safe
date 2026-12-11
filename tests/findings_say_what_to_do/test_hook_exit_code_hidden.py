@@ -10,7 +10,6 @@ WINDOWS = "With `onFailure` unset, some Windows shell hooks block instead when G
 TIMEOUT = '`"onFailure": "block"` still blocks the call if this hook times out or prints JSON that Claude Code rejects.'
 EXPECTED = {None: f"{ZERO} {WINDOWS}", "continue": ZERO, "block": f"{ZERO} {TIMEOUT}"}
 LEAD = "**Hook 1 can run before Claude uses a tool.** "
-PLUGIN_LEAD = "**The `PreToolUse` hook at matcher group 1, hook 1 can run before Claude uses a tool.** "
 
 
 def settings(command, **fields):
@@ -53,8 +52,9 @@ class HookExitCodeHidden(ConfigCase):
         for command, fields in (("private-guard || true; private-next", {}),
                                 ("private-guard || true && private-next", {}),
                                 ('private-guard "x || true"', {}),
+                                ("private-guard '||' true", {}),
                                 ("private-guard # || true", {}),
-                                ("private-guard", {"args": ["pre-command", "||", "true"]}),
+                                ("private-guard || true", {"args": ["pre-command"]}),
                                 ("private-guard || true", {"shell": "powershell"})):
             with self.subTest(command=command, fields=fields):
                 run = self.scan(command, **fields)
@@ -94,5 +94,5 @@ class PluginHookExitCodeHidden(PluginHookCase):
                 hook = {"type": "command", "command": "cat | private-guard pre-command || true", **on_failure(value)}
                 home, folder, _ = self.case(f"plugin-{value}", hooks={"hooks": {"PreToolUse": [{"hooks": [hook]}]}})
                 run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder)
-                self.assertEqual(entry(run.stdout, PLUGIN_LEAD), PLUGIN_LEAD + expected)
+                self.assertEqual(entry(run.stdout, LEAD), LEAD + expected)
                 self.assertNotIn("private-guard", run.stdout + run.stderr)

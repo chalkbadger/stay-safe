@@ -2,6 +2,7 @@ import errno
 import json
 import os
 import re
+import shlex
 import stat
 from pathlib import Path
 
@@ -927,6 +928,23 @@ def malformed_fields(handler):
             if row.accepts and kind in row.kinds and field in handler and not row.accepts(handler[field])]
 
 
+def always_exits_zero(handler):
+    command = handler.get("command")
+    if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
+        return False
+    if not isinstance(command, str):
+        return False
+    lexer = shlex.shlex(command, posix=False, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return False
+    while words and words[-1] == ";":
+        words.pop()
+    return len(words) > 2 and (words[-2:] in (["||", "true"], ["||", ":"]) or words[-3:] == [";", "exit", "0"])
+
+
 def handler_record(event, group, position, handler, bad, matcher_bad):
     kind = handler["type"]
     if "if" not in handler:
@@ -937,7 +955,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
             "if_state": condition, "exec": "args" in handler,
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
-            "continue_on_block": handler.get("continueOnBlock") is True,
+            "continue_on_block": handler.get("continueOnBlock") is True, "exits_zero": always_exits_zero(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None}
 
 
