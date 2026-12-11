@@ -949,8 +949,9 @@ def always_exits_zero(handler):
     if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
         return False
     words = shell_words(command) if isinstance(command, str) else None
-    return len(words or ()) > 2 and (words[-2:] in (["||", "true"], ["||", ":"])
-                                         or words[-3:] == [";", "exit", "0"])
+    if not words or {"set", "exec", "exit", "trap"} & set(words[:-2]):
+        return False
+    return len(words) > 2 and (words[-2:] in (["||", "true"], ["||", ":"]) or words[-3:] == [";", "exit", "0"])
 
 
 def handler_record(event, group, position, handler, bad, matcher_bad):

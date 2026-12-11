@@ -3,11 +3,12 @@ import json
 from tests.support import ConfigCase, copy_checkout, run_checkout, run_home, section
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import PluginHookCase
 
-ZERO = ("Its command always exits 0, so its program can block this call only by printing a JSON decision; "
-        "exiting 2 doesn't block. If the program fails or is missing, the call goes ahead to Claude Code's normal "
-        'permission checks, even with `"onFailure": "block"`.')
+ZERO = ("When `sh` or Git Bash runs it, its command always exits 0, so its program can block this call only by "
+        "printing a JSON decision; exiting 2 doesn't block. If the program fails or is missing, the call then goes "
+        'ahead to Claude Code\'s normal permission checks, even with `"onFailure": "block"`.')
 WINDOWS = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
-TIMEOUT = '`"onFailure": "block"` still blocks the call if this hook times out or prints JSON that Claude Code rejects.'
+TIMEOUT = ("Outside Code Mode, Claude Code 2.1.295 or later still blocks the call if this hook times out or prints "
+           "JSON that Claude Code rejects.")
 EXPECTED = {None: f"{ZERO} {WINDOWS}", "continue": ZERO, "block": f"{ZERO} {TIMEOUT}"}
 LEAD = "**Hook 1 can run before Claude uses a tool.** "
 
@@ -54,6 +55,14 @@ class HookExitCodeHidden(ConfigCase):
                                 ('private-guard "x || true"', {}),
                                 ("private-guard '||' true", {}),
                                 ("private-guard # || true", {}),
+                                ("private-guard && true", {}),
+                                ("private-guard && exit 0", {}),
+                                ("private-guard exit 0", {}),
+                                ("set -e; private-guard; exit 0", {}),
+                                ("exec private-guard; exit 0", {}),
+                                ("exec private-guard || true", {}),
+                                ("private-guard || exit 3; exit 0", {}),
+                                ("trap 'exit 2' EXIT; private-guard || true", {}),
                                 ("private-guard || true", {"args": ["pre-command"]}),
                                 ("private-guard || true", {"shell": "powershell"})):
             with self.subTest(command=command, fields=fields):
@@ -69,7 +78,9 @@ class HookExitCodeHidden(ConfigCase):
             path = self.config(json.dumps(settings(command, onFailure="block")), "test.json")
             run = run_home(self.root, "--agent", "claude", "--config", str(path), "--format", "json")
             report = json.loads(run.stdout)
-            return run.returncode, [(r["rule"], r["explanation"].split(".")[0]) for r in report["risks"]]
+            markdown = run_home(self.root, "--agent", "claude", "--config", str(path)).stdout
+            overview = markdown.split("## Claude Code findings")[0]
+            return run.returncode, overview, [(r["rule"], r["explanation"].split(".")[0]) for r in report["risks"]]
 
         self.assertEqual(summary("private-guard pre-command || true"), summary("private-guard pre-command"))
         path = self.config(json.dumps(settings("private-guard pre-command || true", onFailure="block")), "test.json")

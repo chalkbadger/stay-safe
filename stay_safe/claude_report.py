@@ -591,12 +591,12 @@ def command_failure(value, exec_form, exits_zero=False):
     scope = "Outside Code Mode, Claude Code 2.1.295 or later "
     windows = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
     if exits_zero:
-        zero = ("Its command always exits 0, so its program can block this call only by printing a JSON decision; "
-                "exiting 2 doesn't block. If the program fails or is missing, the call goes ahead to Claude Code's "
-                'normal permission checks, even with `"onFailure": "block"`.')
+        zero = ("When `sh` or Git Bash runs it, its command always exits 0, so its program can block this call only "
+                "by printing a JSON decision; exiting 2 doesn't block. If the program fails or is missing, the call "
+                'then goes ahead to Claude Code\'s normal permission checks, even with `"onFailure": "block"`.')
         if value == "block":
-            return zero + ' `"onFailure": "block"` still blocks the call if this hook times out or prints JSON that ' \
-                          "Claude Code rejects."
+            return zero + " " + scope + "still blocks the call if this hook times out or prints JSON that Claude Code " \
+                                        "rejects."
         return zero if value == "continue" else zero + " " + windows
     if value == "block":
         return scope + "blocks the matching call if this hook fails or times out."
