@@ -132,7 +132,7 @@ class StartupHookChoicesTests(ConfigCase):
                 self.assertIn("POSIX shell", report.split("## Claude Code findings", 1)[0])
 
     def test_a_neighbor_requiring_its_own_advice_preserves_the_startup_decision(self):
-        for extra, expected in (({}, "can change a matching tool call"), ({"timeout": -1}, "invalid `timeout`")):
+        for extra, expected in (({}, "can block or change a matching tool call"), ({"timeout": -1}, "invalid `timeout`")):
             with self.subTest(extra=extra):
                 settings = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "pwd"}]}],
                                       "PreToolUse": [{"hooks": [{"type": "command", "command": "other", **extra}]}]}}

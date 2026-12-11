@@ -62,7 +62,7 @@ class TerminalTests(ConfigCase):
                                         "hooks": {"SessionStart": [group], "PreToolUse": [group]}}))
         status, terminal, errors = self.terminal("--save", cwd=checkout)
         self.assertEqual((status, errors), (0, ""))
-        title = "Two hooks can change a matching tool call or approve it without asking you."
+        title = "Two hooks can block or change a matching tool call, or approve it without asking you."
         self.assertIn("1. " + title, terminal.splitlines())
         page = (checkout / "stay-safe-report.html").read_text()
         self.assertIn(f'<a href="#claude-code-finding-1">{title}</a>', page)

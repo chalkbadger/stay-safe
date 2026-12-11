@@ -22,7 +22,9 @@ class EnabledPluginTests(ClaudeHookReportCase):
         root.mkdir()
         home = agent_home(root, claude=json.dumps({**USER, **user}))
         (home / ".claude" / "plugins").mkdir()
-        (home / ".claude" / "plugins" / "installed_plugins.json").write_text('{"plugins": {}}', encoding="utf-8")
+        installed = {plugin: [{"scope": "user", "installPath": "/seed-install"}] for plugin in (PRIVATE, OTHER)}
+        (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": installed}),
+                                                                              encoding="utf-8")
         folder = root / "repo"
         folder.mkdir()
         if project is not None:

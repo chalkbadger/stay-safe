@@ -27,7 +27,8 @@
 [7](#deny_rules_say_what_they_block-when-a-claude-code-deny-rule-covers-an-allowed-tool-i-see-what-it-blocks-and-which-rule-to-keep). See what a Claude Code deny rule blocks\
 [8](#see_which_plugins_my_settings_turn_on-when-i-turn-on-a-plugin-in-my-user-or-project-settings-i-see-which-plugins-are-on-and-which-file-decides). See which Claude Code plugins your settings turn on\
 [9](#name_a_plugin_only_when_its_id_is_safe-when-my-settings-turn-on-a-plugin-i-see-its-id-if-it-is-safe-to-show-and-see-that-stay-safe-withheld-it-if-not). Check which plugin names stay-safe shows\
-[10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin
+[10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin\
+[11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project
 
 ### Decide what to do next
 
@@ -329,7 +330,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 - A prompt or agent hook on `PreToolUse` or `PermissionRequest` gives one Claude Code report with no program or network finding, no gaps and exit 0, and the catalog names its kind, event and effect. `test_claude_program_risks.py::test_prompt_and_agent_hooks_on_decision_events_state_their_effect`
 - An HTTP hook's finding says when `allowedHttpHookUrls` is set and its match wasn't checked. `test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check`
 - When I have hook 1 in two groups and only the second can decide the call, I see the second group named in the removal instruction. `test_claude_program_risks.py::test_repeated_hook_numbers_name_the_group_that_can_decide`
-- When I open a finding for startup hooks and hooks that can decide a tool call, I see each hook's trigger and effect beside its edit location. `test_claude_program_risks.py::test_each_command_hook_has_its_trigger_effect_and_edit_location`
+- With startup and pre-tool command hooks together, I can match the permission explained in the finding to the pre-tool entries by their triggers and edit locations. `test_claude_program_risks.py::test_command_hooks_match_the_permission_explanation_to_triggers_and_edit_locations`
 - With two command hooks in one file, I follow the advice to remove one and rerun stay-safe. The other hook is still reported, and the removed one is gone from the catalog and the finding. `test_claude_program_risks.py::test_removing_one_of_two_command_hooks_keeps_the_other`
 - An exec-form hook's Check tells me to look at its `args` as well as its `command`. `test_claude_program_risks.py::test_an_exec_form_hook_points_to_its_args`
 
@@ -555,13 +556,32 @@ Tests: [tests/find_where_my_plugins_are_installed/](../tests/find_where_my_plugi
 - When I turn on a plugin and the install record is a folder or a file my user can't read, I see one gap that says stay-safe couldn't read it. `test_install_record.py::test_an_unreadable_record_and_a_folder_in_its_place_give_one_gap`
 - When I turn on a plugin and the install record is a symbolic link, I see one gap and stay-safe never opens the link or reads its target. `test_install_record.py::test_a_symlinked_record_is_never_opened_and_its_target_is_never_read`
 - When I turn on plugins and some entries in the install record have the wrong shape, I see one gap that counts them, and stay-safe keeps the plugins with valid records. `test_install_record.py::test_a_plugin_with_a_bad_record_is_one_gap_and_the_other_plugins_still_count`
-- When I turn on a plugin and a record in its list is missing `scope` or `installPath`, or a project record is missing `projectPath`, I see one gap for that entry. `test_install_record.py::test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry`
-- When I turn on a plugin whose records include project and local scopes with the paths they need, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
+- When I turn on a plugin and a record in its list is missing `scope` or `installPath`, I see one gap for that entry. `test_install_record.py::test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry`
+- When I turn on a plugin whose records include a project record for this folder and a local record for another, I see no gap. `test_install_record.py::test_a_project_record_with_a_project_path_is_valid`
 - When I turn on no plugin, or a project file turns every plugin off, I see no install record gap and stay-safe never opens the file. `test_install_record.py::test_no_plugin_turned_on_means_the_record_is_never_opened_and_adds_no_gap`
 - When I turn on a plugin in a project file, I see the install record checked. `test_install_record.py::test_a_project_file_that_turns_a_plugin_on_triggers_the_read`
 - When I set `CLAUDE_CONFIG_DIR`, I see stay-safe read the install record in that folder and name it as `$CLAUDE_CONFIG_DIR`. `test_install_record.py::test_claude_config_dir_chooses_the_folder_and_the_label`
 - When I set `CLAUDE_CODE_PLUGIN_CACHE_DIR`, I see one gap, and stay-safe opens nothing under that folder. `test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened`
 - When I select a settings file with `--config`, I see stay-safe read only that file and no install record. `test_install_record.py::test_explicit_config_files_never_read_an_install_record`
+
+## [use_only_this_projects_plugin_install] When I scan a project, I see stay-safe use only the plugin install that applies to it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/543
+Tests: [tests/use_only_this_projects_plugin_install/](../tests/use_only_this_projects_plugin_install/)
+
+### Claude Code: plugin install for this project
+
+- When I scan one of two projects that each have a project or local install record, I see stay-safe use that project's record. `test_project_record.py::test_scanning_project_b_uses_project_bs_record`
+- When I scan a project and no record applies to it, I see a gap saying stay-safe found no install for this project. `test_project_record.py::test_only_another_projects_record_gives_a_gap_and_uses_nothing`
+- When I turn on a plugin that the install record doesn't list, I see a gap saying stay-safe found no install for this project. `test_project_record.py::test_a_plugin_missing_from_the_record_gives_a_gap`
+- When I turn on two plugins with withheld names and neither has an install here, I see that gap once. `test_project_record.py::test_two_withheld_plugins_without_an_install_give_one_gap`
+- When I install a plugin with scope `user`, I see stay-safe use that record in every project. `test_project_record.py::test_a_user_record_applies_in_every_project`
+- When I scan a project that more than one record applies to, I see a gap saying stay-safe can't tell which copy Claude Code loads. `test_project_record.py::test_two_applicable_records_give_a_gap_and_use_neither`
+- When I scan a project whose record path ends in a slash, I see stay-safe use that record. `test_project_record.py::test_a_trailing_slash_does_not_stop_a_match`
+- When I scan a project through a symbolic link, I see stay-safe match records against the real folder path and follow no link in a record. `test_project_record.py::test_a_symlinked_project_folder_matches_only_the_real_path`
+- When I have a record with a scope stay-safe can't match to a project, I see one gap that describes the scope, and stay-safe uses none of that plugin's records. `test_project_record.py::test_a_record_stay_safe_cannot_place_gives_one_gap_that_names_the_scope`
+- When I scan from a folder that no longer exists, I see no project record matched to it. `test_project_record.py::test_an_unavailable_current_folder_matches_no_project_record`
+- When I turn on a plugin whose install record entry has the wrong shape, I see only the gap about that entry. `test_project_record.py::test_a_plugin_with_a_bad_entry_gets_only_the_bad_entry_gap`
+- When I scan a project that has an install gap, I see exit status 2 and no project path or install path in any report format. `test_project_record.py::test_a_scan_with_a_gap_exits_incomplete_and_no_format_shows_a_project_path`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
@@ -641,6 +661,17 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When I see a standard startup command explained, I see when the shell on Windows can change its effect. `test_startup_hook_choices.py::test_the_explanation_says_it_may_not_hold_in_powershell`
 - When I remove one of two hooks for the same program, I see that the other hook can still call it. `test_keep_or_change.py::test_removing_one_of_two_hooks_keeps_the_other_call_at_the_same_event`
 - I get advice for a Claude Code hook finding, naming the setting to remove and, for a project file, how to see who changed it. `test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look`
+- I see what a pre-tool command hook receives and can do before deciding whether to remove its entry. `test_pretool_command_permission.py::test_one_reviewing_program_sees_arguments_and_can_stop_change_or_approve_the_call`
+- A lone pre-tool command receives the matching tool's arguments even when no launcher arguments are configured. `test_pretool_command_permission.py::test_a_lone_pretool_command_receives_input_with_or_without_launcher_arguments`
+- When two pre-tool command hooks can decide calls, I see which inputs each one receives. `test_pretool_command_permission.py::test_two_eligible_pretool_commands_each_receive_the_inputs_for_their_matching_calls`
+- With pre-tool and permission-request hooks together, I see their shared permission once and which hooks can also block the call. `test_pretool_command_permission.py::test_mixed_hook_types_share_one_permission_explanation_and_identify_who_can_block`
+- After I read about a hook and its rules in my project, I see when Claude Code runs that hook. `test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules`
+- When my project file also has hooks for other events, I see that Claude Code runs every hook in that file and which hooks receive the tool inputs. `test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events`
+- I see that explanation only for a matching foreground pre-tool command hook. `test_pretool_command_permission.py::test_only_matching_foreground_pretool_commands_get_the_permission_explanation`
+- When I give otherwise identical `PreToolUse` command hooks no `onFailure`, `"block"` and `"continue"`, I see under each hook, for Claude Code 2.1.295 or later outside Code Mode, that a failure usually continues with a Windows exception, blocks the matching call, or continues to the normal permission checks. `test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy`
+- When a command hook is on `PostToolUse` or `PermissionRequest`, runs in the background, has an invalid `onFailure`, or is turned off by `disableAllHooks`, the scan still lists the hook and I see no sentence about what happens if it fails or times out. `test_command_hook_failure.py::test_only_valid_foreground_pretooluse_hooks_get_failure_advice`
+- When a background `PreToolUse` command hook sits beside a foreground one, the scan lists both and I see failure advice only under the foreground hook. `test_command_hook_failure.py::test_a_background_hook_beside_a_foreground_hook_gets_no_failure_advice`
+- When a `PreToolUse` command hook sets `args` and no `onFailure`, I see that a failure usually continues, without the Windows Git Bash exception. `test_command_hook_failure.py::test_an_exec_form_hook_gets_no_windows_shell_exception`
 - When I set `onFailure` to `"block"` on a `PreToolUse` HTTP hook, I see that Claude Code blocks the matching tool call if the hook times out. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_times_out`
 - When I set `onFailure` to `"continue"` on a `PreToolUse` HTTP hook, I see that the call continues through Claude Code's normal permission checks if the hook times out. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_times_out`
 - When I give two `PreToolUse` HTTP hooks different `onFailure` values, I see each hook's own timeout result. `test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_timeout_does`

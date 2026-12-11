@@ -25,11 +25,9 @@ LARGE = ("Claude Code plugins: {0} is larger than 1 MiB, so stay-safe didn't rea
 NOT_JSON = ("Claude Code plugins: {0} isn't valid JSON, so stay-safe can't tell where the plugins your settings turn "
             "on are installed, " + TAIL + " Fix the file's JSON syntax.")
 SHAPE = ("Claude Code plugins: {0} doesn't have the shape stay-safe expects: an object whose `plugins` field maps each "
-         "plugin ID to a list of records with `scope` and `installPath`, and `projectPath` for project scope. stay-safe "
-         "didn't evaluate it, " + TAIL)
+         "plugin ID to a list of records with `scope` and `installPath`. stay-safe didn't evaluate it, " + TAIL)
 BAD_ENTRIES = ("Claude Code plugins: {0} has {1} that don't match the expected shape, so stay-safe ignored {2}. Each "
-               "plugin ID must map to a list of records with `scope` and `installPath`, and `projectPath` for project "
-               "scope.")
+               "plugin ID must map to a list of records with `scope` and `installPath`.")
 CACHE = ("Claude Code plugins: CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder stay-safe "
          "doesn't read, " + TAIL)
 FILE = "~/.claude/plugins/installed_plugins.json"
@@ -146,13 +144,13 @@ class InstallRecordTests(ConfigCase):
         settings = {**SETTINGS, "enabledPlugins": {PLUGIN: True, OTHER: True, "third@market": True}}
         record = {"plugins": {PLUGIN: [{"scope": "user", "installPath": "/seed-install-home/a"}],
                               OTHER: "not a list",
-                              "third@market": [{"scope": "project", "installPath": "/seed-install-home/c"}]}}
+                              "third@market": [{"scope": "user"}]}}
         home, folder = self.case("partial", settings=settings, record=record)
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [BAD_ENTRIES.format(FILE, "2 plugin entries", "them")])
         self.assertEqual(run.returncode, 2, run.stderr)
         records = claude.install_records(home / ".claude", "~/.claude")[0]
-        self.assertEqual(list(records), [PLUGIN])
+        self.assertEqual([plugin for plugin, found in records.items() if found], [PLUGIN])
 
     def test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry(self):
         for number, bad in enumerate((
@@ -160,8 +158,6 @@ class InstallRecordTests(ConfigCase):
             {"scope": "user"},
             {"scope": 1, "installPath": "/seed-install-home/a"},
             {"scope": "user", "installPath": ""},
-            {"scope": "project", "installPath": "/seed-install-home/a"},
-            {"scope": "project", "installPath": "/seed-install-home/a", "projectPath": 3},
             "text",
             None,
         ), 1):
@@ -171,9 +167,10 @@ class InstallRecordTests(ConfigCase):
                 self.assertEqual(self.gaps(report), [BAD_ENTRIES.format(FILE, "1 plugin entry", "it")])
 
     def test_a_project_record_with_a_project_path_is_valid(self):
+        folder = os.path.realpath(self.root / "project-record" / "repo")
         record = {"plugins": {PLUGIN: [{"scope": "project", "installPath": "/seed-install-home/a",
-                                        "projectPath": "/seed-project"}, {"scope": "local",
-                                        "installPath": "/seed-install-home/b"}]}}
+                                        "projectPath": folder}, {"scope": "local",
+                                        "installPath": "/seed-install-home/b", "projectPath": "/seed-project"}]}}
         home, folder = self.case("project-record", record=record)
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [])

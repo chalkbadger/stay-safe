@@ -126,9 +126,35 @@ def plugin_label(plugin):
 
 def install_record_valid(record):
     return (isinstance(record, dict) and isinstance(record.get("scope"), str)
-            and isinstance(record.get("installPath"), str) and bool(record["installPath"])
-            and (record["scope"] != "project" or (isinstance(record.get("projectPath"), str)
-                                                  and bool(record["projectPath"]))))
+            and isinstance(record.get("installPath"), str) and bool(record["installPath"]))
+
+
+def unplaced_record(record):
+    scope = record["scope"]
+    if scope == "user":
+        return None
+    if scope in ("project", "local"):
+        path = record.get("projectPath")
+        return None if isinstance(path, str) and path else f"a record has scope `{scope}` and no `projectPath`"
+    if scope in ("managed", "synced"):
+        return f"a record has scope `{scope}`"
+    return "a record has a scope stay-safe doesn't recognize"
+
+
+def project_record(records, folder, plugin, where):
+    label = plugin_label(plugin)
+    unplaced = list(dict.fromkeys(filter(None, map(unplaced_record, records))))
+    if unplaced:
+        return None, RECORD_UNPLACED.format(label, " and ".join(unplaced), where)
+    applicable = [record for record in records if record["scope"] == "user"
+                  or folder is not None and without_trailing_slash(record["projectPath"]) == folder]
+    if len(applicable) == 1:
+        return applicable[0], None
+    return None, (RECORD_SEVERAL if applicable else RECORD_ELSEWHERE).format(label, where)
+
+
+def without_trailing_slash(path):
+    return path.rstrip("/") or "/"
 
 
 def install_records(home, label):
@@ -139,23 +165,23 @@ def install_records(home, label):
         descriptor = open_input(home / RECORD_FILE)
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return {}, [RECORD_UNREADABLE.format(where)]
+                return None, [RECORD_UNREADABLE.format(where)]
             content = stream.read(MAX_BYTES + 1)
     except (FileNotFoundError, NotADirectoryError):
-        return {}, [RECORD_MISSING.format(where)]
+        return None, [RECORD_MISSING.format(where)]
     except OSError as error:
-        return {}, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
+        return None, [(RECORD_SYMLINK if error.errno == errno.ELOOP else RECORD_UNREADABLE).format(where)]
     if len(content) > MAX_BYTES:
-        return {}, [RECORD_LARGE.format(where)]
+        return None, [RECORD_LARGE.format(where)]
     try:
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
     except (ValueError, RecursionError):
-        return {}, [RECORD_NOT_JSON.format(where)]
+        return None, [RECORD_NOT_JSON.format(where)]
     if not isinstance(data, dict) or not isinstance(data.get("plugins"), dict):
-        return {}, [RECORD_SHAPE.format(where)]
-    records = {plugin: found for plugin, found in data["plugins"].items()
-               if isinstance(found, list) and all(install_record_valid(record) for record in found)}
-    bad = len(data["plugins"]) - len(records)
+        return None, [RECORD_SHAPE.format(where)]
+    records = {plugin: found if isinstance(found, list) and all(map(install_record_valid, found)) else None
+               for plugin, found in data["plugins"].items()}
+    bad = list(records.values()).count(None)
     if bad:
         return records, [RECORD_BAD_ENTRIES.format(where, "1 plugin entry" if bad == 1 else f"{bad} plugin entries",
                                                    "it" if bad == 1 else "them")]
@@ -263,11 +289,17 @@ RECORD_LARGE = (RECORD_LEAD + "{0} is larger than 1 MiB, so stay-safe didn't rea
 RECORD_NOT_JSON = (RECORD_LEAD + "{0} isn't valid JSON, so stay-safe can't tell where the plugins your settings turn "
                    "on are installed, " + RECORD_TAIL + " Fix the file's JSON syntax.")
 RECORD_SHAPE = (RECORD_LEAD + "{0} doesn't have the shape stay-safe expects: an object whose `plugins` field maps each "
-                "plugin ID to a list of records with `scope` and `installPath`, and `projectPath` for project scope. "
+                "plugin ID to a list of records with `scope` and `installPath`. "
                 "stay-safe didn't evaluate it, " + RECORD_TAIL)
 RECORD_BAD_ENTRIES = (RECORD_LEAD + "{0} has {1} that don't match the expected shape, so stay-safe ignored {2}. Each "
-                      "plugin ID must map to a list of records with `scope` and `installPath`, and `projectPath` for "
-                      "project scope.")
+                      "plugin ID must map to a list of records with `scope` and `installPath`.")
+ONE_PLUGIN_TAIL = "and that plugin's hooks stay unchecked."
+RECORD_ELSEWHERE = (RECORD_LEAD + "stay-safe found no install of {0} for this project, " + ONE_PLUGIN_TAIL +
+                    " Check {1} for a record of it with scope `user`, or with this folder as its `projectPath`.")
+RECORD_SEVERAL = (RECORD_LEAD + "stay-safe found more than one install record of {0} for this project, so it can't "
+                  "tell which copy Claude Code loads, " + ONE_PLUGIN_TAIL + " Check the plugin's records in {1}.")
+RECORD_UNPLACED = (RECORD_LEAD + "stay-safe can't tell whether every install record of {0} applies to this project: "
+                   "{1}. It used none of them, " + ONE_PLUGIN_TAIL + " Check the plugin's records in {2}.")
 PLUGIN_CACHE_SET = (RECORD_LEAD + "CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder "
                     "stay-safe doesn't read, " + RECORD_TAIL)
 PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "

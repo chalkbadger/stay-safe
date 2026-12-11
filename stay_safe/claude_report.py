@@ -1,7 +1,8 @@
 import os
 import re
+from pathlib import Path
 
-from .claude import (PLUGIN_CACHE_SET, install_records, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (PLUGIN_CACHE_SET, RECORD_FILE, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -293,6 +294,23 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
+def match_installs(turned_on, records, label):
+    try:
+        folder = without_trailing_slash(str(Path(".").resolve(strict=True)))
+    except OSError:
+        folder = None
+    problems = []
+    for entry in turned_on:
+        plugin = entry["facts"]["plugin"]
+        found = records.get(plugin, [])
+        if found is None:
+            continue
+        entry["facts"]["install_record"], problem = project_record(found, folder, plugin, f"{label}/{RECORD_FILE}")
+        if problem:
+            problems.append(problem)
+    return list(dict.fromkeys(problems))
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None):
     entries, gaps, sources_read = [], list(gaps), []
@@ -324,8 +342,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         else:
             records, record_gaps = install_records(*plugin_home)
             gaps.extend(record_gaps)
-            for entry in turned_on:
-                entry["facts"]["install_records"] = records.get(entry["facts"]["plugin"], [])
+            if records is not None:
+                gaps.extend(match_installs(turned_on, records, plugin_home[1]))
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -495,6 +513,17 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
+def command_failure(value, exec_form):
+    setting = '`"onFailure": "block"` stops the call instead.'
+    scope = "Outside Code Mode, Claude Code 2.1.295 or later "
+    if value == "block":
+        return scope + "blocks the matching call if this hook fails or times out."
+    if value == "continue":
+        return scope + "continues to its normal permission checks if this hook fails or times out. " + setting
+    shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
+    return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
+
+
 def hook_entry(record, label, short, path):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
@@ -513,11 +542,17 @@ def hook_entry(record, label, short, path):
                 f"{fixes}. If you want the hook gone, delete {short}.")
     elif decides(record):
         lead, detail = CAN_DO[event]
-        if kind == "command" and record["if_state"] == "filters":
+        if kind == "command" and event == "PreToolUse":
+            detail = command_failure(record["on_failure"], record["exec"])
+            if record["if_state"] == "filters":
+                detail = "It runs only for tool calls that match its `if` rule. " + detail
+        elif kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
         if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
             detail += " " + TIMEOUTS[record["on_failure"]]
-        text = f"**{label} {lead}.** {detail} To stop this hook from running, delete {short}."
+        text = f"**{label} {lead}.** {detail}"
+        if kind != "command" or event != "PreToolUse":
+            text += f" To stop this hook from running, delete {short}."
     elif effect(record, False):
         text = effect_text(record, label, short)
     elif record["background"]:
@@ -550,10 +585,14 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
+PRETOOL_PERMISSION = "can block or change a matching tool call, or approve it without asking you."
+
+
 def command_decision(records):
     deciding = [record for record in records if decides(record)]
     if not deciding:
         return None
+    pretool = [record for record in deciding if record["event"] == "PreToolUse"]
     if len(deciding) == 1:
         record = deciding[0]
         position, group, event = record["position"], record["group"], record["event"]
@@ -561,17 +600,36 @@ def command_decision(records):
         if sum(other["position"] == position for other in records) > 1:
             who += f" in group {group} under `hooks.{event}`"
         group_name = "the first group" if group == 1 else f"group {group}"
-        action = (f"If you don’t want hook {position} to make that decision, remove hook {position} "
+        choice = "this program reviewing those calls" if pretool else f"hook {position} to make that decision"
+        action = (f"If you don’t want {choice}, remove hook {position} "
                   f"from {group_name} under `hooks.{event}`.")
     else:
         who = "Two hooks" if len(deciding) == 2 else f"{len(deciding)} hooks"
-        action = "Remove any hook you don’t want making that decision. Each entry below shows where to edit."
-    return f"{who} can change a matching tool call or approve it without asking you.", action
+        action = ("If you don’t want a program reviewing those calls, remove only its hook. Each entry below shows where to edit."
+                  if pretool else "Remove any hook you don’t want making that decision. Each entry below shows where to edit.")
+    shared = f"{who} can change a matching tool call or approve it without asking you."
+    if not pretool:
+        return shared, action, ""
+    where = "check the program named in `command` and any rules it uses."
+    if len(pretool) != len(deciding):
+        which, check = ("a", "that hook is") if len(pretool) == 1 else ("each", "each of those hooks is")
+        return (shared, action,
+                f"Before the tool runs, {which} matching `PreToolUse` hook receives the tool name and arguments "
+                f"and can also block the call. To see what {check} set up to do, {where}")
+    others = any(runs(record) and not decides(record) for record in records)
+    subject = ("the hook receives" if len(pretool) == 1 else
+               "each matching `PreToolUse` hook receives" if others else "each matching hook receives")
+    check = "this hook is" if len(pretool) == 1 else "each of those hooks is" if others else "each hook is"
+    detail = f"Before the tool runs, {subject} its name and arguments. To see what {check} set up to do, {where}"
+    return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
-def hook_trust(running, project, cloud):
+def hook_trust(running, project, cloud, *, named=0):
     if project and not cloud:
         if all(not record["invalid"] for record in running):
+            if named:
+                return TRUST.format("this hook" if len(running) == 1 else
+                                    "these hooks" if len(running) == named else "every hook in this file")
             return TRUST.format("it" if len(running) == 1 else "them")
         if any(not record["invalid"] for record in running):
             return TRUST.format("valid hooks")
@@ -861,8 +919,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             decision = command_decision(records)
             running = [record for record in records if runs(record)]
             if decision:
-                title, what = decision
-                lead = f"**{title}**" + hook_trust(running, details["project"], cloud)
+                title, what, permission = decision
+                named = sum(decides(record) for record in records) if permission else 0
+                trust = hook_trust(running, details["project"], cloud, named=named)
+                lead = f"**{title}**" + (f" {permission}" if permission else "") + trust
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
