@@ -674,7 +674,20 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
-def command_decision(records):
+def keep_advice(place, single):
+    if place not in ("project", "user"):
+        return ""
+    keep = "If you rely on this hook, keep it" if single else "Keep the hooks you rely on"
+    limit = ("Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or "
+             "your organization sets `allowManagedHooksOnly`.")
+    if place == "user":
+        return f" {keep}. {limit}"
+    return (f" {keep} and move {'it' if single else 'them'} to your user settings or to managed settings. Hooks there "
+            "still run in this project, and this repository can't change them. Anyone else using this repository then "
+            f"needs their own copy. {limit}")
+
+
+def command_decision(records, place=None):
     deciding = [record for record in records if decides(record)]
     if not deciding:
         return None
@@ -696,6 +709,7 @@ def command_decision(records):
     shared = f"{who} can change a matching tool call or approve it without asking you."
     if not pretool:
         return shared, action, ""
+    action += keep_advice(place, len(deciding) == 1)
     where = "check the program named in `command` and any rules it uses."
     if len(pretool) != len(deciding):
         which, check = ("a", "that hook is") if len(pretool) == 1 else ("each", "each of those hooks is")
@@ -1049,7 +1063,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
             records = details["handlers"]
-            decision = command_decision(records)
+            decision = command_decision(records, None if cloud or "from_plugin" in details else source_scope)
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
