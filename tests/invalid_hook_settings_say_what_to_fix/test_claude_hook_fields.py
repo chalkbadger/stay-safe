@@ -330,14 +330,12 @@ class ClaudeHookFieldTests(ConfigCase):
             "field. If you want the hook gone, delete hook 1.\n\n"
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 1."
             "\n\n"
-            "**Hook 2 can run before Claude uses a tool.** A command in this position can approve the tool call without "
-            "asking you and change what it does. Outside Code Mode, Claude Code 2.1.295 or later usually continues "
+            "**Hook 2 can run before Claude uses a tool.** Outside Code Mode, Claude Code 2.1.295 or later usually continues "
             "to its normal permission checks if this hook fails or times out. With `onFailure` unset, some Windows "
-            'shell hooks block instead when Git Bash is missing. `"onFailure": "block"` stops the call instead. '
-            "To stop this hook from running, delete hook 2.\n\n"
+            'shell hooks block instead when Git Bash is missing. `"onFailure": "block"` stops the call instead.\n\n'
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
             markdown)
         headline = markdown.split("### Claude Code finding 1", 1)[1].split("\n\n", 2)[1]
-        self.assertIn("**Hook 2 can change a matching tool call or approve it without asking you.**", headline)
-        self.assertNotIn("Hook 1 can change", headline)
+        self.assertIn("**Hook 2 can block or change a matching tool call, or approve it without asking you.**", headline)
+        self.assertNotIn("Hook 1 can block or change", headline)
         self.assertNotIn("seed", markdown)

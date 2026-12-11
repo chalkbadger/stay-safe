@@ -117,14 +117,14 @@ class SkippedHookFields(ConfigCase):
         invalid = self.hook("command", shell="zsh")
         pair = self.scan([invalid, self.hook("command")], output="markdown")
         overview, details = pair.split("## Claude Code findings", 1)
-        self.assertIn("1. [Hook 2 can change a matching tool call or approve it without asking you.]"
+        self.assertIn("1. [Hook 2 can block or change a matching tool call, or approve it without asking you.]"
                       "(#claude-code-finding-1)", overview)
         self.assertIn("Hook 1 has an invalid `shell`.** In our test, Claude Code skipped a command hook", details)
-        self.assertIn("If you don’t want hook 2 to make that decision, remove hook 2 from the first group "
+        self.assertIn("If you don’t want this program reviewing those calls, remove hook 2 from the first group "
                       "under `hooks.PreToolUse`.", details)
         after = self.scan([invalid], output="markdown")
         self.assertNotIn("approve", after.split("## Claude Code findings", 1)[0])
-        self.assertNotIn("make that decision", after)
+        self.assertNotIn("reviewing those calls", after)
         self.assertIn("Hook 1 has an invalid `shell`", after)
         self.assertIn("Not checked: `shell`", after)
 
