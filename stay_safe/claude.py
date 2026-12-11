@@ -470,6 +470,8 @@ MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode 
                      "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
                  "Where auto applies, the classifier's decisions are not assessed.")
+DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting in auto mode; stay-safe doesn't read it, "
+                    "so it can't tell whether auto mode applies.")
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
@@ -509,6 +511,8 @@ class SettingsReader(Reader):
     def read(self, data):
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
+        if "disableAutoMode" in data or isinstance(data.get("permissions"), dict) and "disableAutoMode" in data["permissions"]:
+            self.gap(DISABLE_AUTO_GAP)
         self.programs(data)
         self.plugins(data)
         resolve(self.entries, False)

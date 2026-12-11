@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
@@ -157,13 +157,18 @@ READ_SANDBOX = {
     "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` isn't `false`, so Claude can retry a "
              "command outside the sandbox. There, the command and the programs it starts can read any file your "
              "account can, including `~/.ssh`, `~/.aws` and `.env` files.",
+    "older retry": "The Bash sandbox is on, and a file read sets `sandbox.allowUnsandboxedCommands` to `false`, but "
+                   "`.claude/settings.json` sets it to `true`. Before Claude Code v2.1.285, the project's `true` wins, "
+                   "so Claude can retry a command outside the sandbox. There, the command and the programs it starts "
+                   "can read any file your account can, including `~/.ssh`, `~/.aws` and `.env` files.",
 }
 READ_WHY = ("`Read` deny rules stop Claude's file tools and commands such as `cat` that name a file, but not a program "
             "that opens files itself, such as a local web server.")
 READ_WHAT = ("If you want Claude Code to keep running commands without asking, contain them: set `sandbox.enabled` to "
              "`true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
              "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
-             "can't retry a command outside the sandbox.")
+             "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
+             "instead of running commands unsandboxed when the sandbox can't start.")
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
@@ -228,6 +233,11 @@ GAPS = {
     "sandbox contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: other `sandbox` settings,** such as commands excluded from the sandbox or allowed domains.",
         "Review the `sandbox` block yourself."),
+    DISABLE_AUTO_GAP: (
+        "**Not checked: `disableAutoMode`.** It can keep sessions from starting in auto mode, and stay-safe doesn't "
+        "read it, so it reports no auto-mode finding for these settings.",
+        "Check which settings file sets it. Where it applies, a session that would start in auto mode starts in "
+        "`default` instead."),
     "sandbox.enabled has an invalid boolean; its behavior is unknown.": (
         "**Not checked: `sandbox.enabled`.** It isn't `true` or `false`.", "Set it to `true` or `false`."),
     "permissions must be a table.": (
@@ -437,7 +447,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
-    risks += read_risks(by_id, gaps, discovered_files, sources_read, source_scopes, cloud, project_unread)
+    risks += read_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -939,18 +949,22 @@ def unsandboxed(sources, entries, gaps):
         return None
     if enabled != "true":
         return "off"
-    return None if "false" in retries else "retry"
+    if "false" not in retries:
+        return "retry"
+    last = len(retries) - 1 - retries[::-1].index("false")
+    return "older retry" if "true" in retries[last + 1:] else None
 
 
-def read_risks(entries, gaps, discovered_files, sources_read, scopes, cloud, project_unread):
-    if cloud:
-        return []
+def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread):
     if discovered_files and (project_unread or any(source not in sources_read for source in discovered_files)
                              or any(gap in LOCAL_GAPS for gap in gaps)):
         return []
+    auto_unknown = any(gap.endswith(": " + DISABLE_AUTO_GAP) for gap in gaps)
     modes = [entry for entry in entries.values() if entry["name"] == "permissions.defaultMode"
-             and entry["observations"][0] in ("auto", "bypassPermissions") and scopes.get(entry["source"]) != "project"]
-    if discovered_files and not any(entry["name"] == "permissions.defaultMode" for entry in entries.values()) and not any(
+             and entry["observations"][0] in ("bypassPermissions",) + (() if auto_unknown else ("auto",))
+             and scopes.get(entry["source"]) != "project"]
+    if discovered_files and not auto_unknown and not any(entry["name"] == "permissions.defaultMode"
+                                                          for entry in entries.values()) and not any(
             gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.") for gap in gaps):
         user = next((source for source in discovered_files if scopes.get(source) == "user"), None)
         if f"{user}:sandbox.enabled" in entries:

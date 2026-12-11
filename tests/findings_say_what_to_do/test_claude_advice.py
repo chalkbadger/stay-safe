@@ -69,7 +69,9 @@ class ClaudeAdviceTests(ConfigCase):
             ["*What to do:* If you want Claude Code to keep running commands without asking, contain them: set "
              "`sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
              "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
-             "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox.",
+             "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox, and "
+             "`sandbox.failIfUnavailable` to `true` so Claude Code stops instead of running commands unsandboxed when "
+             "the sandbox can't start.",
              "*Change it:* `sandbox` in `~/.claude/settings.json`, or ask Claude Code: \"Edit `~/.claude/settings.json` "
              "to set `sandbox.enabled` to `true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you "
              "change.\"",

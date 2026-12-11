@@ -42,7 +42,7 @@ class UnsandboxedReads(ConfigCase):
         block = self.finding(run)
         for words in ("can read any file your account can", "`~/.ssh`", "`.env` files", "`cat`",
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
-                      "`sandbox.allowUnsandboxedCommands` to `false`", "I59"):
+                      "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):
             self.assertIn(words, block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
         self.assertEqual(self.risks(AUTO), [(RULE, "settings-1:permissions.defaultMode")])
@@ -53,11 +53,31 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("`sandbox.allowUnsandboxedCommands` to `false`", block)
         self.assertNotIn("sandbox is off", block)
         for user, project in (({**AUTO, "sandbox": FULL}, None),
-                              ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}}),
-                              ({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": False}},
-                               {"sandbox": {"allowUnsandboxedCommands": True}})):
+                              ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
                 self.assertEqual(self.risks(user, project), [])
+        setup = section(self.scan({**AUTO, "sandbox": FULL}).stdout, "Claude Code setup")
+        self.assertIn("- Retry commands outside the sandbox: off", setup)
+
+    def test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions(self):
+        run = self.scan({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}})
+        block = self.finding(run)
+        self.assertIn("Before Claude Code v2.1.285", block)
+        self.assertIn("`.claude/settings.json`", block)
+        self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
+                         [(RULE, "settings-1:permissions.defaultMode")])
+        self.assertEqual(self.risks({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": True}},
+                                    {"sandbox": {"allowUnsandboxedCommands": False}}), [])
+
+    def test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding(self):
+        for user in ({"permissions": {"disableAutoMode": "disable"}}, {"disableAutoMode": "disable"},
+                     {"disableAutoMode": "disable", "permissions": {"defaultMode": "auto"}}):
+            with self.subTest(user=user):
+                run = self.scan(user)
+                self.assertEqual(self.risks(user), [])
+                self.assertIn("**Not checked: `disableAutoMode`.**", section(run.stdout, "Claude Code not checked"))
+        bypass = {"disableAutoMode": "disable", "permissions": {"defaultMode": "bypassPermissions"}}
+        self.assertIn((RULE, "settings-1:permissions.defaultMode"), self.risks(bypass))
 
     def test_bypass_mode_gets_the_finding_beside_the_bypass_finding(self):
         user = {"permissions": {"defaultMode": "bypassPermissions"}}
