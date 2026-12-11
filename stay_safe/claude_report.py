@@ -144,6 +144,26 @@ WHY = {
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
 }
+READS = "unsandboxed_reads"
+READ_MODES = {
+    "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
+    "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
+    None: "No settings file checked selects a permission mode. From Claude Code v2.1.283, interactive terminal and "
+          "VS Code sessions then start in auto mode, where a classifier, not you, approves Bash commands.",
+}
+READ_SANDBOX = {
+    "off": "The Bash sandbox is off, so these commands and the programs they start can read any file your account "
+           "can, including `~/.ssh`, `~/.aws` and `.env` files.",
+    "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` isn't `false`, so Claude can retry a "
+             "command outside the sandbox. There, the command and the programs it starts can read any file your "
+             "account can, including `~/.ssh`, `~/.aws` and `.env` files.",
+}
+READ_WHY = ("`Read` deny rules stop Claude's file tools and commands such as `cat` that name a file, but not a program "
+            "that opens files itself, such as a local web server.")
+READ_WHAT = ("If you want Claude Code to keep running commands without asking, contain them: set `sandbox.enabled` to "
+             "`true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
+             "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
+             "can't retry a command outside the sandbox.")
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
@@ -417,9 +437,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+    risks += read_risks(by_id, gaps, discovered_files, sources_read, source_scopes, cloud, project_unread)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
+        risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+        if risk["rule"] == READS:
+            continue
         if entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if "from_plugin" in entry["facts"]:
@@ -473,8 +498,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if scope(risk) == COLON_TEXT:
                             risk["advice"] += " " + COLON_EDIT
                         break
-        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
-        risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     from .report import INCIDENT_STATUS, incident_links
@@ -909,6 +932,39 @@ def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
             if sandbox_setting("enabled", [source], entries, gaps)[0] == "false"]
 
 
+def unsandboxed(sources, entries, gaps):
+    enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
+    retries = [sandbox_setting("allowUnsandboxedCommands", (source,), entries, gaps)[0] for source in sources]
+    if enabled == "invalid" or "invalid" in retries or whole_bash_deny(sources, entries):
+        return None
+    if enabled != "true":
+        return "off"
+    return None if "false" in retries else "retry"
+
+
+def read_risks(entries, gaps, discovered_files, sources_read, scopes, cloud, project_unread):
+    if cloud:
+        return []
+    if discovered_files and (project_unread or any(source not in sources_read for source in discovered_files)
+                             or any(gap in LOCAL_GAPS for gap in gaps)):
+        return []
+    modes = [entry for entry in entries.values() if entry["name"] == "permissions.defaultMode"
+             and entry["observations"][0] in ("auto", "bypassPermissions") and scopes.get(entry["source"]) != "project"]
+    if discovered_files and not any(entry["name"] == "permissions.defaultMode" for entry in entries.values()) and not any(
+            gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.") for gap in gaps):
+        user = next((source for source in discovered_files if scopes.get(source) == "user"), None)
+        if f"{user}:sandbox.enabled" in entries:
+            modes = [entries[f"{user}:sandbox.enabled"]]
+    risks = []
+    for entry in modes:
+        state = unsandboxed(list(discovered_files) if discovered_files else [entry["source"]], entries, gaps)
+        if state:
+            mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else None
+            risks.append({"rule": READS, "entry": entry["id"], "incidents": ["I59"],
+                          "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]}", "advice": READ_WHAT})
+    return risks
+
+
 def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):
     sources = discovered_files or (source,)
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
@@ -1038,8 +1094,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
     rule = risk["rule"]
     title = risk["explanation"]
     lead = f"**{title}**"
-    what = risk.get("advice", WHAT[rule, scope(risk)])
-    why = WHY.get((rule, scope(risk)), WHY[rule])
+    what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
+    why = READ_WHY if rule == READS else WHY.get((rule, scope(risk)), WHY[rule])
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
@@ -1113,6 +1169,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
                     "fileSuggestion": "Removing it gives up the custom file suggestions this command supplies.",
                     "statusLine": "Removing it gives up the status display this command supplies."}[name]
             return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
+    elif rule == READS:
+        change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
+                  "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
+        check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can change them.")
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
@@ -1261,6 +1322,7 @@ def setup_line(entry, files, cloud=False):
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
     label = {"permissions.defaultMode": "Permission mode", "sandbox.enabled": "Sandbox",
              "sandbox.autoAllowBashIfSandboxed": "Auto-allow sandboxed Bash commands",
+             "sandbox.allowUnsandboxedCommands": "Retry commands outside the sandbox",
              "settings": "Settings file"}.get(entry["name"], f"`{entry['name']}`")
     return f"- {label}: {', '.join(words)}"
 

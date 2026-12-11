@@ -88,7 +88,7 @@ class SarifTests(ConfigCase):
                            env={"CODEX_HOME": str(codex), "CLAUDE_CONFIG_DIR": str(claude)})["runs"]
         self.assertEqual([r["automationDetails"]["id"] for r in runs], ["Codex", "Claude Code"])
         self.assertEqual([[r["ruleId"] for r in run["results"]] for run in runs],
-                         [["saved_approval"], ["commands_without_prompts"]])
+                         [["saved_approval"], ["commands_without_prompts", "unsandboxed_reads"]])
         self.assertEqual([[n["message"]["text"] for n in run["invocations"][0].get("toolExecutionNotifications", [])]
                           for run in runs], [["rules-1: Rules contain lines that are not inspected."], []])
 

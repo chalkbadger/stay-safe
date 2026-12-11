@@ -63,7 +63,8 @@ raise SystemExit(main(["--format", "json"]))
         self.assertIn(("config-1:approval_policy", "commands_without_prompts"),
                       {(risk["entry"], risk["rule"]) for risk in codex["risks"]})
         self.assertEqual([(risk["entry"], risk["rule"]) for risk in claude["risks"]],
-                         [("settings-1:permissions.defaultMode", "commands_without_prompts")])
+                         [("settings-1:permissions.defaultMode", "commands_without_prompts"),
+                          ("settings-1:permissions.defaultMode", "unsandboxed_reads")])
         self.assertEqual(claude["inspection_gaps"], [])
 
         run = run_home(home)

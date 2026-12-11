@@ -7,6 +7,10 @@ SETTINGS = ('{"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bas
             '"WebFetch(domain:seed-host.example)"]}, "sandbox": {"enabled": false}}')
 
 
+def without_read_risks(risks):
+    return [risk for risk in risks if risk["rule"] != "unsandboxed_reads"]
+
+
 class ClaudeAdviceTests(ConfigCase):
     def test_command_edits_name_the_user_file_or_selected_snapshot(self):
         commands = {"apiKeyHelper": "private-key",
@@ -62,6 +66,15 @@ class ClaudeAdviceTests(ConfigCase):
              "`~/.claude/settings.json` to set `permissions.defaultMode` to `default`; show only what you change.\"",
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
+            ["*What to do:* If you want Claude Code to keep running commands without asking, contain them: set "
+             "`sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
+             "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
+             "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox.",
+             "*Change it:* `sandbox` in `~/.claude/settings.json`, or ask Claude Code: \"Edit `~/.claude/settings.json` "
+             "to set `sandbox.enabled` to `true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you "
+             "change.\"",
+             "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
+             "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
             ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
              "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
              "other rules for overlapping allowances.",
@@ -123,7 +136,8 @@ class ClaudeAdviceTests(ConfigCase):
             paths.append(path)
         report = run_home(home, *args)
         self.assertEqual(report.returncode, 2)
-        findings = items(section(report.stdout, "Claude Code findings").split("\n\n", 1)[1])
+        findings = [item for item in items(section(report.stdout, "Claude Code findings").split("\n\n", 1)[1])
+                    if "`unsandboxed_reads`" not in item]
         self.assertEqual(len(findings), 5)
         self.assertIn("autoAllowBashIfSandboxed", findings[0])
         self.assertIn("without a prompt", findings[0])
@@ -134,8 +148,9 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("invalid", findings[4])
         self.assertNotIn("v2.1.324", findings[4])
         encoded = json.loads(run_home(home, *args, "--format", "json").stdout)
-        self.assertEqual(len(findings), len(encoded["risks"]))
-        for i, (finding, risk) in enumerate(zip(findings, encoded["risks"])):
+        risks = [risk for risk in encoded["risks"] if risk["rule"] != "unsandboxed_reads"]
+        self.assertEqual(len(findings), len(risks))
+        for i, (finding, risk) in enumerate(zip(findings, risks)):
             self.assertIn(f"<settings-{i + 1}>", finding)
             self.assertIn(risk["explanation"], finding)
         selected = json.loads(paths[0].read_text())
@@ -262,7 +277,7 @@ class ClaudeAdviceTests(ConfigCase):
         settings.write_text(json.dumps({"sandbox": sandbox}))
         data, run = report()
         self.assertEqual((run.returncode, run.stderr, data["inspection_gaps"]), (0, "", []))
-        risk, = data["risks"]
+        risk, = without_read_risks(data["risks"])
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         for phrase in ("sandbox.autoAllowBashIfSandboxed", "in .claude/settings.json", "without a prompt",
                        "regular permission checks"):
@@ -361,7 +376,7 @@ class ClaudeAdviceTests(ConfigCase):
                 data = json.loads(run.stdout)
                 self.assertEqual(data["inspection_gaps"], [gap] if gap else [])
                 self.assertEqual(run.returncode, 2 if gap else 0, run.stderr)
-                risk, = data["risks"]
+                risk, = without_read_risks(data["risks"])
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertEqual(risk["explanation"],
                                  "This file selects bypassPermissions, which can skip permission prompts. From "
@@ -383,7 +398,7 @@ class ClaudeAdviceTests(ConfigCase):
         data = json.loads(selected.stdout)
         self.assertEqual(selected.returncode, 2, selected.stderr)
         self.assertIn("settings-2: sandbox must be a table.", data["inspection_gaps"])
-        risk, = data["risks"]
+        risk, = without_read_risks(data["risks"])
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         self.assertNotIn("can't read", risk["explanation"])
         self.assertIn("This file omits sandbox.autoAllowBashIfSandboxed.", risk["explanation"])
@@ -553,7 +568,7 @@ class ClaudeAdviceTests(ConfigCase):
             return json.loads(data.stdout), markdown.stdout
 
         data, markdown = reports()
-        risk, = data["risks"]
+        risk, = without_read_risks(data["risks"])
         self.assertEqual((risk["rule"], risk["entry"], risk["configured_evidence"]),
                          ("commands_without_prompts", "settings-2:permissions.defaultMode", ["bypassPermissions"]))
         catalog = {entry["id"]: entry["observations"] for entry in data["catalog"]}
@@ -575,9 +590,10 @@ class ClaudeAdviceTests(ConfigCase):
 
         user.write_text(config)
         data, markdown = reports()
-        self.assertEqual(len(data["risks"]), 2)
-        self.assertIn("eligible sandboxed Bash commands", data["risks"][0]["explanation"])
-        self.assertNotIn("set that sandbox option", data["risks"][1]["explanation"])
+        risks = without_read_risks(data["risks"])
+        self.assertEqual(len(risks), 2)
+        self.assertIn("eligible sandboxed Bash commands", risks[0]["explanation"])
+        self.assertNotIn("set that sandbox option", risks[1]["explanation"])
         self.assertIn("Edit `~/.claude/settings.json`", markdown)
         self.assertNotIn("Edit `.claude/settings.json`", markdown)
 

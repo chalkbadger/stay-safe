@@ -30,7 +30,8 @@
 [10](#find_where_my_plugins_are_installed-when-my-settings-turn-on-a-plugin-i-see-whether-stay-safe-found-where-claude-code-installed-it). Check whether stay-safe found where Claude Code installed a plugin\
 [11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project\
 [12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-an-install-folder-inside-the-claude-code-plugins-cache). Check which plugin install folder stay-safe accepts\
-[13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds
+[13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds\
+[14](#unprompted_commands_can_read_credentials-when-claude-code-can-run-shell-commands-without-asking-me-and-the-sandbox-doesnt-contain-them-i-see-that-those-commands-can-read-my-credential-files-and-which-sandbox-settings-stop-that). See what Claude Code commands can read without asking
 
 ### Decide what to do next
 
@@ -640,6 +641,19 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I turn on two plugins, I see a gap for each that says stay-safe read nothing in it but its hooks, and none for a plugin another file turns off. `test_plugin_text.py::test_each_plugin_that_is_on_says_which_parts_stay_safe_did_not_read`
 - When I look up the plugin files stay-safe opens, I see the same files in the meanings table and in the usage guide's list. `test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match`
 - When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file and manifest, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_three_plugin_files_and_starts_no_process`
+
+## [unprompted_commands_can_read_credentials] When Claude Code can run shell commands without asking me and the sandbox doesn't contain them, I see that those commands can read my credential files and which sandbox settings stop that.
+Issue: https://github.com/chalkbadger/stay-safe/issues/621
+Tests: [tests/unprompted_commands_can_read_credentials/](../tests/unprompted_commands_can_read_credentials/)
+
+- When my user settings select auto mode and have no `sandbox` block, I see one finding that says commands can read any file my account can, that `Read` deny rules don't stop a program that opens files itself, and that I can set `sandbox.enabled` to `true`, list paths in `sandbox.filesystem.denyRead` and set `sandbox.allowUnsandboxedCommands` to `false`. `test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix`
+- When I turn the sandbox on but leave the unsandboxed retry allowed, I still see the finding; when the sandbox is on and any file I read sets `sandbox.allowUnsandboxedCommands` to `false`, I see no finding. `test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding`
+- When my user settings select `bypassPermissions` with the sandbox off, I see this finding after the bypass finding, and only the bypass finding once the sandbox is on with the retry off. `test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding`
+- When only my project settings select `auto` or `bypassPermissions`, or a file I read denies all of `Bash`, I see no such finding. `test_claude_unsandboxed_reads.py::test_project_only_modes_and_a_whole_bash_deny_give_no_finding`
+- When no file I read selects a permission mode and the sandbox is off, I see the finding with the condition that Claude Code v2.1.283 starts in auto mode; when my project selects `plan`, I see none. `test_claude_unsandboxed_reads.py::test_no_mode_set_gives_the_finding_conditioned_on_the_built_in_auto_default`
+- When stay-safe can't tell whether the sandbox is on, because a value is invalid, a file can't be read or `.claude/settings.local.json` is present, I see no such finding. `test_claude_unsandboxed_reads.py::test_an_uncertain_sandbox_gives_no_finding`
+- When I select a file with `--config`, I see the finding only for a file that selects the mode itself. `test_claude_unsandboxed_reads.py::test_a_selected_file_gets_the_finding_only_when_it_selects_the_mode`
+- In Markdown, JSON and SARIF, I see the finding without the text of my deny rules. `test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

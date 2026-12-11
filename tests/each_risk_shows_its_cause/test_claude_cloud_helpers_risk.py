@@ -50,7 +50,7 @@ class ClaudeHelperRiskTests(ConfigCase):
                 entries = {entry["id"]: entry["observations"] for entry in report["catalog"]}
                 key = "settings-1:awsAuthRefresh"
                 self.assertEqual("overridden by settings-2" in entries[key], overridden)
-                risks = {risk["entry"] for risk in report["risks"]}
+                risks = {risk["entry"] for risk in report["risks"] if risk["rule"] == "configured_program"}
                 self.assertEqual(risks, {"settings-2:awsAuthRefresh", "settings-1:otelHeadersHelper"}
                                  | (set() if overridden else {key}))
                 self.assertNotIn("seed", run.stdout)
