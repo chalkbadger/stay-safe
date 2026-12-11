@@ -2,7 +2,6 @@ import errno
 import json
 import os
 import re
-import shlex
 import stat
 from pathlib import Path
 
@@ -928,21 +927,30 @@ def malformed_fields(handler):
             if row.accepts and kind in row.kinds and field in handler and not row.accepts(handler[field])]
 
 
+SHELL_PIECE = re.compile(r"""\s+|#[^\n]*|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[;&|()<>]+|[^\s;&|()<>'"\\#]+|.""", re.S)
+
+
+def shell_words(command):
+    words, word = [], ""
+    for piece in SHELL_PIECE.findall(command):
+        if piece in ("'", '"', "\\"):
+            return None
+        if piece[0].isspace() or piece[0] == "#" or piece[0] in ";&|()<>":
+            words += [word] if word else []
+            word = ""
+            words += [piece] if piece[0] in ";&|()<>" else []
+        else:
+            word += piece
+    return words + ([word] if word else [])
+
+
 def always_exits_zero(handler):
     command = handler.get("command")
     if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
         return False
-    if not isinstance(command, str):
-        return False
-    lexer = shlex.shlex(command, posix=False, punctuation_chars=True)
-    lexer.whitespace_split = True
-    try:
-        words = list(lexer)
-    except ValueError:
-        return False
-    while words and words[-1] == ";":
-        words.pop()
-    return len(words) > 2 and (words[-2:] in (["||", "true"], ["||", ":"]) or words[-3:] == [";", "exit", "0"])
+    words = shell_words(command) if isinstance(command, str) else None
+    return len(words or ()) > 2 and (words[-2:] in (["||", "true"], ["||", ":"])
+                                         or words[-3:] == [";", "exit", "0"])
 
 
 def handler_record(event, group, position, handler, bad, matcher_bad):
