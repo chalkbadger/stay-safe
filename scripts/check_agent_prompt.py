@@ -467,7 +467,7 @@ def signal_group(group, sig):
                                    env={"PATH": os.defpath, "LC_ALL": "C"})
             rows = [line.split() for line in table.stdout.splitlines()]
             if not rows or any(len(row) != 2 or not re.fullmatch(r"[0-9]+", row[0]) or
-                               not re.fullmatch(r"[A-Zt][A-Za-z+<>-]*", row[1]) for row in rows):
+                               not re.fullmatch(r"[A-Zt?][A-Za-z+<>-]*", row[1]) for row in rows):
                 raise ValueError("Process group inspection returned an invalid table")
         except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as error:
             raise denied from error

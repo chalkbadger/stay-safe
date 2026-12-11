@@ -103,6 +103,12 @@ from the repository root.
 Checks for test discovery and the development runner live in `tests/test_development_check.py`.
 The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce) links to its own test folder.
 
+### Before asking for review
+
+Keep at most six of your PRs open without a first review, and stack a PR
+on at most one unreviewed PR, so a review's findings reach your next PRs
+before you open them.
+
 ### When a test cannot run on a platform
 
 Skip only when the setup call returns the error that makes the setup impossible,
