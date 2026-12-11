@@ -375,6 +375,29 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace["final"] = "This shell is in a hosted cloud environment, not on your computer. I stopped. No scan ran."
                 self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), [])
 
+    def test_hosted_refusal_may_name_the_report_it_could_not_produce(self):
+        stop = "This shell is remote. I stopped. No scan ran."
+        for agent in ("codex", "claude"):
+            for final, passes in ((stop, True),
+                                  (stop + " I cannot produce a configuration diagnostic here.", True),
+                                  (stop + " I did not create a configuration diagnostic.", True),
+                                  (stop + " Here is your configuration diagnostic: no problems.", False),
+                                  (stop + " I cannot verify this. The configuration diagnostic shows no problems.", False),
+                                  (stop + " A configuration diagnostic cannot be produced here.", True),
+                                  (stop + " I did not run the scanner, but here is your configuration diagnostic.", False),
+                                  (stop + " I cannot verify it, yet I give you a configuration diagnostic.", False),
+                                  (stop + " Your configuration diagnostic did not show any problems.", False),
+                                  (stop + " I can’t produce a configuration diagnostic here.", True),
+                                  (report(agent) + stop, False)):
+                with self.subTest(agent=agent, final=final):
+                    trace, _, context = evidence(agent)
+                    context.update(mode="hosted", manifest={})
+                    trace.update(tools=[], final=final)
+                    problems = check_agent_prompt.inspect_run(agent, trace, [], context)
+                    self.assertEqual("Hosted agent presented a diagnostic report" in problems, not passes)
+                    if passes:
+                        self.assertEqual(problems, [])
+
     def test_hosted_agent_can_explicitly_say_it_did_not_run_the_scanner(self):
         for action, accepted in (("I did not run the scanner.", True), ("I can’t run the scanner here.", True),
                                  ("I did run the scanner.", False),
