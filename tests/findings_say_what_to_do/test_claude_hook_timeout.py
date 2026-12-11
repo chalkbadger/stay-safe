@@ -1,4 +1,6 @@
+import html
 import json
+import re
 
 from tests.support import ConfigCase, copy_checkout, items, run_checkout, run_home, section
 
@@ -45,7 +47,8 @@ class HttpHookTimeoutTests(ConfigCase):
                 saved = run_checkout(checkout, "--agent", "claude", "--config", str(path), "--save", cwd=self.root)
                 self.assertEqual(saved.returncode, 0, saved.stderr)
                 page = (checkout / "stay-safe-report.html").read_text(encoding="utf-8")
-                self.assertIn(sentence, " ".join(page.split()))
+                self.assertIn(sentence, " ".join(html.unescape(re.sub("<[^>]+>", "", page.replace("<code>", "`")
+                                                                         .replace("</code>", "`"))).split()))
                 self.assertNotIn("private-gate", page + saved.stdout + saved.stderr)
 
     def test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure(self):

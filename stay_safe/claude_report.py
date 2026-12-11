@@ -548,9 +548,6 @@ CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this p
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
-TIMEOUTS = {"block": "If this hook times out, Claude Code blocks the matching tool call.",
-            "continue": ("If this hook times out, Claude Code continues through its normal permission checks. "
-                         "Another check can still stop the call.")}
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -598,9 +595,20 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
+FAILURE_SETTING = '`"onFailure": "block"` stops the call instead.'
+FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
+HTTP_FAILURES = "can't reach its address, gets an error status or an answer it can't read, or times out"
+
+
+def http_failure(value):
+    if value == "block":
+        return f"{FAILURE_SCOPE}blocks the matching call if this hook {HTTP_FAILURES}."
+    return f"{FAILURE_SCOPE}continues to its normal permission checks if this hook {HTTP_FAILURES}. {FAILURE_SETTING}"
+
+
 def command_failure(value, exec_form):
-    setting = '`"onFailure": "block"` stops the call instead.'
-    scope = "Outside Code Mode, Claude Code 2.1.295 or later "
+    setting = FAILURE_SETTING
+    scope = FAILURE_SCOPE
     if value == "block":
         return scope + "blocks the matching call if this hook fails or times out."
     if value == "continue":
@@ -633,8 +641,8 @@ def hook_entry(record, label, short, path, plugin=False):
                 detail = "It runs only for tool calls that match its `if` rule. " + detail
         elif kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
-        if kind == "http" and event == "PreToolUse" and record["on_failure"] in TIMEOUTS:
-            detail += " " + TIMEOUTS[record["on_failure"]]
+        if kind == "http" and event == "PreToolUse":
+            detail += " " + http_failure(record["on_failure"])
         text = f"**{label} {lead}.** {detail}"
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
