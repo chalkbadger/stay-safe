@@ -37,8 +37,8 @@ class ProjectMcpServerTests(ConfigCase):
             (folder / ".mcp.json").write_text(text, encoding="utf-8")
         return home, folder
 
-    def scan(self, home, folder, *arguments):
-        return run_home(home, "--agent", "claude", *arguments, cwd=folder)
+    def scan(self, home, folder, *arguments, **env):
+        return run_home(home, "--agent", "claude", *arguments, cwd=folder, **env)
 
     def report(self, home, folder):
         run = self.scan(home, folder, "--format", "json")
@@ -71,8 +71,8 @@ class ProjectMcpServerTests(ConfigCase):
         checkout = copy_checkout(self.root / "checkout")
         saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
         page = (checkout / REPORT).read_text(encoding="utf-8")
-        self.assertIn("files", page)
-        self.assertIn("remote", page)
+        self.assertIn("MCP server <code>files</code>: stdio, starts <code>npx</code>", page)
+        self.assertIn("MCP server <code>remote</code>: http, address withheld", page)
         outputs = [shown.stdout, json.dumps(report), json.dumps(sarif), page, saved.stdout + saved.stderr]
         for output in outputs:
             self.assertNotIn("seed", output)
@@ -221,3 +221,29 @@ finally:
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)
         self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.files"])
+
+    def test_wrong_type_approval_settings_are_not_checked_and_approve_nothing(self):
+        home, folder = self.project({"files": STDIO}, project={"enableAllProjectMcpServers": "true",
+                                                              "enabledMcpjsonServers": "files",
+                                                              "disabledMcpjsonServers": {"files": True}})
+        run, report = self.report(home, folder)
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        for gap in ("settings-2: enableAllProjectMcpServers is not true or false; stay-safe did not evaluate it.",
+                    "settings-2: enabledMcpjsonServers is not a list of server names; stay-safe did not evaluate it.",
+                    "settings-2: disabledMcpjsonServers is not a list of server names; stay-safe did not evaluate it."):
+            self.assertIn(gap, report["inspection_gaps"])
+        self.assertIn(ASKS, self.explanations(report)["mcp-1:mcpServers.files"])
+        shown = self.scan(home, folder).stdout
+        self.assertIn("**Not checked: `enableAllProjectMcpServers`.** It isn't `true` or `false`.", shown)
+        self.assertIn("**Not checked: `enabledMcpjsonServers`.** It isn't a list of server names.", shown)
+
+    def test_the_advice_names_the_user_file_claude_config_dir_selects(self):
+        home, folder = self.project({"files": STDIO})
+        config = self.root / "config"
+        config.mkdir()
+        (config / "settings.json").write_text(json.dumps(USER), encoding="utf-8")
+        moved = self.scan(home, folder, CLAUDE_CONFIG_DIR=str(config)).stdout
+        self.assertIn("add its name to `disabledMcpjsonServers` in `$CLAUDE_CONFIG_DIR/settings.json`", moved)
+        self.assertNotIn("~/.claude/settings.json", moved)
+        default = self.scan(home, folder).stdout
+        self.assertIn("add its name to `disabledMcpjsonServers` in `~/.claude/settings.json`", default)

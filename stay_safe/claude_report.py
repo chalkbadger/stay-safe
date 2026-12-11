@@ -316,6 +316,14 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
+def mcp_advice(entry, user_file):
+    label = entry["name"].partition(".")[2]
+    example = f' For example, `"disabledMcpjsonServers": ["{label}"]`.' if not label.startswith("#") else ""
+    return ("Keep this server if you use its tools and trust what it runs. To keep Claude Code from starting it in "
+            f"every kind of session, add its name to `disabledMcpjsonServers` in `{user_file}` using a text "
+            f"editor.{example}")
+
+
 def mcp_headline(facts):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
@@ -465,6 +473,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         if entry["kind"] == "MCP server":
             risk["explanation"] = " ".join(mcp_headline(entry["facts"]))
+            risk["advice"] = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
         elif entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if "from_plugin" in entry["facts"]:
@@ -1098,12 +1107,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
     if risk["entry"].startswith(f"{MCP_SOURCE}:"):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
-        label = risk["entry"].partition(".")[2]
-        example = f" For example, `\"disabledMcpjsonServers\": [\"{label}\"]`." if not label.startswith("#") else ""
         return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
-            "*What to do:* Keep this server if you use its tools and trust what it runs. To keep Claude Code from "
-            "starting it in every kind of session, add its name to `disabledMcpjsonServers` in "
-            f"`~/.claude/settings.json` using a text editor.{example}",
+            f"*What to do:* {risk['advice']}",
             "*Check:* In `.mcp.json`, this server's `command` and `args` are what it runs. If they name a script, "
             "check that file too. In a git repository, `git log -p -- .mcp.json` shows who changed it."]))
     if details is not None:
