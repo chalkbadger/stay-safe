@@ -2,9 +2,10 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS, resolve, runs)
+                     JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
 from .rules import evaluate
 
@@ -239,6 +240,8 @@ GAPS = {
         f"**The `{name}` command can still run** if a higher-priority setting changes `disableAllHooks` to `false`.",
         "Check `.claude/settings.local.json`, any `--settings` used to start Claude Code, and your organization's "
         "managed settings. Managed settings can also supply their own command.") for name in WORKSPACE_COMMANDS},
+    UNREAD_PLUGINS: PLUGIN_SCOPE,
+    UNREAD_PLUGINS_LOCAL: PLUGIN_SCOPE_LOCAL,
     UNREAD_ENABLE: (
         "**Not checked: whether hooks stay off.** `disableAllHooks` turns them off in the files read, but "
         "`.claude/settings.local.json`, managed settings and `--settings` can set it back to `false`.",
@@ -323,12 +326,11 @@ def match_installs(turned_on, records, home, label, origins):
 
 def plugin_advice(plugin, label, file):
     if label == PLUGIN_WITHHELD:
-        change = f"find the plugin under `enabledPlugins` in `{file}` and set it to `false` using a text editor."
+        change = f"set the plugin's entry under `enabledPlugins` to `false` in `{file}`."
     else:
-        change = f'set `"{plugin}": false` under `enabledPlugins` in `{file}` using a text editor.'
-    return (f"Keep this plugin on if you trust what its hooks do. To stop them, {change} The highest-priority value "
-            "for this plugin decides whether the whole plugin loads, including its skills, commands and agents, not only "
-            "its hooks.")
+        change = f'set `"{plugin}": false` under `enabledPlugins` in `{file}`.'
+    return (f"Keep this plugin on if you trust what it does. To turn it off, {change} "
+            "If the plugin still loads, check which settings enable it.")
 
 
 def plugin_hooks(turned_on, entries, files, scopes):
@@ -1167,6 +1169,10 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**`{location}` sets `disableAllHooks` to `true`.** That setting can prevent Claude Desktop "
                      "from running your SSH connection commands.",
                      "Check your hook settings and your organization's hook policy in Claude Desktop.")
+    elif plugin and message.startswith(PLUGIN_MODULES_OFF.partition("`{1}`")[0]):
+        opening, settings, detail = message.removesuffix(" " + PLUGIN_MODULES_STEP).split("`", 2)
+        lead_step = (f"{opening}`{files.get(settings, settings)}`{detail}", PLUGIN_MODULES_STEP)
+        source = None
     elif message.startswith("Connection ") and " in sshHostCommands " in message:
         diagnosis, repair = message.split(". ", 1)
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
@@ -1264,8 +1270,8 @@ def markdown(report, files=None):
         lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
                   "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
     if sources:
-        names = ", ".join(f"`{files.get(s) or s}`" for s in sources)
-        lines += [f"stay-safe read your Claude Code settings ({names}). It didn't run Claude Code.", ""]
+        names = series([f"`{files.get(s) or s}`" for s in sources], " and ")
+        lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
     else:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
     cloud = report.get("_cloud", False)
