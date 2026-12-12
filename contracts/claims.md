@@ -738,10 +738,8 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When a command hook is on `PostToolUse` or `PermissionRequest`, runs in the background, has an invalid `onFailure`, or is turned off by `disableAllHooks`, the scan still lists the hook and I see no sentence about what happens if it fails or times out. `test_command_hook_failure.py::test_only_valid_foreground_pretooluse_hooks_get_failure_advice`
 - When a background `PreToolUse` command hook sits beside a foreground one, the scan lists both and I see failure advice only under the foreground hook. `test_command_hook_failure.py::test_a_background_hook_beside_a_foreground_hook_gets_no_failure_advice`
 - When a `PreToolUse` command hook sets `args` and no `onFailure`, I see that a failure usually continues, without the Windows Git Bash exception. `test_command_hook_failure.py::test_an_exec_form_hook_gets_no_windows_shell_exception`
-- When I set `onFailure` to `"block"` on a `PreToolUse` HTTP hook, I see that Claude Code blocks the call when the hook's service is down, returns an error, or is too slow. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_fails`
-- When I set `onFailure` to `"continue"` or leave it out on a `PreToolUse` HTTP hook, I see that the call goes ahead to my normal permission checks when the hook's service is down, returns an error, or is too slow, and that `"onFailure": "block"` blocks it instead. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_fails`
-- When I give two `PreToolUse` HTTP hooks different `onFailure` values, I see each hook's own failure result. `test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_failure_does`
-- When an HTTP hook has an invalid `onFailure`, is on `PostToolUse` or `PermissionRequest`, or is turned off by `disableAllHooks`, I see nothing about what its failure does. `test_claude_hook_timeout.py::test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure`
+- When my pre-tool HTTP hook's service fails, I see whether the call is blocked or goes ahead, and when it goes ahead, how to block it instead. `test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_fails`, `test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_failure_does`
+- Only my pre-tool HTTP hooks that run get a failure explanation. `test_claude_hook_timeout.py::test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure`
 
 ### Claude Code: Helper commands
 
