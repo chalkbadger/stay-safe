@@ -7,11 +7,10 @@ USER = {"permissions": {"defaultMode": "default"}}
 W = "a plugin whose name stay-safe withholds"
 PRIVATE = "seed-private-plugin@seed-private-market@seed-x"
 OTHER = "seed-other-plugin@seed-other-market@seed-x"
-UNREAD_PLUGINS = ("{}: Plugins your settings turn on can add hooks, MCP servers and other components. "
-                  "stay-safe checks only the cached plugin hooks it supports, and other plugin components can still load with "
-                  "hooks off. "
-                  "`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, "
-                  "and stay-safe doesn't read them.")
+UNREAD_PLUGINS = ("{}: This scan checks supported hooks in your plugins' cached copies. "
+                  "Other parts of a plugin can still load when its hooks are off. "
+                  "Check `.claude/settings.local.json`, any `--settings` you pass when starting Claude Code, "
+                  "and settings managed by your organization for overrides.")
 NOT_AN_OBJECT = ("{}: enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
                  "object that maps each plugin ID to true or false, or remove it.")
 NOT_A_BOOLEAN = ("{}: enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to true or "

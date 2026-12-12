@@ -32,11 +32,14 @@ BAD_ENTRIES = ("Claude Code plugins: {0} has {1} that don't match the expected s
 CACHE = ("Claude Code plugins: CLAUDE_CODE_PLUGIN_CACHE_DIR is set, so Claude Code keeps plugins in a folder stay-safe "
          "doesn't read, " + TAIL)
 FILE = "~/.claude/plugins/installed_plugins.json"
-SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, and "
-            "stay-safe doesn't read them.")
-PARTS = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
-UNREAD_PLUGINS = PARTS + "stay-safe checks only the cached plugin hooks it supports, and other plugin components can still load with hooks off. " + SWITCHES
-UNREAD_PLUGINS_EXPLICIT = PARTS + "stay-safe skips plugin file discovery in this run. " + SWITCHES
+LOCAL = ("This scan checks supported hooks in your plugins' cached copies. "
+         "Other parts of a plugin can still load when its hooks are off.")
+LOCAL_STEP = ("Check `.claude/settings.local.json`, any `--settings` you pass when starting Claude Code, "
+              "and settings managed by your organization for overrides.")
+UNREAD_PLUGINS = f"settings-1: {LOCAL} {LOCAL_STEP}"
+LIMITED = "This scan checks your settings."
+LIMITED_STEP = "To check your installed plugin hooks, run stay-safe on your computer without `--config`."
+UNREAD_PLUGINS_EXPLICIT = f"settings-1: {LIMITED} {LIMITED_STEP}"
 
 
 class InstallRecordTests(ConfigCase):
@@ -242,6 +245,8 @@ class InstallRecordTests(ConfigCase):
         self.assertEqual(json.loads(output)["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
         self.assertNotIn("installed_plugins.json", [path.name for path in opened])
         self.assertNotIn(str(home), output)
+        shown = run_home(home, "--agent", "claude", cwd=folder, CLAUDE_CODE_REMOTE="true")
+        self.assertIn(f"{LIMITED}\n\n*What to do:* {LIMITED_STEP}", shown.stdout)
 
     def test_explicit_config_files_never_read_an_install_record(self):
         home, folder = self.case("explicit", record=RECORD)
@@ -249,3 +254,5 @@ class InstallRecordTests(ConfigCase):
         output, opened = self.scan_with_open_inputs(home, folder, "--agent", "claude", "--config", str(path))
         self.assertEqual(json.loads(output)["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
         self.assertEqual(opened, [path])
+        shown = run_home(home, "--agent", "claude", "--config", str(path), cwd=folder)
+        self.assertIn(f"{LIMITED}\n\n*What to do:* {LIMITED_STEP}", shown.stdout)
