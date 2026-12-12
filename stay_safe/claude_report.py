@@ -59,7 +59,8 @@ SCOPE = [
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
-    "stay-safe's program list and the standard project startup commands `true` and `pwd`.",
+    "stay-safe's program list, the standard project startup commands `true` and `pwd`, and a pre-tool hook "
+    "command's ending `|| true`, `|| :` or `; exit 0`.",
     "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
     "can identify a project, a person or an employer, so review them before you share the report.",
 ]
@@ -593,6 +594,13 @@ def http_failure(value):
     return f"{HTTP_FAILURES} {result} {FAILURE_SCOPE}works this way."
 
 
+def zero_ending_advice(ending, value, plugin):
+    change = f"remove `{ending}`" if value == "block" else f'remove `{ending}` and set `"onFailure": "block"` on this hook'
+    action = f"ask the plugin's author to {change}" if plugin else change
+    return (f"This hook's command ends in `{ending}`, so when its program crashes, or exits with an error to block a "
+            f"call, the call goes ahead. To block the call in those cases, {action}.")
+
+
 def command_failure(value, exec_form):
     setting = '`"onFailure": "block"` stops the call instead.'
     if value == "block":
@@ -622,7 +630,8 @@ def hook_entry(record, label, short, path, plugin=False):
     elif decides(record):
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
-            detail = command_failure(record["on_failure"], record["exec"])
+            detail = (zero_ending_advice(record["zero_ending"], record["on_failure"], plugin) if record["zero_ending"]
+                      else command_failure(record["on_failure"], record["exec"]))
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + detail
         elif kind == "command" and record["if_state"] == "filters":

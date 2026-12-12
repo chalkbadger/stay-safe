@@ -927,6 +927,43 @@ def malformed_fields(handler):
             if row.accepts and kind in row.kinds and field in handler and not row.accepts(handler[field])]
 
 
+SHELL_PIECE = re.compile(r"""\s+|#[^\n]*|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[;&|()<>]+|[^\s;&|()<>'"\\#]+|.""", re.S)
+
+
+def shell_words(command):
+    words, word = [], ""
+    for piece in SHELL_PIECE.findall(command):
+        if piece in ("'", '"', "\\"):
+            return None
+        if piece[0].isspace() or piece[0] == "#" or piece[0] in ";&|()<>":
+            words += [word] if word else []
+            word = ""
+            words += [piece] if piece[0] in ";&|()<>" else ["\n"] if "\n" in piece else []
+        else:
+            word += piece
+    return words + ([word] if word else [])
+
+
+STARTERS = {"\n", ";", "&&", "||", "|", "&", "(", ")", "{", "!", "then", "do", "else", "elif", "if", "while", "until"}
+
+
+def zero_ending(handler):
+    command = handler.get("command")
+    if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
+        return None
+    words = shell_words(command) if isinstance(command, str) else None
+    while words and words[-1] == "\n":
+        words.pop()
+    if not words or len(words) < 3:
+        return None
+    starts = [word for index, word in enumerate(words[:-2]) if index == 0 or words[index - 1] in STARTERS]
+    if {"set", "exec", "exit", "trap"} & set(words[:-2]) or {"eval", ".", "source", "return", "kill"} & set(starts):
+        return None
+    if words[-2:] in (["||", "true"], ["||", ":"]):
+        return " ".join(words[-2:])
+    return "; exit 0" if words[-3:] == [";", "exit", "0"] else None
+
+
 def handler_record(event, group, position, handler, bad, matcher_bad):
     kind = handler["type"]
     if "if" not in handler:
@@ -937,7 +974,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
             "if_state": condition, "exec": "args" in handler,
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
-            "continue_on_block": handler.get("continueOnBlock") is True,
+            "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None}
 
 
