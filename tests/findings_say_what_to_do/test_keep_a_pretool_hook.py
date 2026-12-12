@@ -16,11 +16,14 @@ PROJECT_MANY = "Keep the hooks you rely on and move them to your user settings o
 MOVE = "to your user settings or to managed settings"
 
 
-def guard_settings(groups=1):
+def guard_settings(groups=1, permission_requests=0):
     hook = {"type": "command", "command": "private-guard --policy private-policy hook", "onFailure": "block"}
-    return {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]} for _ in range(groups)],
-                      "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "private-guard hook"}]}]},
-            "permissions": {"defaultMode": "default"}}
+    other = {"type": "command", "command": "private-guard hook"}
+    hooks = {"PreToolUse": [{"matcher": "*", "hooks": [hook]} for _ in range(groups)],
+             "PostToolUse": [{"matcher": "*", "hooks": [other]}]}
+    if permission_requests:
+        hooks["PermissionRequest"] = [{"matcher": "*", "hooks": [other]} for _ in range(permission_requests)]
+    return {"hooks": hooks, "permissions": {"defaultMode": "default"}}
 
 
 class KeepAPreToolHook(ConfigCase):
@@ -73,6 +76,18 @@ class KeepAPreToolHook(ConfigCase):
         self.assertEqual(advice.count(LIMIT), 1)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
+    def test_beside_a_permission_request_hook_the_advice_counts_and_names_only_pretool_hooks(self):
+        for groups, expected in ((1, "If you rely on the `PreToolUse` hook, keep it and move it " + MOVE + "."),
+                                 (2, "Keep the `PreToolUse` hooks you rely on and move them " + MOVE + ".")):
+            with self.subTest(groups=groups):
+                run = self.place("project", guard_settings(groups=groups, permission_requests=1))
+                advice = self.advice(run)
+                self.assertIn(expected, advice)
+                self.assertNotIn("Keep the hooks you rely on", advice)
+                self.assertNotIn("If you rely on this hook", advice)
+                self.assertEqual(advice.count(LIMIT), 1)
+                self.assertNotIn("private-", run.stdout + run.stderr)
+
     def test_a_hosted_session_keeps_only_the_removal_sentence(self):
         run = self.place("project", guard_settings(), CLAUDE_CODE_REMOTE="true")
         self.assertIn("standalone hosted session", run.stdout)
@@ -90,5 +105,7 @@ class KeepAPreToolHook(ConfigCase):
                     elif output == "sarif":
                         results[where, bool(env)] = (run.returncode, len(json.loads(run.stdout)["runs"][0]["results"]))
                     else:
-                        results[where, bool(env)] = (run.returncode, run.stdout.split("\n", 1)[0])
+                        findings = section(run.stdout, "Claude Code findings")
+                        results[where, bool(env)] = (run.returncode, findings.count("### Claude Code finding "))
             self.assertEqual(len(set(results.values())), 1, (output, results))
+            self.assertEqual(next(iter(results.values()))[1], 1, (output, results))

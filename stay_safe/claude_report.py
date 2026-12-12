@@ -674,17 +674,20 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
-def keep_advice(place, single):
+def keep_advice(place, pretool, mixed):
     if place not in ("project", "user"):
         return ""
-    keep = "If you rely on this hook, keep it" if single else "Keep the hooks you rely on"
+    event = "`PreToolUse` " if mixed else ""
+    keep = f"If you rely on the {event}hook, keep it" if pretool == 1 else f"Keep the {event}hooks you rely on"
+    if pretool == 1 and not mixed:
+        keep = "If you rely on this hook, keep it"
     limit = ("Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or "
              "your organization sets `allowManagedHooksOnly`.")
     if place == "user":
         return f" {keep}. {limit}"
-    return (f" {keep} and move {'it' if single else 'them'} to your user settings or to managed settings. Hooks there "
-            "still run in this project, and this repository can't change them. Anyone else using this repository then "
-            f"needs their own copy. {limit}")
+    return (f" {keep} and move {'it' if pretool == 1 else 'them'} to your user settings or to managed settings. Hooks "
+            "there still run in this project, and this repository can't change them. Anyone else using this repository "
+            f"then needs their own copy. {limit}")
 
 
 def command_decision(records, place=None):
@@ -709,7 +712,7 @@ def command_decision(records, place=None):
     shared = f"{who} can change a matching tool call or approve it without asking you."
     if not pretool:
         return shared, action, ""
-    action += keep_advice(place, len(deciding) == 1)
+    action += keep_advice(place, len(pretool), len(pretool) != len(deciding))
     where = "check the program named in `command` and any rules it uses."
     if len(pretool) != len(deciding):
         which, check = ("a", "that hook is") if len(pretool) == 1 else ("each", "each of those hooks is")
@@ -1063,7 +1066,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
             records = details["handlers"]
-            decision = command_decision(records, None if cloud or "from_plugin" in details else source_scope)
+            decision = command_decision(records, None if cloud else source_scope)
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
