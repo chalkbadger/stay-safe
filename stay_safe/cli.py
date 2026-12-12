@@ -441,7 +441,8 @@ def main(argv=None):
         paths = [Path(p) for p in args.config or []]
         selected = selected_files(paths) if args.sarif_repo_locations else {}
         if "claude" in agents:
-            runs = [(claude_report.inspect(paths, repo_files=selected), {})]
+            hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+            runs = [(claude_report.inspect(paths, repo_files=selected, hosted=hosted), {})]
         else:
             runs = [codex_run(args, repo_files=selected)]
     else:

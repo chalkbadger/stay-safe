@@ -2,8 +2,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import HOOKS, PluginHookCase
-from tests.support import ConfigCase, run_home, section
+from tests.support import ConfigCase, plugin_home, run_home, section
 
 
 REMOVE = "If you don’t want this program reviewing those calls, remove hook 1 from the first group under `hooks.PreToolUse`."
@@ -155,6 +154,16 @@ class KeepAPreToolHook(ConfigCase):
                 self.assertEqual(run.stdout.count(LIMIT), 1)
                 self.assertNotIn("private-", run.stdout + run.stderr)
 
+    def test_a_selected_file_in_a_hosted_session_keeps_only_the_removal_sentence(self):
+        for groups in (1, 2):
+            with self.subTest(groups=groups):
+                run = self.place("config", guard_settings(groups=groups), CLAUDE_CODE_REMOTE="true")
+                self.assertNotIn("you rely on", run.stdout)
+                self.assertNotIn(LIMIT, run.stdout)
+                self.assertIn("If you don’t want", self.advice(run))
+                self.assertNotIn("private-", run.stdout + run.stderr)
+        self.assertEqual(self.advice(self.place("config", guard_settings(), CLAUDE_CODE_REMOTE="true")), REMOVE)
+
     def test_a_hosted_session_keeps_only_the_removal_sentence(self):
         run = self.place("project", guard_settings(), CLAUDE_CODE_REMOTE="true")
         self.assertIn("standalone hosted session", run.stdout)
@@ -178,16 +187,11 @@ class KeepAPreToolHook(ConfigCase):
             self.assertEqual(len(set(results.values())), 1, (output, results))
             self.assertEqual(next(iter(results.values()))[1], 1, (output, results))
 
-
-class KeepAHookBesideAPlugin(PluginHookCase):
     def test_a_plugin_hook_leaves_the_limit_for_my_own_hook(self):
-        plugin = "convex@seed-market"
-        guard = guard_settings()
-        user = {**guard, "enabledPlugins": {plugin: True}}
-        home, folder, install = self.case("guard", hooks={"hooks": {"PreToolUse": HOOKS["PreToolUse"]}}, user=user)
-        record = home / ".claude" / "plugins" / "installed_plugins.json"
-        record.write_text(json.dumps({"plugins": {plugin: [{"scope": "user", "installPath": str(install)}]}}),
-                          encoding="utf-8")
+        plugin_hook = {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed-command ./seed-script.sh"}]}]}
+        base = Path(tempfile.mkdtemp(dir=self.root))
+        home, folder = plugin_home(base, guard_settings(), plugin_hook), base / "repo"
+        folder.mkdir()
         run = run_home(home, "--agent", "claude", cwd=folder)
         findings = section(run.stdout, "Claude Code findings")
         self.assertEqual(findings.count("### Claude Code finding "), 2)
