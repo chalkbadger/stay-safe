@@ -66,7 +66,7 @@ class ClaudeAdviceTests(ConfigCase):
              "`~/.claude/settings.json` to set `permissions.defaultMode` to `default`; show only what you change.\"",
              "*Check:* Look for `defaultMode` under `permissions` in `~/.claude/settings.json`. A `--permission-mode` "
              "flag or managed settings can still choose another mode."],
-            ["*What to do:* If you want Claude Code to keep running commands without asking, contain them: set "
+            ["*What to do:* Set "
              "`sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
              "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
              "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox, and "

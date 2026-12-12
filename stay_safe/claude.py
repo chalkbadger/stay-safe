@@ -9,7 +9,7 @@ from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
 from .codex_rules import PROGRAMS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
-PERMISSIONS = {"allow", "ask", "deny", "defaultMode"}
+PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands"}
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
@@ -544,7 +544,7 @@ class SettingsReader(Reader):
         self.programs(data)
         self.plugins(data)
         resolve(self.entries, False)
-        others = set(data) - {"permissions", "sandbox"} - PREFERENCES - PROGRAM_SETTINGS
+        others = set(data) - {"permissions", "sandbox", "disableAutoMode"} - PREFERENCES - PROGRAM_SETTINGS
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
