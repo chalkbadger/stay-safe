@@ -1,0 +1,284 @@
+import json
+import subprocess
+import sys
+import tempfile
+
+from tests.support import REPORT, ROOT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home
+
+USER = {"permissions": {"defaultMode": "default"}}
+STDIO = {"command": "npx", "args": ["-y", "seed-package@9.9.9", "/seed/private/path"],
+         "env": {"SEED_KEY": "seed-env-secret"}}
+HTTP = {"type": "http", "url": "https://seed-host.example/seed-path",
+        "headers": {"Authorization": "Bearer seed-header-secret"}}
+ASKS = "An interactive session asks you before starting it."
+WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
+                  "approved or not.")
+UNREAD = ("`.claude/settings.local.json`, managed settings and command-line flags, which can also approve or reject "
+          "`.mcp.json` servers.")
+UNTIL_TRUST = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it until you trust this folder. Once "
+               "you do, `false` in `.claude/settings.json` takes over, and an interactive session asks you before "
+               "starting it.")
+PROJECT_APPROVAL = ("`enableAllProjectMcpServers` in `.claude/settings.json` approves it, so once you trust this "
+                    "folder, an interactive session starts it without asking.")
+USER_APPROVAL = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it, so an interactive session "
+                 "starts it without asking.")
+
+
+class ProjectMcpServerTests(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.require_no_system_folder()
+
+    def project(self, servers, user=None, project=None, name="project"):
+        root = self.root / name
+        root.mkdir()
+        home = agent_home(root, claude=json.dumps({**USER, **(user or {})}))
+        folder = root / "work"
+        (folder / ".claude").mkdir(parents=True)
+        (folder / ".claude" / "settings.json").write_text(json.dumps({**USER, **(project or {})}), encoding="utf-8")
+        if servers is not None:
+            text = servers if isinstance(servers, str) else json.dumps({"mcpServers": servers})
+            (folder / ".mcp.json").write_text(text, encoding="utf-8")
+        return home, folder
+
+    def scan(self, home, folder, *arguments, **env):
+        return run_home(home, "--agent", "claude", *arguments, cwd=folder, **env)
+
+    def report(self, home, folder):
+        run = self.scan(home, folder, "--format", "json")
+        return run, json.loads(run.stdout)
+
+    def server(self, report, name):
+        entry, = [entry for entry in report["catalog"] if entry["name"] == f"mcpServers.{name}"]
+        return entry
+
+    def explanations(self, report):
+        return {risk["entry"]: risk["explanation"] for risk in report["risks"]}
+
+    def test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format(self):
+        home, folder = self.project({"files": STDIO, "remote": HTTP})
+        shown = self.scan(home, folder)
+        self.assertEqual((shown.returncode, shown.stderr), (0, ""))
+        self.assertIn("**MCP file `.mcp.json` (`mcp-1`)**", shown.stdout)
+        self.assertIn("- MCP server `files`: stdio, starts `npx`", shown.stdout)
+        self.assertIn("- MCP server `remote`: http, address withheld", shown.stdout)
+        self.assertIn("The `files` MCP server in `.mcp.json` starts `npx` on your computer.", shown.stdout)
+        _, report = self.report(home, folder)
+        self.assertEqual(self.server(report, "files")["kind"], "MCP server")
+        self.assertEqual(self.server(report, "files")["observations"][:2], ["transport: stdio", "program: npx"])
+        self.assertEqual(self.server(report, "remote")["observations"][:2], ["transport: http", "address withheld"])
+        self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.files"])
+        sarif = json.loads(self.scan(home, folder, "--format", "sarif").stdout)
+        results = sarif["runs"][0]["results"]
+        self.assertEqual([r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] for r in results],
+                         ["mcp-1:mcpServers.files"])
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
+        page = (checkout / REPORT).read_text(encoding="utf-8")
+        self.assertIn("MCP server <code>files</code>: stdio, starts <code>npx</code>", page)
+        self.assertIn("MCP server <code>remote</code>: http, address withheld", page)
+        outputs = [shown.stdout, json.dumps(report), json.dumps(sarif), page, saved.stdout + saved.stderr]
+        for output in outputs:
+            self.assertNotIn("seed", output)
+
+    def test_without_approval_settings_an_interactive_session_asks_and_claude_p_does_not(self):
+        home, folder = self.project({"files": STDIO, "remote": HTTP})
+        _, report = self.report(home, folder)
+        explanation = self.explanations(report)["mcp-1:mcpServers.files"]
+        for sentence in (ASKS, WITHOUT_ASKING):
+            self.assertIn(sentence, explanation)
+        for name in ("files", "remote"):
+            self.assertEqual(self.server(report, name)["observations"][2:], ["an interactive session asks first"])
+
+    def test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings(self):
+        cases = (("project", {}, {"enableAllProjectMcpServers": True}, PROJECT_APPROVAL),
+                 ("user", {"enableAllProjectMcpServers": True}, {}, USER_APPROVAL),
+                 ("project false after trust", {"enableAllProjectMcpServers": True},
+                  {"enableAllProjectMcpServers": False}, UNTIL_TRUST),
+                 ("both true", {"enableAllProjectMcpServers": True}, {"enableAllProjectMcpServers": True}, USER_APPROVAL),
+                 ("project list after trust", {"enableAllProjectMcpServers": True},
+                  {"enableAllProjectMcpServers": False, "enabledMcpjsonServers": ["files"]}, USER_APPROVAL))
+        for label, user, project, sentence in cases:
+            with self.subTest(label):
+                home, folder = self.project({"files": STDIO}, user, project, name=label.replace(" ", "-"))
+                run, report = self.report(home, folder)
+                self.assertEqual(run.returncode, 0, report["inspection_gaps"])
+                explanation = self.explanations(report)["mcp-1:mcpServers.files"]
+                self.assertIn(sentence, explanation)
+                self.assertIn(WITHOUT_ASKING, explanation)
+                others = {ASKS, PROJECT_APPROVAL, USER_APPROVAL, UNTIL_TRUST} - {sentence}
+                self.assertFalse([other for other in others if other in explanation])
+                self.assertNotIn("Settings outside reader coverage", json.dumps(report["inspection_gaps"]))
+
+    def test_enabled_mcpjson_servers_approves_only_the_named_server(self):
+        home, folder = self.project({"files": STDIO, "other": STDIO}, project={"enabledMcpjsonServers": ["files"]})
+        _, report = self.report(home, folder)
+        explanations = self.explanations(report)
+        self.assertIn("`enabledMcpjsonServers` in `.claude/settings.json` approves it, so once you trust this folder, "
+                      "an interactive session starts it without asking.", explanations["mcp-1:mcpServers.files"])
+        self.assertIn(ASKS, explanations["mcp-1:mcpServers.other"])
+        self.assertNotIn("approves it", explanations["mcp-1:mcpServers.other"])
+
+    def test_a_rejected_server_has_no_finding_even_when_every_server_is_approved(self):
+        for label, user, project, file in (
+                ("user", {"disabledMcpjsonServers": ["files"]}, {}, "~/.claude/settings.json"),
+                ("project", {}, {"disabledMcpjsonServers": ["files"]}, ".claude/settings.json")):
+            with self.subTest(label):
+                home, folder = self.project({"files": STDIO, "other": STDIO}, user,
+                                            {"enableAllProjectMcpServers": True, **project}, name=label)
+                _, report = self.report(home, folder)
+                self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.other"])
+                notes = self.server(report, "files")["observations"]
+                self.assertIn(f"rejected by disabledMcpjsonServers in {file}", notes)
+                shown = self.scan(home, folder).stdout
+                self.assertIn(f"- MCP server `files`: stdio, starts `npx`, rejected by `disabledMcpjsonServers` in "
+                              f"`{file}`", shown)
+
+    def test_only_an_exact_program_list_word_is_named(self):
+        commands = {"npx": "npx", "/usr/bin/npx": None, "Npx": None, "./run.sh": None, "npx -y": None}
+        servers = {f"s{number}": {"command": command} for number, command in enumerate(commands, 1)}
+        home, folder = self.project(servers)
+        _, report = self.report(home, folder)
+        for number, (command, shown) in enumerate(commands.items(), 1):
+            with self.subTest(command=command):
+                notes = self.server(report, f"s{number}")["observations"]
+                self.assertEqual(notes[1], f"program: {shown}" if shown else "command withheld")
+        self.assertNotIn("/usr/bin", json.dumps(report))
+        self.assertNotIn("run.sh", json.dumps(report))
+
+    def test_a_server_name_outside_the_shareable_rule_is_withheld(self):
+        home, folder = self.project({"seed private name": STDIO})
+        run, report = self.report(home, folder)
+        self.assertNotIn("seed", run.stdout + self.scan(home, folder).stdout)
+        entry, = [entry for entry in report["catalog"] if entry["kind"] == "MCP server"]
+        self.assertEqual(entry["name"], "mcpServers.#1")
+        self.assertIn("MCP server 1 (name withheld)", self.scan(home, folder).stdout)
+
+    def test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked(self):
+        cases = {
+            "not json": ("{", ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+            "list": ("[]", ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+            "larger than 1 MiB": (json.dumps({"mcpServers": {"files": STDIO}}) + " " * (1 << 20),
+                                  ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+            "servers not an object": ('{"mcpServers": []}', "stay-safe listed none of the servers in .mcp.json."),
+            "server not an object": ({"files": "seed"}, "Server files should be an object"),
+            "unknown type": ({"files": {"type": "seed", "url": "x"}},
+                             "Server files should have type stdio, http, sse or ws"),
+            "no command": ({"files": {"args": ["seed"]}}, "Server files should have its command written as text"),
+            "blank command": ({"files": {"command": " "}}, "Server files should have its command written as text"),
+            "header helper": ({"files": {**HTTP, "headersHelper": "seed-helper"}}, "Server files sets headersHelper"),
+        }
+        for label, (servers, message) in cases.items():
+            with self.subTest(label):
+                home, folder = self.project(servers, name=label.replace(" ", "-"))
+                run, report = self.report(home, folder)
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                self.assertTrue([gap for gap in report["inspection_gaps"] if gap.startswith(f"mcp-1: {message}")],
+                                report["inspection_gaps"])
+                self.assertNotIn("seed", run.stdout + self.scan(home, folder).stdout)
+
+    def test_a_symlinked_mcp_json_is_not_followed(self):
+        home, folder = self.project(None)
+        target = self.root / "target.json"
+        target.write_text(json.dumps({"mcpServers": {"files": STDIO}}), encoding="utf-8")
+        (folder / ".mcp.json").symlink_to(target)
+        run, report = self.report(home, folder)
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual([entry for entry in report["catalog"] if entry["kind"] == "MCP server"], [])
+        self.assertIn("mcp-1: .mcp.json should be a regular file holding a JSON object of at most 1 MiB, opened "
+                      "without a symbolic link; stay-safe listed none of its servers.", report["inspection_gaps"])
+
+    def test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0(self):
+        home, folder = self.project({"demo": {"command": "demo-server"}})
+        run = self.scan(home, folder)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("1 finding, 0 things not checked", run.stdout)
+        self.assertNotIn("Not checked: `.mcp.json`", run.stdout)
+        self.assertNotIn("`.mcp.json`, managed settings", run.stdout)
+
+    def test_the_scan_starts_no_process_and_opens_no_connection(self):
+        home, folder = self.project({"files": STDIO, "remote": HTTP}, project={"enableAllProjectMcpServers": True})
+        script = """
+import json
+import sys
+from stay_safe.cli import main
+
+seen = []
+FORBIDDEN = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty",
+             "socket.connect", "socket.getaddrinfo", "socket.sendto", "socket.bind")
+
+def guard(event, args):
+    if event in FORBIDDEN:
+        seen.append(event)
+        raise RuntimeError(event)
+
+sys.addaudithook(guard)
+try:
+    main(["--agent", "claude", "--format", "json"])
+finally:
+    with open(sys.argv[1], "w", encoding="utf-8") as file:
+        file.write(json.dumps(seen))
+"""
+        record = self.root / "record.json"
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
+                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
+                             capture_output=True, text=True, timeout=10)
+        self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
+        report = json.loads(run.stdout)
+        self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.files"])
+
+    def test_wrong_type_approval_settings_are_not_checked_and_approve_nothing(self):
+        home, folder = self.project({"files": STDIO}, project={"enableAllProjectMcpServers": "true",
+                                                              "enabledMcpjsonServers": "files",
+                                                              "disabledMcpjsonServers": {"files": True}})
+        run, report = self.report(home, folder)
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        for gap in ("settings-2: enableAllProjectMcpServers should be true or false; stay-safe skipped it.",
+                    "settings-2: enabledMcpjsonServers should be a list of server names; stay-safe skipped it.",
+                    "settings-2: disabledMcpjsonServers should be a list of server names; stay-safe skipped it."):
+            self.assertIn(gap, report["inspection_gaps"])
+        self.assertIn(ASKS, self.explanations(report)["mcp-1:mcpServers.files"])
+        shown = self.scan(home, folder).stdout
+        self.assertIn("**Not checked: `enableAllProjectMcpServers`.** It should be `true` or `false`.", shown)
+        self.assertIn("**Not checked: `enabledMcpjsonServers`.** It should be a list of server names.", shown)
+
+    def test_the_advice_names_the_user_file_claude_config_dir_selects(self):
+        home, folder = self.project({"files": STDIO})
+        config = self.root / "config"
+        config.mkdir()
+        (config / "settings.json").write_text(json.dumps(USER), encoding="utf-8")
+        moved = self.scan(home, folder, CLAUDE_CONFIG_DIR=str(config)).stdout
+        self.assertIn("add its name to `disabledMcpjsonServers` in `$CLAUDE_CONFIG_DIR/settings.json`", moved)
+        self.assertNotIn("~/.claude/settings.json", moved)
+        default = self.scan(home, folder).stdout
+        self.assertIn("add its name to `disabledMcpjsonServers` in `~/.claude/settings.json`", default)
+
+    def test_shared_sentences_appear_once_in_a_report_with_three_servers(self):
+        home, folder = self.project({"files": STDIO, "other": STDIO, "third": STDIO})
+        shown = self.scan(home, folder).stdout
+        self.assertEqual((shown.count(WITHOUT_ASKING), shown.count(UNREAD)), (1, 1))
+        self.assertIn(UNREAD, shown.split("## What the Claude Code report can't see")[1])
+        _, report = self.report(home, folder)
+        self.assertEqual(sum(WITHOUT_ASKING in risk["explanation"] for risk in report["risks"]), 1)
+        remote, where = self.project({"remote": HTTP}, name="remote-only")
+        listed = self.scan(remote, where).stdout
+        self.assertEqual(listed.count(WITHOUT_ASKING), 1)
+        self.assertIn(f"- {WITHOUT_ASKING}\n- MCP server `remote`: http", listed)
+        self.assertEqual(self.scan(remote, where, "--format", "json").stdout.count(WITHOUT_ASKING), 1)
+
+    def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
+        home, folder = self.project({"files": STDIO, "db": {"command": "./run.sh"}})
+        shown = self.scan(home, folder).stdout
+        first = shown.split("### Claude Code finding 1")[1].split("### Claude Code finding 2")[0]
+        self.assertIn("MCP server in `.mcp.json`", first)
+        self.assertIn(WITHOUT_ASKING, first)
+        self.assertEqual(shown.count(WITHOUT_ASKING), 1)
+        for label, user, project, servers in (
+                ("rejected stdio", {}, {"disabledMcpjsonServers": ["files"]}, {"files": STDIO}),
+                ("rejected remote", {"disabledMcpjsonServers": ["remote"]}, {}, {"remote": HTTP})):
+            with self.subTest(label):
+                home, folder = self.project(servers, user, project, name=label.replace(" ", "-"))
+                for arguments in ((), ("--format", "json")):
+                    self.assertNotIn(WITHOUT_ASKING, self.scan(home, folder, *arguments).stdout)

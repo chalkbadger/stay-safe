@@ -5,7 +5,7 @@ import re
 import stat
 from pathlib import Path
 
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
+from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
@@ -382,7 +382,9 @@ SSH_FIELDS = {"id": "the connection identifier", "name": "the display name",
               "command": "the program and arguments that print the SSH host"}
 LOCAL_COMMAND_SCOPE = {"sshHostCommands": "Claude Desktop reads `sshHostCommands` from your user settings or from a managed file or policy on your computer.",
                        "processWrapper": "Claude Code uses `processWrapper` only in user or managed settings."}
+MCP_APPROVALS = ("enableAllProjectMcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers")
 PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledPlugins", *HELPER_USE, *WORKSPACE_COMMANDS,
+                    *MCP_APPROVALS,
                     *LOCAL_COMMAND_SCOPE}
 PLUGIN_PARTS = "Plugins your settings turn on can add hooks, MCP servers and other components. "
 PLUGIN_SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` "
@@ -491,6 +493,28 @@ SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON obj
 JSON_STOPPED = "The JSON parser stopped at line"
 
 
+MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."
+MCP_LIST_GAP = "{} should be a list of server names; stay-safe skipped it."
+MCP_SOURCE = "mcp-1"
+MCP_FILE = ".mcp.json"
+MCP_UNREAD = (".mcp.json should be a regular file holding a JSON object of at most 1 MiB, opened without a symbolic "
+              "link; stay-safe listed none of its servers.")
+MCP_NOT_AN_OBJECT = "stay-safe listed none of the servers in .mcp.json. Its mcpServers should be an object."
+MCP_SERVER_GAPS = {
+    "object": "Server {} should be an object; stay-safe skipped it.",
+    "type": "Server {} should have type stdio, http, sse or ws; stay-safe skipped it.",
+    "command": "Server {} should have its command written as text; stay-safe skipped it.",
+    "helper": ("Server {} sets headersHelper, a command Claude Code runs when it connects once you trust "
+               "this folder. stay-safe withheld it."),
+}
+MCP_TRANSPORTS = ("stdio", "http", "sse", "ws")
+MCP_ASKS = "an interactive session asks first"
+MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
+MCP_APPROVED = "approved by {} in {}"
+MCP_AFTER_TRUST = " once you trust this folder"
+MCP_UNTIL_TRUST = "approved by enableAllProjectMcpServers in {} until you trust this folder, then asks first"
+
+
 MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
                 "and its version, so it was not inferred.")
 MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode depends on how Claude Code starts "
@@ -542,6 +566,7 @@ class SettingsReader(Reader):
             self.gap(DISABLE_AUTO_GAP)
         self.programs(data)
         self.plugins(data)
+        self.mcp_approvals(data)
         resolve(self.entries, False)
         others = set(data) - {"permissions", "sandbox", "disableAutoMode"} - PREFERENCES - PROGRAM_SETTINGS
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
@@ -718,6 +743,23 @@ class SettingsReader(Reader):
                 if kind in FACTS:
                     facts[FACTS[kind]] = False
                 self.add(name, "hook", [], facts)
+
+    def mcp_approvals(self, data):
+        if "enableAllProjectMcpServers" in data:
+            value = data["enableAllProjectMcpServers"]
+            if boolean(value):
+                self.add(["enableAllProjectMcpServers"], "setting", [str(value).lower()], {"mcp_approve_all": value})
+            else:
+                self.gap(MCP_FLAG_GAP)
+        for name in MCP_APPROVALS[1:]:
+            if name not in data:
+                continue
+            if not text_list(data[name]):
+                self.gap(MCP_LIST_GAP.format(name))
+                continue
+            count = len(data[name])
+            self.add([name], "setting", [f"{count} server name{'' if count == 1 else 's'}, withheld"],
+                     {"mcp_names": data[name]})
 
     def commands(self, data):
         for name in WORKSPACE_COMMANDS:
@@ -1196,3 +1238,86 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             if marketplaces.get(name) != "local":
                 marketplaces[name] = origin
     return result
+
+
+def mcp_server_label(name, position):
+    return name if public_name(name) else f"{position} (name withheld)"
+
+
+def mcp_decision(name, settings, files, scopes):
+    def label(source):
+        return files.get(source, source)
+    for entry in settings:
+        if name in entry["facts"].get("mcp_names", ()) and entry["name"] == "disabledMcpjsonServers":
+            return MCP_REJECTED.format(label(entry["source"])), None
+    lists = [entry for entry in settings
+             if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
+    switches = [entry for entry in settings if entry["name"] == "enableAllProjectMcpServers"]
+    trusted = lists + ([switches[-1]] if switches and switches[-1]["facts"]["mcp_approve_all"] else [])
+    users = [entry for entry in switches if scopes.get(entry["source"]) != "project"]
+    untrusted = [entry for entry in lists if scopes.get(entry["source"]) != "project"]
+    untrusted += [users[-1]] if users and users[-1]["facts"]["mcp_approve_all"] else []
+    if untrusted and not trusted:
+        user, project = label(untrusted[0]["source"]), label(switches[-1]["source"])
+        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project)
+    approver = (untrusted or trusted or [None])[0]
+    if approver is None:
+        return MCP_ASKS, None
+    project = scopes.get(approver["source"]) == "project"
+    note = MCP_APPROVED.format(approver["name"], label(approver["source"])) + (MCP_AFTER_TRUST if project else "")
+    return note, (approver["name"], label(approver["source"]), project, None)
+
+
+def read_mcp_json(path, settings, files, scopes):
+    reader = SettingsReader(MCP_SOURCE)
+    try:
+        fd = open_input(path)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("not a regular file")
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            raise ValueError("too large")
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+    except (OSError, RecursionError, ValueError):
+        reader.gap(MCP_UNREAD)
+        return [], sorted(reader.gaps), False
+    servers = data.get("mcpServers", {})
+    if not isinstance(servers, dict):
+        reader.gap(MCP_NOT_AN_OBJECT)
+        return [], sorted(reader.gaps), True
+    for position, (name, server) in enumerate(servers.items(), 1):
+        label = mcp_server_label(name, position)
+        if not isinstance(server, dict):
+            reader.gap(MCP_SERVER_GAPS["object"].format(label))
+            continue
+        transport = server.get("type", "stdio")
+        if transport not in MCP_TRANSPORTS:
+            reader.gap(MCP_SERVER_GAPS["type"].format(label))
+            continue
+        observations = [f"transport: {transport}"]
+        program, word = False, None
+        if transport == "stdio":
+            command = server.get("command")
+            if not (isinstance(command, str) and command.strip()):
+                reader.gap(MCP_SERVER_GAPS["command"].format(label))
+                continue
+            word = command if command in PROGRAMS else None
+            observations.append(f"program: {word}" if word else COMMAND)
+            program = True
+        else:
+            observations.append(ADDRESS)
+            if "headersHelper" in server:
+                reader.gap(MCP_SERVER_GAPS["helper"].format(label))
+        decision, approval = mcp_decision(name, settings, files, scopes)
+        rejected = decision.startswith("rejected")
+        observations.append(decision)
+        key = name if public_name(name) else f"#{position}"
+        reader.entries.append({"id": f"{MCP_SOURCE}:mcpServers.{key}", "source": MCP_SOURCE,
+                               "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
+                               "facts": {"configured_program": program and not rejected, "mcp_label": label,
+                                         "mcp_named": public_name(name), "mcp_approval": approval,
+                                         "mcp_program": word}})
+    return reader.entries, sorted(reader.gaps), True
