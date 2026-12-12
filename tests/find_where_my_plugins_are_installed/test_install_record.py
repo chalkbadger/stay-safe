@@ -239,7 +239,7 @@ class InstallRecordTests(ConfigCase):
         self.assertEqual([path for path in opened if str(cache) in str(path)], [])
         self.assertNotIn(str(cache), output)
 
-    def test_a_cloud_run_never_reads_an_install_record(self):
+    def test_a_cloud_run_with_a_plugin_on_gives_one_skipped_discovery_gap(self):
         home, folder = self.case("cloud", record=RECORD, project=SETTINGS)
         output, opened = self.scan_with_open_inputs(home, folder, "--agent", "claude", CLAUDE_CODE_REMOTE="true")
         self.assertEqual(json.loads(output)["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
@@ -248,7 +248,7 @@ class InstallRecordTests(ConfigCase):
         shown = run_home(home, "--agent", "claude", cwd=folder, CLAUDE_CODE_REMOTE="true")
         self.assertIn(f"{LIMITED}\n\n*What to do:* {LIMITED_STEP}", shown.stdout)
 
-    def test_explicit_config_files_never_read_an_install_record(self):
+    def test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap(self):
         home, folder = self.case("explicit", record=RECORD)
         path = self.config(json.dumps(SETTINGS), "chosen.json")
         output, opened = self.scan_with_open_inputs(home, folder, "--agent", "claude", "--config", str(path))
