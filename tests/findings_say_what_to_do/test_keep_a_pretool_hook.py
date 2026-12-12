@@ -10,7 +10,7 @@ LIMIT = ("Only managed settings keep a hook running when a project's settings se
          "organization sets `allowManagedHooksOnly`.")
 COPY = "Others using this repository need their own copy of a hook you move."
 PROJECT_ONE = "If you rely on this hook, move it to your user or managed settings, where this repository can't change it."
-USER_ONE = "If you rely on this hook, keep it in your user settings, where this repository can't change it."
+USER_ONE = "If you rely on this hook, keep it."
 PROJECT_MANY = "Move the hooks you rely on to your user or managed settings, where this repository can't change them."
 MOVE = "to your user or managed settings"
 
@@ -83,6 +83,40 @@ class KeepAPreToolHook(ConfigCase):
         self.assertTrue(advice.startswith(PROJECT_MANY + " If you don’t want a program reviewing those calls"), advice)
         self.assertEqual(run.stdout.count(MOVE), 1)
         self.assertEqual(run.stdout.count(LIMIT), 1)
+        self.assertNotIn("private-", run.stdout + run.stderr)
+
+    def test_several_user_hooks_are_kept_where_they_are(self):
+        run = self.place("user", guard_settings(groups=2))
+        advice = self.advice(run)
+        self.assertTrue(advice.startswith("Keep the hooks you rely on. If you don’t want a program"), advice)
+        self.assertNotIn(MOVE, run.stdout)
+        self.assertNotIn(COPY, run.stdout)
+        self.assertEqual(run.stdout.count(LIMIT), 1)
+
+    def test_a_permission_request_hook_alone_gets_no_keep_advice(self):
+        settings = {"hooks": {"PermissionRequest": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": "private-guard hook"}]}]}, "permissions": {"defaultMode": "default"}}
+        for where in ("project", "user"):
+            with self.subTest(where=where):
+                run = self.place(where, settings)
+                self.assertIn("remove hook 1 from the first group under `hooks.PermissionRequest`", run.stdout)
+                self.assertNotIn("you rely on", run.stdout)
+                self.assertNotIn(COPY, run.stdout)
+                self.assertNotIn(LIMIT, run.stdout)
+
+    def test_the_managed_settings_limit_is_stated_once_per_report(self):
+        base = Path(tempfile.mkdtemp(dir=self.root))
+        home, project = base / "home", base / "project"
+        for folder in (home, project):
+            (folder / ".claude").mkdir(parents=True)
+            (folder / ".claude" / "settings.json").write_text(json.dumps(guard_settings()), encoding="utf-8")
+        run = run_home(home, "--agent", "claude", cwd=project)
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertEqual(findings.count("### Claude Code finding "), 2)
+        self.assertEqual(findings.count(USER_ONE + " " + REMOVE), 1)
+        self.assertEqual(findings.count(PROJECT_ONE + " " + REMOVE), 1)
+        self.assertEqual(run.stdout.count(LIMIT), 1)
+        self.assertEqual(run.stdout.count(COPY), 1)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
     def test_beside_a_permission_request_hook_the_advice_counts_and_names_only_pretool_hooks(self):

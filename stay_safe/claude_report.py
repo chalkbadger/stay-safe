@@ -674,28 +674,21 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
-KEEP_CHECK = {
-    "project": " Others using this repository need their own copy of a hook you move. Only managed settings keep a hook "
-               "running when a project's settings set `\"disableAllHooks\": true` or your organization sets "
-               "`allowManagedHooksOnly`.",
-    "user": " Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or "
-            "your organization sets `allowManagedHooksOnly`.",
-}
+KEEP_COPY = " Others using this repository need their own copy of a hook you move."
+KEEP_LIMIT = (" Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or "
+              "your organization sets `allowManagedHooksOnly`.")
 
 
 def keep_advice(place, pretool, mixed):
     event = "`PreToolUse` " if mixed else ""
     one = pretool == 1
-    it = "it" if one else "them"
-    where = f"where this repository can't change {it}."
+    subject = f"If you rely on {'the `PreToolUse`' if mixed else 'this'} hook, " if one else None
     if place == "project":
-        if one:
-            return f"If you rely on {'the `PreToolUse`' if mixed else 'this'} hook, move it to your user or managed settings, {where} "
-        return f"Move the {event}hooks you rely on to your user or managed settings, {where} "
+        it = "it" if one else "them"
+        where = f"to your user or managed settings, where this repository can't change {it}. "
+        return f"{subject}move it {where}" if one else f"Move the {event}hooks you rely on {where}"
     if place == "user":
-        if one:
-            return f"If you rely on {'the `PreToolUse`' if mixed else 'this'} hook, keep it in your user settings, {where} "
-        return f"Keep the {event}hooks you rely on in your user settings, {where} "
+        return f"{subject}keep it. " if one else f"Keep the {event}hooks you rely on. "
     return ""
 
 
@@ -1059,7 +1052,7 @@ def hook_advice(rule, details, path):
     return what, change, check, why
 
 
-def finding(risk, path, number, details=None, source_scope=None, cloud=False):
+def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None):
     from .report import FINDINGS
     rule = risk["rule"]
     title = risk["explanation"]
@@ -1079,8 +1072,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
-                if permission and not cloud:
-                    check += KEEP_CHECK.get(source_scope, "")
+                if permission and not cloud and source_scope in ("project", "user"):
+                    check += KEEP_COPY if source_scope == "project" else ""
+                    if stated is None or KEEP_LIMIT not in stated:
+                        check += KEEP_LIMIT
+                    if stated is not None:
+                        stated.add(KEEP_LIMIT)
                 named = sum(decides(record) for record in records) if permission else 0
                 lead = f"**{title}**" + (f" {permission}" if permission else "")
                 if "from_plugin" in details:
@@ -1312,13 +1309,13 @@ def markdown(report, files=None):
     cloud = report.get("_cloud", False)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
-    blocks, titles = [], []
+    blocks, titles, stated = [], [], set()
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
-                                         report.get("_source_scopes", {}).get(source), cloud)
+                                         report.get("_source_scopes", {}).get(source), cloud, stated)
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
