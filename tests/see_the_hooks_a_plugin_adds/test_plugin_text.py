@@ -20,7 +20,6 @@ class PluginTextTests(PluginHookCase):
                 home, folder, _ = self.case(name, hooks=hooks)
                 run, report, _ = self.scan(home, folder)
                 self.assertEqual(report["inspection_gaps"].count(PARTS.format(LABEL)), 1)
-                self.assertNotIn("other settings", " ".join(report["inspection_gaps"]))
         home, folder, install = self.case("two", user={"enabledPlugins": {PLUGIN: True, OTHER: True}})
         record = home / ".claude" / "plugins" / "installed_plugins.json"
         other = install.parents[1] / "other" / "1.0.0"

@@ -255,6 +255,12 @@ class InstallRecordTests(ConfigCase):
         self.assertEqual([p for p in opened if str(cache) in p], [])
         self.assertNotIn(str(cache), output.getvalue())
 
+    def test_a_cloud_run_never_reads_an_install_record(self):
+        home, folder = self.case("cloud", record=RECORD, project=SETTINGS)
+        run, report = self.scan(home, folder, "--agent", "claude", CLAUDE_CODE_REMOTE="true")
+        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
+        self.assertNotIn(str(home), run.stdout)
+
     def test_explicit_config_files_never_read_an_install_record(self):
         home, folder = self.case("explicit", record=RECORD)
         path = self.config(json.dumps(SETTINGS), "chosen.json")

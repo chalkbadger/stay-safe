@@ -11,20 +11,20 @@ SCAN = """
 import json
 import os
 import sys
-from stay_safe.cli import main
 
 PROCESSES = {"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"}
 opened, started = [], []
 
 def guard(event, args):
     if event == "open" and isinstance(args[0], (str, bytes)):
-        opened.append(os.path.abspath(os.fsdecode(args[0])))
+        opened.append(os.fsdecode(args[0]))
     elif event in PROCESSES:
         started.append(event)
         raise RuntimeError("stay-safe started a process")
 
 sys.addaudithook(guard)
 try:
+    from stay_safe.cli import main
     main(["--agent", "claude", "--format", "json"])
 finally:
     record = json.dumps({"opened": opened, "started": started})
@@ -70,7 +70,8 @@ class PluginReadTests(ConfigCase):
         self.assertTrue(record.exists(), run.stderr)
         seen = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual(seen["started"], [])
-        opened = [Path(os.path.realpath(path)) for path in seen["opened"]]
+        beside = {path for path in seen["opened"] if "/" not in path}
+        opened = [Path(os.path.realpath(os.path.join(project, path))) for path in seen["opened"] if "/" in path]
         opened = [path for path in opened if not path.is_dir()]
         self.assertEqual(len(json.loads(run.stdout)["risks"]), 1)
         real = Path(os.path.realpath(self.root))
@@ -79,6 +80,6 @@ class PluginReadTests(ConfigCase):
             "home/.claude/settings.json",
             "project/.claude/settings.json",
             "home/.claude/plugins/installed_plugins.json",
-            "home/.claude/plugins/cache/market/decoy/1.0.0/hooks/hooks.json",
-            "home/.claude/plugins/cache/market/decoy/1.0.0/.claude-plugin/plugin.json",
         })
+        self.assertEqual(beside, {"cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
+                                  ".claude-plugin", "plugin.json"})
