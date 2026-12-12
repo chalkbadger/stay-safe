@@ -389,9 +389,9 @@ PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledP
 PLUGIN_PARTS = "Plugins your settings turn on can add hooks, MCP servers and other components. "
 PLUGIN_SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` "
                    "can also turn plugins on or off, and stay-safe doesn't read them.")
-UNREAD_PLUGINS = (PLUGIN_PARTS + "stay-safe reads a plugin's hooks only during discovery, and none of its other "
-                  "components. " + PLUGIN_SWITCHES)
-UNREAD_PLUGINS_LOCAL = PLUGIN_PARTS + PLUGIN_SWITCHES
+UNREAD_PLUGINS = PLUGIN_PARTS + "stay-safe skips plugin file discovery in this run. " + PLUGIN_SWITCHES
+UNREAD_PLUGINS_LOCAL = (PLUGIN_PARTS + "stay-safe checks only the cached plugin hooks it supports, and other plugin "
+                        "components can still load with hooks off. " + PLUGIN_SWITCHES)
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
 RECORD_FILE = "plugins/installed_plugins.json"
@@ -441,8 +441,7 @@ PLUGIN_NO_WRAPPER = "The cached hooks file of {0} has no top-level `hooks` key, 
 PLUGIN_MODULES = ("The cached hooks file of {0} has a `modules` key, so the plugin can run JavaScript inside Claude "
                   "Code, and stay-safe doesn't read that code.")
 PLUGIN_MODULES_OFF = ("The cached hooks file of {0} has a `modules` key, whose JavaScript `disableAllHooks` in {1} turns "
-                      "off. .claude/settings.local.json, managed settings and --settings were not read and could turn "
-                      "it back on, and stay-safe doesn't read that code.")
+                      "off unless a higher-priority setting overrides it, and stay-safe doesn't read that code.")
 PLUGIN_MANIFEST_HOOKS = ("The cached manifest of {0} declares hooks, which Claude Code adds to the ones in "
                          "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
 PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "

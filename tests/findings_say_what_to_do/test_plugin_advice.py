@@ -3,8 +3,8 @@ import json
 from tests.plugin_advice_support import HIDDEN, SHOWN, PluginSwitchCase
 
 KEEP = "Keep this plugin on if you trust what its hooks do. To stop them, "
-COSTS = (" Setting it to `false` turns off the whole plugin, including its skills, commands and agents, not only its "
-         "hooks. `.claude/settings.local.json`, managed settings and `--settings` can turn it back on.")
+COSTS = (" The highest-priority value for this plugin decides whether the whole plugin loads, including its skills, "
+         "commands and agents, not only its hooks.")
 SET = 'set `"convex@seed-market": false` under `enabledPlugins` in `{}` using a text editor.'
 FIND = "find the plugin under `enabledPlugins` in `{}` and set it to `false` using a text editor."
 
