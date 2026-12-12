@@ -597,13 +597,13 @@ def field_fix(field, event):
 
 FAILURE_SETTING = '`"onFailure": "block"` stops the call instead.'
 FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
-HTTP_FAILURES = "can't reach its address, gets an error status or an answer it can't read, or times out"
+HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
 
 
 def http_failure(value):
-    if value == "block":
-        return f"{FAILURE_SCOPE}blocks the matching call if this hook {HTTP_FAILURES}."
-    return f"{FAILURE_SCOPE}continues to its normal permission checks if this hook {HTTP_FAILURES}. {FAILURE_SETTING}"
+    result = ("Claude Code blocks the call." if value == "block" else
+              'the call goes ahead to your normal permission checks. To block it instead, set `"onFailure": "block"`.')
+    return f"{HTTP_FAILURES} {result} {FAILURE_SCOPE}works this way."
 
 
 def command_failure(value, exec_form):

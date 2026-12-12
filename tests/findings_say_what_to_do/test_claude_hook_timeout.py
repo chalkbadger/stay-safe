@@ -5,11 +5,11 @@ import re
 from tests.support import ConfigCase, copy_checkout, items, run_checkout, run_home, section
 
 ADDRESS = "https://private-gate.example/check"
-SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
-FAILURES = "if this hook can't reach its address, gets an error status or an answer it can't read, or times out."
-BLOCK = SCOPE + "blocks the matching call " + FAILURES
-CONTINUE = (SCOPE + "continues to its normal permission checks " + FAILURES
-            + ' `"onFailure": "block"` stops the call instead.')
+FAILURES = "When this hook's service is down, returns an error, or is too slow, "
+SCOPE = " Outside Code Mode, Claude Code 2.1.295 or later works this way."
+BLOCK = FAILURES + "Claude Code blocks the call." + SCOPE
+CONTINUE = (FAILURES + "the call goes ahead to your normal permission checks. "
+            'To block it instead, set `"onFailure": "block"`.' + SCOPE)
 
 
 def settings(event="PreToolUse", *more, **fields):
@@ -63,7 +63,7 @@ class HttpHookTimeoutTests(ConfigCase):
                 self.assertEqual(run.returncode, status, run.stderr)
                 self.assertIn("HTTP hook", run.stdout)
                 self.assertNotIn("times out", run.stdout)
-                self.assertNotIn("reach its address", run.stdout)
+                self.assertNotIn("service is down", run.stdout)
 
     def test_a_command_hook_does_not_get_the_http_failure_sentence(self):
         hook = {"type": "command", "command": "private-check", "onFailure": "block"}
@@ -72,7 +72,7 @@ class HttpHookTimeoutTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("**Hook 1 can run before Claude uses a tool.**", run.stdout)
         self.assertNotIn(BLOCK, run.stdout)
-        self.assertNotIn("reach its address", run.stdout)
+        self.assertNotIn("service is down", run.stdout)
 
     def test_each_http_hook_says_what_its_own_failure_does(self):
         second = {"type": "http", "url": ADDRESS, "onFailure": "continue"}
