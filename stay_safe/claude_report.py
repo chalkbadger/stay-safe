@@ -595,7 +595,6 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-FAILURE_SETTING = '`"onFailure": "block"` stops the call instead.'
 FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
 
@@ -607,14 +606,13 @@ def http_failure(value):
 
 
 def command_failure(value, exec_form):
-    setting = FAILURE_SETTING
-    scope = FAILURE_SCOPE
+    setting = '`"onFailure": "block"` stops the call instead.'
     if value == "block":
-        return scope + "blocks the matching call if this hook fails or times out."
+        return FAILURE_SCOPE + "blocks the matching call if this hook fails or times out."
     if value == "continue":
-        return scope + "continues to its normal permission checks if this hook fails or times out. " + setting
+        return FAILURE_SCOPE + "continues to its normal permission checks if this hook fails or times out. " + setting
     shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
-    return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
+    return FAILURE_SCOPE + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
 
 
 def hook_entry(record, label, short, path, plugin=False):

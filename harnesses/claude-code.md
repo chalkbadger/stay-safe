@@ -131,7 +131,7 @@ For ordinary tool calls outside Code Mode, a synchronous `PreToolUse` command ho
 
 ### `PreToolUse` HTTP hook failures before a tool call
 
-For ordinary tool calls outside Code Mode, a synchronous `PreToolUse` HTTP hook [fails](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L981-L990) when its connection fails, its response status isn't 2xx, its 2xx body can't be used, or it times out. From v2.1.295, `onFailure: "block"` blocks the pending call on any of these. With `"continue"` or the field omitted, [each is a non-blocking error](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L1075-L1086) and the call goes on to the usual permission checks. The Windows exception above applies only to shell-form command hooks. The run below observed the timeout case. The scanner does not contact the address or determine the installed version.
+For ordinary tool calls outside Code Mode, a synchronous `PreToolUse` HTTP hook [fails](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L981-L990) when its connection fails, its response status isn't 2xx, its 2xx body can't be used, or it times out. From v2.1.295, `onFailure: "block"` blocks the pending call on any of these. With `"continue"` or the field omitted, [each is a non-blocking error](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L1075-L1086) and the call goes on to the usual permission checks. The run below observed the timeout case. The scanner does not contact the address or determine the installed version.
 
 ### `PreToolUse` HTTP hook timeouts in Claude Code 2.1.336
 

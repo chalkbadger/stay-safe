@@ -5,6 +5,8 @@ import re
 from tests.support import ConfigCase, copy_checkout, items, run_checkout, run_home, section
 
 ADDRESS = "https://private-gate.example/check"
+HOOKS_REFERENCE = ("https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/"
+                   "hooks.md#L981-L990 and #L1075-L1086")
 FAILURES = "When this hook's service is down, returns an error, or is too slow, "
 SCOPE = " Outside Code Mode, Claude Code 2.1.295 or later works this way."
 BLOCK = FAILURES + "Claude Code blocks the call." + SCOPE
