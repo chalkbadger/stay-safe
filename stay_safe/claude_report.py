@@ -674,20 +674,29 @@ def series(items, last):
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + last + items[-1]
 
 
+KEEP_CHECK = {
+    "project": " Others using this repository need their own copy of a hook you move. Only managed settings keep a hook "
+               "running when a project's settings set `\"disableAllHooks\": true` or your organization sets "
+               "`allowManagedHooksOnly`.",
+    "user": " Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or "
+            "your organization sets `allowManagedHooksOnly`.",
+}
+
+
 def keep_advice(place, pretool, mixed):
-    if place not in ("project", "user"):
-        return ""
     event = "`PreToolUse` " if mixed else ""
-    keep = f"If you rely on the {event}hook, keep it" if pretool == 1 else f"Keep the {event}hooks you rely on"
-    if pretool == 1 and not mixed:
-        keep = "If you rely on this hook, keep it"
-    limit = ("Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or "
-             "your organization sets `allowManagedHooksOnly`.")
+    one = pretool == 1
+    it = "it" if one else "them"
+    where = f"where this repository can't change {it}."
+    if place == "project":
+        if one:
+            return f"If you rely on {'the `PreToolUse`' if mixed else 'this'} hook, move it to your user or managed settings, {where} "
+        return f"Move the {event}hooks you rely on to your user or managed settings, {where} "
     if place == "user":
-        return f" {keep}. {limit}"
-    return (f" {keep} and move {'it' if pretool == 1 else 'them'} to your user settings or to managed settings. Hooks "
-            "there still run in this project, and this repository can't change them. Anyone else using this repository "
-            f"then needs their own copy. {limit}")
+        if one:
+            return f"If you rely on {'the `PreToolUse`' if mixed else 'this'} hook, keep it in your user settings, {where} "
+        return f"Keep the {event}hooks you rely on in your user settings, {where} "
+    return ""
 
 
 def command_decision(records, place=None):
@@ -712,7 +721,7 @@ def command_decision(records, place=None):
     shared = f"{who} can change a matching tool call or approve it without asking you."
     if not pretool:
         return shared, action, ""
-    action += keep_advice(place, len(pretool), len(pretool) != len(deciding))
+    action = keep_advice(place, len(pretool), len(pretool) != len(deciding)) + action
     where = "check the program named in `command` and any rules it uses."
     if len(pretool) != len(deciding):
         which, check = ("a", "that hook is") if len(pretool) == 1 else ("each", "each of those hooks is")
@@ -1070,6 +1079,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
+                if permission and not cloud:
+                    check += KEEP_CHECK.get(source_scope, "")
                 named = sum(decides(record) for record in records) if permission else 0
                 lead = f"**{title}**" + (f" {permission}" if permission else "")
                 if "from_plugin" in details:

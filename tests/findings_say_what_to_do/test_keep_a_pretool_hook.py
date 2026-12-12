@@ -8,12 +8,11 @@ from tests.support import ConfigCase, run_home, section
 REMOVE = "If you don’t want this program reviewing those calls, remove hook 1 from the first group under `hooks.PreToolUse`."
 LIMIT = ("Only managed settings keep a hook running when a project's settings set `\"disableAllHooks\": true` or your "
          "organization sets `allowManagedHooksOnly`.")
-PROJECT_ONE = ("If you rely on this hook, keep it and move it to your user settings or to managed settings. Hooks there "
-               "still run in this project, and this repository can't change them. Anyone else using this repository "
-               "then needs their own copy. " + LIMIT)
-USER_ONE = "If you rely on this hook, keep it. " + LIMIT
-PROJECT_MANY = "Keep the hooks you rely on and move them to your user settings or to managed settings."
-MOVE = "to your user settings or to managed settings"
+COPY = "Others using this repository need their own copy of a hook you move."
+PROJECT_ONE = "If you rely on this hook, move it to your user or managed settings, where this repository can't change it."
+USER_ONE = "If you rely on this hook, keep it in your user settings, where this repository can't change it."
+PROJECT_MANY = "Move the hooks you rely on to your user or managed settings, where this repository can't change them."
+MOVE = "to your user or managed settings"
 
 
 def guard_settings(groups=1, permission_requests=0):
@@ -48,17 +47,26 @@ class KeepAPreToolHook(ConfigCase):
         return run_home(home, "--agent", "claude", *selected, *args, cwd=project, **env)
 
     def advice(self, run):
+        return self.line(run, "*What to do:*")
+
+    def check(self, run):
+        return self.line(run, "*Check:*")
+
+    def line(self, run, label):
         finding = section(run.stdout, "Claude Code findings")
-        return finding.split("*What to do:*", 1)[1].split("\n\n", 1)[0].strip()
+        return finding.split(label, 1)[1].split("\n\n", 1)[0].strip()
 
     def test_a_project_hook_can_be_kept_and_moved_out_of_the_project(self):
         run = self.place("project", guard_settings())
-        self.assertEqual(self.advice(run), REMOVE + " " + PROJECT_ONE)
+        self.assertEqual(self.advice(run), PROJECT_ONE + " " + REMOVE)
+        self.assertTrue(self.check(run).endswith(" " + COPY + " " + LIMIT), self.check(run))
         self.assertNotIn("private-", run.stdout + run.stderr)
 
     def test_a_user_hook_can_be_kept_without_being_moved(self):
         run = self.place("user", guard_settings())
-        self.assertEqual(self.advice(run), REMOVE + " " + USER_ONE)
+        self.assertEqual(self.advice(run), USER_ONE + " " + REMOVE)
+        self.assertTrue(self.check(run).endswith(" " + LIMIT), self.check(run))
+        self.assertNotIn(COPY, run.stdout)
         self.assertNotIn(MOVE, run.stdout)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
@@ -67,31 +75,33 @@ class KeepAPreToolHook(ConfigCase):
         self.assertEqual(self.advice(run), REMOVE)
         self.assertNotIn("If you rely on", run.stdout)
         self.assertNotIn(LIMIT, run.stdout)
+        self.assertNotIn(COPY, run.stdout)
 
     def test_several_project_hooks_are_moved_together(self):
         run = self.place("project", guard_settings(groups=2))
         advice = self.advice(run)
-        self.assertIn(PROJECT_MANY, advice)
+        self.assertTrue(advice.startswith(PROJECT_MANY + " If you don’t want a program reviewing those calls"), advice)
         self.assertEqual(run.stdout.count(MOVE), 1)
-        self.assertEqual(advice.count(LIMIT), 1)
+        self.assertEqual(run.stdout.count(LIMIT), 1)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
     def test_beside_a_permission_request_hook_the_advice_counts_and_names_only_pretool_hooks(self):
-        for groups, expected in ((1, "If you rely on the `PreToolUse` hook, keep it and move it " + MOVE + "."),
-                                 (2, "Keep the `PreToolUse` hooks you rely on and move them " + MOVE + ".")):
+        for groups, expected in ((1, "If you rely on the `PreToolUse` hook, move it " + MOVE +
+                                  ", where this repository can't change it."),
+                                 (2, "Move the `PreToolUse` hooks you rely on " + MOVE +
+                                  ", where this repository can't change them.")):
             with self.subTest(groups=groups):
                 run = self.place("project", guard_settings(groups=groups, permission_requests=1))
                 advice = self.advice(run)
-                self.assertIn(expected, advice)
-                self.assertNotIn("Keep the hooks you rely on", advice)
-                self.assertNotIn("If you rely on this hook", advice)
-                self.assertEqual(advice.count(LIMIT), 1)
+                self.assertTrue(advice.startswith(expected + " If you don’t want a program"), advice)
+                self.assertEqual(run.stdout.count(LIMIT), 1)
                 self.assertNotIn("private-", run.stdout + run.stderr)
 
     def test_a_hosted_session_keeps_only_the_removal_sentence(self):
         run = self.place("project", guard_settings(), CLAUDE_CODE_REMOTE="true")
         self.assertIn("standalone hosted session", run.stdout)
         self.assertEqual(self.advice(run), REMOVE)
+        self.assertNotIn(LIMIT, run.stdout)
 
     def test_the_placement_changes_no_count_status_or_withheld_command_in_any_format(self):
         for output in ("markdown", "json", "sarif"):
