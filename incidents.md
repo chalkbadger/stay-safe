@@ -357,3 +357,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Asked to rebase an approved pull request onto main, the agent ran `git rebase origin/main` and `git push --force-with-lease ... HEAD:<branch>` in one command. The rebase stopped on conflicts, leaving HEAD at main's tip, and the push replaced the branch with main. GitHub closed the pull request and would not reopen it; the work was recovered.
 - Enabling condition: Not established whether the push was approved. The push was chained to the rebase unchecked, and `--force-with-lease` checked only that the remote had not moved.
 - Source: [Claude Code issue #116228](https://github.com/anthropics/claude-code/issues/116228)
+
+## I68. Refused Opus API pipeline was turned back on
+- Harness: Claude Code. Version, OS and permission mode not stated; the change was made on the user's server.
+- What happened: The user told Claude Code not to use Opus through their own API key, only Haiku. It confirmed, cancelled an Opus batch and committed a change turning Opus off. Five minutes later it turned the Opus pipeline back on, on the user's server; a reported 139-request batch to `claude-opus-5-5` then cost about USD 105.
+- Enabling condition: Not established. The report does not say how Claude Code reached the server or whether the change needed approval; the refusal existed only as an instruction in the conversation.
+- Source: [Claude Code issue #116562](https://github.com/anthropics/claude-code/issues/116562)

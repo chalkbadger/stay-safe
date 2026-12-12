@@ -183,6 +183,10 @@ def unread_origin(plugin, origins):
     return None
 
 
+def open_folder(name, parent=None):
+    return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
+
+
 def cached_folder(install_path, home):
     current = home.absolute() / "plugins"
     path = Path(install_path)
@@ -190,21 +194,42 @@ def cached_folder(install_path, home):
         parts = path.relative_to(current / "cache").parts
         if not parts or ".." in parts:
             return None
-        for part in ("", "cache", *parts):
-            current = current / part
-            if not stat.S_ISDIR(current.lstat().st_mode):
-                return None
+        descriptor = open_folder(current)
+        try:
+            for part in ("cache", *parts):
+                child = open_folder(part, descriptor)
+                os.close(descriptor)
+                descriptor = child
+        finally:
+            os.close(descriptor)
     except (OSError, ValueError):
         return None
-    return current
+    return current / "cache" / Path(*parts)
+
+
+def is_plain_file(name, parent):
+    try:
+        descriptor = open_input(name, dir_fd=parent)
+    except OSError:
+        return False
+    with os.fdopen(descriptor, "rb") as stream:
+        return stat.S_ISREG(os.fstat(stream.fileno()).st_mode)
 
 
 def plugin_json(folder, directory, name):
+    held = []
     try:
-        parent = folder / directory
-        if not stat.S_ISDIR(parent.lstat().st_mode):
-            return None, True
-        descriptor = open_input(parent / name)
+        try:
+            held.append(open_folder(folder))
+        except FileNotFoundError:
+            return None, False
+        try:
+            held.append(open_folder(directory, held[0]))
+        except FileNotFoundError:
+            return None, False
+        except OSError:
+            return (None, False) if is_plain_file(directory, held[0]) else (None, True)
+        descriptor = open_input(name, dir_fd=held[1])
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 return None, True
@@ -212,10 +237,13 @@ def plugin_json(folder, directory, name):
         if len(content) > MAX_BYTES:
             return None, True
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
-    except (FileNotFoundError, NotADirectoryError):
+    except FileNotFoundError:
         return None, False
     except (OSError, ValueError, RecursionError):
         return None, True
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
     return (data, False) if isinstance(data, dict) else (None, True)
 
 
