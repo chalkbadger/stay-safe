@@ -434,7 +434,7 @@ def plugin_hooks(turned_on, entries, files, scopes):
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
-            plugin_home=None, mcp_json=None):
+            plugin_home=None, mcp_json=None, hosted=False):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -586,6 +586,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
             "_sandbox_off": sandbox_off,
             "_cloud": cloud,
+            "_hosted": cloud or hosted,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             "_source_scopes": source_scopes,
@@ -797,6 +798,9 @@ def keep_advice(place, pretool, mixed):
         return f"{subject}move it {where}" if one else f"Move the {event}hooks you rely on {where}"
     if place == "user":
         return f"{subject}keep it. " if one else f"Keep the {event}hooks you rely on. "
+    if place == "selected":
+        where = f"in your user or managed settings, where a repository can't change {'it' if one else 'them'}. "
+        return f"{subject}keep it {where}" if one else f"Keep the {event}hooks you rely on {where}"
     return ""
 
 
@@ -1213,7 +1217,7 @@ def hook_advice(rule, details, path):
     return what, change, check, why
 
 
-def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None):
+def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
     title = risk["explanation"]
@@ -1236,11 +1240,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
             records = details["handlers"]
-            decision = command_decision(records, None if cloud else source_scope)
+            decision = command_decision(records, None if hosted else source_scope or "selected")
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
-                if permission and not cloud and source_scope in ("project", "user"):
+                if permission and not hosted and "from_plugin" not in details:
                     check += KEEP_COPY if source_scope == "project" else ""
                     if stated is None or KEEP_LIMIT not in stated:
                         check += KEEP_LIMIT
@@ -1506,7 +1510,8 @@ def markdown(report, files=None):
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
-                                         report.get("_source_scopes", {}).get(source), cloud, stated)
+                                         report.get("_source_scopes", {}).get(source), cloud, stated,
+                                         report.get("_hosted", cloud))
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])

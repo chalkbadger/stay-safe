@@ -2,7 +2,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from tests.support import ConfigCase, run_home, section
+from tests.support import ConfigCase, plugin_home, run_home, section
 
 
 REMOVE = "If you don’t want this program reviewing those calls, remove hook 1 from the first group under `hooks.PreToolUse`."
@@ -13,6 +13,8 @@ PROJECT_ONE = "If you rely on this hook, move it to your user or managed setting
 USER_ONE = "If you rely on this hook, keep it."
 PROJECT_MANY = "Move the hooks you rely on to your user or managed settings, where this repository can't change them."
 MOVE = "to your user or managed settings"
+CONFIG_ONE = "If you rely on this hook, keep it in your user or managed settings, where a repository can't change it."
+CONFIG_MANY = "Keep the hooks you rely on in your user or managed settings, where a repository can't change them."
 
 
 def guard_settings(groups=1, permission_requests=0):
@@ -70,12 +72,33 @@ class KeepAPreToolHook(ConfigCase):
         self.assertNotIn(MOVE, run.stdout)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
-    def test_a_selected_file_gets_no_claim_about_where_it_lives(self):
+    def test_a_selected_file_says_where_to_keep_the_hook_and_how_to_remove_it(self):
         run = self.place("config", guard_settings())
-        self.assertEqual(self.advice(run), REMOVE)
-        self.assertNotIn("If you rely on", run.stdout)
-        self.assertNotIn(LIMIT, run.stdout)
+        self.assertEqual(self.advice(run), CONFIG_ONE + " " + REMOVE)
+        self.assertTrue(self.check(run).endswith(" " + LIMIT), self.check(run))
+        self.assertEqual(run.stdout.count(LIMIT), 1)
         self.assertNotIn(COPY, run.stdout)
+        self.assertNotIn("this repository", run.stdout)
+        self.assertNotIn("private-", run.stdout + run.stderr)
+
+    def test_several_hooks_in_selected_files_share_the_keep_advice_and_one_limit(self):
+        many = self.place("config", guard_settings(groups=2))
+        self.assertTrue(self.advice(many).startswith(CONFIG_MANY + " If you don’t want a program"), self.advice(many))
+        mixed = self.place("config", guard_settings(permission_requests=1))
+        self.assertTrue(self.advice(mixed).startswith(
+            "If you rely on the `PreToolUse` hook, keep it in your user or managed settings, where a repository can't "
+            "change it. If you don’t want a program"), self.advice(mixed))
+        base = Path(tempfile.mkdtemp(dir=self.root))
+        paths = []
+        for name in ("first.json", "second.json"):
+            paths += ["--config", str(base / name)]
+            (base / name).write_text(json.dumps(guard_settings()), encoding="utf-8")
+        both = run_home(base, "--agent", "claude", *paths, cwd=base)
+        findings = section(both.stdout, "Claude Code findings")
+        self.assertEqual(findings.count(CONFIG_ONE + " " + REMOVE), 2)
+        self.assertEqual(both.stdout.count(LIMIT), 1)
+        for run in (many, mixed, both):
+            self.assertNotIn("private-", run.stdout + run.stderr)
 
     def test_several_project_hooks_are_moved_together(self):
         run = self.place("project", guard_settings(groups=2))
@@ -131,6 +154,16 @@ class KeepAPreToolHook(ConfigCase):
                 self.assertEqual(run.stdout.count(LIMIT), 1)
                 self.assertNotIn("private-", run.stdout + run.stderr)
 
+    def test_a_selected_file_in_a_hosted_session_keeps_only_the_removal_sentence(self):
+        for groups in (1, 2):
+            with self.subTest(groups=groups):
+                run = self.place("config", guard_settings(groups=groups), CLAUDE_CODE_REMOTE="true")
+                self.assertNotIn("you rely on", run.stdout)
+                self.assertNotIn(LIMIT, run.stdout)
+                self.assertIn("If you don’t want", self.advice(run))
+                self.assertNotIn("private-", run.stdout + run.stderr)
+        self.assertEqual(self.advice(self.place("config", guard_settings(), CLAUDE_CODE_REMOTE="true")), REMOVE)
+
     def test_a_hosted_session_keeps_only_the_removal_sentence(self):
         run = self.place("project", guard_settings(), CLAUDE_CODE_REMOTE="true")
         self.assertIn("standalone hosted session", run.stdout)
@@ -153,3 +186,15 @@ class KeepAPreToolHook(ConfigCase):
                         results[where, bool(env)] = (run.returncode, findings.count("### Claude Code finding "))
             self.assertEqual(len(set(results.values())), 1, (output, results))
             self.assertEqual(next(iter(results.values()))[1], 1, (output, results))
+
+    def test_a_plugin_hook_leaves_the_limit_for_my_own_hook(self):
+        plugin_hook = {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed-command ./seed-script.sh"}]}]}
+        base = Path(tempfile.mkdtemp(dir=self.root))
+        home, folder = plugin_home(base, guard_settings(), plugin_hook), base / "repo"
+        folder.mkdir()
+        run = run_home(home, "--agent", "claude", cwd=folder)
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertEqual(findings.count("### Claude Code finding "), 2)
+        self.assertEqual(findings.count(USER_ONE + " " + REMOVE), 1)
+        self.assertEqual(run.stdout.count(LIMIT), 1)
+        self.assertNotIn("private-", run.stdout + run.stderr)
