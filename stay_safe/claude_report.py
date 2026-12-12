@@ -148,19 +148,23 @@ READS = "unsandboxed_reads"
 READ_MODES = {
     "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
     "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
-    None: "No settings file checked selects a permission mode. From Claude Code v2.1.283, interactive terminal and "
-          "VS Code sessions then start in auto mode, where a classifier, not you, approves Bash commands.",
+    None: "Your sessions start in auto mode (Claude Code 2.1.283 or later), where a classifier, not you, approves "
+          "Bash commands.",
 }
 READ_SANDBOX = {
     "off": "The Bash sandbox is off, so these commands and the programs they start can read any file your account "
            "can, including `~/.ssh`, `~/.aws` and `.env` files.",
-    "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` isn't `false`, so Claude can retry a "
-             "command outside the sandbox. There, the command and the programs it starts can read any file your "
-             "account can, including `~/.ssh`, `~/.aws` and `.env` files.",
-    "older retry": "The Bash sandbox is on, and a file read sets `sandbox.allowUnsandboxedCommands` to `false`, but "
-                   "`.claude/settings.json` sets it to `true`. Before Claude Code v2.1.285, the project's `true` wins, "
-                   "so Claude can retry a command outside the sandbox. There, the command and the programs it starts "
-                   "can read any file your account can, including `~/.ssh`, `~/.aws` and `.env` files.",
+    "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside the "
+             "sandbox, where they and the programs they start can read any file your account can, including "
+             "`~/.ssh`, `~/.aws` and `.env` files.",
+    "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on in "
+                   "older Claude Code versions. Outside the sandbox, commands and the programs they start can read any "
+                   "file your account can, including `~/.ssh`, `~/.aws` and `.env` files.",
+}
+READ_CHECKS = {
+    "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
+    "auto": "Claude Code ignores `auto` in `.claude/settings.json` and uses its built-in mode.",
+    "plan": "Terminal sessions start in the project's `plan` mode; VS Code sessions start in auto mode.",
 }
 READ_WHY = ("`Read` deny rules stop Claude's file tools and commands such as `cat` that name a file, but not a program "
             "that opens files itself, such as a local web server.")
@@ -234,10 +238,8 @@ GAPS = {
         "**Not checked: other `sandbox` settings,** such as commands excluded from the sandbox or allowed domains.",
         "Review the `sandbox` block yourself."),
     DISABLE_AUTO_GAP: (
-        "**Not checked: `disableAutoMode`.** It can keep sessions from starting in auto mode, and stay-safe doesn't "
-        "read it, so it reports no auto-mode finding for these settings.",
-        "Check which settings file sets it. Where it applies, a session that would start in auto mode starts in "
-        "`default` instead."),
+        "**Not checked: `disableAutoMode`.** When it applies, sessions start in default mode instead of auto.",
+        "Check which file sets it."),
     "sandbox.enabled has an invalid boolean; its behavior is unknown.": (
         "**Not checked: `sandbox.enabled`.** It isn't `true` or `false`.", "Set it to `true` or `false`."),
     "permissions must be a table.": (
@@ -956,26 +958,34 @@ def unsandboxed(sources, entries, gaps):
 
 
 def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread):
-    if discovered_files and (project_unread or any(source not in sources_read for source in discovered_files)
-                             or any(gap in LOCAL_GAPS for gap in gaps)):
+    user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
+    fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
+    if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
+            source not in sources_read and not (fresh and source == user) for source in discovered_files)):
         return []
     auto_unknown = any(gap.endswith(": " + DISABLE_AUTO_GAP) for gap in gaps)
-    modes = [entry for entry in entries.values() if entry["name"] == "permissions.defaultMode"
-             and entry["observations"][0] in ("bypassPermissions",) + (() if auto_unknown else ("auto",))
+    mode_entries = [entry for entry in entries.values() if entry["name"] == "permissions.defaultMode"]
+    modes = [entry for entry in mode_entries
+             if entry["observations"][0] in ("bypassPermissions",) + (() if auto_unknown else ("auto",))
              and scopes.get(entry["source"]) != "project"]
-    if discovered_files and not auto_unknown and not any(entry["name"] == "permissions.defaultMode"
-                                                          for entry in entries.values()) and not any(
-            gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.") for gap in gaps):
-        user = next((source for source in discovered_files if scopes.get(source) == "user"), None)
-        if f"{user}:sandbox.enabled" in entries:
-            modes = [entries[f"{user}:sandbox.enabled"]]
+    project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
+    ignored = project_modes[0] if project_modes and project_modes[0] in ("auto", "plan") else None
+    if (user and not auto_unknown and len(project_modes) == len(mode_entries) and (ignored or not project_modes)
+            and not any(gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.")
+                        for gap in gaps)):
+        anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")
+        modes = [anchor] if anchor else []
     risks = []
     for entry in modes:
         state = unsandboxed(list(discovered_files) if discovered_files else [entry["source"]], entries, gaps)
         if state:
             mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else None
-            risks.append({"rule": READS, "entry": entry["id"], "incidents": ["I59"],
-                          "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]}", "advice": READ_WHAT})
+            risk = {"rule": READS, "entry": entry["id"], "incidents": ["I59"],
+                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]}", "advice": READ_WHAT}
+            notes = [READ_CHECKS[key] for key in (None if mode else ignored, state) if key in READ_CHECKS]
+            if notes:
+                risk["check"] = " ".join(notes)
+            risks.append(risk)
     return risks
 
 
@@ -1187,7 +1197,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False):
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
-                 "`.claude/settings.local.json`, `--settings` and managed settings can change them.")
+                 "`.claude/settings.local.json`, `--settings` and managed settings can change them."
+                 + (f" {risk['check']}" if "check" in risk else ""))
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")

@@ -62,8 +62,10 @@ class UnsandboxedReads(ConfigCase):
     def test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions(self):
         run = self.scan({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}})
         block = self.finding(run)
-        self.assertIn("Before Claude Code v2.1.285", block)
-        self.assertIn("`.claude/settings.json`", block)
+        self.assertIn("`.claude/settings.json` turns retries outside the sandbox back on in older Claude Code versions",
+                      block)
+        self.assertIn("From Claude Code 2.1.285, your `false` holds over the project's `true`.",
+                      block.split("*Check:*", 1)[1])
         self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
                          [(RULE, "settings-1:permissions.defaultMode")])
         self.assertEqual(self.risks({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": True}},
@@ -75,7 +77,8 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(user=user):
                 run = self.scan(user)
                 self.assertEqual(self.risks(user), [])
-                self.assertIn("**Not checked: `disableAutoMode`.**", section(run.stdout, "Claude Code not checked"))
+                self.assertIn("**Not checked: `disableAutoMode`.** When it applies, sessions start in default mode "
+                              "instead of auto.", section(run.stdout, "Claude Code not checked"))
         bypass = {"disableAutoMode": "disable", "permissions": {"defaultMode": "bypassPermissions"}}
         self.assertIn((RULE, "settings-1:permissions.defaultMode"), self.risks(bypass))
 
@@ -86,8 +89,10 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(self.risks({**user, "sandbox": FULL}),
                          [("commands_without_prompts", "settings-1:permissions.defaultMode")])
 
-    def test_project_only_modes_and_a_whole_bash_deny_give_no_finding(self):
+    def test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding(self):
         for user, project in (({"permissions": {"defaultMode": "default"}}, {"permissions": {"defaultMode": "auto"}}),
+                              ({}, {"permissions": {"defaultMode": "bypassPermissions"}}),
+                              ({}, {"permissions": {"defaultMode": "default"}}),
                               ({"permissions": {"defaultMode": "default"}},
                                {"permissions": {"defaultMode": "bypassPermissions"}}),
                               (AUTO, {"permissions": {"deny": ["Bash"]}}),
@@ -98,11 +103,27 @@ class UnsandboxedReads(ConfigCase):
     def test_no_mode_set_gives_the_finding_conditioned_on_the_built_in_auto_default(self):
         run = self.scan({}, None)
         block = self.finding(run)
-        self.assertIn("v2.1.283", block)
-        self.assertIn("auto mode", block)
+        self.assertIn("**Your sessions start in auto mode (Claude Code 2.1.283 or later), where a classifier, not you, "
+                      "approves Bash commands.", block)
         self.assertEqual(self.risks({}), [(RULE, "settings-1:sandbox.enabled")])
-        self.assertEqual(self.risks({}, {"permissions": {"defaultMode": "plan"}}), [])
         self.assertEqual(self.risks({"sandbox": FULL}), [])
+
+    def test_a_project_auto_or_plan_or_a_missing_user_file_gives_the_built_in_mode_finding(self):
+        for user, project, note in (
+                ({}, {"permissions": {"defaultMode": "auto"}}, "Claude Code ignores `auto` in `.claude/settings.json`"),
+                ({}, {"permissions": {"defaultMode": "plan"}}, "Terminal sessions start in the project's `plan` mode; "
+                                                                "VS Code sessions start in auto mode."),
+                (None, {"permissions": {"defaultMode": "plan"}}, "Terminal sessions start in the project's `plan` mode"),
+                (None, None, None), (None, {}, None)):
+            with self.subTest(user=user, project=project):
+                run = self.scan(user, project)
+                block = self.finding(run)
+                self.assertIn("**Your sessions start in auto mode (Claude Code 2.1.283 or later)", block)
+                if note:
+                    self.assertIn(note, block.split("*Check:*", 1)[1])
+                else:
+                    self.assertNotIn("`.claude/settings.json` and uses", block)
+                self.assertEqual(self.risks(user, project), [(RULE, "settings-1:sandbox.enabled")])
 
     def test_an_uncertain_sandbox_gives_no_finding(self):
         for user, project in ((AUTO, {"sandbox": {"enabled": None}}),
