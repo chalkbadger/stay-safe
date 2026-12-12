@@ -54,7 +54,8 @@ SCOPE = [
     "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
     "It does not read "
     "`.claude/settings.local.json`, account files, managed settings, extension folders or "
-    "command-line flags. You can also select settings files with --agent claude --config.",
+    "command-line flags, and those can also approve or reject `.mcp.json` servers. You can also select settings "
+    "files with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
@@ -182,18 +183,18 @@ GAPS = {
         "folder could not be checked.",
         "Check the local settings at the repository root or, for a linked worktree, in the main checkout."),
     MCP_UNREAD: (
-        "**Not checked: `.mcp.json`.** stay-safe couldn't read it as a JSON object of at most 1 MiB, and it doesn't "
-        "follow symbolic links. The file can make Claude Code start programs or connect to servers, and `claude -p` "
-        "does that without asking.",
+        "**Not checked: `.mcp.json`.** stay-safe reads it only as a regular file holding a JSON object of at most "
+        "1 MiB, opened without a symbolic link. The file can make Claude Code start programs or connect to servers, "
+        "and `claude -p` does that without asking.",
         "Open the file and check each server's `command` and `args`, `url` and `headersHelper` before using Claude "
         "Code here."),
     MCP_NOT_AN_OBJECT: (
-        "**Not checked: `.mcp.json`.** Its `mcpServers` isn't a JSON object, so stay-safe couldn't list its servers.",
+        "**Not checked: `.mcp.json`.** Its `mcpServers` should be a JSON object, so stay-safe listed none of its servers.",
         "Open the file and check each server's `command` and `args`, `url` and `headersHelper` yourself."),
     MCP_FLAG_GAP: (
-        "**Not checked: `enableAllProjectMcpServers`.** It isn't `true` or `false`.", "Set it to `true` or `false`."),
+        "**Not checked: `enableAllProjectMcpServers`.** It should be `true` or `false`.", "Set it to `true` or `false`."),
     **{MCP_LIST_GAP.format(name): (
-        f"**Not checked: `{name}`.** It isn't a list of server names.",
+        f"**Not checked: `{name}`.** It should be a list of server names.",
         f"Write `{name}` as a list of server names, as they appear in `.mcp.json`.") for name in MCP_APPROVALS[1:]},
     AUTO_MODE_GAP: (
         "**Not checked: auto mode.** Claude Code accepts `auto` in user settings (usually `~/.claude/settings.json`) "
@@ -300,11 +301,11 @@ MCP_SERVER_STEPS = {
     "command": "Put the program to start in its `command`, or check the entry yourself.",
     "helper": "Read the `headersHelper` command in `.mcp.json` before you trust this folder.",
 }
+MCP_WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
+                      "approved or not.")
 MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), "(.+)"))
                        for key, text in MCP_SERVER_GAPS.items()}
 MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
-MCP_UNREAD_SOURCES = ("`.claude/settings.local.json`, managed settings and `--settings`, which stay-safe doesn't read, "
-                      "can also approve or reject it.")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
          "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
          "auto": "`auto` (a classifier decides what runs without asking)",
@@ -319,9 +320,9 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
 def mcp_advice(entry, user_file):
     label = entry["name"].partition(".")[2]
     example = f' For example, `"disabledMcpjsonServers": ["{label}"]`.' if not label.startswith("#") else ""
-    return ("Keep this server if you use its tools and trust what it runs. To keep Claude Code from starting it in "
-            f"every kind of session, add its name to `disabledMcpjsonServers` in `{user_file}` using a text "
-            f"editor.{example}")
+    return (f"To stop Claude Code starting this server in every kind of session, add its name to "
+            f"`disabledMcpjsonServers` in `{user_file}` using a text editor.{example} Keep it if you use its tools "
+            "and trust what it runs.")
 
 
 def mcp_headline(facts):
@@ -332,13 +333,13 @@ def mcp_headline(facts):
     title = f"{subject} in `.mcp.json` {starts} on your computer."
     approval = facts["mcp_approval"]
     if approval is None:
-        asks = "An interactive session asks you before starting it."
-    else:
-        setting, file, project = approval
-        trust = "once you trust this folder, " if project else ""
-        asks = f"`{setting}` in `{file}` approves it, so {trust}an interactive session starts it without asking."
-    return title, (f"{asks} `claude -p`, the Agent SDK and cloud sessions start it without asking, approved or not. "
-                   + MCP_UNREAD_SOURCES)
+        return title, "An interactive session asks you before starting it."
+    setting, file, project, overriding = approval
+    if overriding:
+        return title, (f"`{setting}` in `{file}` approves it until you trust this folder. Once you do, `false` in "
+                       f"`{overriding}` takes over, and an interactive session asks you before starting it.")
+    trust = "once you trust this folder, " if project else ""
+    return title, f"`{setting}` in `{file}` approves it, so {trust}an interactive session starts it without asking."
 
 
 def match_installs(turned_on, records, home, label, origins):
@@ -529,6 +530,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         break
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+    first = next((risk for risk in risks if risk["entry"].startswith(f"{MCP_SOURCE}:")), None)
+    if first:
+        first["explanation"] += " " + MCP_WITHOUT_ASKING
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
@@ -1413,6 +1417,9 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
+        if entry["kind"] == "MCP server" and entry["source"] not in groups and not any(
+                risk["entry"].startswith(f"{MCP_SOURCE}:") for risk in risks):
+            groups[entry["source"]] = [f"- {MCP_WITHOUT_ASKING}"]
         groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud))
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():

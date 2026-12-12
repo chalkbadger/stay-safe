@@ -11,9 +11,12 @@ STDIO = {"command": "npx", "args": ["-y", "seed-package@9.9.9", "/seed/private/p
 HTTP = {"type": "http", "url": "https://seed-host.example/seed-path",
         "headers": {"Authorization": "Bearer seed-header-secret"}}
 ASKS = "An interactive session asks you before starting it."
-WITHOUT_ASKING = "`claude -p`, the Agent SDK and cloud sessions start it without asking, approved or not."
-UNREAD = ("`.claude/settings.local.json`, managed settings and `--settings`, which stay-safe doesn't read, can also "
-          "approve or reject it.")
+WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
+                  "approved or not.")
+UNREAD = "managed settings, extension folders or command-line flags, and those can also approve or reject `.mcp.json` servers."
+UNTIL_TRUST = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it until you trust this folder. Once "
+               "you do, `false` in `.claude/settings.json` takes over, and an interactive session asks you before "
+               "starting it.")
 PROJECT_APPROVAL = ("`enableAllProjectMcpServers` in `.claude/settings.json` approves it, so once you trust this "
                     "folder, an interactive session starts it without asking.")
 USER_APPROVAL = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it, so an interactive session "
@@ -81,17 +84,16 @@ class ProjectMcpServerTests(ConfigCase):
         home, folder = self.project({"files": STDIO, "remote": HTTP})
         _, report = self.report(home, folder)
         explanation = self.explanations(report)["mcp-1:mcpServers.files"]
-        for sentence in (ASKS, WITHOUT_ASKING, UNREAD):
+        for sentence in (ASKS, WITHOUT_ASKING):
             self.assertIn(sentence, explanation)
         for name in ("files", "remote"):
-            notes = self.server(report, name)["observations"]
-            self.assertIn("an interactive session asks first", notes)
-            self.assertIn("claude -p starts it without asking", notes)
+            self.assertEqual(self.server(report, name)["observations"][2:], ["an interactive session asks first"])
 
     def test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings(self):
         cases = (("project", {}, {"enableAllProjectMcpServers": True}, PROJECT_APPROVAL),
                  ("user", {"enableAllProjectMcpServers": True}, {}, USER_APPROVAL),
-                 ("project false wins", {"enableAllProjectMcpServers": True}, {"enableAllProjectMcpServers": False}, ASKS))
+                 ("project false after trust", {"enableAllProjectMcpServers": True},
+                  {"enableAllProjectMcpServers": False}, UNTIL_TRUST))
         for label, user, project, sentence in cases:
             with self.subTest(label):
                 home, folder = self.project({"files": STDIO}, user, project, name=label.replace(" ", "-"))
@@ -100,7 +102,7 @@ class ProjectMcpServerTests(ConfigCase):
                 explanation = self.explanations(report)["mcp-1:mcpServers.files"]
                 self.assertIn(sentence, explanation)
                 self.assertIn(WITHOUT_ASKING, explanation)
-                others = {ASKS, PROJECT_APPROVAL, USER_APPROVAL} - {sentence}
+                others = {ASKS, PROJECT_APPROVAL, USER_APPROVAL, UNTIL_TRUST} - {sentence}
                 self.assertFalse([other for other in others if other in explanation])
                 self.assertNotIn("Settings outside reader coverage", json.dumps(report["inspection_gaps"]))
 
@@ -124,7 +126,6 @@ class ProjectMcpServerTests(ConfigCase):
                 self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.other"])
                 notes = self.server(report, "files")["observations"]
                 self.assertIn(f"rejected by disabledMcpjsonServers in {file}", notes)
-                self.assertNotIn("claude -p starts it without asking", notes)
                 shown = self.scan(home, folder).stdout
                 self.assertIn(f"- MCP server `files`: stdio, starts `npx`, rejected by `disabledMcpjsonServers` in "
                               f"`{file}`", shown)
@@ -151,13 +152,16 @@ class ProjectMcpServerTests(ConfigCase):
 
     def test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked(self):
         cases = {
-            "not json": ("{", ".mcp.json couldn't be read as a JSON object of at most 1 MiB"),
-            "list": ("[]", ".mcp.json couldn't be read as a JSON object of at most 1 MiB"),
-            "servers not an object": ('{"mcpServers": []}', "mcpServers in .mcp.json isn't an object"),
-            "server not an object": ({"files": "seed"}, "Server files in .mcp.json isn't an object"),
-            "unknown type": ({"files": {"type": "seed", "url": "x"}}, "Server files in .mcp.json has a type"),
-            "no command": ({"files": {"args": ["seed"]}}, "Server files in .mcp.json has no command written as text"),
-            "blank command": ({"files": {"command": " "}}, "Server files in .mcp.json has no command written as text"),
+            "not json": ("{", ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+            "list": ("[]", ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+            "servers not an object": ('{"mcpServers": []}', "mcpServers in .mcp.json should be an object"),
+            "server not an object": ({"files": "seed"}, "Server files in .mcp.json should be an object"),
+            "unknown type": ({"files": {"type": "seed", "url": "x"}},
+                             "Server files in .mcp.json should have type stdio, http, sse or ws"),
+            "no command": ({"files": {"args": ["seed"]}},
+                           "Server files in .mcp.json should have its command written as text"),
+            "blank command": ({"files": {"command": " "}},
+                              "Server files in .mcp.json should have its command written as text"),
             "header helper": ({"files": {**HTTP, "headersHelper": "seed-helper"}},
                               "Server files in .mcp.json sets headersHelper"),
         }
@@ -178,8 +182,8 @@ class ProjectMcpServerTests(ConfigCase):
         run, report = self.report(home, folder)
         self.assertEqual(run.returncode, 2)
         self.assertEqual([entry for entry in report["catalog"] if entry["kind"] == "MCP server"], [])
-        self.assertIn("mcp-1: .mcp.json couldn't be read as a JSON object of at most 1 MiB; stay-safe doesn't "
-                      "follow symbolic links. Its servers were not checked.", report["inspection_gaps"])
+        self.assertIn("mcp-1: .mcp.json should be a regular file holding a JSON object of at most 1 MiB, opened "
+                      "without a symbolic link; stay-safe listed none of its servers.", report["inspection_gaps"])
 
     def test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0(self):
         home, folder = self.project({"demo": {"command": "demo-server"}})
@@ -228,14 +232,14 @@ finally:
                                                               "disabledMcpjsonServers": {"files": True}})
         run, report = self.report(home, folder)
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-        for gap in ("settings-2: enableAllProjectMcpServers is not true or false; stay-safe did not evaluate it.",
-                    "settings-2: enabledMcpjsonServers is not a list of server names; stay-safe did not evaluate it.",
-                    "settings-2: disabledMcpjsonServers is not a list of server names; stay-safe did not evaluate it."):
+        for gap in ("settings-2: enableAllProjectMcpServers should be true or false; stay-safe skipped it.",
+                    "settings-2: enabledMcpjsonServers should be a list of server names; stay-safe skipped it.",
+                    "settings-2: disabledMcpjsonServers should be a list of server names; stay-safe skipped it."):
             self.assertIn(gap, report["inspection_gaps"])
         self.assertIn(ASKS, self.explanations(report)["mcp-1:mcpServers.files"])
         shown = self.scan(home, folder).stdout
-        self.assertIn("**Not checked: `enableAllProjectMcpServers`.** It isn't `true` or `false`.", shown)
-        self.assertIn("**Not checked: `enabledMcpjsonServers`.** It isn't a list of server names.", shown)
+        self.assertIn("**Not checked: `enableAllProjectMcpServers`.** It should be `true` or `false`.", shown)
+        self.assertIn("**Not checked: `enabledMcpjsonServers`.** It should be a list of server names.", shown)
 
     def test_the_advice_names_the_user_file_claude_config_dir_selects(self):
         home, folder = self.project({"files": STDIO})
@@ -247,3 +251,15 @@ finally:
         self.assertNotIn("~/.claude/settings.json", moved)
         default = self.scan(home, folder).stdout
         self.assertIn("add its name to `disabledMcpjsonServers` in `~/.claude/settings.json`", default)
+
+    def test_shared_sentences_appear_once_in_a_report_with_three_servers(self):
+        home, folder = self.project({"files": STDIO, "other": STDIO, "third": STDIO})
+        shown = self.scan(home, folder).stdout
+        self.assertEqual((shown.count(WITHOUT_ASKING), shown.count(UNREAD)), (1, 1))
+        self.assertIn(UNREAD, shown.split("## What the Claude Code report can't see")[1])
+        _, report = self.report(home, folder)
+        self.assertEqual(sum(WITHOUT_ASKING in risk["explanation"] for risk in report["risks"]), 1)
+        remote, _ = self.project({"remote": HTTP}, name="remote-only")
+        listed = self.scan(remote, _).stdout
+        self.assertEqual(listed.count(WITHOUT_ASKING), 1)
+        self.assertIn(f"- {WITHOUT_ASKING}\n- MCP server `remote`: http", listed)

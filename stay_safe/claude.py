@@ -494,26 +494,26 @@ SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON obj
 JSON_STOPPED = "The JSON parser stopped at line"
 
 
-MCP_FLAG_GAP = "enableAllProjectMcpServers is not true or false; stay-safe did not evaluate it."
-MCP_LIST_GAP = "{} is not a list of server names; stay-safe did not evaluate it."
+MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."
+MCP_LIST_GAP = "{} should be a list of server names; stay-safe skipped it."
 MCP_SOURCE = "mcp-1"
 MCP_FILE = ".mcp.json"
-MCP_UNREAD = (".mcp.json couldn't be read as a JSON object of at most 1 MiB; stay-safe doesn't follow symbolic links. "
-              "Its servers were not checked.")
-MCP_NOT_AN_OBJECT = "mcpServers in .mcp.json isn't an object; its servers were not checked."
+MCP_UNREAD = (".mcp.json should be a regular file holding a JSON object of at most 1 MiB, opened without a symbolic "
+              "link; stay-safe listed none of its servers.")
+MCP_NOT_AN_OBJECT = "mcpServers in .mcp.json should be an object; stay-safe listed none of its servers."
 MCP_SERVER_GAPS = {
-    "object": "Server {} in .mcp.json isn't an object; it was not checked.",
-    "type": "Server {} in .mcp.json has a type stay-safe doesn't recognise; it was not checked.",
-    "command": "Server {} in .mcp.json has no command written as text; stay-safe can't tell what it starts.",
+    "object": "Server {} in .mcp.json should be an object; stay-safe skipped it.",
+    "type": "Server {} in .mcp.json should have type stdio, http, sse or ws; stay-safe skipped it.",
+    "command": "Server {} in .mcp.json should have its command written as text; stay-safe skipped it.",
     "helper": ("Server {} in .mcp.json sets headersHelper, a command Claude Code runs when it connects once you trust "
-               "this folder. stay-safe withheld it and didn't check it."),
+               "this folder. stay-safe withheld it."),
 }
 MCP_TRANSPORTS = ("stdio", "http", "sse", "ws")
 MCP_ASKS = "an interactive session asks first"
-MCP_WITHOUT_ASKING = "claude -p starts it without asking"
 MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
 MCP_APPROVED = "approved by {} in {}"
 MCP_AFTER_TRUST = " once you trust this folder"
+MCP_UNTIL_TRUST = "approved by enableAllProjectMcpServers in {} until you trust this folder, then asks first"
 
 
 MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
@@ -1212,12 +1212,17 @@ def mcp_decision(name, settings, files, scopes):
     if switches and switches[-1]["facts"]["mcp_approve_all"]:
         approvers.append(switches[-1])
     approvers.sort(key=lambda entry: scopes.get(entry["source"]) == "project")
+    users = [entry for entry in switches if scopes.get(entry["source"]) != "project"]
+    if (not approvers and users and users[-1]["facts"]["mcp_approve_all"]
+            and scopes.get(switches[-1]["source"]) == "project"):
+        user, project = label(users[-1]["source"]), label(switches[-1]["source"])
+        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project)
     if not approvers:
         return MCP_ASKS, None
     approver = approvers[0]
     project = scopes.get(approver["source"]) == "project"
     note = MCP_APPROVED.format(approver["name"], label(approver["source"])) + (MCP_AFTER_TRUST if project else "")
-    return note, (approver["name"], label(approver["source"]), project)
+    return note, (approver["name"], label(approver["source"]), project, None)
 
 
 def read_mcp_json(path, settings, files, scopes):
@@ -1266,8 +1271,6 @@ def read_mcp_json(path, settings, files, scopes):
         decision, approval = mcp_decision(name, settings, files, scopes)
         rejected = decision.startswith("rejected")
         observations.append(decision)
-        if not rejected:
-            observations.append(MCP_WITHOUT_ASKING)
         key = name if public_name(name) else f"#{position}"
         reader.entries.append({"id": f"{MCP_SOURCE}:mcpServers.{key}", "source": MCP_SOURCE,
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
