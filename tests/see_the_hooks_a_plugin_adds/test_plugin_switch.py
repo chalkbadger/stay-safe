@@ -3,9 +3,11 @@ import json
 from tests.support import run_home
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import HOOKS, LABEL, MODULES, PLUGIN, PluginHookCase
 
-STILL_LOAD = "other plugin components can still load with hooks off"
-MODULES_OFF = ("plugin-1: The cached hooks file of " + LABEL + " has a `modules` key, whose JavaScript "
-               "`disableAllHooks` in settings-1 turns off unless a higher-priority setting overrides it, and stay-safe doesn't read that code.")
+STILL_LOAD = "Other parts of a plugin can still load when its hooks are off."
+MODULES_OFF = (f"In the settings we checked, `settings-1` turns off the JavaScript listed in the hooks file of {LABEL}. "
+               "The JavaScript itself is outside this scan.")
+MODULES_STEP = ("Check `.claude/settings.local.json`, any `--settings` you pass when starting Claude Code, "
+                "and settings managed by your organization for overrides that could turn the JavaScript back on.")
 PLUGIN_FILE = "**Plugin file `hooks/hooks.json (cached copy of convex@seed-market)` (`plugin-1`)**"
 SETTINGS_FILES = {"settings-1": "**Settings file `~/.claude/settings.json` (`settings-1`)**",
                   "settings-2": "**Settings file `.claude/settings.json` (`settings-2`)**"}
@@ -40,7 +42,7 @@ class PluginSwitchTests(PluginHookCase):
                     self.assertIn(SETTINGS_FILES[decider], markdown)
                 self.assertEqual("cached hooks file of " + LABEL in markdown, decider is None)
                 self.assertEqual("can set it back to `false`" in markdown, decider is not None)
-                self.assertEqual(sum(STILL_LOAD in gap for gap in report["inspection_gaps"]), 1)
+                self.assertEqual(len(report["inspection_gaps"]), 2 if decider else 1)
 
     def test_the_plugin_switch_in_the_project_file_decides_whether_hooks_are_read(self):
         for name, user, project, read in (("project-off", True, False, False), ("project-on", False, True, True)):
@@ -60,14 +62,17 @@ class PluginSwitchTests(PluginHookCase):
 
     def test_disable_all_hooks_turns_off_a_hooks_module(self):
         both = {"hooks": HOOKS, "modules": ["./register.js"]}
-        for name, hooks, project, off in (("user-true", both, {}, True),
-                                          ("modules-only", {"modules": ["./register.js"]}, {}, True),
-                                          ("project-false-wins", both, {"disableAllHooks": False}, False)):
+        for name, hooks, project, off, gap_count in (
+            ("user-true", both, {}, True, 3),
+            ("modules-only", {"modules": ["./register.js"]}, {}, True, 2),
+            ("project-false-wins", both, {"disableAllHooks": False}, False, 2),
+        ):
             with self.subTest(name=name):
                 report, _, markdown = self.run_case(name, {"disableAllHooks": True}, project, hooks)
-                self.assertEqual(MODULES_OFF in report["inspection_gaps"], off)
+                self.assertEqual(f"plugin-1: {MODULES_OFF} {MODULES_STEP}" in report["inspection_gaps"], off)
                 self.assertEqual(MODULES in report["inspection_gaps"], not off)
-                self.assertEqual(MODULES_OFF.removeprefix("plugin-1: ") in markdown, off)
+                lead = MODULES_OFF.replace("`settings-1`", "`~/.claude/settings.json`")
+                self.assertEqual(f"{lead}\n\n*What to do:* {MODULES_STEP}" in markdown, off)
                 self.assertEqual("can run JavaScript inside Claude Code" in markdown, not off)
                 self.assertEqual(sum(STILL_LOAD in gap for gap in report["inspection_gaps"]), 1)
-                self.assertNotIn("other parts", markdown)
+                self.assertEqual(len(report["inspection_gaps"]), gap_count)

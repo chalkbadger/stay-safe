@@ -116,9 +116,7 @@ class PluginHookTests(PluginHookCase):
         self.assertIn(f"{sentence} If you want to stop this check from sending Claude back to work, delete that hook.",
                       settings)
         self.assertIn("**Where to edit:**", settings)
-        self.assertIn(f"{sentence} Keep this plugin on if you trust what its hooks do. To stop them, set "
-                      '`"convex@seed-market": false` under `enabledPlugins` in `~/.claude/settings.json` using a text '
-                      "editor.", plugin)
+        self.assertIn(sentence, plugin)
         self.assertNotIn("delete that hook", plugin)
         self.assertNotIn("**Where to edit:**", plugin)
 

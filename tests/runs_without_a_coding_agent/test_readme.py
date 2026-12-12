@@ -135,7 +135,7 @@ class ReadmeTests(unittest.TestCase):
                 with self.subTest(route=route):
                     run = subprocess.run(["sh", "-ec", command], cwd=project, env=env,
                                          text=True, capture_output=True, timeout=30)
-                    self.assertIn("stay-safe read your Claude Code settings (`.claude/settings.json`)", run.stdout)
+                    self.assertIn("stay-safe read your Claude Code settings in `.claude/settings.json` without starting Claude Code.", run.stdout)
                     self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", run.stdout)
                     self.assertEqual(run.returncode, 0, run.stderr)
                     self.assertEqual(set(home.rglob("*")), before)

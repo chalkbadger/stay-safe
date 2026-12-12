@@ -1,10 +1,13 @@
 import json
 import re
 
-from tests.support import ROOT
+from tests.support import ROOT, run_home
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import HOOKS, PLUGIN, PluginHookCase
 
-SWITCHES = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components."
+SCOPE = ("This scan checks supported hooks in your plugins' cached copies. "
+         "Other parts of a plugin can still load when its hooks are off.")
+WORK_TO_DO = ("Check `.claude/settings.local.json`, any `--settings` you pass when starting Claude Code, "
+              "and settings managed by your organization for overrides.")
 OTHER = "other@seed-market"
 HIDDEN = ("hidden plugin@seed-market", "another hidden plugin@seed-market")
 FILES = {"plugins/installed_plugins.json", "hooks/hooks.json", ".claude-plugin/plugin.json"}
@@ -40,8 +43,9 @@ class PluginTextTests(PluginHookCase):
 
     def assert_one_scope_gap(self, home, folder):
         _, report, _ = self.scan(home, folder)
-        gap, = report["inspection_gaps"]
-        self.assertTrue(gap.startswith(SWITCHES), gap)
+        self.assertEqual(report["inspection_gaps"], [f"settings-1: {SCOPE} {WORK_TO_DO}"])
+        shown = run_home(home, "--agent", "claude", cwd=folder)
+        self.assertIn(f"{SCOPE}\n\n*What to do:* {WORK_TO_DO}", shown.stdout)
 
     def test_the_meanings_table_and_the_list_of_plugin_files_match(self):
         meanings = (ROOT / "harnesses" / "claude-code.md").read_text(encoding="utf-8")

@@ -85,7 +85,7 @@ jobs:
           export HOME="$RUNNER_TEMP/empty-home" UV_NO_INDEX=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never
           export UV_FIND_LINKS="$RUNNER_TEMP/wheels"
           bash -ec "$command" > "$RUNNER_TEMP/quickstart.md"
-          grep -F 'stay-safe read your Claude Code settings (`.claude/settings.json`)' "$RUNNER_TEMP/quickstart.md"
+          grep -F 'stay-safe read your Claude Code settings in `.claude/settings.json` without starting Claude Code.' "$RUNNER_TEMP/quickstart.md"
           grep -F 'hook 1 of matcher group 1 under `hooks.SessionStart`' "$RUNNER_TEMP/quickstart.md"
       - if: matrix.python == '3.11'
         run: python -m pip install git+https://github.com/chalkbadger/wirth@85f75083eabe91e1082557af64118cc9a84cf5da

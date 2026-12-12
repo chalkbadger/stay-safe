@@ -386,12 +386,15 @@ MCP_APPROVALS = ("enableAllProjectMcpServers", "enabledMcpjsonServers", "disable
 PROGRAM_SETTINGS = {"hooks", "disableAllHooks", "allowedHttpHookUrls", "enabledPlugins", *HELPER_USE, *WORKSPACE_COMMANDS,
                     *MCP_APPROVALS,
                     *LOCAL_COMMAND_SCOPE}
-PLUGIN_PARTS = "Plugins your settings turn on can add hooks, MCP servers and other components. "
-PLUGIN_SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` "
-                   "can also turn plugins on or off, and stay-safe doesn't read them.")
-UNREAD_PLUGINS = PLUGIN_PARTS + "stay-safe skips plugin file discovery in this run. " + PLUGIN_SWITCHES
-UNREAD_PLUGINS_LOCAL = (PLUGIN_PARTS + "stay-safe checks only the cached plugin hooks it supports, and other plugin "
-                        "components can still load with hooks off. " + PLUGIN_SWITCHES)
+PLUGIN_OVERRIDE_SOURCES = ("`.claude/settings.local.json`, any `--settings` you pass when starting Claude Code, "
+                           "and settings managed by your organization")
+PLUGIN_SCOPE = ("This scan checks your settings.",
+                "To check your installed plugin hooks, run stay-safe on your computer without `--config`.")
+PLUGIN_SCOPE_LOCAL = ("This scan checks supported hooks in your plugins' cached copies. "
+                      "Other parts of a plugin can still load when its hooks are off.",
+                      f"Check {PLUGIN_OVERRIDE_SOURCES} for overrides.")
+UNREAD_PLUGINS = " ".join(PLUGIN_SCOPE)
+UNREAD_PLUGINS_LOCAL = " ".join(PLUGIN_SCOPE_LOCAL)
 PLUGIN_ID = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 PLUGIN_WITHHELD = "a plugin whose name stay-safe withholds"
 RECORD_FILE = "plugins/installed_plugins.json"
@@ -440,8 +443,9 @@ PLUGIN_HOOKS_UNREAD = ("stay-safe couldn't read the cached hooks file of {0}, so
 PLUGIN_NO_WRAPPER = "The cached hooks file of {0} has no top-level `hooks` key, so Claude Code won't load it."
 PLUGIN_MODULES = ("The cached hooks file of {0} has a `modules` key, so the plugin can run JavaScript inside Claude "
                   "Code, and stay-safe doesn't read that code.")
-PLUGIN_MODULES_OFF = ("The cached hooks file of {0} has a `modules` key, whose JavaScript `disableAllHooks` in {1} turns "
-                      "off unless a higher-priority setting overrides it, and stay-safe doesn't read that code.")
+PLUGIN_MODULES_STEP = f"Check {PLUGIN_OVERRIDE_SOURCES} for overrides that could turn the JavaScript back on."
+PLUGIN_MODULES_OFF = ("In the settings we checked, `{1}` turns off the JavaScript listed in the hooks file of {0}. "
+                      "The JavaScript itself is outside this scan. " + PLUGIN_MODULES_STEP)
 PLUGIN_MANIFEST_HOOKS = ("The cached manifest of {0} declares hooks, which Claude Code adds to the ones in "
                          "`hooks/hooks.json`, and stay-safe doesn't read hooks declared there.")
 PLUGIN_MANIFEST_UNREAD = ("stay-safe couldn't read the cached manifest of {0}, so it can't tell whether the manifest "
