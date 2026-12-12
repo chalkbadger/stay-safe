@@ -3,13 +3,16 @@ import json
 from tests.support import ConfigCase, copy_checkout, run_checkout, run_home, section
 from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import PluginHookCase
 
-ZERO = ("When `sh` or Git Bash runs it, its command always exits 0, so its program can block this call only by "
-        "printing a JSON decision; exiting 2 doesn't block. If the program fails or is missing, the call goes "
-        'ahead to Claude Code\'s normal permission checks, even with `"onFailure": "block"`.')
-WINDOWS = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
-TIMEOUT = ("Outside Code Mode, Claude Code 2.1.295 or later still blocks the call if this hook times out or prints "
-           "JSON that Claude Code rejects.")
-EXPECTED = {None: f"{ZERO} {WINDOWS}", "continue": ZERO, "block": f"{ZERO} {TIMEOUT}"}
+VALUES = (None, "continue", "block")
+
+
+def expected(ending, value, plugin=False):
+    change = f"remove `{ending}`" if value == "block" else f'remove `{ending}` and set `"onFailure": "block"` on this hook'
+    action = f"ask the plugin's author to {change}" if plugin else change
+    return (f"This hook's command ends in `{ending}`, so Claude Code treats every run as a success: when its program "
+            f"crashes or exits with code 2 to block, the call goes ahead. To have those block the call, {action}.")
+
+
 LEAD = "**Hook 1 can run before Claude uses a tool.** "
 
 
@@ -35,18 +38,23 @@ class HookExitCodeHidden(ConfigCase):
         path = self.config(json.dumps(settings(command, **fields)), "test.json")
         return run_home(self.root, "--agent", "claude", "--config", str(path), *arguments)
 
-    def test_a_command_that_always_exits_zero_can_block_only_by_printing_a_decision(self):
-        for ending in ("|| true", "|| :", "; exit 0"):
-            for value, expected in EXPECTED.items():
-                with self.subTest(ending=ending, onFailure=value):
-                    run = self.scan(f"cat | private-guard pre-command {ending}", **on_failure(value))
+    def test_a_command_that_always_exits_zero_says_a_crash_lets_the_call_through_and_what_to_change(self):
+        for command, ending in (("cat | private-guard pre-command || true", "|| true"),
+                                ("cat | private-guard pre-command || :", "|| :"),
+                                ("cat | private-guard pre-command; exit 0", "; exit 0"),
+                                ("private-guard . || true", "|| true"),
+                                ("private-guard kill || true", "|| true")):
+            for value in VALUES:
+                with self.subTest(command=command, onFailure=value):
+                    run = self.scan(command, **on_failure(value))
                     self.assertEqual(run.returncode, 0, run.stderr)
-                    self.assertEqual(entry(run.stdout, LEAD), LEAD + expected)
+                    self.assertEqual(entry(run.stdout, LEAD), LEAD + expected(ending, value))
                     self.assertNotIn("if this hook fails or times out", run.stdout)
-        for value in EXPECTED:
+                    self.assertNotIn("Code Mode", entry(run.stdout, LEAD))
+        for value in VALUES:
             with self.subTest(control=value):
                 run = self.scan("cat | private-guard pre-command", **on_failure(value))
-                self.assertNotIn("always exits 0", run.stdout)
+                self.assertNotIn("treats every run as a success", run.stdout)
                 self.assertIn("if this hook fails or times out", entry(run.stdout, LEAD))
 
     def test_other_endings_and_shells_keep_the_failure_advice(self):
@@ -67,18 +75,18 @@ class HookExitCodeHidden(ConfigCase):
                                 (". ./private-guard.sh; exit 0", {}),
                                 ("source ./private-guard.sh || true", {}),
                                 ("return 2; exit 0", {}),
-                                ("kill -9 $$; exit 0", {}),
+                                ("private-guard; kill -9 $$; exit 0", {}),
                                 ("private-guard || true", {"args": ["pre-command"]}),
                                 ("private-guard || true", {"shell": "powershell"})):
             with self.subTest(command=command, fields=fields):
                 run = self.scan(command, **fields)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 text = entry(run.stdout, LEAD)
-                self.assertNotIn("always exits 0", text)
+                self.assertNotIn("treats every run as a success", text)
                 self.assertIn("usually continues to its normal permission checks if this hook fails or times out",
                               text)
 
-    def test_the_headline_counts_and_exit_status_stay_and_the_command_stays_withheld(self):
+    def test_the_headline_counts_and_exit_status_stay_and_only_the_ending_of_the_command_is_shown(self):
         def summary(command):
             path = self.config(json.dumps(settings(command, onFailure="block")), "test.json")
             run = run_home(self.root, "--agent", "claude", "--config", str(path), "--format", "json")
@@ -96,19 +104,19 @@ class HookExitCodeHidden(ConfigCase):
         for fmt in ("markdown", "json", "sarif"):
             run = run_home(self.root, "--agent", "claude", "--config", str(path), "--format", fmt)
             outputs.append(run.stdout + run.stderr)
-        self.assertIn("always exits 0", outputs[0])
+        self.assertIn("ends in <code>|| true</code>", outputs[0])
+        self.assertIn("a pre-tool hook command's ending `|| true`, `|| :` or `; exit 0`", outputs[2])
         for text in outputs:
             self.assertNotIn("private-guard", text)
             self.assertNotIn("pre-command", text)
-            self.assertNotIn("|| true", text)
 
 
 class PluginHookExitCodeHidden(PluginHookCase):
-    def test_a_plugin_hook_that_always_exits_zero_gets_the_same_entry(self):
-        for value, expected in EXPECTED.items():
+    def test_a_plugin_hook_that_always_exits_zero_asks_its_author_for_the_change(self):
+        for value in VALUES:
             with self.subTest(onFailure=value):
                 hook = {"type": "command", "command": "cat | private-guard pre-command || true", **on_failure(value)}
                 home, folder, _ = self.case(f"plugin-{value}", hooks={"hooks": {"PreToolUse": [{"hooks": [hook]}]}})
                 run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder)
-                self.assertEqual(entry(run.stdout, LEAD), LEAD + expected)
+                self.assertEqual(entry(run.stdout, LEAD), LEAD + expected("|| true", value, plugin=True))
                 self.assertNotIn("private-guard", run.stdout + run.stderr)

@@ -944,14 +944,22 @@ def shell_words(command):
     return words + ([word] if word else [])
 
 
-def always_exits_zero(handler):
+STARTERS = {";", "&&", "||", "|", "&", "(", ")", "{", "!", "then", "do", "else", "elif", "if", "while", "until"}
+
+
+def zero_ending(handler):
     command = handler.get("command")
     if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
-        return False
+        return None
     words = shell_words(command) if isinstance(command, str) else None
-    if not words or {"set", "exec", "exit", "trap", "eval", ".", "source", "return", "kill"} & set(words[:-2]):
-        return False
-    return len(words) > 2 and (words[-2:] in (["||", "true"], ["||", ":"]) or words[-3:] == [";", "exit", "0"])
+    if not words or len(words) < 3:
+        return None
+    starts = [word for index, word in enumerate(words[:-2]) if index == 0 or words[index - 1] in STARTERS]
+    if {"set", "exec", "exit", "trap"} & set(words[:-2]) or {"eval", ".", "source", "return", "kill"} & set(starts):
+        return None
+    if words[-2:] in (["||", "true"], ["||", ":"]):
+        return " ".join(words[-2:])
+    return "; exit 0" if words[-3:] == [";", "exit", "0"] else None
 
 
 def handler_record(event, group, position, handler, bad, matcher_bad):
@@ -964,7 +972,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
             "if_state": condition, "exec": "args" in handler,
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
-            "continue_on_block": handler.get("continueOnBlock") is True, "exits_zero": always_exits_zero(handler),
+            "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None}
 
 

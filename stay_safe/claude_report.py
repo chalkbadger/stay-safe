@@ -59,7 +59,8 @@ SCOPE = [
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
-    "stay-safe's program list and the standard project startup commands `true` and `pwd`.",
+    "stay-safe's program list, the standard project startup commands `true` and `pwd`, and a pre-tool hook "
+    "command's ending `|| true`, `|| :` or `; exit 0`.",
     "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
     "can identify a project, a person or an employer, so review them before you share the report.",
 ]
@@ -586,23 +587,21 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-def command_failure(value, exec_form, exits_zero=False):
+def zero_ending_advice(ending, value, plugin):
+    change = f"remove `{ending}`" if value == "block" else f'remove `{ending}` and set `"onFailure": "block"` on this hook'
+    action = f"ask the plugin's author to {change}" if plugin else change
+    return (f"This hook's command ends in `{ending}`, so Claude Code treats every run as a success: when its program "
+            f"crashes or exits with code 2 to block, the call goes ahead. To have those block the call, {action}.")
+
+
+def command_failure(value, exec_form):
     setting = '`"onFailure": "block"` stops the call instead.'
     scope = "Outside Code Mode, Claude Code 2.1.295 or later "
-    windows = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
-    if exits_zero:
-        zero = ("When `sh` or Git Bash runs it, its command always exits 0, so its program can block this call only "
-                "by printing a JSON decision; exiting 2 doesn't block. If the program fails or is missing, the call "
-                'goes ahead to Claude Code\'s normal permission checks, even with `"onFailure": "block"`.')
-        if value == "block":
-            return zero + " " + scope + "still blocks the call if this hook times out or prints JSON that Claude Code " \
-                                        "rejects."
-        return zero if value == "continue" else zero + " " + windows
     if value == "block":
         return scope + "blocks the matching call if this hook fails or times out."
     if value == "continue":
         return scope + "continues to its normal permission checks if this hook fails or times out. " + setting
-    shell = "" if exec_form else windows + " "
+    shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
     return scope + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
 
 
@@ -625,7 +624,8 @@ def hook_entry(record, label, short, path, plugin=False):
     elif decides(record):
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
-            detail = command_failure(record["on_failure"], record["exec"], record["exits_zero"])
+            detail = (zero_ending_advice(record["zero_ending"], record["on_failure"], plugin) if record["zero_ending"]
+                      else command_failure(record["on_failure"], record["exec"]))
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + detail
         elif kind == "command" and record["if_state"] == "filters":
