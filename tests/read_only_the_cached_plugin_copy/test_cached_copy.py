@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from stay_safe import claude_report
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, copy_checkout, run_checkout, run_home, without_plugin_parts_notes
+from tests.support import ConfigCase, agent_home, copy_checkout, run_checkout, run_home
 
 LABEL = "the plugin `convex@seed-market`"
 TAIL = "and that plugin's hooks stay unchecked."
@@ -58,7 +58,7 @@ class CachedCopyTests(ConfigCase):
                 main(["--agent", "claude", "--format", "json"])
             finally:
                 os.chdir(previous)
-        gaps = without_plugin_parts_notes(json.loads(output.getvalue())["inspection_gaps"])
+        gaps = json.loads(output.getvalue())["inspection_gaps"]
         return [gap for gap in gaps if gap.startswith("Claude Code plugins: ")], chosen
 
     def test_a_folder_inside_the_cache_is_accepted(self):

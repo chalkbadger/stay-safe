@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from stay_safe import claude_report
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, cached_installs, copy_checkout, run_checkout, run_home, without_plugin_parts_notes
+from tests.support import ConfigCase, agent_home, cached_installs, copy_checkout, run_checkout, run_home
 
 PLUGIN = "convex@claude-plugins-official"
 LABEL = "the plugin `convex@claude-plugins-official`"
@@ -43,7 +43,7 @@ class ProjectRecordTests(ConfigCase):
     def gaps(self, home, folder):
         run = run_home(home, "--format", "json", cwd=folder)
         report = json.loads(run.stdout)
-        return [gap for gap in without_plugin_parts_notes(report["inspection_gaps"]) if gap.startswith("Claude Code plugins: ")]
+        return [gap for gap in report["inspection_gaps"] if gap.startswith("Claude Code plugins: ")]
 
     def used(self, home, folder):
         chosen = []

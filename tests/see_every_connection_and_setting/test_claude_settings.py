@@ -19,9 +19,9 @@ class ClaudeSettingsTests(ConfigCase):
         bad_json = self.config("{", "syntax.json")
         good = self.config('{"permissions":{"defaultMode":"default"}}', "valid.json")
         for paths, expected in (
-            ([broken_fields], "stay-safe read your Claude Code settings (`settings-1`)."),
+            ([broken_fields], "stay-safe read your Claude Code settings (`settings-1`). It didn't run Claude Code."),
             ([bad_json], "stay-safe read no Claude Code settings file."),
-            ([bad_json, broken_fields, good], "stay-safe read your Claude Code settings (`settings-2`, `settings-3`)."),
+            ([bad_json, broken_fields, good], "stay-safe read your Claude Code settings (`settings-2`, `settings-3`). It didn't run Claude Code."),
         ):
             with self.subTest(paths=paths):
                 args = [arg for path in paths for arg in ("--config", str(path))]

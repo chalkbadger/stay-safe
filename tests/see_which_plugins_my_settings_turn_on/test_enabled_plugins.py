@@ -1,14 +1,15 @@
 import json
 
 from tests.agent_selection_support import ClaudeHookReportCase
-from tests.support import agent_home, cached_installs, closing_line, run_home, without_plugin_parts_notes
+from tests.support import agent_home, cached_installs, closing_line, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
 W = "a plugin whose name stay-safe withholds"
 PRIVATE = "seed-private-plugin@seed-private-market@seed-x"
 OTHER = "seed-other-plugin@seed-other-market@seed-x"
-PARTS = f"Claude Code plugins: stay-safe reads no more than the hooks of {W}. It didn't read anything else in that plugin."
 UNREAD_PLUGINS = ("{}: Plugins your settings turn on can add hooks, MCP servers and other components. "
+                  "stay-safe checks only the cached plugin hooks it supports, and other plugin components can still load with "
+                  "hooks off. "
                   "`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, "
                   "and stay-safe doesn't read them.")
 NOT_AN_OBJECT = ("{}: enabledPlugins is not an object of plugin IDs, so stay-safe did not evaluate it. Make it an "
@@ -43,11 +44,11 @@ class EnabledPluginTests(ClaudeHookReportCase):
         self.assertEqual(self.result(run, report), (0, "", "Claude Code", [], []))
         self.assertEqual(self.plugins(report), {})
 
-    def test_a_turned_on_plugin_is_an_entry_with_two_gaps_and_its_id_stays_out_of_every_format(self):
+    def test_a_turned_on_plugin_is_an_entry_with_one_gap_and_its_id_stays_out_of_every_format(self):
         home, folder = self.case("on", {"enabledPlugins": {PRIVATE: True}})
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
-                         (2, closing_line(run.stdout), "Claude Code", [], [UNREAD_PLUGINS.format("settings-1"), PARTS]))
+                         (2, closing_line(run.stdout), "Claude Code", [], [UNREAD_PLUGINS.format("settings-1")]))
         self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on", W]})
         for arguments in ((), ("--format", "json"), ("--format", "sarif")):
             with self.subTest(arguments=arguments):
@@ -71,7 +72,7 @@ class EnabledPluginTests(ClaudeHookReportCase):
                 home, folder = self.case(name, {"enabledPlugins": {PRIVATE: user}}, {"enabledPlugins": {PRIVATE: project}})
                 run, report = self.run_json(home, folder)
                 self.assertEqual(self.catalog(report, "enabledPlugins.1"), expected)
-                self.assertEqual(without_plugin_parts_notes(report["inspection_gaps"]), gaps)
+                self.assertEqual(report["inspection_gaps"], gaps)
                 self.assertNotIn("seed-private", run.stdout)
 
     def test_a_file_that_does_not_mention_a_plugin_leaves_the_other_files_value(self):
@@ -93,7 +94,7 @@ class EnabledPluginTests(ClaudeHookReportCase):
             with self.subTest(value=value):
                 home, folder = self.case(f"bad-{number}", {"enabledPlugins": {PRIVATE: True, OTHER: value}})
                 run, report = self.run_json(home, folder)
-                self.assertEqual(without_plugin_parts_notes(report["inspection_gaps"]),
+                self.assertEqual(report["inspection_gaps"],
                                  [NOT_A_BOOLEAN.format("settings-1", 2), UNREAD_PLUGINS.format("settings-1")])
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertEqual(self.plugins(report), {("settings-1", "enabledPlugins.1"): ["on", W]})
@@ -112,5 +113,5 @@ class EnabledPluginTests(ClaudeHookReportCase):
     def test_enabled_plugins_is_no_longer_listed_as_outside_reader_coverage(self):
         home, folder = self.case("covered", {"enabledPlugins": {PRIVATE: False}, "extraKnownMarketplaces": {}})
         run, report = self.run_json(home, folder)
-        self.assertEqual(without_plugin_parts_notes(report["inspection_gaps"]),
+        self.assertEqual(report["inspection_gaps"],
                          ["settings-1: Settings outside reader coverage were not evaluated: extraKnownMarketplaces."])
