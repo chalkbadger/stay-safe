@@ -40,7 +40,7 @@ class PluginSwitchTests(PluginHookCase):
                     self.assertIn(SETTINGS_FILES[decider], markdown)
                 self.assertEqual("cached hooks file of " + LABEL in markdown, decider is None)
                 self.assertEqual("can set it back to `false`" in markdown, decider is not None)
-                self.assertEqual(sum(STILL_LOAD in gap for gap in report["inspection_gaps"]), 1)
+                self.assertEqual(len(report["inspection_gaps"]), 2 if decider else 1)
 
     def test_the_plugin_switch_in_the_project_file_decides_whether_hooks_are_read(self):
         for name, user, project, read in (("project-off", True, False, False), ("project-on", False, True, True)):
@@ -60,9 +60,11 @@ class PluginSwitchTests(PluginHookCase):
 
     def test_disable_all_hooks_turns_off_a_hooks_module(self):
         both = {"hooks": HOOKS, "modules": ["./register.js"]}
-        for name, hooks, project, off in (("user-true", both, {}, True),
-                                          ("modules-only", {"modules": ["./register.js"]}, {}, True),
-                                          ("project-false-wins", both, {"disableAllHooks": False}, False)):
+        for name, hooks, project, off, gap_count in (
+            ("user-true", both, {}, True, 3),
+            ("modules-only", {"modules": ["./register.js"]}, {}, True, 2),
+            ("project-false-wins", both, {"disableAllHooks": False}, False, 2),
+        ):
             with self.subTest(name=name):
                 report, _, markdown = self.run_case(name, {"disableAllHooks": True}, project, hooks)
                 self.assertEqual(MODULES_OFF in report["inspection_gaps"], off)
@@ -70,4 +72,4 @@ class PluginSwitchTests(PluginHookCase):
                 self.assertEqual(MODULES_OFF.removeprefix("plugin-1: ") in markdown, off)
                 self.assertEqual("can run JavaScript inside Claude Code" in markdown, not off)
                 self.assertEqual(sum(STILL_LOAD in gap for gap in report["inspection_gaps"]), 1)
-                self.assertNotIn("other parts", markdown)
+                self.assertEqual(len(report["inspection_gaps"]), gap_count)

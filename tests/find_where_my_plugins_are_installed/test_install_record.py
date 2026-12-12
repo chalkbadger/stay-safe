@@ -62,6 +62,19 @@ class InstallRecordTests(ConfigCase):
         run = run_home(home, "--format", "json", *arguments, cwd=folder, **env)
         return run, json.loads(run.stdout)
 
+    def scan_with_open_inputs(self, home, folder, *arguments, **env):
+        output = io.StringIO()
+        with patch.dict(os.environ, {"HOME": str(home), **env}, clear=True), \
+                patch.object(claude, "open_input", wraps=claude.open_input) as opened, \
+                redirect_stdout(output), redirect_stderr(io.StringIO()):
+            previous = os.getcwd()
+            os.chdir(folder)
+            try:
+                main(["--format", "json", *arguments])
+            finally:
+                os.chdir(previous)
+        return output.getvalue(), [Path(call.args[0]) for call in opened.call_args_list]
+
     def gaps(self, report):
         return [gap for gap in report["inspection_gaps"] if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
 
@@ -188,24 +201,9 @@ class InstallRecordTests(ConfigCase):
                 project = {"enabledPlugins": {PLUGIN: False}} if label == "overridden off" else None
                 home, folder = self.case("none-" + label.replace(" ", "-"),
                                          settings={"permissions": {"defaultMode": "default"}, **settings}, project=project)
-                opened = []
-                original = claude.open_input
-
-                def spy(path, **kwargs):
-                    opened.append(str(path))
-                    return original(path, **kwargs)
-
-                output = io.StringIO()
-                with patch.dict(os.environ, {"HOME": str(home)}, clear=True), patch("stay_safe.claude.open_input", spy), \
-                        redirect_stdout(output), redirect_stderr(io.StringIO()):
-                    previous = os.getcwd()
-                    os.chdir(folder)
-                    try:
-                        main(["--format", "json"])
-                    finally:
-                        os.chdir(previous)
-                self.assertEqual([p for p in opened if p.endswith("installed_plugins.json")], [])
-                self.assertEqual(self.gaps(json.loads(output.getvalue())), [])
+                output, opened = self.scan_with_open_inputs(home, folder)
+                self.assertNotIn("installed_plugins.json", [path.name for path in opened])
+                self.assertEqual(self.gaps(json.loads(output)), [])
 
     def test_a_project_file_that_turns_a_plugin_on_triggers_the_read(self):
         home, folder = self.case("project-on", settings={"permissions": {"defaultMode": "default"}},
@@ -233,35 +231,21 @@ class InstallRecordTests(ConfigCase):
         cache = self.root / "cache-folder"
         (cache / "plugin").mkdir(parents=True)
         (cache / "plugin" / "hooks.json").write_text("{}", encoding="utf-8")
-        opened = []
-        original = claude.open_input
-
-        def spy(path, **kwargs):
-            opened.append(str(path))
-            return original(path, **kwargs)
-
-        output = io.StringIO()
-        env = {"HOME": str(home), "CLAUDE_CODE_PLUGIN_CACHE_DIR": str(cache)}
-        with patch.dict(os.environ, env, clear=True), patch("stay_safe.claude.open_input", spy), \
-                redirect_stdout(output), redirect_stderr(io.StringIO()):
-            previous = os.getcwd()
-            os.chdir(folder)
-            try:
-                main(["--format", "json"])
-            finally:
-                os.chdir(previous)
-        self.assertEqual(self.gaps(json.loads(output.getvalue())), [CACHE])
-        self.assertEqual([p for p in opened if str(cache) in p], [])
-        self.assertNotIn(str(cache), output.getvalue())
+        output, opened = self.scan_with_open_inputs(home, folder, CLAUDE_CODE_PLUGIN_CACHE_DIR=str(cache))
+        self.assertEqual(self.gaps(json.loads(output)), [CACHE])
+        self.assertEqual([path for path in opened if str(cache) in str(path)], [])
+        self.assertNotIn(str(cache), output)
 
     def test_a_cloud_run_never_reads_an_install_record(self):
         home, folder = self.case("cloud", record=RECORD, project=SETTINGS)
-        run, report = self.scan(home, folder, "--agent", "claude", CLAUDE_CODE_REMOTE="true")
-        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
-        self.assertNotIn(str(home), run.stdout)
+        output, opened = self.scan_with_open_inputs(home, folder, "--agent", "claude", CLAUDE_CODE_REMOTE="true")
+        self.assertEqual(json.loads(output)["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
+        self.assertNotIn("installed_plugins.json", [path.name for path in opened])
+        self.assertNotIn(str(home), output)
 
     def test_explicit_config_files_never_read_an_install_record(self):
         home, folder = self.case("explicit", record=RECORD)
         path = self.config(json.dumps(SETTINGS), "chosen.json")
-        run, report = self.scan(home, folder, "--agent", "claude", "--config", str(path))
-        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
+        output, opened = self.scan_with_open_inputs(home, folder, "--agent", "claude", "--config", str(path))
+        self.assertEqual(json.loads(output)["inspection_gaps"], [UNREAD_PLUGINS_EXPLICIT])
+        self.assertEqual(opened, [path])
