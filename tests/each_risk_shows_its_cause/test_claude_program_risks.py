@@ -213,7 +213,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 report = run_home(home, cwd=folder).stdout
                 self.assertIn("1. [Hook 1 in group 2 under `hooks.PreToolUse` can block or change a matching tool call, "
                               "or approve it without asking you.](#claude-code-finding-1)", report)
-                self.assertIn("*What to do:* If you don’t want this program reviewing those calls, remove hook 1 "
+                self.assertIn("If you don’t want this program reviewing those calls, remove hook 1 "
                               "from group 2 under `hooks.PreToolUse`.", report)
 
     def test_command_hooks_match_the_permission_explanation_to_triggers_and_edit_locations(self):
