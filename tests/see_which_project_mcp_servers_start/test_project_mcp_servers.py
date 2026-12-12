@@ -13,7 +13,8 @@ HTTP = {"type": "http", "url": "https://seed-host.example/seed-path",
 ASKS = "An interactive session asks you before starting it."
 WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
                   "approved or not.")
-UNREAD = "managed settings, extension folders or command-line flags, and those can also approve or reject `.mcp.json` servers."
+UNREAD = ("`.claude/settings.local.json`, managed settings and command-line flags, which can also approve or reject "
+          "`.mcp.json` servers.")
 UNTIL_TRUST = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it until you trust this folder. Once "
                "you do, `false` in `.claude/settings.json` takes over, and an interactive session asks you before "
                "starting it.")
@@ -93,7 +94,10 @@ class ProjectMcpServerTests(ConfigCase):
         cases = (("project", {}, {"enableAllProjectMcpServers": True}, PROJECT_APPROVAL),
                  ("user", {"enableAllProjectMcpServers": True}, {}, USER_APPROVAL),
                  ("project false after trust", {"enableAllProjectMcpServers": True},
-                  {"enableAllProjectMcpServers": False}, UNTIL_TRUST))
+                  {"enableAllProjectMcpServers": False}, UNTIL_TRUST),
+                 ("both true", {"enableAllProjectMcpServers": True}, {"enableAllProjectMcpServers": True}, USER_APPROVAL),
+                 ("project list after trust", {"enableAllProjectMcpServers": True},
+                  {"enableAllProjectMcpServers": False, "enabledMcpjsonServers": ["files"]}, USER_APPROVAL))
         for label, user, project, sentence in cases:
             with self.subTest(label):
                 home, folder = self.project({"files": STDIO}, user, project, name=label.replace(" ", "-"))
@@ -154,16 +158,15 @@ class ProjectMcpServerTests(ConfigCase):
         cases = {
             "not json": ("{", ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
             "list": ("[]", ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
-            "servers not an object": ('{"mcpServers": []}', "mcpServers in .mcp.json should be an object"),
-            "server not an object": ({"files": "seed"}, "Server files in .mcp.json should be an object"),
+            "larger than 1 MiB": (json.dumps({"mcpServers": {"files": STDIO}}) + " " * (1 << 20),
+                                  ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+            "servers not an object": ('{"mcpServers": []}', "stay-safe listed none of the servers in .mcp.json."),
+            "server not an object": ({"files": "seed"}, "Server files should be an object"),
             "unknown type": ({"files": {"type": "seed", "url": "x"}},
-                             "Server files in .mcp.json should have type stdio, http, sse or ws"),
-            "no command": ({"files": {"args": ["seed"]}},
-                           "Server files in .mcp.json should have its command written as text"),
-            "blank command": ({"files": {"command": " "}},
-                              "Server files in .mcp.json should have its command written as text"),
-            "header helper": ({"files": {**HTTP, "headersHelper": "seed-helper"}},
-                              "Server files in .mcp.json sets headersHelper"),
+                             "Server files should have type stdio, http, sse or ws"),
+            "no command": ({"files": {"args": ["seed"]}}, "Server files should have its command written as text"),
+            "blank command": ({"files": {"command": " "}}, "Server files should have its command written as text"),
+            "header helper": ({"files": {**HTTP, "headersHelper": "seed-helper"}}, "Server files sets headersHelper"),
         }
         for label, (servers, message) in cases.items():
             with self.subTest(label):
@@ -259,7 +262,23 @@ finally:
         self.assertIn(UNREAD, shown.split("## What the Claude Code report can't see")[1])
         _, report = self.report(home, folder)
         self.assertEqual(sum(WITHOUT_ASKING in risk["explanation"] for risk in report["risks"]), 1)
-        remote, _ = self.project({"remote": HTTP}, name="remote-only")
-        listed = self.scan(remote, _).stdout
+        remote, where = self.project({"remote": HTTP}, name="remote-only")
+        listed = self.scan(remote, where).stdout
         self.assertEqual(listed.count(WITHOUT_ASKING), 1)
         self.assertIn(f"- {WITHOUT_ASKING}\n- MCP server `remote`: http", listed)
+        self.assertEqual(self.scan(remote, where, "--format", "json").stdout.count(WITHOUT_ASKING), 1)
+
+    def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
+        home, folder = self.project({"files": STDIO, "db": {"command": "./run.sh"}})
+        shown = self.scan(home, folder).stdout
+        first = shown.split("### Claude Code finding 1")[1].split("### Claude Code finding 2")[0]
+        self.assertIn("MCP server in `.mcp.json`", first)
+        self.assertIn(WITHOUT_ASKING, first)
+        self.assertEqual(shown.count(WITHOUT_ASKING), 1)
+        for label, user, project, servers in (
+                ("rejected stdio", {}, {"disabledMcpjsonServers": ["files"]}, {"files": STDIO}),
+                ("rejected remote", {"disabledMcpjsonServers": ["remote"]}, {}, {"remote": HTTP})):
+            with self.subTest(label):
+                home, folder = self.project(servers, user, project, name=label.replace(" ", "-"))
+                for arguments in ((), ("--format", "json")):
+                    self.assertNotIn(WITHOUT_ASKING, self.scan(home, folder, *arguments).stdout)

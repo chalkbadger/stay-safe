@@ -500,12 +500,12 @@ MCP_SOURCE = "mcp-1"
 MCP_FILE = ".mcp.json"
 MCP_UNREAD = (".mcp.json should be a regular file holding a JSON object of at most 1 MiB, opened without a symbolic "
               "link; stay-safe listed none of its servers.")
-MCP_NOT_AN_OBJECT = "mcpServers in .mcp.json should be an object; stay-safe listed none of its servers."
+MCP_NOT_AN_OBJECT = "stay-safe listed none of the servers in .mcp.json. Its mcpServers should be an object."
 MCP_SERVER_GAPS = {
-    "object": "Server {} in .mcp.json should be an object; stay-safe skipped it.",
-    "type": "Server {} in .mcp.json should have type stdio, http, sse or ws; stay-safe skipped it.",
-    "command": "Server {} in .mcp.json should have its command written as text; stay-safe skipped it.",
-    "helper": ("Server {} in .mcp.json sets headersHelper, a command Claude Code runs when it connects once you trust "
+    "object": "Server {} should be an object; stay-safe skipped it.",
+    "type": "Server {} should have type stdio, http, sse or ws; stay-safe skipped it.",
+    "command": "Server {} should have its command written as text; stay-safe skipped it.",
+    "helper": ("Server {} sets headersHelper, a command Claude Code runs when it connects once you trust "
                "this folder. stay-safe withheld it."),
 }
 MCP_TRANSPORTS = ("stdio", "http", "sse", "ws")
@@ -1206,20 +1206,19 @@ def mcp_decision(name, settings, files, scopes):
     for entry in settings:
         if name in entry["facts"].get("mcp_names", ()) and entry["name"] == "disabledMcpjsonServers":
             return MCP_REJECTED.format(label(entry["source"])), None
-    approvers = [entry for entry in settings
-                 if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
+    lists = [entry for entry in settings
+             if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
     switches = [entry for entry in settings if entry["name"] == "enableAllProjectMcpServers"]
-    if switches and switches[-1]["facts"]["mcp_approve_all"]:
-        approvers.append(switches[-1])
-    approvers.sort(key=lambda entry: scopes.get(entry["source"]) == "project")
+    trusted = lists + ([switches[-1]] if switches and switches[-1]["facts"]["mcp_approve_all"] else [])
     users = [entry for entry in switches if scopes.get(entry["source"]) != "project"]
-    if (not approvers and users and users[-1]["facts"]["mcp_approve_all"]
-            and scopes.get(switches[-1]["source"]) == "project"):
-        user, project = label(users[-1]["source"]), label(switches[-1]["source"])
+    untrusted = [entry for entry in lists if scopes.get(entry["source"]) != "project"]
+    untrusted += [users[-1]] if users and users[-1]["facts"]["mcp_approve_all"] else []
+    if untrusted and not trusted:
+        user, project = label(untrusted[0]["source"]), label(switches[-1]["source"])
         return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project)
-    if not approvers:
+    approver = (untrusted or trusted or [None])[0]
+    if approver is None:
         return MCP_ASKS, None
-    approver = approvers[0]
     project = scopes.get(approver["source"]) == "project"
     note = MCP_APPROVED.format(approver["name"], label(approver["source"])) + (MCP_AFTER_TRUST if project else "")
     return note, (approver["name"], label(approver["source"]), project, None)

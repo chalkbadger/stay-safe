@@ -52,10 +52,9 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
 LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 SCOPE = [
     "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
-    "It does not read "
-    "`.claude/settings.local.json`, account files, managed settings, extension folders or "
-    "command-line flags, and those can also approve or reject `.mcp.json` servers. You can also select settings "
-    "files with --agent claude --config.",
+    "It does not read account files or extension folders, or `.claude/settings.local.json`, managed settings and "
+    "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
+    "with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
@@ -189,7 +188,7 @@ GAPS = {
         "Open the file and check each server's `command` and `args`, `url` and `headersHelper` before using Claude "
         "Code here."),
     MCP_NOT_AN_OBJECT: (
-        "**Not checked: `.mcp.json`.** Its `mcpServers` should be a JSON object, so stay-safe listed none of its servers.",
+        "**Not checked: `.mcp.json`.** stay-safe listed none of its servers. Its `mcpServers` should be a JSON object.",
         "Open the file and check each server's `command` and `args`, `url` and `headersHelper` yourself."),
     MCP_FLAG_GAP: (
         "**Not checked: `enableAllProjectMcpServers`.** It should be `true` or `false`.", "Set it to `true` or `false`."),
@@ -530,9 +529,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         break
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
-    first = next((risk for risk in risks if risk["entry"].startswith(f"{MCP_SOURCE}:")), None)
+    from .report import ordered
+    first = next((risk for risk in ordered(risks) if risk["entry"].startswith(f"{MCP_SOURCE}:")), None)
     if first:
         first["explanation"] += " " + MCP_WITHOUT_ASKING
+    elif any(entry["kind"] == "MCP server" and not entry["observations"][-1].startswith("rejected")
+             for entry in entries):
+        position = next(index for index, entry in enumerate(entries) if entry["kind"] == "MCP server")
+        entries.insert(position, {"id": f"{MCP_SOURCE}:mcpServers", "source": MCP_SOURCE, "name": "mcpServers",
+                                  "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
@@ -1324,6 +1329,8 @@ def setup_line(entry, files, cloud=False):
     if cloud and entry["name"] == "permissions.defaultMode" and entry["observations"][0] not in CLOUD_MODES:
         mode, explanation = entry["observations"]
         return f"- Permission mode: `{mode}`. {explanation}"
+    if entry["kind"] == "MCP file":
+        return f"- {entry['observations'][0]}"
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"
@@ -1417,9 +1424,6 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
-        if entry["kind"] == "MCP server" and entry["source"] not in groups and not any(
-                risk["entry"].startswith(f"{MCP_SOURCE}:") for risk in risks):
-            groups[entry["source"]] = [f"- {MCP_WITHOUT_ASKING}"]
         groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud))
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
