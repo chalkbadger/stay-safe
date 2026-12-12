@@ -580,7 +580,7 @@ Tests: [tests/find_where_my_plugins_are_installed/](../tests/find_where_my_plugi
 - When I turn on a plugin in a project file, I see the install record checked. `test_install_record.py::test_a_project_file_that_turns_a_plugin_on_triggers_the_read`
 - When I set `CLAUDE_CONFIG_DIR`, I see stay-safe read the install record in that folder and name it as `$CLAUDE_CONFIG_DIR`. `test_install_record.py::test_claude_config_dir_chooses_the_folder_and_the_label`
 - When I set `CLAUDE_CODE_PLUGIN_CACHE_DIR`, I see one gap, and stay-safe opens nothing under that folder. `test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened`
-- When I use `--config` or scan a cloud checkout, stay-safe skips discovery for plugins enabled in those settings. `test_install_record.py::test_a_cloud_run_never_reads_an_install_record`, `test_install_record.py::test_explicit_config_files_never_read_an_install_record`
+- When I select a settings file with `--config`, or scan a cloud checkout, whose settings turn a plugin on, I see one gap that says stay-safe skips plugin file discovery in this run. `test_install_record.py::test_a_cloud_run_with_a_plugin_on_gives_one_skipped_discovery_gap`, `test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap`
 
 ## [use_only_this_projects_plugin_install] When I scan a project, I see stay-safe use only the plugin install that applies to it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/543
@@ -626,10 +626,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I turn on a plugin with no hooks file, I see no finding and no gap for it. `test_plugin_hooks.py::test_a_missing_hooks_file_gives_no_finding_and_no_gap`
 - When I turn on a plugin whose hooks file is invalid, too large or has no `hooks` key, I see one gap that says so. `test_plugin_hooks.py::test_each_unusable_hooks_file_gives_one_gap`
 - When I turn on a plugin whose hooks file or folder is a symbolic link, I see one gap and stay-safe reads nothing through the link. `test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read`
-- When I turn on a plugin whose `hooks` or `.claude-plugin` is a regular file, I see no finding and no gap for it. `test_plugin_folders.py::test_a_regular_file_in_place_of_the_hooks_or_manifest_folder_gives_no_gap`
-- When a plugin's `hooks` or `.claude-plugin` folder turns into a symbolic link while stay-safe scans, I see one gap and stay-safe reads nothing through the link. `test_plugin_folders.py::test_a_hooks_folder_swapped_for_a_link_during_the_scan_is_not_followed`
-- When I turn on a plugin whose `hooks` or `.claude-plugin` is a named pipe, I see one gap and stay-safe finishes the scan. `test_plugin_folders.py::test_a_named_pipe_in_place_of_the_hooks_or_manifest_folder_gives_one_gap`
-- When I turn on a plugin whose `hooks` or `.claude-plugin` is a symbolic link to a regular file, I see one gap and stay-safe reads nothing through the link. `test_plugin_folders.py::test_a_link_to_a_regular_file_in_place_of_the_hooks_or_manifest_folder_gives_one_gap`
+- When I turn on a plugin whose `hooks` or `.claude-plugin` is a regular file or a named pipe, I see one gap, stay-safe reads nothing from it, and the scan finishes. `test_plugin_folders.py::test_a_regular_file_or_named_pipe_in_place_of_the_hooks_or_manifest_folder_gives_one_gap`
 - When I turn on a plugin whose manifest file or folder is a symbolic link, I see one gap and stay-safe reads nothing through the link. `test_plugin_hooks.py::test_a_symlinked_manifest_file_or_folder_is_not_read`
 - When I turn on a plugin whose manifest declares hooks or whose hooks file has `modules`, I see a gap for what stay-safe didn't read. A manifest `hooks` value of exactly `./hooks/hooks.json` names the file stay-safe already read and gives no gap. `test_plugin_hooks.py::test_manifest_hooks_and_modules_each_give_one_gap`
 - When I turn on a plugin with an invalid hook event, I see the same gap as for that event in my settings. `test_plugin_hooks.py::test_an_invalid_event_gives_the_same_gap_as_in_settings`

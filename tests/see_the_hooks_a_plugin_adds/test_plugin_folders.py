@@ -4,7 +4,8 @@ import shutil
 from unittest.mock import patch
 
 from stay_safe.claude import cached_folder, read_plugin_hooks
-from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import HOOKS, PLUGIN, PluginHookCase
+from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import (FILE_UNREAD, HOOKS, MANIFEST_UNREAD, PLUGIN,
+                                                                  PluginHookCase)
 
 FOLDER = os.O_DIRECTORY | os.O_NOFOLLOW
 
@@ -23,14 +24,20 @@ def recorder(calls, before=None, names=()):
 
 
 class PluginFolderTests(PluginHookCase):
-    def test_a_regular_file_in_place_of_the_hooks_or_manifest_folder_gives_no_gap(self):
-        for name, folder in (("hooks", "hooks"), ("manifest", ".claude-plugin")):
-            with self.subTest(folder=folder):
-                home, project, install = self.case(name)
-                (install / folder).write_text("seed", encoding="utf-8")
-                run, report, gaps = self.scan(home, project)
-                self.assertEqual((run.returncode, gaps), (2, []))
-                self.assertEqual([risk["entry"] for risk in report["risks"]], [])
+    def test_a_regular_file_or_named_pipe_in_place_of_the_hooks_or_manifest_folder_gives_one_gap(self):
+        decoys = {"hooks": {"hooks": HOOKS}, ".claude-plugin": {"hooks": "./seed-decoy.json"}}
+        for kind in ("file", "pipe"):
+            for folder, gap in (("hooks", FILE_UNREAD), (".claude-plugin", MANIFEST_UNREAD)):
+                with self.subTest(kind=kind, folder=folder):
+                    home, project, install = self.case(f"{kind}{folder}")
+                    if kind == "file":
+                        (install / folder).write_text(json.dumps(decoys[folder]), encoding="utf-8")
+                    else:
+                        os.mkfifo(install / folder)
+                    run, report, gaps = self.scan(home, project)
+                    self.assertEqual((run.returncode, report["risks"], gaps), (2, [], [gap]))
+                    self.assertNotIn("seed-command", run.stdout)
+                    self.assertNotIn("seed-decoy", run.stdout)
 
     def test_an_empty_hooks_folder_and_a_linked_one_differ_only_in_the_gap(self):
         home, project, install = self.case("empty", hooks={"hooks": HOOKS})
@@ -53,24 +60,6 @@ class PluginFolderTests(PluginHookCase):
         install.unlink()
         install.write_text("seed", encoding="utf-8")
         self.assertEqual(len(read_plugin_hooks(install, "plugin-1", PLUGIN)[1]), 2)
-
-    def test_a_named_pipe_in_place_of_the_hooks_or_manifest_folder_gives_one_gap(self):
-        for name, folder in (("hooks", "hooks"), ("manifest", ".claude-plugin")):
-            with self.subTest(folder=folder):
-                home, project, install = self.case(name)
-                os.mkfifo(install / folder)
-                run, report, gaps = self.scan(home, project)
-                self.assertEqual((run.returncode, len(gaps)), (2, 1))
-
-    def test_a_link_to_a_regular_file_in_place_of_the_hooks_or_manifest_folder_gives_one_gap(self):
-        for name, folder in (("hooks", "hooks"), ("manifest", ".claude-plugin")):
-            with self.subTest(folder=folder):
-                home, project, install = self.case(name)
-                target = self.root / f"{name}-target"
-                target.write_text("seed", encoding="utf-8")
-                (install / folder).symlink_to(target)
-                run, report, gaps = self.scan(home, project)
-                self.assertEqual((run.returncode, len(gaps)), (2, 1))
 
     def test_an_install_path_that_leaves_or_is_the_cache_folder_is_not_opened(self):
         home, _, install = self.case("outside", hooks={"hooks": HOOKS})
