@@ -590,8 +590,8 @@ def field_fix(field, event):
 def zero_ending_advice(ending, value, plugin):
     change = f"remove `{ending}`" if value == "block" else f'remove `{ending}` and set `"onFailure": "block"` on this hook'
     action = f"ask the plugin's author to {change}" if plugin else change
-    return (f"This hook's command ends in `{ending}`, so Claude Code treats every run as a success: when its program "
-            f"crashes or exits with code 2 to block, the call goes ahead. To have those block the call, {action}.")
+    return (f"This hook's command ends in `{ending}`, so when its program crashes, or exits with an error to block a "
+            f"call, the call goes ahead. To block the call in those cases, {action}.")
 
 
 def command_failure(value, exec_form):

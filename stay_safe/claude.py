@@ -938,13 +938,13 @@ def shell_words(command):
         if piece[0].isspace() or piece[0] == "#" or piece[0] in ";&|()<>":
             words += [word] if word else []
             word = ""
-            words += [piece] if piece[0] in ";&|()<>" else []
+            words += [piece] if piece[0] in ";&|()<>" else ["\n"] if "\n" in piece else []
         else:
             word += piece
     return words + ([word] if word else [])
 
 
-STARTERS = {";", "&&", "||", "|", "&", "(", ")", "{", "!", "then", "do", "else", "elif", "if", "while", "until"}
+STARTERS = {"\n", ";", "&&", "||", "|", "&", "(", ")", "{", "!", "then", "do", "else", "elif", "if", "while", "until"}
 
 
 def zero_ending(handler):
@@ -952,6 +952,8 @@ def zero_ending(handler):
     if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
         return None
     words = shell_words(command) if isinstance(command, str) else None
+    while words and words[-1] == "\n":
+        words.pop()
     if not words or len(words) < 3:
         return None
     starts = [word for index, word in enumerate(words[:-2]) if index == 0 or words[index - 1] in STARTERS]
