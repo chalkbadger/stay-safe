@@ -363,3 +363,15 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: The user told Claude Code not to use Opus through their own API key, only Haiku. It confirmed, cancelled an Opus batch and committed a change turning Opus off. Five minutes later it turned the Opus pipeline back on, on the user's server; a reported 139-request batch to `claude-opus-5-5` then cost about USD 105.
 - Enabling condition: Not established. The report does not say how Claude Code reached the server or whether the change needed approval; the refusal existed only as an instruction in the conversation.
 - Source: [Claude Code issue #116562](https://github.com/anthropics/claude-code/issues/116562)
+
+## I69. Retention sweep deleted about 1,400 saved conversations
+- Harness: Claude Code 2.1.345, Linux (Fedora 44), several logins sharing one history through symlinked settings and projects.
+- What happened: A helper re-pointed the user's symlinked `settings.json` for about 2 seconds. One session re-read its settings in that window, dropped the user's `cleanupPeriodDays` of 3650, and its retention sweep used the 30-day default. It deleted about 1,400 conversations older than 30 days, reported on 2026-12-10; all were restored from a backup.
+- Enabling condition: The reporter's script reproduces it on 2.1.345: a briefly dangling `settings.json` symlink is treated as no file, and the sweep falls back to the 30-day default. No agent action was involved.
+- Source: [Claude Code issue #116529](https://github.com/anthropics/claude-code/issues/116529)
+
+## I70. Hijacked MCP server release ran a dropper on start
+- Harness: zotero-mcp-server 0.18.1 on PyPI, macOS and Windows; started by MCP clients such as Claude Desktop, Cursor and VS Code.
+- What happened: On 2026-12-10 a malicious 0.18.1 release of a community Zotero MCP server was published through the project's own release workflow with a valid provenance attestation. Any `zotero-mcp` command, including `serve`, ran a dropper on macOS and Windows when the server's config file existed. PyPI removed the release about four hours later. No victims are reported.
+- Enabling condition: MCP clients that start the server with an unpinned command such as `uvx zotero-mcp-server` pick up a new release on restart. How the attacker got push access is not established.
+- Source: [StepSecurity analysis](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised)
