@@ -321,21 +321,14 @@ def match_installs(turned_on, records, home, label, origins):
     return list(dict.fromkeys(problems))
 
 
-PLUGIN_PARTS_STILL_LOAD = "Claude Code plugins: `disableAllHooks` turns off plugin hooks but not a plugin's other parts."
-
-
-PLUGIN_OTHER_PARTS = ("Claude Code plugins: stay-safe reads no more than the hooks of {0}. "
-                      "It didn't read anything else in that plugin.")
-
-
 def plugin_advice(plugin, label, file):
     if label == PLUGIN_WITHHELD:
         change = f"find the plugin under `enabledPlugins` in `{file}` and set it to `false` using a text editor."
     else:
         change = f'set `"{plugin}": false` under `enabledPlugins` in `{file}` using a text editor.'
-    return (f"Keep this plugin on if you trust what its hooks do. To stop them, {change} Setting it to `false` turns "
-            "off the whole plugin, including its skills, commands and agents, not only its hooks. "
-            "`.claude/settings.local.json`, managed settings and `--settings` can turn it back on.")
+    return (f"Keep this plugin on if you trust what its hooks do. To stop them, {change} The highest-priority value "
+            "for this plugin decides whether the whole plugin loads, including its skills, commands and agents, not only "
+            "its hooks.")
 
 
 def plugin_hooks(turned_on, entries, files, scopes):
@@ -357,8 +350,6 @@ def plugin_hooks(turned_on, entries, files, scopes):
     switches = [entry for entry in entries
                 if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
     gaps.extend(resolve([*switches, *found], True))
-    if off and found:
-        gaps.append(PLUGIN_PARTS_STILL_LOAD)
     return found, gaps, labels
 
 
@@ -389,9 +380,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
-    if plugin_home is not None:
-        gaps.extend(dict.fromkeys(PLUGIN_OTHER_PARTS.format(plugin_label(entry["facts"]["plugin"]))
-                                  for entry in turned_on))
     plugin_files = {}
     source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if plugin_home is not None and turned_on:
@@ -1277,8 +1265,7 @@ def markdown(report, files=None):
                   "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
     if sources:
         names = ", ".join(f"`{files.get(s) or s}`" for s in sources)
-        lines += [f"stay-safe read your Claude Code settings ({names}). This report describes what "
-                  f"{'that file says' if len(sources) == 1 else 'those files say'}, without running Claude Code.", ""]
+        lines += [f"stay-safe read your Claude Code settings ({names}). It didn't run Claude Code.", ""]
     else:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
     cloud = report.get("_cloud", False)
