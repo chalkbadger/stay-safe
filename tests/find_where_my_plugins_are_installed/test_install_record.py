@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from stay_safe import claude
 from stay_safe.cli import main
-from tests.support import ConfigCase, agent_home, cached_installs, run_home, without_plugin_parts_notes
+from tests.support import ConfigCase, agent_home, cached_installs, run_home
 
 PLUGIN = "convex@claude-plugins-official"
 OTHER = "other@claude-plugins-official"
@@ -35,9 +35,8 @@ FILE = "~/.claude/plugins/installed_plugins.json"
 SWITCHES = ("`.claude/settings.local.json`, managed settings and `--settings` can also turn plugins on or off, and "
             "stay-safe doesn't read them.")
 PARTS = "settings-1: Plugins your settings turn on can add hooks, MCP servers and other components. "
-UNREAD_PLUGINS = PARTS + SWITCHES
-UNREAD_PLUGINS_EXPLICIT = (PARTS + "stay-safe reads a plugin's hooks only during discovery, and none of its other "
-                           "components. " + SWITCHES)
+UNREAD_PLUGINS = PARTS + "stay-safe checks only the cached plugin hooks it supports, and other plugin components can still load with hooks off. " + SWITCHES
+UNREAD_PLUGINS_EXPLICIT = PARTS + "stay-safe skips plugin file discovery in this run. " + SWITCHES
 
 
 class InstallRecordTests(ConfigCase):
@@ -64,7 +63,7 @@ class InstallRecordTests(ConfigCase):
         return run, json.loads(run.stdout)
 
     def gaps(self, report):
-        return [gap for gap in without_plugin_parts_notes(report["inspection_gaps"]) if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
+        return [gap for gap in report["inspection_gaps"] if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
 
     def test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out(self):
         home, folder = self.case("valid", record=RECORD)
@@ -73,7 +72,7 @@ class InstallRecordTests(ConfigCase):
                 run = run_home(home, *arguments, cwd=folder)
                 self.assertNotIn("seed-install-home", run.stdout + run.stderr)
         run, report = self.scan(home, folder)
-        self.assertEqual(without_plugin_parts_notes(report["inspection_gaps"]), [UNREAD_PLUGINS])
+        self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS])
 
     def test_each_way_the_record_can_fail_gives_exactly_one_gap(self):
         for label, record, expected in (

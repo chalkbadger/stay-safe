@@ -352,7 +352,3 @@ def cached_installs(home, plugins):
                 folder.mkdir(parents=True, exist_ok=True)
                 record["installPath"] = str(folder)
     return plugins
-
-
-def without_plugin_parts_notes(gaps):
-    return [gap for gap in gaps if not gap.startswith("Claude Code plugins: stay-safe reads no more than the hooks of ")]
