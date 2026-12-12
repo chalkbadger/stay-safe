@@ -9,8 +9,8 @@ from .codex import MAX_BYTES, Reader, exclude_account_files, open_input
 from .codex_rules import PROGRAMS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
-PERMISSIONS = {"allow", "ask", "deny", "defaultMode"}
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed"}
+PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands"}
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
                "timeZone", "prefersReducedMotion", "showTurnDuration", "terminalProgressBarEnabled",
@@ -497,6 +497,8 @@ MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode 
                      "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
                  "Where auto applies, the classifier's decisions are not assessed.")
+DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting in auto mode; stay-safe doesn't read it, "
+                    "so it can't tell whether auto mode applies.")
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
@@ -536,10 +538,12 @@ class SettingsReader(Reader):
     def read(self, data):
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
+        if "disableAutoMode" in data or isinstance(data.get("permissions"), dict) and "disableAutoMode" in data["permissions"]:
+            self.gap(DISABLE_AUTO_GAP)
         self.programs(data)
         self.plugins(data)
         resolve(self.entries, False)
-        others = set(data) - {"permissions", "sandbox"} - PREFERENCES - PROGRAM_SETTINGS
+        others = set(data) - {"permissions", "sandbox", "disableAutoMode"} - PREFERENCES - PROGRAM_SETTINGS
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -865,6 +869,10 @@ class SettingsReader(Reader):
         if enabled is not None and ("enabled" in value or self.scope != "project"):
             label = str(enabled).lower() if "enabled" in value else "false (default)"
             self.add(["sandbox", "enabled"], "setting", [label])
+        if "allowUnsandboxedCommands" in value:
+            retry = self.boolean(value, "allowUnsandboxedCommands", None, "sandbox.allowUnsandboxedCommands")
+            if retry is not None:
+                self.add(["sandbox", "allowUnsandboxedCommands"], "setting", [str(retry).lower()])
         key = "autoAllowBashIfSandboxed"
         if key in value:
             auto = self.boolean(value, key, None, f"sandbox.{key}")

@@ -36,6 +36,7 @@ class RuleIndexTests(ConfigCase):
         self.assertCountEqual(ids, [rule.id for rule in RULES])
         sections = dict(zip(ids, parts[2::2]))
         meanings = (ROOT / 'harnesses/codex.md').read_text().splitlines()
+        claude_meanings = (ROOT / 'harnesses/claude-code.md').read_text().splitlines()
         for rule in RULES:
             with self.subTest(rule=rule.id):
                 section = sections[rule.id]
@@ -61,8 +62,12 @@ class RuleIndexTests(ConfigCase):
                         self.assertIn(f'[`{name}`](#{name})', note)
                         self.assertIn(name, ids)
                     note_sources = NOTES[rule.id]['external']
-                if rule.id != 'saved_approval':
-                    settings = next(line for line in section.splitlines() if line.startswith('- Settings:'))
+                settings = next(line for line in section.splitlines() if line.startswith('- Settings:'))
+                if '../harnesses/claude-code.md' in settings:
+                    inputs = [line.split('|')[1] for line in claude_meanings if line.startswith('| ')]
+                    for name in re.findall(r'`([^`]+)`', settings):
+                        self.assertTrue(any(f'`{name}`' in cell for cell in inputs), name)
+                elif rule.id != 'saved_approval':
                     rows = {line.split('|')[1].strip(' `') for line in meanings
                             if line.startswith('| `') and 'Rules:' in line
                             and f'`{rule.id}`' in line.split('Rules:')[1].split('Gap:')[0]}
@@ -70,7 +75,8 @@ class RuleIndexTests(ConfigCase):
 
                 links = re.findall(r'\[[^\]\n]+\]\(([^)\n]+)\)', section)
                 self.assertEqual(len(links), section.count(']('), 'Malformed link in ' + rule.id)
-                self.assertTrue(any(link.startswith('../harnesses/codex.md') for link in links))
+                self.assertTrue(any(link.startswith(('../harnesses/codex.md', '../harnesses/claude-code.md'))
+                                    for link in links))
                 external = []
                 for link in links:
                     target = urlsplit(link)

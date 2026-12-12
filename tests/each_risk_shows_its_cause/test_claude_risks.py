@@ -22,6 +22,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             ("saved_approval", "settings-1:permissions.allow.1", ["I26", "I30"], ["tool: Bash", "broad: every command"]),
             ("saved_approval", "settings-1:permissions.allow.2", ["I26", "I30"], ["tool: Bash", "program: git"]),
             ("network_access", "settings-1:permissions.allow.3", ["I15", "I21"], ["tool: WebFetch", "every address"]),
+            ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I59"], ["bypassPermissions"]),
         ])
         self.assertTrue(all(risk["interpretation_source"] is None or
                             risk["interpretation_source"].endswith("/harnesses/claude-code.md") for risk in report["risks"]))
@@ -33,6 +34,9 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         heads = [item.split("\n\n")[1].split("** ", 1)[0] + "**" for item in found]
         self.assertEqual(heads, [
             f"**This file selects bypassPermissions, which can skip permission prompts. {BYPASS_SCOPE}**",
+            "**This file selects bypassPermissions, where Bash commands run without asking you. The Bash sandbox is "
+            "off, so these commands and the programs they start can read any file your account can, including "
+            "`~/.ssh`, `~/.aws` and `.env` files.**",
             "**This file has an allow rule for every Bash command.**",
             "**This file has an allow rule for matching Bash commands.**",
             "**This file has a WebFetch allow rule for every web address.**",
@@ -50,7 +54,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         path.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
         data = self.run_cli(*args, "--format", "json")
         self.assertEqual((data.returncode, data.stderr), (0, ""))
-        risk, = json.loads(data.stdout)["risks"]
+        risk, = [risk for risk in json.loads(data.stdout)["risks"] if risk["rule"] == "commands_without_prompts"]
         self.assertIn(BYPASS_SCOPE, risk["explanation"])
         markdown = self.run_cli(*args, "--format", "markdown")
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))

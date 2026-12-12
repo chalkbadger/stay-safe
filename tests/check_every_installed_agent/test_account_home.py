@@ -37,7 +37,7 @@ class AccountHomeTests(ConfigCase):
     def test_an_unset_home_finds_the_claude_settings_in_the_account_home(self):
         home = agent_home(self.root, codex=CODEX, claude=CLAUDE)
         expected = self.scan(home, HOME=str(home))
-        self.assertEqual(expected[1:], (["Codex", "Claude Code"], ["commands_without_prompts"]))
+        self.assertEqual(expected[1:], (["Codex", "Claude Code"], ["commands_without_prompts", "unsandboxed_reads"]))
         for args in ((), BOTH):
             with self.subTest(args=args):
                 self.assertEqual(self.scan(home, *args), expected)

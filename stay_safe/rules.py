@@ -23,6 +23,9 @@ RULES = (
     Rule("commands_without_prompts",
          "Permitted commands run without asking; injected or mistaken instructions could execute code. The configured sandbox still applies.",
          ("I2", "I3", "I24")),
+    Rule("unsandboxed_reads",
+         "Commands can run without asking you outside the Bash sandbox, where they can read any file your account can.",
+         ("I59",)),
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
