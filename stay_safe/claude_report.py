@@ -797,6 +797,9 @@ def keep_advice(place, pretool, mixed):
         return f"{subject}move it {where}" if one else f"Move the {event}hooks you rely on {where}"
     if place == "user":
         return f"{subject}keep it. " if one else f"Keep the {event}hooks you rely on. "
+    if place == "selected":
+        where = f"in your user or managed settings, where a repository can't change {'it' if one else 'them'}. "
+        return f"{subject}keep it {where}" if one else f"Keep the {event}hooks you rely on {where}"
     return ""
 
 
@@ -1236,11 +1239,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         what, change, check, why = hook_advice(rule, details, path)
         if rule == "configured_program":
             records = details["handlers"]
-            decision = command_decision(records, None if cloud else source_scope)
+            decision = command_decision(records, None if cloud or "from_plugin" in details else source_scope or "selected")
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
-                if permission and not cloud and source_scope in ("project", "user"):
+                if permission and not cloud and "from_plugin" not in details:
                     check += KEEP_COPY if source_scope == "project" else ""
                     if stated is None or KEEP_LIMIT not in stated:
                         check += KEEP_LIMIT
