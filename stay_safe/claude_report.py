@@ -970,7 +970,7 @@ def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_un
              and scopes.get(entry["source"]) != "project"]
     project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
     ignored = project_modes[0] if project_modes and project_modes[0] in ("auto", "plan") else None
-    if (user and not auto_unknown and len(project_modes) == len(mode_entries) and (ignored or not project_modes)
+    if (user and not auto_unknown and (ignored == "auto" or len(project_modes) == len(mode_entries) and (ignored or not project_modes))
             and not any(gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.")
                         for gap in gaps)):
         anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")

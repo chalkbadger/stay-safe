@@ -90,11 +90,11 @@ class UnsandboxedReads(ConfigCase):
                          [("commands_without_prompts", "settings-1:permissions.defaultMode")])
 
     def test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding(self):
-        for user, project in (({"permissions": {"defaultMode": "default"}}, {"permissions": {"defaultMode": "auto"}}),
-                              ({}, {"permissions": {"defaultMode": "bypassPermissions"}}),
-                              ({}, {"permissions": {"defaultMode": "default"}}),
+        for user, project in (({"permissions": {"defaultMode": "default"}}, {"permissions": {"defaultMode": "plan"}}),
                               ({"permissions": {"defaultMode": "default"}},
                                {"permissions": {"defaultMode": "bypassPermissions"}}),
+                              ({}, {"permissions": {"defaultMode": "bypassPermissions"}}),
+                              ({}, {"permissions": {"defaultMode": "default"}}),
                               (AUTO, {"permissions": {"deny": ["Bash"]}}),
                               ({"permissions": {"defaultMode": "auto", "deny": ["Bash(*)"]}}, None)):
             with self.subTest(user=user, project=project):
@@ -111,6 +111,8 @@ class UnsandboxedReads(ConfigCase):
     def test_a_project_auto_or_plan_or_a_missing_user_file_gives_the_built_in_mode_finding(self):
         for user, project, note in (
                 ({}, {"permissions": {"defaultMode": "auto"}}, "Claude Code ignores `auto` in `.claude/settings.json`"),
+                ({"permissions": {"defaultMode": "default"}}, {"permissions": {"defaultMode": "auto"}},
+                 "Claude Code ignores `auto` in `.claude/settings.json`"),
                 ({}, {"permissions": {"defaultMode": "plan"}}, "Terminal sessions start in the project's `plan` mode; "
                                                                 "VS Code sessions start in auto mode."),
                 (None, {"permissions": {"defaultMode": "plan"}}, "Terminal sessions start in the project's `plan` mode"),
