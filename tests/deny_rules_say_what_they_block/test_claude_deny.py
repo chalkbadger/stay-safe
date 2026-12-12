@@ -221,7 +221,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         data = self.run_cli(*args, "--format", "json")
         md = self.run_cli(*args)
         self.assertEqual((data.returncode, md.returncode), (0, 0))
-        blocked, control = [r["explanation"] for r in json.loads(data.stdout)["risks"]]
+        blocked, control = [r["explanation"] for r in json.loads(data.stdout)["risks"]
+                            if r["rule"] == "commands_without_prompts"]
         self.assertIn("rule 1 in permissions.deny keeps Bash blocked", blocked)
         self.assertNotIn("without a prompt", blocked)
         self.assertIn("eligible sandboxed Bash commands can still run without a prompt", control)

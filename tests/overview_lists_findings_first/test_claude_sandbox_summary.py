@@ -26,7 +26,7 @@ class SandboxSummary(ConfigCase):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
                 self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("0 findings,", run.stdout)
+                self.assertIn("1 finding,", run.stdout)
                 opening = run.stdout.split("stay-safe read", 1)[0]
                 self.assertIn("leave the Bash sandbox off", opening)
                 self.assertIn("which files it can change", opening)
@@ -38,7 +38,7 @@ class SandboxSummary(ConfigCase):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
                 self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("findings,", run.stdout)
+                self.assertRegex(run.stdout, r"\d+ findings?, ")
                 self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")

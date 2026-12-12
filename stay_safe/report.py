@@ -145,6 +145,9 @@ FINDINGS = {
                "it run code you didn't want.",
         "how": "Agents running commands without approval have run a delete command aimed at a home directory "
                "and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance."},
+    "unsandboxed_reads": {
+        "how": "A user reported that a file-edit hook kept Claude from editing a data file, but Claude occasionally "
+               "wrote the file anyway by running Python through Bash."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -1268,7 +1271,7 @@ def made_by(provenance):
 GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "saved_approval")),
+     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),

@@ -296,7 +296,7 @@ def has_mcp_json():
     return True
 
 
-def claude_run(home, label, status, path, local_gaps, project_gap, required):
+def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -314,7 +314,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required):
     if project_gap:
         gaps.append(project_gap)
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
-                                 plugin_home=(home if status == "directory" else None, label)), files
+                                 plugin_home=(home if status == "directory" else None, label),
+                                 mcp_json=Path(".mcp.json") if has_mcp else None), files
 
 
 def discover_runs(args, agents):
@@ -333,8 +334,6 @@ def discover_runs(args, agents):
     if root_gap:
         local_gaps.append(root_gap)
     has_mcp = has_mcp_json()
-    if has_mcp:
-        local_gaps.append(claude_report.MCP_JSON_GAP)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
@@ -348,7 +347,7 @@ def discover_runs(args, agents):
     runs = [codex_run(args)] if include_codex else []
     if include_claude:
         required = bool(agents) or configured or status != "missing"
-        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required))
+        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp))
     return runs
 
 
