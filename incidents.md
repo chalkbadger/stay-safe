@@ -387,3 +387,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: On 2026-12-10 a malicious 0.18.1 release of a community Zotero MCP server was published through the project's own release workflow with a valid provenance attestation. Any `zotero-mcp` command, including `serve`, ran a dropper on macOS and Windows when the server's config file existed. PyPI removed the release about four hours later. No victims are reported.
 - Enabling condition: MCP clients that start the server with an unpinned command such as `uvx zotero-mcp-server` pick up a new release on restart. How the attacker got push access is not established.
 - Source: [StepSecurity analysis](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised)
+
+## I73. Desktop sessions lost a day or more of work
+- Harness: Claude Code in the Claude desktop app; version, model, operating system and mode not stated.
+- What happened: Two users filed feedback on Dec 13, 2026. One reported that Claude ran a destructive command that cleared everything, costing days of work and extra-credit spend. The other said Claude removed about a day of work it had done alongside Codex. Neither gives the command or the files affected.
+- Enabling condition: Not established. Neither report gives the command that ran or the permission mode in force.
+- Sources: [Claude Code issue #116810](https://github.com/anthropics/claude-code/issues/116810) · [Claude Code issue #116909](https://github.com/anthropics/claude-code/issues/116909)
