@@ -11,7 +11,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
-from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
 from .incidents import Catalog
@@ -41,7 +41,8 @@ def cited_links(risks, revision, gaps, catalog):
 
 
 SCOPE = [
-    "Selected files are independent snapshots; other rules files are not read or merged.",
+    "Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are "
+    "checked only for unbalanced brackets and quotes; their rules are not read.",
     "Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context "
     "and current effect are not checked; other lines, including prompt and forbidden rules that may "
     "override a candidate, make the check incomplete.",
@@ -508,6 +509,8 @@ EXTRA_FOLDERS = "Some may be outside your workspace. Their paths are withheld."
 REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that commands shouldn't change, "
                 "such as the Docker socket (`/var/run/docker.sock`).")
 CONFIG_READ_ERRORS = (DEFAULT_CONFIG_UNREADABLE, SELECTED_CONFIG_UNREADABLE)
+PARSE_EFFECT = ("When one rules file can't be parsed, Codex may ignore every rules file, so rules that forbid a "
+                "command or ask first may not apply in any of them.")
 UNREADABLE_TITLE = "Stay-safe couldn't read your Codex config file."
 GAPS = {
     **dict.fromkeys(CONFIG_READ_ERRORS, f"**{UNREADABLE_TITLE}** Stay-safe can't tell from this file whether "
@@ -703,6 +706,12 @@ GAPS = {
     "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.":
         "**Not checked: your rules file.** stay-safe couldn't read it: it's unreadable, a symlink, or not valid "
         "UTF-8. Error details are left out of this report.",
+    UNBALANCED:
+        "**Not checked: whether Codex uses your rules.** Your rules file `{label}` has an unbalanced bracket or "
+        "quote starting on line {position}. " + PARSE_EFFECT,
+    UNBALANCED_WITHHELD:
+        "**Not checked: whether Codex uses your rules.** A rules file has an unbalanced bracket or quote starting "
+        "on line {position}. Its name is left out of this report. " + PARSE_EFFECT,
     UNCHECKED_RULE_LINES:
         "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
         "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
@@ -903,6 +912,9 @@ STEPS = {
     "Selected rules input is missing; its path was withheld.": "Check the path you gave with `--rules`.",
     "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.":
         "Check that the file is readable and valid UTF-8; for a symlink, select the file it points to.",
+    UNBALANCED: "Fix the bracket or quote that starts on line {position} of `{label}`, then run stay-safe again.",
+    UNBALANCED_WITHHELD: "Find the `.rules` file with an unbalanced bracket or quote on line {position}, fix it, "
+                         "then run stay-safe again.",
     UNCHECKED_RULE_LINES:
         "Review the other lines in your rules file yourself, especially rules that ask first or forbid a command.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
@@ -957,7 +969,7 @@ def lookup(table, message):
     if message in table:
         return table[message]
     for key, text in table.items():
-        if "{label}" in key:
+        if "{label}" in key or "{position}" in key:
             pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
             pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
             found = re.fullmatch(pattern, message)
@@ -1124,7 +1136,19 @@ def gap(text, absent, files, contexts=None):
             step = SANDBOX_CHOICE.format(first="read-only", second="workspace-write")
     if lead is None or step is None:
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
-    return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
+    file = gap_file(source, message, files) if source else None
+    return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{file}`*" if file else "")
+
+
+def gap_file(source, message, files):
+    file = files.get(source, source)
+    if not (isinstance(file, str) and "/" in file):
+        return file
+    named = re.fullmatch(re.escape(UNBALANCED).replace(r"\{label\}", "(.+)").replace(r"\{position\}", "[0-9]+"), message)
+    if named:
+        return file.rsplit("/", 1)[0] + "/" + named[1]
+    withheld = re.fullmatch(re.escape(UNBALANCED_WITHHELD).replace(r"\{position\}", "[0-9]+"), message)
+    return None if withheld else file
 
 
 SETUP_LABELS = {("approval_policy",): "Approval", ("sandbox_mode",): "Sandbox",

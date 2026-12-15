@@ -274,8 +274,8 @@ and [runtime sandbox handling][saved-runtime] establish the declared meaning.
 A run with no file arguments finds the Codex home as Codex does ([home][codex-home]): `$CODEX_HOME`, or
 `~/.codex` when it is unset or empty. A set `CODEX_HOME` must be an existing folder, or Codex refuses to start.
 Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the default rules
-file (see [Saved approval records](#saved-approval-records)), the reader does not read their contents; each one
-it finds is an inspection gap.
+file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
+the reader does not read their contents; each one it finds is an inspection gap.
 
 - `hooks.json`: Codex loads hooks from `hooks.json` in each layer's config folder ([load][hooks-json],
   [folder][config-folder]): the folder holding the Codex home's `config.toml` for the User layer, and
@@ -286,6 +286,9 @@ it finds is an inspection gap.
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
   regular file whose extension is exactly `rules`. A missing folder gives none; any other listing error
   fails ([collect][collect-policy-files]).
+  The reader checks each other regular `.rules` file in the Codex home's `rules` folder only for brackets
+  and quotes that don't balance (no links, up to 1 MiB, UTF-8), naming the file only when its name can be
+  shown; it does not read their rules. See the `rules/*.rules` row in the meanings table.
 - `plugins/cache`: the plugin cache ([cache][plugin-cache], [store][plugin-store]). A plugin installs to
   `<marketplace>/<plugin>/<version>` ([install][plugin-install]); its active version is a folder inside
   `<marketplace>/<plugin>`, and with none no plugin loads ([active][plugin-active]).

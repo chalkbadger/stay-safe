@@ -1,3 +1,5 @@
+import json
+import os
 """Codex parses every rules file into one policy. When one file fails to parse,
 `load_exec_policy_with_warning` falls back to an empty policy, or only the managed
 requirements' rules, and logs a warning:
@@ -8,10 +10,8 @@ https://github.com/openai/codex/issues/67761
 Our reply there: https://github.com/openai/codex/issues/67761#issuecomment-7753373255
 
 Expected lines follow Starlark's lexical rules for comments, strings and brackets:
-https://github.com/bazelbuild/starlark/blob/master/spec.md#lexical-elements
+https://github.com/bazelbuild/starlark/blob/c0af0ea03dc90d3bbc021394b693e6957cc15030/spec.md#string-literals
 """
-import json
-import os
 
 from stay_safe.report import inspect
 from tests.support import ConfigCase, closing_line, gap_items, run_home
