@@ -35,7 +35,8 @@
 [15](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first\
 [16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds\
 [17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts\
-[18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH
+[18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH\
+[19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs
 
 ### Decide what to do next
 
@@ -716,6 +717,21 @@ Tests: [tests/see_the_programs_a_plugin_adds/](../tests/see_the_programs_a_plugi
 - When `bin` is a symbolic link or a regular file, I see one gap and stay-safe lists nothing through it. `test_plugin_programs.py::test_a_symlinked_or_regular_file_bin_gives_one_gap_and_lists_nothing_through_it`
 - When stay-safe can't list `bin`, I see one gap. `test_plugin_programs.py::test_a_bin_folder_stay_safe_cannot_list_gives_one_gap`
 - When a plugin's ID is withheld, I see how many names its `bin/` holds and none of the names. `test_plugin_programs.py::test_a_withheld_plugin_id_hides_the_names_and_counts_them`
+
+## [auto_mode_can_stop_programs] I see when Claude Code could stop my other programs without asking in auto mode and how to block the commands.
+Issue: https://github.com/chalkbadger/stay-safe/issues/682
+Tests: [tests/auto_mode_can_stop_programs/](../tests/auto_mode_can_stop_programs/)
+
+- When I select auto mode with the sandbox off, I see how I could lose my desktop session, the reported incident and which two deny rules to add. `test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits`
+- I see why rules matching commands as written cannot stop the same action inside a script. `test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits`
+- When my file leaves the mode unset and asks about or denies one command, I see the edit for the other command only. `test_processes.py::test_ask_or_deny_leaves_only_the_other_edit`
+- I can tell that stay-safe still did not check how my rules match other commands. `test_processes.py::test_ask_or_deny_leaves_only_the_other_edit`
+- When my rules cover both commands, I see only the credential-read warning unless I deny Bash entirely, and the classifier stays unchecked. `test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied`
+- With the built-in auto mode, I see the warning clear when a project rule covers the remaining command, but separate scans of those files each suggest their own missing rule. `test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice`
+- When I select two files, I see a process warning only for the one where auto mode can apply and Bash can run outside the sandbox. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
+- I see `disableAutoMode` under Not checked for the file that sets it. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
+- I still see the credential-read warning for the other snapshot when one file sets `disableAutoMode`. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
+- My narrower rules leave the warning in all five output formats without revealing my command arguments. `test_processes.py::test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

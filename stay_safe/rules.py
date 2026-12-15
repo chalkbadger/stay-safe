@@ -16,6 +16,12 @@ SANDBOX_OFF_EXPLANATION = (
 )
 
 
+PROCESSES = Rule("unsandboxed_processes",
+                 "In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
+                 "programs, even ending your desktop session.",
+                 ("I76",))
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -26,6 +32,7 @@ RULES = (
     Rule("unsandboxed_reads",
          "Commands can run without asking you outside the Bash sandbox, where they can read any file your account can.",
          ("I59",)),
+    PROCESSES,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
