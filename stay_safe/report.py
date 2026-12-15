@@ -14,7 +14,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
-from .provenance import GAP, REPOSITORY, fingerprints, identify, incident_files, source_link, resource
+from .incidents import Catalog
+from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
 INCIDENTS = resource("incidents.md")
 ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
@@ -25,35 +26,13 @@ INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 
 
-def incident_links(path=INCIDENTS, revision=None):
-    links = {}
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        text = ""
-    for heading in re.findall(r"^## (I\d+\. .+)$", text, re.MULTILINE):
-        identifier = heading.split(".", 1)[0]
-        anchor = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
-        base = source_link(revision, "incidents.md")
-        links[identifier] = base + "#" + anchor if base else None
-    try:
-        for name, data in incident_files(path.parent / "incidents"):
-            if data is None:
-                continue
-            identifier = name.removesuffix(".md")
-            try:
-                lines = data.decode("utf-8").strip().splitlines()
-            except UnicodeError:
-                continue
-            if lines and lines[0].startswith(f"## {identifier}. "):
-                links[identifier] = source_link(revision, "incidents/" + name)
-    except OSError:
-        pass
-    return links
+def incident_links(path=INCIDENTS, revision=None, catalog=None):
+    catalog = Catalog(path) if catalog is None else catalog
+    return {identifier: source_link(revision, target) for identifier, target in catalog.targets().items()}
 
 
-def cited_links(risks, revision, gaps):
-    links = incident_links(revision=revision)
+def cited_links(risks, revision, gaps, catalog):
+    links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
     if cited.difference(links):
         gaps.append("Committed incident citations are incomplete; source links are unavailable.")
@@ -78,7 +57,8 @@ SCOPE = [
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
     folder_gaps, entries, gaps, coverage = tuple(gaps), [], list(gaps), {}
-    hashes = fingerprints()
+    catalog = read_catalog()
+    hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
     repo_locations = {}
     for index, path in enumerate(paths, 1):
@@ -117,12 +97,15 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    "If this approval applies, commands starting with its saved words may run "
                                    "outside the sandbox without asking you. A rule that asks first or forbids "
                                    "the command can override it.")
+        if entry["facts"].get("whole_shell_command"):
+            risk["whole_command_note"] = WHOLE_COMMAND
+            risk["explanation"] += " " + WHOLE_COMMAND
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
-    links = cited_links(risks, revision, gaps)
+    links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
@@ -144,6 +127,8 @@ def cell(value):
     return escape(value, quote=True).replace("|", "&#124;").replace("\n", "&#10;")
 
 
+WHOLE_COMMAND = ("This approval stores a whole shell command, so any token or password typed in it is in this file "
+                 "in plain text.")
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
 TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
@@ -502,6 +487,9 @@ def advice(risk, files, contexts, tool_edit=""):
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
                   f"*Change it:* {fill(spec['where'])}, or ask Codex: \"{fill(spec['ask'])}; show only what you change.\""]
+    if "whole_command_note" in risk:
+        paragraphs[0] += (f" If line {fields['line']} holds a token or password, delete the line and rotate that "
+                          "secret with its provider.")
     if risk["rule"] == "unrestricted_filesystem":
         paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
     if spec is FULL_ACCESS_TOOLS:
@@ -1094,6 +1082,8 @@ def finding(risk, files=None, contexts=None):
         command = f" for a `{program}` command" if program else ""
         why = (f"Stay-safe found a saved approval{command}, but couldn't check every rule in this file. "
                "If this approval applies, matching commands may run outside the sandbox without asking you.")
+    if "whole_command_note" in risk:
+        why += " " + risk["whole_command_note"]
     if risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
         why += ("\n\n*What to check:* Look for a rules error when you start Codex. "
                 "If you see one, Codex didn't use any of your saved approvals.")
