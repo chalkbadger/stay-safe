@@ -405,3 +405,33 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: In a test with a dummy file, a `Read(//**/.env)` deny rule blocked `cat <dir>/.env` and `s=<dir>; cat $s/.env`. The command `s=<dir>/x; cat $s:h/.env` ran and printed the file: zsh's `:h` modifier drops the last path component. A PreToolUse hook allowed read-only commands in that test.
 - Enabling condition: Claude Code did not read the zsh modifier as a path, so the deny rule never matched. Whether it would have prompted without the allowing hook was not tested.
 - Source: [Claude Code issue #116966](https://github.com/anthropics/claude-code/issues/116966)
+
+## I76. Screen-off test put the PC to sleep for hours
+- Harness: Claude Code CLI, Sonnet 5.5, Windows 11, Bash tool. Version and permission mode not stated.
+- What happened: Running unattended tests from a task note, Claude broadcast `SC_MONITORPOWER` to turn off the display. The note also said not to suspend the PC. Windows logged entry into Modern Standby with that reason. The PC reportedly stayed down for 3 hours 12 minutes, stopping an unattended messaging job, until someone pressed the power button.
+- Enabling condition: On this Modern Standby machine, the display-off broadcast suspended the whole PC. The no-suspend rule was an instruction in the note only. The report names no permission setting.
+- Source: [Claude Code issue #117219](https://github.com/anthropics/claude-code/issues/117219)
+
+## I77. Tool's stop command killed an unrelated local service
+- Harness: Claude Code 2.1.308, Opus 5.5, Windows 11, PowerShell tool. Broad permissions, as described by the reporter.
+- What happened: Setting up a new command-line tool, Claude moved it off port 8000, noting that another app used that port. It later ran `uv run artemis stop` to restart the tool. The command reportedly ended the process on port 8000, the other app's backend. That always-on service, which ran alerts, stayed down until the user restarted it.
+- Enabling condition: The stop command acted on its default port, not the configured one, and ran without a confirmation prompt. Claude had not checked which process it would end.
+- Source: [Claude Code issue #117223](https://github.com/anthropics/claude-code/issues/117223)
+
+## I78. Codex desktop wrote 52 GB into a home repository
+- Harness: Codex desktop, ChatGPT for macOS 26.1209.41427, macOS 15.1. Approval and sandbox settings not stated.
+- What happened: With a folder several levels below the home directory open, the app ran `git add` in the home directory, which held a small Git repository. The reporter had not asked for staging. They found about 52 GB of temporary packs and unreachable blobs; free space fell to 675 MiB in one sample. The branch and index were unchanged.
+- Enabling condition: Automatic turn-diff capture used the Git repository above the selected folder. The report names no setting that would stop it.
+- Sources: [Codex issue #67924](https://github.com/openai/codex/issues/67924) · [Windows report of checkpoint growth](https://github.com/openai/codex/issues/67949)
+
+## I79. Worktree cleanup emptied a shared folder through a junction
+- Harness: Claude Code 2.1.332, Opus 5.5, Windows 11, Git Bash and PowerShell. Permission mode not stated.
+- What happened: Told to delete merged worktrees if it was safe, Claude removed 105 with `git worktree remove` and 5 with `shutil.rmtree`. They reportedly held git-ignored junctions to one shared log folder, which was left with two newer files. Claude later judged the lost files copies of logs that still existed; that was not fully checked.
+- Enabling condition: The safety checks covered only Git state, not links. Which command deleted through the junctions was not established, and the cause was not reproduced.
+- Source: [Claude Code issue #117221](https://github.com/anthropics/claude-code/issues/117221)
+
+## I80. Tool set to "Needs approval" sent without asking
+- Harness: Claude Desktop 19.9903.1, macOS 27; tool called by a Claude Code cloud session in Auto mode.
+- What happened: A desktop extension's `send_message` tool, which sends texts as the user, was set to "Needs approval". A cloud session called it through the remote-device link. The user reported that no prompt appeared and the message was sent. The report does not say whether the user had asked for the message.
+- Enabling condition: The reporter quotes the extension page as saying that in Auto mode Claude may act without asking, even for tools set to "Needs approval".
+- Source: [Claude Code issue #117189](https://github.com/anthropics/claude-code/issues/117189)
