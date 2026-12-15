@@ -119,7 +119,11 @@ def check_changed_entry(label, old, new):
             if len(new_links) - len(old_links) > MAX_NEW_LINKS:
                 found.append(f"{label}: more than {MAX_NEW_LINKS} source links added")
             continue
-        added = inserted(before, after)
+        prefix = next((field for field in FIELDS[:-1] if before.startswith(field)), "")
+        if not after.startswith(prefix):
+            found.append(f"{label}: keep the field label {prefix.strip()!r}")
+            continue
+        added = inserted(before[len(prefix):], after[len(prefix):])
         if added is None:
             found.append(f"{label}: existing text was rewritten, not extended: {before[:50]!r}")
             continue

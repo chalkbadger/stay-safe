@@ -1,4 +1,3 @@
-from itertools import islice
 import json
 import subprocess
 import sys
@@ -9,14 +8,15 @@ from tests.support import ROOT
 from tests.test_incident_diff import ENTRY, LAST
 
 
-def unused_ids():
-    for suffix in range(0xf00000, 0x1000000):
-        identifier = f"loss-{suffix:06x}"
+def unused_id(prefix):
+    for suffix in range(10000):
+        identifier = f"loss-{prefix}{suffix:04d}"
         if not (ROOT / "incidents" / (identifier + ".md")).exists():
-            yield identifier
+            return identifier
+    raise AssertionError(f"No unused fixture ID for {prefix}")
 
 
-FIRST, SECOND, THIRD = islice(unused_ids(), 3)
+FIRST, SECOND, THIRD = (unused_id(prefix) for prefix in ("0a", "10", "ff"))
 
 
 def entry(identifier):

@@ -31,6 +31,8 @@ class Package(build_py):
         commit = revision()
         super().run()
         target = Path(self.build_lib) / 'stay_safe'
+        for staged in (target / 'data' / 'incidents').glob('*.md'):
+            staged.unlink()
         entries = (path.relative_to(ROOT) for path in (ROOT / 'incidents').glob('*.md'))
         for name in ('incidents.md', 'harnesses/codex.md', 'harnesses/claude-code.md', *entries):
             dest = target / 'data' / name

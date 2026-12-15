@@ -7,7 +7,7 @@ Each file describes one reported incident. The accounts are **reported, not veri
 
 Choose a short lowercase topic and generate six hex digits with
 `python3 -c 'import secrets; print(secrets.token_hex(3))'`. Check that the filename
-is free. Keep the ID when adding sources or correcting the title.
+is free. Keep the ID when adding sources.
 
 For example, in `incidents/loss-50cd43.md` use this format.
 
@@ -19,6 +19,7 @@ For example, in `incidents/loss-50cd43.md` use this format.
 - Source: [Original report](https://example.org/report)
 ```
 
-Use an `incidents/` branch. Add up to three entries per pull request. Leave
-the directory listing to GitHub. Run `python3 scripts/check_incident_diff.py origin/main`
+Use an `incidents/` branch and follow the
+[catalog limits](../contracts/claims.md#independent_incidents-i-can-add-an-incident-and-cite-it-without-renumbering-when-another-incident-merges-first).
+Leave the directory listing to GitHub. Run `python3 scripts/check_incident_diff.py origin/main`
 after committing. Cite the ID in rules and link directly to the file.

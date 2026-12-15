@@ -1083,8 +1083,12 @@ Tests: [tests/independent_incidents/](../tests/independent_incidents/)
 - I merge two additions on the same topic in either order and both files pass the catalog check with their original IDs and text. `test_incidents.py::test_parallel_additions_keep_both_ids_and_text_in_either_order`
 - I can reach the folder for new reports from the numbered catalog. `test_incidents.py::test_catalog_points_to_the_incident_directory`
 - I see the check name the offending incident when its heading, title length or source is invalid. `test_incidents.py::test_invalid_separate_entries_fail_the_catalog_check`
+- When I include a placeholder filename or an unrelated file alongside a valid addition, the check rejects the change and names the file. `test_incidents.py::test_valid_addition_does_not_hide_a_placeholder_or_unrelated_file`
+- I can extend a published description. `test_incidents.py::test_published_field_accepts_a_body_extension_but_keeps_its_label`
+- When I change a published field label, the check rejects the edit and names the incident. `test_incidents.py::test_published_field_accepts_a_body_extension_but_keeps_its_label`
 - I can add another source to a published file but the check rejects replacing its title or removing the file. `test_incidents.py::test_existing_file_accepts_an_extra_source_but_rejects_replacement_and_removal`
 - I can mix numbered and separate additions up to three in one change and see the fourth rejected. `test_incidents.py::test_one_limit_covers_numbered_and_separate_entries`
-- I follow both kinds of citation at the reported revision in Codex and Claude Code reports from source and a wheel. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
+- I follow both kinds of incident link at the reported revision in Markdown and JSON from Codex and Claude Code, using either source or a wheel. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
 - When I edit a separate incident in either copy, the report fingerprint changes. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
 - When I remove that incident, I see a citation gap and the numbered link remains. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
+- When I switch revisions and rebuild a wheel in place, its report fingerprint matches the checkout I just built. `test_incidents.py::test_rebuilt_wheel_matches_the_current_checkout`
