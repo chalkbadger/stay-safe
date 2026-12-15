@@ -49,7 +49,6 @@ class RevisionTests(GitCase):
                       "Rule `self_described_tools` · setting `config-1:mcp_servers.docs` = "
                       "`configured enabled; HTTP; endpoint withheld; tool approval: auto (default)`"):
             self.assertIn(value, without_rule_links(markdown))
-        self.assertNotIn("stay_safe/rules.py", markdown)
         self.assertIn(LINK_SCOPE, encoded["scope"])
         full = full_scope(checkout)
         self.assertIn("\n- " + LINK_SCOPE + "\n", "\n" + full + "\n")

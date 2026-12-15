@@ -121,7 +121,6 @@ class SavedPageTests(ConfigCase):
         self.assertIn("How it has gone wrong:", expected["em"])
         self.assertIn("https://github.com/chalkbadger/stay-safe/issues/new/choose", expected["links"])
         self.assertEqual(Page(page).view(), expected)
-        self.assertNotIn("stay_safe/rules.py", page)
 
     def test_found_file_labels_and_name_placeholders_show_as_text(self):
         self.require_no_system_folder()

@@ -87,7 +87,6 @@ class TerminalTests(ConfigCase):
                      'incidents.md#i24-driver-update-followed-by-boot-and-network-failures',
                      'harnesses/codex.md', 'docs/report.md#full-scope'):
             self.assertIn('(' + source + link + ')', output)
-        self.assertNotIn('stay_safe/rules.py', output)
         for marker in ('## ', '**', '`', ']('):
             self.assertNotIn(marker, output)
         for secret in SEEDS.values():

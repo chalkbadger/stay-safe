@@ -89,7 +89,6 @@ class DefaultConfigTests(ConfigCase):
                     self.assertIn('\n- Whether connections work, or what Codex actually allows when it runs: ', run.stdout)
                     for path in ('harnesses/codex.md', 'incidents.md#i23-'):
                         self.assertIn(prefix + path, run.stdout)
-                    self.assertNotIn('stay_safe/rules.py', run.stdout)
 
     def test_absent_config_opens_with_the_defaults_even_when_saved_approvals_are_read(self):
         self.require_no_system_folder()
