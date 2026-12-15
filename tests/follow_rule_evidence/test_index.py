@@ -18,6 +18,7 @@ NOTES = {
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
 }
+INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
 FIELDS = ('- Settings:', '- Incidents:', '- Citations support:', '- Challenges:', '- [Challenge this rule](')
 
 
@@ -45,16 +46,16 @@ class RuleIndexTests(ConfigCase):
                 expected = [f for f in FIELDS if rule.id in NOTES or f != '- Citations support:']
                 self.assertEqual(fields, expected, 'Bullet fields in ' + rule.id)
                 incidents = next(line for line in bullets if line.startswith('- Incidents:'))
-                cited = dict(re.findall(r'\[(I\d+)\]\(([^)\n]+)\)', incidents))
-                self.assertCountEqual(re.findall(r'\[(I\d+)\]\(', incidents), rule.incidents)
+                cited = dict(re.findall(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)', incidents))
+                self.assertCountEqual(re.findall(rf'\[({INCIDENT_ID})\]\(', incidents), rule.incidents)
                 note_sources = []
                 if rule.id in NOTES:
                     note = next(line for line in bullets if line.startswith('- Citations support:'))
                     links = re.findall(r'\[([^\]\n]+)\]\(([^)\n]+)\)', note)
-                    self.assertCountEqual([text for text, link in links if re.fullmatch(r'I\d+', text)],
+                    self.assertCountEqual([text for text, link in links if re.fullmatch(INCIDENT_ID, text)],
                                           NOTES[rule.id]['incidents'])
                     for text, link in links:
-                        if re.fullmatch(r'I\d+', text):
+                        if re.fullmatch(INCIDENT_ID, text):
                             self.assertEqual(link, cited[text], 'Note links its incident as cited')
                     self.assertCountEqual([link for _, link in links if link.startswith('#')],
                                           ['#' + name for name in NOTES[rule.id]['rules']])

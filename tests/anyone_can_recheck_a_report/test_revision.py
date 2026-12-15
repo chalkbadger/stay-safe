@@ -26,7 +26,9 @@ class RevisionTests(GitCase):
             report = inspect([config])
         modules = sorted(p.relative_to(checkout).as_posix() for p in (checkout / "stay_safe").rglob("*.py"))
         self.assertIn("stay_safe/save.py", modules)
-        paths = (*modules, "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")
+        incidents = sorted(p.relative_to(checkout).as_posix() for p in (checkout / "incidents").glob("*.md")
+                           if p.name != "README.md")
+        paths = (*modules, *incidents, "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")
         hashes = {p: hashlib.sha256((checkout / p).read_bytes()).hexdigest() for p in paths}
         expected_tool = "sha256:" + hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         expected_rules = "sha256:" + hashes["stay_safe/rules.py"]

@@ -63,6 +63,10 @@
 
 [1](#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce). Run the open cases and their controls
 
+### Contribute incidents
+
+[1](#independent_incidents-i-can-add-an-incident-and-cite-it-without-renumbering-when-another-incident-merges-first). Add independent incident reports
+
 ## [runs_without_a_coding_agent] I can run stay-safe without an agent and get guidance if my Python is too old.
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
 Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent/)
@@ -1071,3 +1075,16 @@ Tests: [tests/check_open_cases/](../tests/check_open_cases/)
 - When I get the required Calendar reviewer load error alongside its configured findings, I see that the reviewer bug no longer reproduces. `test_verdicts.py::test_invalid_calendar_reviewer_can_keep_both_calendar_findings`
 - When I mistype the corpus option, I see the unknown argument and a usage error. `test_command.py::test_unknown_option_names_the_typo_without_running_any_tests`
 - When I get a changed explanation for the identifiable saved approval alongside another report change, I still see the wording change flagged. `test_verdicts.py::test_identifiable_approval_wording_changes_are_reported_alongside_other_changes`
+
+## [independent_incidents] I can add an incident and cite it without renumbering when another incident merges first.
+Issue: https://github.com/chalkbadger/stay-safe/issues/681
+Tests: [tests/independent_incidents/](../tests/independent_incidents/)
+
+- I merge two additions on the same topic in either order and both files pass the catalog check with their original IDs and text. `test_incidents.py::test_parallel_additions_keep_both_ids_and_text_in_either_order`
+- I can reach the folder for new reports from the numbered catalog. `test_incidents.py::test_catalog_points_to_the_incident_directory`
+- I see the check name the offending incident when its heading, title length or source is invalid. `test_incidents.py::test_invalid_separate_entries_fail_the_catalog_check`
+- I can add another source to a published file but the check rejects replacing its title or removing the file. `test_incidents.py::test_existing_file_accepts_an_extra_source_but_rejects_replacement_and_removal`
+- I can mix numbered and separate additions up to three in one change and see the fourth rejected. `test_incidents.py::test_one_limit_covers_numbered_and_separate_entries`
+- I follow both kinds of citation at the reported revision in Codex and Claude Code reports from source and a wheel. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
+- When I edit a separate incident in either copy, the report fingerprint changes. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
+- When I remove that incident, I see a citation gap and the numbered link remains. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`

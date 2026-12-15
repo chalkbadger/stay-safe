@@ -6,6 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = "incidents.md"
+SEPARATE = re.compile(r"incidents/([a-z]+-[0-9a-f]{6})\.md")
 HEADING = re.compile(r"^## I([1-9][0-9]*)\. (\S.*)$")
 FIELDS = ("- Harness: ", "- What happened: ", "- Enabling condition: ", ("- Source: ", "- Sources: "))
 LIMITS = {"title": 9, "- Harness: ": 20, "- What happened: ": 60, "- Enabling condition: ": 35}
@@ -62,11 +63,12 @@ def inserted(before, after):
     return middle
 
 
-def check_new_entry(number, entry):
+def check_new_entry(label, entry):
     found = []
-    label = f"I{number}"
     if words(entry["title"]) > LIMITS["title"]:
         found.append(f"{label}: title has {words(entry['title'])} words, limit {LIMITS['title']}")
+    if any(mark in text for text in [entry["title"], *entry["lines"]] for mark in CURLY):
+        found.append(f"{label}: curly quote or apostrophe in added text")
     lines = entry["lines"]
     if len(lines) != len(FIELDS):
         found.append(f"{label}: has {len(lines)} lines, expected Harness, What happened, Enabling condition, Source")
@@ -88,9 +90,8 @@ def check_new_entry(number, entry):
     return found
 
 
-def check_changed_entry(number, old, new):
+def check_changed_entry(label, old, new):
     found = []
-    label = f"I{number}"
     if old["title"] != new["title"]:
         found.append(f"{label}: title changed")
     if len(old["lines"]) != len(new["lines"]):
@@ -129,7 +130,7 @@ def check_changed_entry(number, old, new):
     return found
 
 
-def problems(changed_files, before, after):
+def problems(changed_files, before, after, file_count=0):
     found = []
     others = sorted(name for name in changed_files if name != CATALOG)
     if others:
@@ -145,28 +146,61 @@ def problems(changed_files, before, after):
         if number not in new_entries:
             found.append(f"I{number}: entry removed")
         else:
-            found.extend(check_changed_entry(number, old_entries[number], new_entries[number]))
+            found.extend(check_changed_entry(f"I{number}", old_entries[number], new_entries[number]))
     kept = [number for number in new_order if number in old_entries]
     if kept != [number for number in old_order if number in new_entries]:
         found.append("existing entries were reordered")
     added = [number for number in new_order if number not in old_entries]
     if new_order[:len(kept)] != kept:
         found.append("new entries must follow the last existing entry")
-    if len(added) > MAX_NEW_ENTRIES:
-        found.append(f"{len(added)} new entries, limit {MAX_NEW_ENTRIES}")
+    if len(added) + file_count > MAX_NEW_ENTRIES:
+        found.append(f"{len(added) + file_count} new entries, limit {MAX_NEW_ENTRIES}")
     expected = list(range(max(old_order, default=0) + 1, max(old_order, default=0) + 1 + len(added)))
     if added != expected:
         found.append(f"new IDs {', '.join('I%d' % n for n in added)}; expected {', '.join('I%d' % n for n in expected)}")
     for number in added:
-        found.extend(check_new_entry(number, new_entries[number]))
-        entry = new_entries[number]
-        if any(mark in text for text in [entry["title"], *entry["lines"]] for mark in CURLY):
-            found.append(f"I{number}: curly quote or apostrophe in added text")
+        found.extend(check_new_entry(f"I{number}", new_entries[number]))
     return found
 
 
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+
+def separate_entry(ref, name, identifier):
+    lines = [line for line in git("show", f"{ref}:{name}").splitlines() if line.strip()]
+    prefix = f"## {identifier}. "
+    if (not lines or not lines[0].startswith(prefix) or not lines[0][len(prefix):].strip()
+            or any(line.startswith("#") for line in lines[1:])):
+        raise ValueError(f"{name}: expected one heading starting with {prefix!r}")
+    return {"title": lines[0][len(prefix):], "lines": lines[1:]}
+
+
+def check_files(base, head, changed):
+    found = []
+    count = 0
+    others = []
+    for name in changed:
+        match = SEPARATE.fullmatch(name)
+        if not match:
+            others.append(name)
+            continue
+        identifier = match[1]
+        old_mode = git("ls-tree", base, "--", name)[:6]
+        if git("ls-tree", head, "--", name)[:6] != "100644" or old_mode not in ("", "100644"):
+            found.append(f"{name}: expected a regular, non-executable file")
+            continue
+        try:
+            new = separate_entry(head, name, identifier)
+            if old_mode:
+                old = separate_entry(base, name, identifier)
+                found.extend(check_changed_entry(identifier, old, new))
+            else:
+                count += 1
+                found.extend(check_new_entry(identifier, new))
+        except ValueError as error:
+            found.append(str(error))
+    return found, count, others
 
 
 def main(argv=None):
@@ -182,13 +216,14 @@ def main(argv=None):
         return 1
     before = git("show", f"{base}:{CATALOG}")
     after = git("show", f"{args.head}:{CATALOG}")
-    found = problems(changed, before, after)
+    found, count, others = check_files(base, args.head, changed)
+    found.extend(problems(others, before, after, count))
     for problem in found:
         print(problem, file=sys.stderr)
     if found:
         return 1
-    added = len(parse(after)[1]) - len(parse(before)[1])
-    print(f"{CATALOG}: {added} new entries; only additions to existing entries.")
+    added = count + len(parse(after)[1]) - len(parse(before)[1])
+    print(f"Incident catalog: {added} new entries; only additions to existing entries.")
     return 0
 
 
