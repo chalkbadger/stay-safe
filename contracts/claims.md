@@ -1020,6 +1020,7 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/4
 Tests: [tests/anyone_can_recheck_a_report/](../tests/anyone_can_recheck_a_report/)
 
 - I see the source revision, with evidence links fixed to that revision. `test_revision.py::test_reports_show_expected_commit_hashes_and_evidence_in_both_formats`
+- From an unzipped release, I can follow numbered and separate incident links to the archived commit in both JSON and Markdown. `test_release_archive.py::test_unzipped_archive_links_numbered_and_separate_incidents_in_one_finding`
 - I rerun the same code on the same files and get the same report. `test_repeatable.py::test_report_is_deterministic`
 - I edit source files and their fingerprints change without claiming a new commit. `test_revision.py::test_local_edits_change_hashes_but_never_claim_a_clean_checkout`
 - I run without an identifiable revision and see that gap instead of unverified source links. `test_revision.py::test_unknown_revision_cli_withholds_links_and_preserves_findings`
