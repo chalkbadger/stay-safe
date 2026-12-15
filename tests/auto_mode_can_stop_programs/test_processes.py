@@ -1,0 +1,98 @@
+import json
+
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
+from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
+
+RULE = "unsandboxed_processes"
+AUTO = {"permissions": {"defaultMode": "auto"}}
+BOTH = ["Bash(pkill *)", "Bash(killall *)"]
+
+
+class Processes(ConfigCase):
+    def selected(self, *settings):
+        return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
+
+    def test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("Not checked: auto mode", section(run.stdout, "Claude Code not checked"))
+        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        self.assertIn(RULE, run.stdout)
+        block, = [block for block in blocks if f"Rule `{RULE}`" in block]
+        for words in ("auto mode", "outside the Bash sandbox", "stop other programs", "desktop session",
+                      "without asking", "permissions.deny", *BOTH, "as written", "inside a script",
+                      "I76", "reported, not verified", "settings-1:permissions.defaultMode"):
+            self.assertIn(words, block)
+        self.assertIn("unsandboxed_reads", run.stdout)
+
+    def test_ask_or_deny_leaves_only_the_other_edit(self):
+        for key in ("ask", "deny"):
+            for first, second in (BOTH, BOTH[::-1]):
+                for rule in (first, first.replace(" *", ":*")):
+                    with self.subTest(key=key, rule=rule):
+                        report = self.selected({"permissions": {key: [rule]}})
+                        risks = [r for r in report["risks"] if r["rule"] == RULE]
+                        self.assertEqual(len(risks), 1)
+                        risk, = risks
+                        self.assertIn(second, risk["advice"])
+                        self.assertNotIn(first, risk["advice"])
+                        self.assertIn("auto mode", risk["explanation"])
+
+    def test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied(self):
+        for rules in ({"deny": BOTH}, {"ask": BOTH}, {"ask": ["Bash"]}, {"ask": ["Bash(*)"]},
+                      {"ask": [BOTH[0]], "deny": [BOTH[1]]}, {"deny": ["Bash"]}, {"deny": ["Bash(*)"]}):
+            with self.subTest(rules=rules):
+                report = self.selected({"permissions": {"defaultMode": "auto", **rules}})
+                blocked = rules.get("deny") in (["Bash"], ["Bash(*)"])
+                self.assertEqual([r["rule"] for r in report["risks"]], [] if blocked else ["unsandboxed_reads"])
+                self.assertTrue(any("classifier" in gap for gap in report["inspection_gaps"]))
+
+    def test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice(self):
+        user = {"permissions": {"ask": ["Bash(pkill:*)"]}}
+        project = {"permissions": {"deny": ["Bash(killall *)"]}}
+        home = agent_home(self.root, claude=json.dumps(user))
+        (self.root / ".claude").mkdir()
+        args = ("--agent", "claude", "--format", "json")
+        before = run_home(home, *args, cwd=self.root)
+        risks = [r for r in json.loads(before.stdout)["risks"] if r["rule"] == RULE]
+        self.assertEqual(len(risks), 1)
+        self.assertIn(BOTH[1], risks[0]["advice"])
+        self.assertNotIn(BOTH[0], risks[0]["advice"])
+        self.config(json.dumps(project), ".claude/settings.json")
+        run = run_home(home, *args, cwd=self.root)
+        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["unsandboxed_reads"])
+        report = self.selected(user, project)
+        edits = {r["entry"]: r["advice"] for r in report["risks"] if r["rule"] == RULE}
+        self.assertEqual(set(edits), {"settings-1:sandbox.enabled", "settings-2:sandbox.enabled"})
+        for index, expected in enumerate(BOTH[::-1], 1):
+            advice = edits[f"settings-{index}:sandbox.enabled"]
+            self.assertIn(expected, advice)
+            self.assertNotIn(BOTH[index - 1], advice)
+
+    def test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked(self):
+        retry = {**AUTO, "sandbox": {"enabled": True}}
+        for settings in ({"permissions": {"defaultMode": "bypassPermissions"}},
+                         {"permissions": {"defaultMode": "default"}},
+                         {**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": False}},
+                         {**AUTO, "disableAutoMode": "disable"}, {"permissions": {"disableAutoMode": "disable"}}):
+            with self.subTest(settings=settings):
+                report = self.selected(settings, retry)
+                self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == RULE],
+                                 ["settings-2:permissions.defaultMode"])
+                if "disableAutoMode" in settings or "disableAutoMode" in settings["permissions"]:
+                    self.assertTrue(any("settings-1: disableAutoMode" in gap for gap in report["inspection_gaps"]))
+
+    def test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits(self):
+        report = self.selected({"permissions": {"allow": BOTH, "ask": ["Bash(pkill private-test)"],
+                                                 "deny": ["Bash(kill *)", "Bash(killall private-marker *)"]}})
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output)
+                self.assertIn("desktop session", text)
+                self.assertNotIn("private-test", text)
+                self.assertNotIn("private-marker", text)
+                if output != "sarif":
+                    for edit in BOTH:
+                        self.assertIn(edit, text)
