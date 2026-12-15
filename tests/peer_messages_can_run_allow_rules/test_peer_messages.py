@@ -74,7 +74,7 @@ class PeerMessages(ConfigCase):
         user = {**PUSH, "crossSessionInbound": "accept"}
         risk, = self.discovered(user, project=CLASSIFY)
         self.assert_warning(risk)
-        self.assertIn("`.claude/settings.json`", risk["advice"])
+        self.assertIn("`true` in `~/.claude/settings.json`", risk["advice"])
         for project in ({"crossSessionInbound": "refuse"}, {"crossSessionInbound": "hold"},
                         {"crossSessionInbound": "other"}):
             with self.subTest(project=project):

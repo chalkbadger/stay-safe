@@ -673,6 +673,12 @@ def gap_order(message):
     return message, 0
 
 
+INBOUND_VALUES = ("accept", "hold", "refuse")
+INBOUND_UNRECOGNIZED = "a value Claude Code doesn't recognize (withheld); Claude Code holds messages while it's present"
+AUTO_MODE_TABLE = "autoMode must be a table; stay-safe skipped it."
+AUTO_MODE_OTHERS = "autoMode entries other than classifyAllShell were not evaluated; their values were withheld."
+CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
+CLASSIFY_PROJECT = "Claude Code doesn't read autoMode from project settings"
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 
 
@@ -689,8 +695,10 @@ class SettingsReader(Reader):
         self.programs(data)
         self.plugins(data)
         self.mcp_approvals(data)
+        self.peer_messages(data)
         resolve(self.entries, False)
-        others = set(data) - {"permissions", "sandbox", "disableAutoMode"} - PREFERENCES - PROGRAM_SETTINGS
+        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
+                  - PREFERENCES - PROGRAM_SETTINGS)
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -702,6 +710,28 @@ class SettingsReader(Reader):
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
+
+    def peer_messages(self, data):
+        if "crossSessionInbound" in data:
+            value = data["crossSessionInbound"]
+            self.add(["crossSessionInbound"], "setting",
+                     [value if value in INBOUND_VALUES else INBOUND_UNRECOGNIZED], {})
+        if "autoMode" not in data:
+            return
+        table = data["autoMode"]
+        if not isinstance(table, dict):
+            self.gap(AUTO_MODE_TABLE)
+            return
+        if set(table) - {"classifyAllShell"}:
+            self.gap(AUTO_MODE_OTHERS)
+        if "classifyAllShell" not in table:
+            return
+        value = table["classifyAllShell"]
+        if not isinstance(value, bool):
+            self.gap(CLASSIFY_INVALID)
+            return
+        notes = [CLASSIFY_PROJECT] if self.scope == "project" else []
+        self.add(["autoMode", "classifyAllShell"], "setting", [str(value).lower(), *notes], {})
 
     def permissions(self, value):
         table = self.table(value, "permissions")

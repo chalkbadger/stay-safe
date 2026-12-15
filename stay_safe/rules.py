@@ -28,6 +28,12 @@ PUSHES = Rule("auto_mode_pushes",
               ("I67",))
 
 
+PEERS = Rule("auto_mode_peer_messages",
+             "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
+             "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
+             ("I14",))
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -40,6 +46,7 @@ RULES = (
          ("I59",)),
     PROCESSES,
     PUSHES,
+    PEERS,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
