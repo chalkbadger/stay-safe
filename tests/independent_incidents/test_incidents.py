@@ -1,0 +1,146 @@
+import json
+import subprocess
+import sys
+import zipfile
+
+from tests.anyone_can_recheck_a_report.git_support import GitCase
+from tests.support import ROOT
+from tests.test_incident_diff import ENTRY, LAST
+
+
+FIRST = "loss-50cd43"
+SECOND = "loss-370e56"
+
+
+def entry(identifier):
+    return ENTRY.format(n=1).strip().replace("I1.", identifier + ".") + "\n"
+
+
+class IncidentTests(GitCase):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.checkout()
+        self.folder = self.repo / "incidents"
+
+    def commit(self):
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-qm", "Add evidence")
+
+    def guard(self, base, head="HEAD"):
+        return subprocess.run([sys.executable, "-I",
+                               self.repo / "scripts/check_incident_diff.py", base, head],
+                              cwd=self.repo, text=True, capture_output=True, timeout=15)
+
+    def add(self, identifier):
+        self.folder.mkdir(exist_ok=True)
+        path = self.folder / (identifier + ".md")
+        path.write_text(entry(identifier))
+        return path
+
+    def test_parallel_additions_keep_both_ids_and_text_in_either_order(self):
+        for identifier in (FIRST, SECOND):
+            self.git(self.repo, "switch", "-c", identifier, "main")
+            self.add(identifier)
+            self.commit()
+        trees = []
+        for first, second in ((FIRST, SECOND), (SECOND, FIRST)):
+            self.git(self.repo, "switch", "--detach", first)
+            self.git(self.repo, "merge", "--no-edit", second)
+            for base, head in (("main", first), (first, "HEAD")):
+                result = self.guard(base, head)
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                self.assertIn("1 new entries", result.stdout)
+            for identifier in (FIRST, SECOND):
+                self.assertEqual((self.folder / (identifier + ".md")).read_text(), entry(identifier))
+            self.assertEqual(self.git(self.repo, "diff", "--name-only", "main"),
+                             "incidents/loss-370e56.md\nincidents/loss-50cd43.md")
+            trees.append(self.git(self.repo, "rev-parse", "HEAD^{tree}"))
+        self.assertEqual(trees[0], trees[1])
+
+    def test_catalog_points_to_the_incident_directory(self):
+        self.assertTrue("](incidents/)" in (ROOT / "incidents.md").read_text())
+        self.assertTrue((ROOT / "incidents").is_dir())
+
+    def test_invalid_separate_entries_fail_the_catalog_check(self):
+        self.git(self.repo, "switch", "-c", "additions")
+        for text, error in ((entry(SECOND), "heading"), (entry("I??"), "heading"),
+                            (entry(FIRST) * 2, "heading"),
+                            (entry(FIRST).replace("a folder", "word " * 10), "title has"),
+                            (entry(FIRST).replace("https:", "http:"), "no https link")):
+            with self.subTest(error=error):
+                self.add(FIRST).write_text(text)
+                self.commit()
+                result = self.guard("main")
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                self.assertIn(error, result.stderr)
+                self.assertIn(FIRST, result.stderr)
+
+    def test_existing_file_accepts_an_extra_source_but_rejects_replacement_and_removal(self):
+        path = self.add(FIRST)
+        self.commit()
+        path.write_text(entry(FIRST).strip() + ", [Another](https://example.org/2)\n")
+        self.commit()
+        result = self.guard("HEAD^")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path.write_text(entry(FIRST).replace("Agent deleted", "Agent moved"))
+        self.commit()
+        result = self.guard("HEAD^")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("title changed", result.stderr)
+        path.unlink()
+        self.commit()
+        self.assertEqual(self.guard("HEAD^").returncode, 1)
+
+    def test_one_limit_covers_numbered_and_separate_entries(self):
+        catalog = self.repo / "incidents.md"
+        with catalog.open("a") as output:
+            output.write(ENTRY.format(n=LAST + 1))
+        self.add(FIRST)
+        self.add(SECOND)
+        self.commit()
+        result = self.guard("HEAD^")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.add("usage-abcdef")
+        self.commit()
+        result = self.guard("HEAD^^")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("4 new entries, limit 3", result.stderr)
+
+    def test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence(self):
+        path = self.add(FIRST)
+        rules = self.repo / "stay_safe/rules.py"
+        rules.write_text(rules.read_text().replace('"I2", "I3", "I24"', '"I2", "loss-50cd43"'))
+        self.commit()
+        revision = self.git(self.repo, "rev-parse", "HEAD")
+        prefix = "https://github.com/chalkbadger/stay-safe/blob/" + revision + "/"
+        built = subprocess.run([sys.executable, "-m", "build", "--no-isolation"], cwd=self.repo,
+                               text=True, capture_output=True, timeout=90)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        installed = self.root / "installed"
+        with zipfile.ZipFile(next((self.repo / "dist").glob("*.whl"))) as wheel:
+            wheel.extractall(installed)
+        codex = self.config('approval_policy="never"\nsandbox_mode="read-only"')
+        claude = self.config('{"permissions":{"defaultMode":"bypassPermissions"}}', "settings.json")
+
+        def report(agent, config, status):
+            result = subprocess.run([sys.executable, "-B", "-S", "-m", "stay_safe", "--agent", agent,
+                                     "--config", config, "--format", "json"], cwd=root,
+                                    text=True, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, status, result.stderr)
+            return json.loads(result.stdout)
+
+        hashes = []
+        for root, file in ((self.repo, path), (installed, installed / "stay_safe/data/incidents/loss-50cd43.md")):
+            for agent, config in (("codex", codex), ("claude", claude)):
+                data = report(agent, config, 0)
+                self.assertEqual(data["incident_links"][FIRST], prefix + "incidents/loss-50cd43.md")
+                self.assertEqual(data["incident_links"]["I2"], prefix + "incidents.md#i2-home-directory-added-to-a-delete-command")
+                hashes.append(data["provenance"]["tool_revision"])
+            file.write_text(entry(FIRST).replace("a folder", "two folders"))
+            self.assertNotEqual(report("codex", codex, 0)["provenance"]["tool_revision"], hashes[-1])
+            file.unlink()
+            missing = report("codex", codex, 2)
+            self.assertIn("Committed incident citations are incomplete; source links are unavailable.", missing["inspection_gaps"])
+            self.assertNotIn(FIRST, missing["incident_links"])
+            self.assertIn("I2", missing["incident_links"])
+        self.assertEqual(len(set(hashes)), 1)
