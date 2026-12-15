@@ -39,6 +39,8 @@ class Processes(ConfigCase):
                         self.assertIn(second, risk["advice"])
                         self.assertNotIn(first, risk["advice"])
                         self.assertIn("auto mode", risk["explanation"])
+                        self.assertTrue(any(f"permissions.{key}" in gap and "other commands" in gap
+                                            for gap in report["inspection_gaps"]))
 
     def test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied(self):
         for rules in ({"deny": BOTH}, {"ask": BOTH}, {"ask": ["Bash"]}, {"ask": ["Bash(*)"]},
@@ -83,6 +85,8 @@ class Processes(ConfigCase):
                                  ["settings-2:permissions.defaultMode"])
                 if "disableAutoMode" in settings or "disableAutoMode" in settings["permissions"]:
                     self.assertTrue(any("settings-1: disableAutoMode" in gap for gap in report["inspection_gaps"]))
+                    self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "unsandboxed_reads"],
+                                     ["settings-2:permissions.defaultMode"])
 
     def test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits(self):
         report = self.selected({"permissions": {"allow": BOTH, "ask": ["Bash(pkill private-test)"],
