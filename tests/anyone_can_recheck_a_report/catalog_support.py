@@ -23,7 +23,7 @@ import sys
 
 plan = json.loads(sys.argv[1])
 watched = {os.path.realpath(p): p for p in plan["watch"]}
-state = {"active": False, "inject": None, "events": [], "points": 0, "injected": False}
+state = {"active": False, "inject": None, "events": [], "points": 0, "injected": False, "last": None}
 
 
 def apply(change):
@@ -42,8 +42,10 @@ def hook(event, args):
         return
     if isinstance(target, (str, bytes, os.PathLike)):
         real = os.path.realpath(os.fsdecode(target))
-        if real in watched:
+        opener = event == "open" and args[1] is None and state["last"] == ["open", real, True]
+        if real in watched and not opener:
             state["events"].append([event, watched[real]])
+        state["last"] = [event, real, event == "open" and args[1] is not None]
     state["points"] += 1
     if state["inject"] is not None and state["points"] == state["inject"]["at"]:
         state["active"] = False
@@ -60,7 +62,7 @@ else:
 
 
 def report(inject=None):
-    state.update(active=True, inject=inject, events=[], points=0, injected=False)
+    state.update(active=True, inject=inject, events=[], points=0, injected=False, last=None)
     try:
         result = inspect([Path(plan["config"])])
     finally:
