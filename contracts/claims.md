@@ -36,7 +36,8 @@
 [16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds\
 [17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts\
 [18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH\
-[19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs
+[19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
+[20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse
 
 ### Decide what to do next
 
@@ -738,6 +739,20 @@ Tests: [tests/auto_mode_can_stop_programs/](../tests/auto_mode_can_stop_programs
 - I see `disableAutoMode` under Not checked for the file that sets it. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
 - I still see the credential-read warning for the other snapshot when one file sets `disableAutoMode`. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
 - My narrower rules leave the warning in all five output formats without revealing my command arguments. `test_processes.py::test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits`
+
+## [see_when_a_rules_file_cannot_parse] When a Codex rules file has an unbalanced bracket or quote, I see which file and line, and that Codex may ignore every rules file.
+Issue: https://github.com/chalkbadger/stay-safe/issues/665
+Tests: [tests/see_when_a_rules_file_cannot_parse/](../tests/see_when_a_rules_file_cannot_parse/)
+
+- When I select a rules file whose `prefix_rule(` never closes, I see an item naming the file and line 1 and saying Codex may ignore every rules file, in the Markdown, JSON and SARIF reports. `test_unbalanced_rules.py::test_a_selected_file_with_an_unclosed_rule_names_the_file_and_line_in_every_report`
+- When I select a file of valid multiline rules, I see the existing "some lines" item and no unbalanced item. `test_unbalanced_rules.py::test_a_selected_file_of_valid_multiline_rules_keeps_only_the_some_lines_item`
+- When stay-safe finds `broken.rules` with an unclosed rule beside a valid `default.rules`, I see the item once, naming `broken.rules` and line 1, and after I close the rule the item is gone. `test_unbalanced_rules.py::test_a_broken_file_found_beside_default_rules_is_named_once_and_goes_away_when_fixed`
+- When stay-safe finds an unclosed rule on line 3 of `default.rules` beside a valid `team.rules`, I see the item naming `default.rules` and line 3. `test_unbalanced_rules.py::test_a_broken_default_rules_is_named_and_its_valid_neighbor_is_not`
+- When the broken file's name could be private, such as `.private-team.rules`, I see the item with its line but without its name. `test_unbalanced_rules.py::test_a_neighbor_with_a_name_that_cannot_be_shown_is_reported_without_its_name`
+- When a broken neighboring rules file is a link, larger than 1 MiB, not UTF-8 or a named pipe, I see only the existing other-rules-files item. `test_unbalanced_rules.py::test_a_neighbor_outside_the_file_limits_is_not_checked`
+- When brackets or quotes appear only inside comments or inside single, double, triple-quoted, raw or escaped strings, I see no unbalanced item. `test_unbalanced_rules.py::test_brackets_and_quotes_in_comments_and_strings_do_not_count`
+- When a bracket never closes, a closing bracket has no match or the wrong match, or a string never ends, I see the line where the problem starts. `test_unbalanced_rules.py::test_the_line_where_an_unbalanced_bracket_or_quote_starts_is_named`
+- In the JSON report's scope, I read that other rules files in the Codex folder are checked only for unbalanced brackets and quotes. `test_unbalanced_rules.py::test_the_scope_says_other_rules_files_are_checked_only_for_balance`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
