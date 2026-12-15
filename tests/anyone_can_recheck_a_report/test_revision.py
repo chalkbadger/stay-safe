@@ -45,10 +45,11 @@ class RevisionTests(GitCase):
         markdown = render(report)
         for value in (f"Made by stay-safe `{revision[:7]}` · report format 3 · ",
                       f"[Full scope of this report]({prefix}docs/report.md#full-scope)",
-                      risk["rule_source"], risk["interpretation_source"],
+                      risk["interpretation_source"],
                       "Rule `self_described_tools` · setting `config-1:mcp_servers.docs` = "
                       "`configured enabled; HTTP; endpoint withheld; tool approval: auto (default)`"):
             self.assertIn(value, without_rule_links(markdown))
+        self.assertNotIn("stay_safe/rules.py", markdown)
         self.assertIn(LINK_SCOPE, encoded["scope"])
         full = full_scope(checkout)
         self.assertIn("\n- " + LINK_SCOPE + "\n", "\n" + full + "\n")
