@@ -509,6 +509,8 @@ Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 - When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
 - When I save a `git grep` or `grep` search pattern, or a `curl` user agent, that is an option name such as `--password` or `-u`, I see no credential warning for that line. `test_saved_credentials.py::test_an_option_name_given_as_another_options_value_is_not_a_password`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
+- When I scan a saved approval that stores a whole shell command in a complete or incomplete rules file, such as `["/bin/bash", "-lc", "<command>"]`, I see that any token or password typed in it is in the file in plain text, and a step to delete that line and rotate the secret; a prefix approval such as `["git", "status"]` gets neither, and the command's words stay out of every report. `test_saved_credentials.py::test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them`
+- When my saved approval is exactly `bash`, `sh` or `zsh` (with or without a path), then `-c` or `-lc`, then one command string, I see the whole-command note; other shells, flags or word counts get no note, and a whole command holding a recognized credential gets only the credential warning. `test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command`
 
 ## [deny_rules_say_what_they_block] When a Claude Code deny rule covers an allowed tool, I see what it blocks and which rule to keep.
 Issue: https://github.com/chalkbadger/stay-safe/issues/387
@@ -1040,6 +1042,9 @@ Tests: [tests/anyone_can_recheck_a_report/](../tests/anyone_can_recheck_a_report
 - I rerun the same code on the same files and get the same report. `test_repeatable.py::test_report_is_deterministic`
 - I edit source files and their fingerprints change without claiming a new commit. `test_revision.py::test_local_edits_change_hashes_but_never_claim_a_clean_checkout`
 - I run without an identifiable revision and see that gap instead of unverified source links. `test_revision.py::test_unknown_revision_cli_withholds_links_and_preserves_findings`
+- I add or remove a cited incident while a Codex or Claude Code report runs, and the report's fingerprint, links and gaps all describe the same catalog; the next report shows the change. `test_catalog_snapshot.py::test_a_catalog_change_during_a_report_matches_one_control_and_the_next_report_sees_it`
+- I run a report and stay-safe opens each incident file once for both the fingerprint and the links; I edit any incident, cited or not, and the next report's fingerprint changes. `test_catalog_snapshot.py::test_one_report_reads_each_catalog_file_once_and_the_next_report_sees_changes`
+- From a checkout or an installed wheel, I can follow numbered and separate incident links at the reported commit, see a gap for missing or unreadable evidence, and recalculate the fingerprint from the files. `test_catalog_snapshot.py::test_checkout_and_installed_wheel_keep_links_gaps_and_an_inventory_digest`, `test_catalog_snapshot.py::test_a_separate_incident_file_i_cannot_open_gives_a_gap_in_checkout_and_wheel`
 
 ## [find_feedback] I can report a problem, suggest an idea or challenge a finding without sharing private files.
 Issue: https://github.com/chalkbadger/stay-safe/issues/53
