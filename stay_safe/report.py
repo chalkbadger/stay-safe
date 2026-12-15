@@ -14,7 +14,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
-from .provenance import GAP, REPOSITORY, fingerprints, identify, incident_files, source_link, resource
+from .incidents import Catalog
+from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
 INCIDENTS = resource("incidents.md")
 ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
@@ -25,35 +26,13 @@ INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 
 
-def incident_links(path=INCIDENTS, revision=None):
-    links = {}
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        text = ""
-    for heading in re.findall(r"^## (I\d+\. .+)$", text, re.MULTILINE):
-        identifier = heading.split(".", 1)[0]
-        anchor = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
-        base = source_link(revision, "incidents.md")
-        links[identifier] = base + "#" + anchor if base else None
-    try:
-        for name, data in incident_files(path.parent / "incidents"):
-            if data is None:
-                continue
-            identifier = name.removesuffix(".md")
-            try:
-                lines = data.decode("utf-8").strip().splitlines()
-            except UnicodeError:
-                continue
-            if lines and lines[0].startswith(f"## {identifier}. "):
-                links[identifier] = source_link(revision, "incidents/" + name)
-    except OSError:
-        pass
-    return links
+def incident_links(path=INCIDENTS, revision=None, catalog=None):
+    catalog = Catalog(path) if catalog is None else catalog
+    return {identifier: source_link(revision, target) for identifier, target in catalog.targets().items()}
 
 
-def cited_links(risks, revision, gaps):
-    links = incident_links(revision=revision)
+def cited_links(risks, revision, gaps, catalog):
+    links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
     if cited.difference(links):
         gaps.append("Committed incident citations are incomplete; source links are unavailable.")
@@ -78,7 +57,8 @@ SCOPE = [
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
     folder_gaps, entries, gaps, coverage = tuple(gaps), [], list(gaps), {}
-    hashes = fingerprints()
+    catalog = read_catalog()
+    hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
     repo_locations = {}
     for index, path in enumerate(paths, 1):
@@ -125,7 +105,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
-    links = cited_links(risks, revision, gaps)
+    links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
