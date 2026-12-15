@@ -168,13 +168,14 @@ class SavedCredentialTests(ConfigCase):
                     "file in plain text.")
         step = "If line {} holds a token or password, delete the line and rotate that secret with its provider."
         for content, line, expected in ((ky, 1, True), (record(["git", "status"]), 1, False),
-                                        ("\n" + record(["git", "status"]) + ky, 3, True)):
+                                        ("\n" + record(["git", "status"]) + ky, 3, True),
+                                        ("not a rule\n" + ky, 2, True)):
             path = self.config(content, "default.rules")
             for fmt in ("terminal", "markdown", "saved", "json", "sarif"):
                 with self.subTest(line=line, fmt=fmt), patch("stay_safe.save.ROOT", self.root):
                     flags = [] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
                     status, output, err = self.run_cli(["--rules", str(path), *flags], fmt == "terminal")
-                    self.assertEqual(status, 0, err)
+                    self.assertEqual(status, 2 if content.startswith("not a rule") else 0, err)
                     if fmt == "saved":
                         output = (self.root / REPORT).read_text(encoding="utf-8")
                     self.assertNotIn(token, output + err)
@@ -194,6 +195,8 @@ class SavedCredentialTests(ConfigCase):
                     target = [f"rules-1:prefix_rule.{line}"] if expected else []
                     self.assertEqual(flagged, target)
                     self.assertEqual(stepped, target)
+                    if content.startswith("not a rule"):
+                        self.assertIn(f"The approval on line {line} may not apply.", visible)
                     self.assertNotIn("token or password", visible.replace(sentence, "").replace(step.format(line), ""))
 
     def test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command(self):
