@@ -7,7 +7,7 @@ from .claude import (PUSH_COMMAND, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHH
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
-from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
+from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .rules import PEERS, PROCESSES, PUSHES, evaluate
 
 HARNESS = "Claude Code"
@@ -511,7 +511,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
-    hashes = fingerprints()
+    catalog = read_catalog()
+    hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}
@@ -654,7 +655,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if mcp_read:
             sources_read.append(MCP_SOURCE)
     from .report import INCIDENT_STATUS, cited_links
-    links = cited_links(risks, revision, gaps)
+    links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
