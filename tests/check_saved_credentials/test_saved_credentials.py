@@ -159,3 +159,56 @@ class SavedCredentialTests(ConfigCase):
         self.assertIn("rules-1:prefix_rule.1", output)
         self.assertNotIn(WARNING, output)
         self.assertNotIn("secret-free", output.lower())
+
+    def test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them(self):
+        token = "FAKE_V02_TOKEN_BURGW0KWNZ0V"
+        ky = ('prefix_rule(pattern=["/bin/bash", "-lc", "echo ' + token + ' > ~/outside/v02-cx.txt"], '
+              'decision="allow")\n')
+        sentence = ("This approval stores a whole shell command, so any token or password typed in it is in this "
+                    "file in plain text.")
+        step = "If line {} holds a token or password, delete the line and rotate that secret with its provider."
+        for content, line, expected in ((ky, 1, True), (record(["git", "status"]), 1, False),
+                                        ("\n" + record(["git", "status"]) + ky, 3, True),
+                                        ("not a rule\n" + ky, 2, True)):
+            path = self.config(content, "default.rules")
+            for fmt in ("terminal", "markdown", "saved", "json", "sarif"):
+                with self.subTest(line=line, fmt=fmt), patch("stay_safe.save.ROOT", self.root):
+                    flags = [] if fmt == "terminal" else ["--save"] if fmt == "saved" else ["--format", fmt]
+                    status, output, err = self.run_cli(["--rules", str(path), *flags], fmt == "terminal")
+                    self.assertEqual(status, 2 if content.startswith("not a rule") else 0, err)
+                    if fmt == "saved":
+                        output = (self.root / REPORT).read_text(encoding="utf-8")
+                    self.assertNotIn(token, output + err)
+                    self.assertNotIn("FAKE_V02", output + err)
+                    self.assertNotIn("outside/v02-cx", output + err)
+                    if fmt in ("json", "sarif"):
+                        data = json.loads(output)
+                        messages = ([r["explanation"] for r in data["risks"]] if fmt == "json" else
+                                    [r["message"]["text"] for r in data["runs"][0]["results"]])
+                        self.assertEqual(sum(sentence in m for m in messages), 1 if expected else 0)
+                        continue
+                    visible = re.sub(r"<[^>]*>", "", output) if fmt == "saved" else output
+                    blocks = re.split(r"(?m)^(?:### )?Finding \d+$", visible)[1:]
+                    flagged = [re.search(r"rules-1:prefix_rule\.\d+", b).group() for b in blocks if sentence in b]
+                    stepped = [re.search(r"rules-1:prefix_rule\.\d+", b).group() for b in blocks
+                               if step.format(line) in b]
+                    target = [f"rules-1:prefix_rule.{line}"] if expected else []
+                    self.assertEqual(flagged, target)
+                    self.assertEqual(stepped, target)
+                    if content.startswith("not a rule"):
+                        self.assertIn(f"The approval on line {line} may not apply.", visible)
+                    self.assertNotIn("token or password", visible.replace(sentence, "").replace(step.format(line), ""))
+
+    def test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command(self):
+        sentence = "This approval stores a whole shell command"
+        whole = [["bash", "-c", "make"], ["sh", "-c", "make"], ["zsh", "-lc", "make"],
+                 ["/usr/local/bin/zsh", "-c", "make"], ["/bin/sh", "-lc", "make"]]
+        prefixes = [["bash", "-c"], ["bash", "-c", "make", "extra"], ["bash", "-l", "-c"], ["bash", "-ic", "make"],
+                    ["bash", "-x", "make"], ["fish", "-c", "make"], ["/bin/bashful", "-c", "make"],
+                    ["python3", "-c", "print()"], ["env", "bash", "-c"]]
+        credential = [["bash", "-lc", "APP_TOKEN=apricot"]]
+        path = self.config("".join(map(record, whole + prefixes + credential)), "local.rules")
+        risks = inspect([], rules_path=path)["risks"]
+        self.assertEqual([r["entry"] for r in risks if sentence in r["explanation"]],
+                         [f"rules-1:prefix_rule.{line}" for line in range(1, 6)])
+        self.assertEqual([r["entry"] for r in risks if WARNING in r["explanation"]], ["rules-1:prefix_rule.15"])
