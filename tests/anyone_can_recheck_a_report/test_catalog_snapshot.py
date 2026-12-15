@@ -122,7 +122,7 @@ class CatalogSnapshotTests(CatalogCase):
         self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
         return site, site / "stay_safe" / "data", commit
 
-    def test_checkout_and_installed_wheel_keep_links_gaps_and_an_inventory_digest(self):
+    def check_layouts(self, damages):
         site, data, commit = self.install_wheel()
         elsewhere = self.root / "elsewhere"
         elsewhere.mkdir()
@@ -134,12 +134,7 @@ class CatalogSnapshotTests(CatalogCase):
             catalog = folder / "incidents.md"
             numbered = catalog.read_bytes()
             both = {"I2": prefix + NUMBERED, FIRST: prefix + f"incidents/{FIRST}.md"}
-            cases = {"intact": (lambda: None, both, []),
-                     "missing file": (first.unlink, {"I2": both["I2"]}, [CITATION_GAP]),
-                     "not a file": (lambda: (first.unlink(), first.mkdir()), {"I2": both["I2"]}, [CITATION_GAP, UNREADABLE]),
-                     "invalid UTF-8": (lambda: first.write_bytes(b"\xff" + self.body), {"I2": both["I2"]},
-                                       [CITATION_GAP]),
-                     "missing catalog": (catalog.unlink, {FIRST: both[FIRST]}, [CITATION_GAP, CATALOG_UNREADABLE])}
+            cases = damages(first, catalog, both)
             for label, (damage, links, gaps) in cases.items():
                 for agent in AGENTS:
                     with self.subTest(layout=layout, case=label, agent=agent):
@@ -153,5 +148,31 @@ class CatalogSnapshotTests(CatalogCase):
                         self.assertCountEqual(result["inspection_gaps"], gaps)
                         if first.is_dir():
                             first.rmdir()
+                        elif first.exists():
+                            first.chmod(0o644)
                         first.write_bytes(self.body)
                         catalog.write_bytes(numbered)
+
+    def test_checkout_and_installed_wheel_keep_links_gaps_and_an_inventory_digest(self):
+        self.check_layouts(lambda first, catalog, both: {
+            "intact": (lambda: None, both, []),
+            "missing file": (first.unlink, {"I2": both["I2"]}, [CITATION_GAP]),
+            "not a file": (lambda: (first.unlink(), first.mkdir()), {"I2": both["I2"]}, [CITATION_GAP, UNREADABLE]),
+            "invalid UTF-8": (lambda: first.write_bytes(b"\xff" + self.body), {"I2": both["I2"]}, [CITATION_GAP]),
+            "missing catalog": (catalog.unlink, {FIRST: both[FIRST]}, [CITATION_GAP, CATALOG_UNREADABLE])})
+
+    def test_a_separate_incident_file_i_cannot_open_gives_a_gap_in_checkout_and_wheel(self):
+        probe = self.root / "probe.md"
+        probe.write_bytes(self.body)
+        probe.chmod(0)
+        try:
+            with open(probe, "rb"):
+                pass
+        except PermissionError:
+            pass
+        else:
+            self.skipTest("Not run: a file with mode 000 can still be opened here, for example as root.")
+        finally:
+            probe.chmod(0o644)
+        self.check_layouts(lambda first, catalog, both: {
+            "permission denied": (lambda: first.chmod(0), {"I2": both["I2"]}, [CITATION_GAP, UNREADABLE])})
