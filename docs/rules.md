@@ -18,8 +18,7 @@
 ## unsandboxed_reads
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
-- Incidents: [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash), [I75](../incidents.md#i75-zsh-modifier-read-a-env-past-a-deny-rule) ([anthropics/claude-code#116966](https://github.com/anthropics/claude-code/issues/116966): a zsh modifier built a path that got past a `Read` deny rule)
-- Reports: [a DEV test of `.env` reads](https://dev.to/ky_agents/gpt-63-astra-showed-my-test-ssh-key-without-asking-in-ask-for-approval-mode-6-security-na6) (`cat .en?` read a denied `.env` with the sandbox off, and got "Permission denied" with it on)
+- Incidents: [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
 
