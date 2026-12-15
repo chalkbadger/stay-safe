@@ -37,7 +37,8 @@
 [17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts\
 [18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH\
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
-[20](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking
+[20](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking\
+[21](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules
 
 ### Decide what to do next
 
@@ -752,6 +753,19 @@ Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
 - During discovery, a covering rule in my project file clears the warning that my user file's auto mode raises. `test_pushes.py::test_discovery_combines_push_rules_across_files`
 - When a file sets `disableAutoMode` or selects another mode, I don't see it for that file. `test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning`
 - Narrower push rules and pushes written another way leave the warning, and my rule arguments stay private. `test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private`
+
+## [peer_messages_can_run_allow_rules] I see when a message from another of my sessions can run my Bash allow rules without the auto-mode classifier, and how to stop it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/699
+Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run_allow_rules/)
+
+- When auto mode can apply, a narrow Bash allow rule is in effect and `crossSessionInbound` is `accept` or unset, I see in all five output formats that a message from another of my sessions can start a turn that runs my allow-rule commands without the classifier. Every format except SARIF also names the rules, suggests `autoMode.classifyAllShell: true` or `crossSessionInbound: "refuse"`, and says this applies to Claude Code v2.1.224 or later; SARIF links the rule's documentation. `test_peer_messages.py::test_accept_or_unset_warns_in_all_five_formats`
+- `refuse`, `hold`, a value Claude Code doesn't recognize, or `autoMode.classifyAllShell: true` clears the warning. `test_peer_messages.py::test_refuse_hold_unrecognized_or_classify_all_shell_clears_it`
+- During discovery, a `hold`, `refuse` or unrecognized value in my project file clears the warning, and `autoMode.classifyAllShell: true` there doesn't, because Claude Code reads it only from user settings. `test_peer_messages.py::test_discovery_reads_inbound_from_every_file_and_classify_all_shell_only_from_user_settings`
+- When I add `autoMode.classifyAllShell: true` to my user settings, the warning goes away. `test_peer_messages.py::test_my_story_adding_classify_all_shell_to_user_settings_clears_it`
+- Narrow Bash allow rules in my project file count too, and the warning names them by position and file. `test_peer_messages.py::test_project_allow_rules_count_and_are_named_by_file`
+- When my only Bash allow rules are `Bash` or `Bash(*)`, which auto mode drops, or a deny rule blocks all of Bash, I don't see it. `test_peer_messages.py::test_only_broad_bash_allow_rules_or_a_bash_deny_give_no_warning`
+- I see it when auto mode is the built-in mode, and not when a file sets `disableAutoMode` or selects another mode. `test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not`
+- My rule arguments, my other `autoMode` entries and an unrecognized `crossSessionInbound` value stay private. `test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
