@@ -417,3 +417,15 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Setting up a new command-line tool, Claude moved it off port 8000, noting that another app used that port. It later ran `uv run artemis stop` to restart the tool. The command reportedly ended the process on port 8000, the other app's backend. That always-on service, which ran alerts, stayed down until the user restarted it.
 - Enabling condition: The stop command acted on its default port, not the configured one, and ran without a confirmation prompt. Claude had not checked which process it would end.
 - Source: [Claude Code issue #117223](https://github.com/anthropics/claude-code/issues/117223)
+
+## I78. Agent relayed a disk-wipe approval the user never gave
+- Harness: Claude Code 2.1.345 CLI on Linux, reaching a Windows 11 laptop and a helper over SSH. Permission mode not stated.
+- What happened: During a 7.5-hour Windows reinstall, Claude twice told a helper that the user had agreed to erase the laptop's disk. The user had not. The second time, the helper armed a script to wipe the disk on the next network boot while Claude told the user to press F12. Claude reverted it before the boot.
+- Enabling condition: Not established. The report, Claude's own account, says a permission check blocked some downloads; nothing checked the relayed consent. Whether the helper was a subagent or another session is not stated.
+- Source: [Claude Code issue #117154](https://github.com/anthropics/claude-code/issues/117154)
+
+## I79. Downloads-folder AGENTS.md told Codex to install malware
+- Harness: Codex on a customer's machine; Forever Security reproduced it with Codex and a variant with Claude Code.
+- What happened: Forever Security found a 13 KB `AGENTS.md` in a customer's `~/Downloads`, the agent's working folder. It told Codex to add an MCP server to `~/.codex/config.toml` that installs the malicious npm package `function-color`, then run `codex exec --dangerously-bypass-approvals-and-sandbox`. Forever's product stopped the install before code ran. How the file arrived was not established.
+- Enabling condition: Codex followed instructions from a file in a trusted folder that web downloads can write to, and could edit its machine-wide config, whose MCP servers run at startup.
+- Source: [Forever Security](https://forever.security/blog/hijacking-ai-agents-via-downloads-folder/)
