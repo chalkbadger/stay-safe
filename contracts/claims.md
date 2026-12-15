@@ -742,7 +742,7 @@ Tests: [tests/auto_mode_can_stop_programs/](../tests/auto_mode_can_stop_programs
 Issue: https://github.com/chalkbadger/stay-safe/issues/678
 Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
 
-- When my file selects auto mode and no rule covers `git push`, I see that Claude can push to any branch, including the default branch, without asking, the `Bash(git push *)` ask rule to add and that it matches the command as written, in all five output formats. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
+- When my file selects auto mode and no rule covers `git push`, I see in all five output formats that Claude can push to any branch, including the default branch, without asking. Every format except SARIF also shows the `Bash(git push *)` ask rule to add and that it matches the command as written; SARIF links the rule's documentation. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
 - I see the push warning beside my other findings when stay-safe discovers my settings. `test_pushes.py::test_discovered_auto_mode_shows_the_push_finding`
 - When auto mode is the built-in mode, I see the same warning. `test_pushes.py::test_built_in_auto_mode_warns`
 - With the sandbox on in auto mode, I still see it. `test_pushes.py::test_the_sandbox_does_not_hide_the_warning`

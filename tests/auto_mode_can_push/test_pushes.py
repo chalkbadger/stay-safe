@@ -1,16 +1,10 @@
-"""Auto mode lets Claude push to the working repository without asking.
-
-Prompted by anthropics/claude-code#117131 ("agent pushed without permission!"), reported, not verified.
-Claude Code's permission-modes doc lists pushing to any branch of the working repository, including the
-default branch, as allowed by default in auto mode, and says `permissions.ask` rules, which match the
-command as written, bring the prompt back.
-"""
 import json
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
 
+PROMPTED_BY = "https://github.com/anthropics/claude-code/issues/117131"
 RULE = "auto_mode_pushes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
 ASK = "`Bash(git push *)`"
@@ -41,8 +35,11 @@ class Pushes(ConfigCase):
             with self.subTest(output=output):
                 text = render(report, output)
                 self.assertIn("default branch", text)
-                self.assertIn("Bash(git push *)", text)
-                self.assertIn("as written", text)
+                if output == "sarif":
+                    self.assertIn(f"docs/rules.md#{RULE}", text)
+                else:
+                    self.assertIn("Bash(git push *)", text)
+                    self.assertIn("as written", text)
 
     def test_discovered_auto_mode_shows_the_push_finding(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))

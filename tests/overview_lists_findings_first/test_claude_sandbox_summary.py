@@ -26,7 +26,7 @@ class SandboxSummary(ConfigCase):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
                 self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("2 findings,", run.stdout)
+                self.assertIn("3 findings,", run.stdout)
                 opening = run.stdout.split("stay-safe read", 1)[0]
                 self.assertIn("leave the Bash sandbox off", opening)
                 self.assertIn("which files it can change", opening)
