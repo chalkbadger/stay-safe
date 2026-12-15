@@ -87,7 +87,7 @@ class DefaultConfigTests(ConfigCase):
                                   'environment of commands and the ChatGPT Apps connection)\n', section(run.stdout, 'Your setup') + '\n')
                     self.assertIn("only when Codex is signed in with ChatGPT (stay-safe doesn't check sign-in)", run.stdout)
                     self.assertIn('\n- Whether connections work, or what Codex actually allows when it runs: ', run.stdout)
-                    for path in ('harnesses/codex.md', 'stay_safe/rules.py', 'incidents.md#i23-'):
+                    for path in ('harnesses/codex.md', 'incidents.md#i23-'):
                         self.assertIn(prefix + path, run.stdout)
 
     def test_absent_config_opens_with_the_defaults_even_when_saved_approvals_are_read(self):

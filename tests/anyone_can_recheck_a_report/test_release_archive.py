@@ -54,7 +54,6 @@ class ReleaseArchiveTests(GitCase):
         self.assertIn(f"\nMade by stay-safe `{commit[:7]}` (release archive) · report format 3 · ", run.stdout)
         self.assertIn(f"\n[Full scope of this report]({prefix}docs/report.md#full-scope)\n", run.stdout)
         sources = section(run.stdout, "Sources")
-        self.assertIn(f"({prefix}stay_safe/rules.py)", sources)
         self.assertIn(f"({prefix}harnesses/codex.md)", sources)
         for link in report["incident_links"].values():
             self.assertIn(f"]({link})", run.stdout)

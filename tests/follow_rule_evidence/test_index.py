@@ -135,6 +135,7 @@ class RuleIndexTests(ConfigCase):
                 before = copy.deepcopy(report)
                 for format_name in ('markdown', 'html', 'plain'):
                     output = render(report, format_name)
+                    self.assertNotIn('stay_safe/rules.py', output)
                     for risk in report['risks']:
                         rule = risk['rule']
                         url = f'{REPO}/blob/{revision}/docs/rules.md#{rule}'
