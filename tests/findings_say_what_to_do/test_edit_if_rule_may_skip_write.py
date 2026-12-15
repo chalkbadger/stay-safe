@@ -50,6 +50,7 @@ class EditIfRuleMaySkipWrite(ConfigCase):
                  ("Write if", {"matcher": "Write|Edit", "hooks": [{**GUARD, "if": "Write(//work/canary/**)"}]},
                   "PreToolUse"),
                  ("regex matcher", {"matcher": "Wr.*", "hooks": [GUARD]}, "PreToolUse"),
+                 ("regex matcher with a Write piece", {"matcher": "Write|Edit.*", "hooks": [GUARD]}, "PreToolUse"),
                  ("PostToolUse", {"matcher": "Write|Edit", "hooks": [GUARD]}, "PostToolUse")]
         for name, group, event in cases:
             with self.subTest(name):
