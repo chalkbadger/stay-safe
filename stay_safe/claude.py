@@ -732,7 +732,7 @@ class SettingsReader(Reader):
                 self.gap(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
                 continue
             has_rule = unchecked = False
-            covered = set()
+            covered, unchecked_covered = set(), set()
             for position, item in enumerate(value, 1):
                 if not isinstance(item, str):
                     self.gap(f"Rule {position} in permissions.{key} must be written as text.")
@@ -743,9 +743,8 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
-                    if tool == "Bash":
-                        covered.update(covered_commands(found[2]))
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
+                        covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
                         self.add(["permissions", "deny", str(position)], "deny rule",
                                  [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
@@ -759,14 +758,16 @@ class SettingsReader(Reader):
                                  "WebFetch specifier. Its value was withheld.")
                         continue
                     unchecked = True
+                    if tool == "Bash":
+                        unchecked_covered.update(covered_commands(found[2]))
                     if key == "deny" and tool in ("Bash", "WebFetch"):
                         self.scoped_denies.setdefault(tool, []).append(position)
             if has_rule:
                 self.competing_kinds.append(key)
-            self.covered_commands.update(covered)
+            self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
                 kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)))
-                         if covered.intersection(commands)]
+                         if unchecked_covered.intersection(commands)]
                 detail = (f"stay-safe recognized rules for {' and '.join(kinds)} but did not check which other "
                           "commands match." if kinds else "Their matches were not checked.")
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")

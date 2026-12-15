@@ -5,6 +5,7 @@ from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
 
 PROMPTED_BY = "https://github.com/anthropics/claude-code/issues/117131"
+OUR_REPLY = "https://github.com/anthropics/claude-code/issues/117131#issuecomment-7751988145"
 RULE = "auto_mode_pushes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
 ASK = "`Bash(git push *)`"
@@ -27,7 +28,8 @@ class Pushes(ConfigCase):
         self.assertEqual(risk["incidents"], ["I67"])
 
     def test_selected_auto_mode_warns_in_all_five_formats(self):
-        report = self.selected(AUTO)
+        report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)"]}})
+        self.assertNotIn("unsandboxed_processes", [risk["rule"] for risk in report["risks"]])
         risk, = self.pushes(report)
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         self.assert_warning(risk)
@@ -39,7 +41,7 @@ class Pushes(ConfigCase):
                     self.assertIn(f"docs/rules.md#{RULE}", text)
                 else:
                     self.assertIn("Bash(git push *)", text)
-                    self.assertIn("as written", text)
+                    self.assertIn("match the command as written, so a push written another way", text)
 
     def test_discovered_auto_mode_shows_the_push_finding(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
@@ -59,6 +61,13 @@ class Pushes(ConfigCase):
         risk, = self.pushes(self.selected({}))
         self.assert_warning(risk)
         self.assertEqual(risk["entry"], "settings-1:sandbox.enabled")
+        for settings in ({"sandbox": "x"}, {"sandbox": {"enabled": "yes"}}):
+            with self.subTest(settings=settings):
+                report = self.selected(settings)
+                risk, = self.pushes(report)
+                self.assert_warning(risk)
+                self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+                self.assertIn("default branch", render(report, "markdown"))
 
     def test_the_sandbox_does_not_hide_the_warning(self):
         for settings in ({**AUTO, **STRICT}, STRICT):
@@ -97,7 +106,7 @@ class Pushes(ConfigCase):
     def test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private(self):
         report = self.selected({"permissions": {
             "defaultMode": "auto", "ask": ["Bash(git push private-remote main)", "Bash(git -C private-dir push *)"],
-            "deny": ["Bash(gitx *)", "Bash(git pushx *)"]}})
+            "deny": ["Bash(gitx *)", "Bash(git pushx *)", "Bash(git pu *)", "Bash(gi:*)"]}})
         risk, = self.pushes(report)
         self.assert_warning(risk)
         for output in ("markdown", "plain", "html", "json", "sarif"):
