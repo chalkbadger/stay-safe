@@ -3,12 +3,12 @@ import re
 from pathlib import Path
 
 from .claude import (DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
-                     CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
+                     PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link
-from .rules import evaluate
+from .rules import PROCESSES, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -58,7 +58,8 @@ SCOPE = [
     "with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured, and which deny rules block a whole tool. It did not check what other rules match.",
+    "are configured and which deny rules block a whole tool. For commands that stop programs, stay-safe "
+    "recognizes rules for all of Bash and specific command prefixes. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, and a pre-tool hook "
     "command's ending `|| true`, `|| :` or `; exit 0`.",
@@ -137,6 +138,7 @@ TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, o
          "whose trust extends to this folder, without asking you to trust this folder.")
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 WHY = {
+    PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
                                 "run code you didn't want.",
     "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
@@ -559,15 +561,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
-    risks += read_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread)
+    risks += unsandboxed_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules)
     if not discovered:
-        risks += selected_default_read_risks(by_id, gaps)
+        risks += selected_default_risks(by_id, gaps, competing_rules)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
-        if risk["rule"] == READS:
+        if risk["rule"] in (READS, PROCESSES.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -1072,7 +1074,7 @@ def deny_headline(risk):
 def competing_rule_note(source, competing_rules, discovered, blocked, blocker=None):
     effects = {"deny": "block this action", "ask": "require approval"}
     notes = []
-    for other, (file_scope, kinds) in competing_rules.items():
+    for other, (file_scope, kinds, _) in competing_rules.items():
         if other == source:
             if blocked:
                 continue
@@ -1130,7 +1132,21 @@ def unsandboxed(sources, entries, gaps):
     return "older retry" if "true" in retries[last + 1:] else None
 
 
-def selected_default_read_risks(entries, gaps):
+def process_risks(entry, sources, competing_rules):
+    covered = set()
+    for source in sources:
+        if source in competing_rules:
+            covered.update(competing_rules[source][2])
+    edits = [f"`Bash({name} *)`" for name in PROCESS_COMMANDS if name not in covered]
+    if not edits:
+        return []
+    advice = (f"Add {series(edits, ' and ')} to `permissions.deny`. Bash rules match the command as written. "
+              "They can't see commands inside a script or prevent a program from stopping other processes itself.")
+    return [{"rule": PROCESSES.id, "entry": entry, "incidents": list(PROCESSES.incidents),
+             "explanation": PROCESSES.explanation, "advice": advice}]
+
+
+def selected_default_risks(entries, gaps, competing_rules):
     risks = []
     for index, gap in enumerate(gaps):
         source, _, message = gap.partition(": ")
@@ -1141,27 +1157,32 @@ def selected_default_read_risks(entries, gaps):
         if state is None:
             continue
         gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
-        risks.append({"rule": READS, "entry": f"{source}:sandbox.enabled", "incidents": ["I59"],
+        entry = f"{source}:sandbox.enabled"
+        risks.append({"rule": READS, "entry": entry, "incidents": ["I59"],
                       "explanation": SELECTED_READ_TITLES[state], "advice": READ_WHAT, "check": SELECTED_READ_CHECK})
+        risks += process_risks(entry, (source,), competing_rules)
     return risks
 
 
-def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread):
+def unsandboxed_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
             source not in sources_read and not (fresh and source == user) for source in discovered_files)):
         return []
-    auto_unknown = any(gap.endswith(": " + DISABLE_AUTO_GAP) for gap in gaps)
+    disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
+    if disabled and discovered_files:
+        disabled.update(discovered_files)
     mode_entries = [entry for entry in entries.values() if entry["name"] == "permissions.defaultMode"]
     modes = [entry for entry in mode_entries
-             if entry["observations"][0] in ("bypassPermissions",) + (() if auto_unknown else ("auto",))
-             and scopes.get(entry["source"]) != "project"]
+             if scopes.get(entry["source"]) != "project" and
+             (entry["observations"][0] == "bypassPermissions" or
+              entry["observations"][0] == "auto" and entry["source"] not in disabled)]
     project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
     project = project_modes[0] if project_modes else None
     user_mode = len(project_modes) < len(mode_entries)
     built_in = None
-    if (user and not auto_unknown and project != "bypassPermissions" and (project == "auto" or not user_mode)
+    if (user and not disabled and project != "bypassPermissions" and (project == "auto" or not user_mode)
             and not any(gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.")
                         for gap in gaps)):
         anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")
@@ -1169,7 +1190,8 @@ def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_un
         built_in = None if project in (None, "auto") else "VS Code"
     risks = []
     for entry in modes:
-        state = unsandboxed(list(discovered_files) if discovered_files else [entry["source"]], entries, gaps)
+        sources = list(discovered_files) if discovered_files else [entry["source"]]
+        state = unsandboxed(sources, entries, gaps)
         if state:
             mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else built_in
             notes = []
@@ -1191,6 +1213,8 @@ def read_risks(entries, gaps, discovered_files, sources_read, scopes, project_un
             if any(notes):
                 risk["check"] = " ".join(filter(None, notes))
             risks.append(risk)
+            if mode != "bypassPermissions":
+                risks += process_risks(entry["id"], sources, competing_rules)
     return risks
 
 
@@ -1421,6 +1445,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                     "fileSuggestion": "Removing it gives up the custom file suggestions this command supplies.",
                     "statusLine": "Removing it gives up the status display this command supplies."}[name]
             return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
+    elif rule == PROCESSES.id:
+        change = f"*Change it:* Edit `permissions.deny` in {path}. Keep any existing entries."
+        check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
     elif rule == READS:
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
