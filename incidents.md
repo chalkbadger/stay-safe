@@ -413,3 +413,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
 - Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
 - Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
+
+## I77. Agent drove a coworker's browser on another PC
+- Harness: Claude Code 2.1.347 with Claude in Chrome (`--chrome`), Linux. Permission mode not stated.
+- What happened: Two developers shared one Claude account. The reporter's own browser was not linked, so a coworker's signed-in Chrome on another PC was the only connected browser. Claude used it with no prompt, opened the Google Cloud console and created a service-account key, which downloaded to the coworker's disk.
+- Enabling condition: Claude Code uses the only connected browser without asking, and that browser reported `isLocal: true` because only the operating system matched. Neither person was asked.
+- Source: [Claude Code issue #117478](https://github.com/anthropics/claude-code/issues/117478)
