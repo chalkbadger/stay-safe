@@ -10,7 +10,7 @@ from tests.test_incident_diff import ENTRY, LAST
 
 
 def unused_ids():
-    for suffix in range(16 ** 6):
+    for suffix in range(0xf00000, 0x1000000):
         identifier = f"loss-{suffix:06x}"
         if not (ROOT / "incidents" / (identifier + ".md")).exists():
             yield identifier
@@ -82,6 +82,34 @@ class IncidentTests(GitCase):
                 self.assertIn(error, result.stderr)
                 self.assertIn(FIRST, result.stderr)
 
+    def test_valid_addition_does_not_hide_a_placeholder_or_unrelated_file(self):
+        self.git(self.repo, "switch", "-c", "batch")
+        self.add(FIRST)
+        for name in ("incidents/loss-tbd.md", "incidents/notes.md", "notes.md"):
+            with self.subTest(name=name):
+                extra = self.repo / name
+                extra.write_text(entry(extra.stem))
+                self.commit()
+                result = self.guard("main")
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                self.assertIn(name, result.stderr)
+                extra.unlink()
+
+    def test_published_field_accepts_a_body_extension_but_keeps_its_label(self):
+        path = self.add(FIRST)
+        self.commit()
+        original = self.git(self.repo, "rev-parse", "HEAD")
+        path.write_text(entry(FIRST).replace("the user asked", "the user first asked"))
+        self.commit()
+        result = self.guard(original)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path.write_text(entry(FIRST).replace("What happened:", "What actually happened:"))
+        self.commit()
+        result = self.guard(original)
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn(FIRST, result.stderr)
+        self.assertIn("What happened:", result.stderr)
+
     def test_existing_file_accepts_an_extra_source_but_rejects_replacement_and_removal(self):
         path = self.add(FIRST)
         self.commit()
@@ -113,6 +141,35 @@ class IncidentTests(GitCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("4 new entries, limit 3", result.stderr)
 
+    def build_package(self, folder, *options):
+        built = subprocess.run([sys.executable, "-m", "build", "--no-isolation", *options], cwd=self.repo,
+                               text=True, capture_output=True, timeout=90)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        installed = self.root / folder
+        with zipfile.ZipFile(next((self.repo / "dist").glob("*.whl"))) as wheel:
+            wheel.extractall(installed)
+        return installed
+
+    def test_rebuilt_wheel_matches_the_current_checkout(self):
+        path = self.add(FIRST)
+        self.commit()
+        relative = "stay_safe/data/incidents/" + path.name
+        first = self.build_package("first", "--wheel")
+        self.assertEqual((first / relative).read_text(), entry(FIRST))
+        self.git(self.repo, "switch", "--detach", "HEAD^")
+        self.assertEqual(self.git(self.repo, "status", "--porcelain"), "")
+        rebuilt = self.build_package("rebuilt", "--wheel")
+        config = self.config('approval_policy="never"\nsandbox_mode="read-only"')
+        reports = []
+        for root in (self.repo, rebuilt):
+            result = self.run_cli(root, config)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            provenance = json.loads(result.stdout)["provenance"]
+            self.assertEqual(provenance["source_revision"], self.git(self.repo, "rev-parse", "HEAD"))
+            reports.append(provenance["tool_revision"])
+        self.assertEqual(reports[0], reports[1])
+        self.assertFalse((rebuilt / relative).exists())
+
     def test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence(self):
         path = self.add(FIRST)
         rules = self.repo / "stay_safe/rules.py"
@@ -120,21 +177,16 @@ class IncidentTests(GitCase):
         self.commit()
         revision = self.git(self.repo, "rev-parse", "HEAD")
         prefix = "https://github.com/chalkbadger/stay-safe/blob/" + revision + "/"
-        built = subprocess.run([sys.executable, "-m", "build", "--no-isolation"], cwd=self.repo,
-                               text=True, capture_output=True, timeout=90)
-        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-        installed = self.root / "installed"
-        with zipfile.ZipFile(next((self.repo / "dist").glob("*.whl"))) as wheel:
-            wheel.extractall(installed)
+        installed = self.build_package("installed")
         codex = self.config('approval_policy="never"\nsandbox_mode="read-only"')
         claude = self.config('{"permissions":{"defaultMode":"bypassPermissions"}}', "settings.json")
 
-        def report(agent, config, status):
+        def report(agent, config, status, fmt="json"):
             result = subprocess.run([sys.executable, "-B", "-S", "-m", "stay_safe", "--agent", agent,
-                                     "--config", config, "--format", "json"], cwd=root,
+                                     "--config", config, "--format", fmt], cwd=root,
                                     text=True, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, status, result.stderr)
-            return json.loads(result.stdout)
+            return json.loads(result.stdout) if fmt == "json" else result.stdout
 
         agents = (("codex", codex), ("claude", claude))
         hashes = []
@@ -143,6 +195,10 @@ class IncidentTests(GitCase):
                 data = report(agent, config, 0)
                 self.assertEqual(data["incident_links"][FIRST], prefix + f"incidents/{FIRST}.md")
                 self.assertEqual(data["incident_links"]["I2"], prefix + "incidents.md#i2-home-directory-added-to-a-delete-command")
+                markdown = report(agent, config, 0, "markdown")
+                links = [line for line in markdown.splitlines() if line.startswith("*How it has gone wrong:*")]
+                self.assertTrue(any(f"[{FIRST}]({data['incident_links'][FIRST]})" in line
+                                    and f"[I2]({data['incident_links']['I2']})" in line for line in links), links)
                 hashes.append(data["provenance"]["tool_revision"])
             file.write_text(entry(FIRST).replace("a folder", "two folders"))
             for agent, config in agents:
