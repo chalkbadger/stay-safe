@@ -36,7 +36,8 @@
 [16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds\
 [17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts\
 [18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH\
-[19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs
+[19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
+[20](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking
 
 ### Decide what to do next
 
@@ -736,6 +737,19 @@ Tests: [tests/auto_mode_can_stop_programs/](../tests/auto_mode_can_stop_programs
 - I see `disableAutoMode` under Not checked for the file that sets it. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
 - I still see the credential-read warning for the other snapshot when one file sets `disableAutoMode`. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
 - My narrower rules leave the warning in all five output formats without revealing my command arguments. `test_processes.py::test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits`
+
+## [auto_mode_can_push] I see when auto mode lets Claude Code push to my repository without asking, and which ask rule brings the prompt back.
+Issue: https://github.com/chalkbadger/stay-safe/issues/678
+Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
+
+- When my file selects auto mode and no rule covers `git push`, I see that Claude can push to any branch, including the default branch, without asking, the `Bash(git push *)` ask rule to add and that it matches the command as written, in all five output formats. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
+- I see the push warning beside my other findings when stay-safe discovers my settings. `test_pushes.py::test_discovered_auto_mode_shows_the_push_finding`
+- When auto mode is the built-in mode, I see the same warning. `test_pushes.py::test_built_in_auto_mode_warns`
+- With the sandbox on in auto mode, I still see it. `test_pushes.py::test_the_sandbox_does_not_hide_the_warning`
+- When an ask or deny rule covers all of Bash, `git` or `git push`, I don't see it. `test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning`
+- During discovery, a covering rule in my project file clears the warning that my user file's auto mode raises. `test_pushes.py::test_discovery_combines_push_rules_across_files`
+- When a file sets `disableAutoMode` or selects another mode, I don't see it for that file. `test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning`
+- Narrower push rules and pushes written another way leave the warning, and my rule arguments stay private. `test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
