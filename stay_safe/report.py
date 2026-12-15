@@ -1525,15 +1525,14 @@ def markdown(report, files=None):
         lines += ["stay-safe found no settings to list.", ""]
     lines.pop()
     lines += ["", "## Sources", ""]
-    sources = sorted({(risk["rule_source"], risk["interpretation_source"]) for risk in risks}, key=str)
+    sources = sorted({risk["interpretation_source"] for risk in risks}, key=str)
     if not risks:
         lines.append("No findings, so there are no rule sources to link.")
-    elif any(rules is None for rules, _ in sources):
+    elif None in sources:
         lines.append("Source links are left out because stay-safe couldn't tell which commit it's running from.")
-    for rules, meanings in sources:
-        if rules is not None:
-            lines += [f"- [How each finding's rule is defined]({rules}) (`stay_safe/rules.py`)",
-                      f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)"]
+    for meanings in sources:
+        if meanings is not None:
+            lines.append(f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)")
     revision = report["provenance"]["source_revision"]
     lines += ["", "## What this report can't see", "",
               "- Settings you choose in the app or with command-line flags can override your config. "
