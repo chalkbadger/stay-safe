@@ -22,7 +22,7 @@ TABLES_GAP = ("Legacy profile tables do not select a profile. If this is the bas
 ROOT = Path(__file__).resolve().parents[1]
 _TEST_HOME = tempfile.TemporaryDirectory()
 os.environ["HOME"] = _TEST_HOME.name
-for variable in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CODEX_HOME"):
+for variable in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", "CLAUDE_CODE_REMOTE", "CODEX_HOME"):
     os.environ.pop(variable, None)
 REPORT = "stay-safe-report.html"
 COPY_REVISION = "0123456789abcdef0123456789abcdef01234567"

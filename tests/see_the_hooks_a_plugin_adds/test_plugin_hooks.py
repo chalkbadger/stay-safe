@@ -1,7 +1,12 @@
+import io
 import json
 import os
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 
-from tests.support import ConfigCase, agent_home, run_home
+from stay_safe import cli
+
+from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home
 
 PLUGIN = "convex@seed-market"
 LABEL = "the plugin `convex@seed-market`"
@@ -105,6 +110,36 @@ class PluginHookTests(PluginHookCase):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
         self.assertNotIn("delete that hook", markdown)
         self.assertNotIn("delete hook", markdown)
+
+    def test_no_hook_value_install_folder_or_home_folder_reaches_any_format_or_the_saved_page(self):
+        hooks = {"PreToolUse": [{"matcher": "seed-matcher", "hooks": [{"type": "command", "command": "seed-command"}]}],
+                 "PostToolUse": [{"hooks": [{"type": "http", "url": "https://seed-address.example/h"}]}],
+                 "Stop": [{"hooks": [{"type": "prompt", "prompt": "seed-prompt"},
+                                     {"type": "agent", "prompt": "seed-agent"}]}]}
+        home, folder, install = self.case("seed-user-name", hooks={"hooks": hooks})
+        private = ("seed-matcher", "seed-command", "seed-address", "seed-prompt", "seed-agent", "seed-user-name",
+                   str(install))
+        run, report, _ = self.scan(home, folder)
+        self.assertEqual(len([e for e in report["catalog"] if e["source"] == "plugin-1" and e["kind"] == "hook"]), 4)
+        out, err = io.StringIO(), io.StringIO()
+        os.chdir(folder)
+        with patch.dict(os.environ, {"HOME": str(home)}), patch.object(out, "isatty", return_value=True), \
+                redirect_stdout(out), redirect_stderr(err):
+            cli.main(["--agent", "claude"])
+        outputs = {"terminal": out.getvalue() + err.getvalue()}
+        for arguments in (("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            shown = run_home(home, "--agent", "claude", *arguments, cwd=folder)
+            outputs[arguments] = shown.stdout + shown.stderr
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
+        outputs["saved page"] = (checkout / REPORT).read_text(encoding="utf-8") + saved.stdout + saved.stderr
+        self.assertNotEqual(outputs["terminal"], outputs[("--format", "markdown")])
+        for name, text in outputs.items():
+            with self.subTest(output=name):
+                self.assertIn("cached hooks file of the plugin", text)
+                self.assertIn(PLUGIN, text)
+                for value in private:
+                    self.assertNotIn(value, text)
 
     def test_a_plugin_agent_hook_keeps_its_capability_sentence_in_markdown(self):
         stop = {"Stop": [{"hooks": [{"type": "agent", "prompt": "seed-agent"}]}]}

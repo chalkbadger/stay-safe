@@ -626,6 +626,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 
 - When I put the same hooks in a plugin and in my user settings, I see the same entries, and each finding has the same rule, setting and evidence. `test_plugin_hooks.py::test_each_hook_kind_gives_the_same_entries_and_findings_as_in_user_settings`
 - When I turn on a plugin with a command hook, I see a finding that names the cached hooks file and not the command. `test_plugin_hooks.py::test_a_plugin_command_hook_is_a_finding_that_names_the_cached_file_and_withholds_the_command`
+- When I turn on a plugin whose hooks file has a command, a matcher, a web address and prompts, I see its cached hooks file named in the terminal report, Markdown, JSON, SARIF and the saved page, and none of those values, its install folder or my home folder, which holds my user name. `test_plugin_hooks.py::test_no_hook_value_install_folder_or_home_folder_reaches_any_format_or_the_saved_page`
 - When I turn on a plugin with no hooks file, I see no finding and no gap for it. `test_plugin_hooks.py::test_a_missing_hooks_file_gives_no_finding_and_no_gap`
 - When I turn on a plugin whose hooks file is invalid, too large or has no `hooks` key, I see one gap that says so. `test_plugin_hooks.py::test_each_unusable_hooks_file_gives_one_gap`
 - When I turn on a plugin whose hooks file or folder is a symbolic link, I see one gap and stay-safe reads nothing through the link. `test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read`
