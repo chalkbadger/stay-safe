@@ -15,7 +15,7 @@ SOURCE_FILES = (
     "stay_safe/codex_rules.py", "stay_safe/incidents.py", "stay_safe/provenance.py", "stay_safe/report.py", "stay_safe/rules.py",
     "stay_safe/git_local_status.py", "stay_safe/git_objects.py", "stay_safe/repo_locations.py", "stay_safe/save.py", "stay_safe/toml.py",
     "stay_safe/_tomli/__init__.py", "stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py",
-    "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md",
+    "harnesses/codex.md", "harnesses/claude-code.md",
 )
 RELEASE_FILE = "stay_safe/release.txt"
 GAP = "Revision unknown; checkout source links are withheld."
@@ -96,8 +96,6 @@ def fingerprints(root=ROOT, catalog=None):
     files = (read_catalog(root) if catalog is None else catalog).files()
     hashes = {}
     for name in SOURCE_FILES:
-        if name in files:
-            continue
         try:
             hashes[name] = hashlib.sha256(resource(name, root).read_bytes()).hexdigest()
         except OSError:

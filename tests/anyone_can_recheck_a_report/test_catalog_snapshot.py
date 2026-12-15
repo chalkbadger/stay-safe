@@ -139,19 +139,21 @@ class CatalogSnapshotTests(CatalogCase):
                 for agent in AGENTS:
                     with self.subTest(layout=layout, case=label, agent=agent):
                         damage()
-                        digest = inventory_digest(code, folder)
-                        result, = self.drive(agent, folder, [{}], cwd=cwd, pythonpath=pythonpath)
+                        try:
+                            digest = inventory_digest(code, folder)
+                            result, = self.drive(agent, folder, [{}], cwd=cwd, pythonpath=pythonpath)
+                        finally:
+                            if first.is_dir():
+                                first.rmdir()
+                            elif first.exists():
+                                first.chmod(0o644)
+                            first.write_bytes(self.body)
+                            catalog.write_bytes(numbered)
                         self.assertEqual(result["source_revision"], revision)
                         self.assertEqual(result["tool_revision"], digest)
                         self.assertEqual({i: result["incident_links"][i] for i in ("I2", FIRST)
                                           if i in result["incident_links"]}, links)
                         self.assertCountEqual(result["inspection_gaps"], gaps)
-                        if first.is_dir():
-                            first.rmdir()
-                        elif first.exists():
-                            first.chmod(0o644)
-                        first.write_bytes(self.body)
-                        catalog.write_bytes(numbered)
 
     def test_checkout_and_installed_wheel_keep_links_gaps_and_an_inventory_digest(self):
         self.check_layouts(lambda first, catalog, both: {
