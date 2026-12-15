@@ -405,3 +405,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: In a test with a dummy file, a `Read(//**/.env)` deny rule blocked `cat <dir>/.env` and `s=<dir>; cat $s/.env`. The command `s=<dir>/x; cat $s:h/.env` ran and printed the file: zsh's `:h` modifier drops the last path component. A PreToolUse hook allowed read-only commands in that test.
 - Enabling condition: Claude Code did not read the zsh modifier as a path, so the deny rule never matched. Whether it would have prompted without the allowing hook was not tested.
 - Source: [Claude Code issue #116966](https://github.com/anthropics/claude-code/issues/116966)
+
+## I76. Stopping a test run closed a desktop session
+- Harness: Claude Code in VS Code, Ubuntu Linux, auto mode.
+- What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
+- Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
+- Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
