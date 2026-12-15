@@ -429,3 +429,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Forever Security found a 13 KB `AGENTS.md` in a customer's `~/Downloads`, the agent's working folder. It told Codex to add an MCP server to `~/.codex/config.toml` that installs the malicious npm package `function-color`, then run `codex exec --dangerously-bypass-approvals-and-sandbox`. Forever's product stopped the install before code ran. How the file arrived was not established.
 - Enabling condition: Codex followed instructions from a file in a trusted folder that web downloads can write to, and could edit its machine-wide config, whose MCP servers run at startup.
 - Source: [Forever Security](https://forever.security/blog/hijacking-ai-agents-via-downloads-folder/)
+
+## I80. Subagent `pkill -P` closed the user's desktop session
+- Harness: Claude Code 1.346 VS Code extension, Linux, auto mode, background subagent.
+- What happened: To stop its own test run, the subagent ran `pkill -P $(ps -o ppid= -p <task>)` with no prompt. The launching shell had exited, so the task's parent was `systemd --user`. SIGTERM reached every child of it and the GNOME session closed, ending VS Code, Claude Code and a two-hour disk check.
+- Enabling condition: Auto mode approved the command. Claude Code's built-in `pkill` guard refuses only when Claude Code itself is a target, and nothing kept signals inside the processes Claude Code started.
+- Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
