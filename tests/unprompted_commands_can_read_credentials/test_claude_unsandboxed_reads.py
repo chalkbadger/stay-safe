@@ -8,6 +8,9 @@ AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "setting
 BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled")]
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
 FULL = {"enabled": True, "allowUnsandboxedCommands": False}
+SHELL_PATHS = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
+               "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files "
+               "itself, such as a local web server. The sandbox applies these rules to the files commands open.")
 
 
 class UnsandboxedReads(ConfigCase):
@@ -50,12 +53,22 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("2 findings,", run.stdout)
         block = self.finding(run)
-        for words in ("can read any file your account can", "`~/.ssh`", "`.env` files", "`cat`",
+        for words in ("can read any file your account can", "`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                       "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):
             self.assertIn(words, block)
+        self.assertNotIn("commands such as `cat` that name a file", block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
         self.assertEqual(self.risks(AUTO), AUTO_RISKS)
+        headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. The Bash sandbox "
+                    "is off, so these commands and the programs they start can read any file your account can, "
+                    "including `~/.ssh`, `~/.aws` and `.env` files.")
+        report = json.loads(self.scan(AUTO, None, "--format", "json").stdout)
+        self.assertEqual([risk["explanation"] for risk in report["risks"] if risk["rule"] == RULE],
+                         [f"{headline} {SHELL_PATHS}"])
+        results = json.loads(self.scan(AUTO, None, "--format", "sarif").stdout)["runs"][0]["results"]
+        self.assertEqual([result["message"]["text"] for result in results if result["ruleId"] == RULE],
+                         [f"{headline} {SHELL_PATHS}"])
 
     def test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding(self):
         on = {**AUTO, "sandbox": {"enabled": True}}
@@ -241,7 +254,7 @@ class UnsandboxedReads(ConfigCase):
                     self.assertNotIn("private-test.env", run.stdout)
                     if output == "markdown":
                         block = self.finding(run)
-                        self.assertIn(f"**{headline}**", block)
+                        self.assertIn(f"**{headline}** {SHELL_PATHS}", block)
                         self.assertIn(f"setting `{entry}`", block)
                         notes = section(run.stdout, "Claude Code not checked").split("\n---\n")
                         note, = (note for note in notes if unknown_mode in note)
@@ -251,14 +264,14 @@ class UnsandboxedReads(ConfigCase):
                         report = json.loads(run.stdout)
                         self.assertEqual([(risk["rule"], risk["entry"], risk["explanation"])
                                           for risk in report["risks"]],
-                                         [(RULE, entry, headline), (PROCESSES, entry, process)])
+                                         [(RULE, entry, f"{headline} {SHELL_PATHS}"), (PROCESSES, entry, process)])
                         gaps = report["inspection_gaps"]
                     else:
                         report = json.loads(run.stdout)["runs"][0]
                         self.assertEqual([(risk["ruleId"], risk["message"]["text"],
                                            risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
                                           for risk in report["results"]],
-                                         [(RULE, headline, entry), (PROCESSES, process, entry)])
+                                         [(RULE, f"{headline} {SHELL_PATHS}", entry), (PROCESSES, process, entry)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices]
                     self.assertEqual([gap.split(": ", 1)[0] for gap in gaps if unknown_mode in gap], [source])

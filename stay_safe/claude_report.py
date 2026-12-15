@@ -179,8 +179,9 @@ SELECTED_READ_CHECK = ("Check which permission mode your session starts in and w
                        "Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
                        "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
                        "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
-READ_WHY = ("`Read` deny rules stop Claude's file tools and commands such as `cat` that name a file, but not a program "
-            "that opens files itself, such as a local web server.")
+READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
+            "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
+            "such as a local web server. The sandbox applies these rules to the files commands open.")
 READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
              "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
              "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
@@ -1164,7 +1165,7 @@ def selected_default_risks(entries, gaps, competing_rules):
         gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
         entry = f"{source}:sandbox.enabled"
         risks.append({"rule": READS, "entry": entry, "incidents": ["I59"],
-                      "explanation": SELECTED_READ_TITLES[state], "advice": READ_WHAT, "check": SELECTED_READ_CHECK})
+                      "explanation": f"{SELECTED_READ_TITLES[state]} {READ_WHY}", "advice": READ_WHAT, "check": SELECTED_READ_CHECK})
         risks += process_risks(entry, (source,), competing_rules)
     return risks
 
@@ -1214,7 +1215,8 @@ def unsandboxed_risks(entries, gaps, discovered_files, sources_read, scopes, pro
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
             risk = {"rule": READS, "entry": entry["id"], "incidents": ["I59"],
-                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]}", "advice": READ_WHAT}
+                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {READ_WHY}",
+                    "advice": READ_WHAT}
             if any(notes):
                 risk["check"] = " ".join(filter(None, notes))
             risks.append(risk)
@@ -1350,7 +1352,7 @@ def hook_advice(rule, details, path):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
-    title = risk["explanation"]
+    title = risk["explanation"].removesuffix(" " + READ_WHY)
     lead = f"**{title}**"
     what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
     why = READ_WHY if rule == READS else WHY.get((rule, scope(risk)), WHY[rule])
