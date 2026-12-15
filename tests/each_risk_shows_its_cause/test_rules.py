@@ -35,6 +35,9 @@ class RuleTests(ConfigCase):
         text = (ROOT / "incidents.md").read_text()
         self.assertIn("Each entry is **reported, not verified**", text)
         entries = {}
+        for path in (ROOT / "incidents").glob("*.md"):
+            if path.name != "README.md":
+                text += "\n" + path.read_text(encoding="utf-8")
         for block in text.split("\n## ")[1:]:
             heading, body = block.split("\n", 1)
             identifier = heading.split(".", 1)[0]

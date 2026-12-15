@@ -2,6 +2,8 @@
 
 Real-world reports of coding agents doing destructive or risky things. Risk rules cite these entries by ID. Each entry is **reported, not verified**: most sources are articles or forum posts that quote the original report.
 
+[Browse new incidents by topic](incidents/) · [How to add an incident](incidents/README.md#add-an-incident)
+
 ## I1. Home directory deleted by `rm -rf`
 - Harness: Claude Code
 - What happened: The user asked Claude Code to clean up packages. Their post quotes the agent's explanation: `rm -rf tests/ patches/ plan/ ~/` deleted the home directory, including the Keychain.

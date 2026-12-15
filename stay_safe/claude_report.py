@@ -650,14 +650,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
             sources_read.append(MCP_SOURCE)
-    from .report import INCIDENT_STATUS, incident_links
-    try:
-        links = incident_links(revision=revision)
-    except (OSError, UnicodeError):
-        links = {}
-    cited = sorted({i for risk in risks for i in risk["incidents"]}, key=lambda i: int(i[1:]))
-    if any(identifier not in links for identifier in cited):
-        gaps.append("Committed incident citations are incomplete; source links are unavailable.")
+    from .report import INCIDENT_STATUS, cited_links
+    links = cited_links(risks, revision, gaps)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
@@ -674,7 +668,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
-            "incident_links": {i: links[i] for i in cited if links.get(i)}, "inspection_gaps": gaps}
+            "incident_links": links, "inspection_gaps": gaps}
 
 
 def heading_id(heading):

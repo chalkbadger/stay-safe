@@ -14,7 +14,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
-from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link, resource
+from .provenance import GAP, REPOSITORY, fingerprints, identify, incident_files, source_link, resource
 
 INCIDENTS = resource("incidents.md")
 ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
@@ -27,13 +27,39 @@ APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `
 
 def incident_links(path=INCIDENTS, revision=None):
     links = {}
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        text = ""
     for heading in re.findall(r"^## (I\d+\. .+)$", text, re.MULTILINE):
         identifier = heading.split(".", 1)[0]
         anchor = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
         base = source_link(revision, "incidents.md")
         links[identifier] = base + "#" + anchor if base else None
+    try:
+        for name, data in incident_files(path.parent / "incidents"):
+            if data is None:
+                continue
+            identifier = name.removesuffix(".md")
+            try:
+                lines = data.decode("utf-8").strip().splitlines()
+            except UnicodeError:
+                continue
+            if lines and lines[0].startswith(f"## {identifier}. "):
+                links[identifier] = source_link(revision, "incidents/" + name)
+    except OSError:
+        pass
     return links
+
+
+def cited_links(risks, revision, gaps):
+    links = incident_links(revision=revision)
+    cited = {identifier for risk in risks for identifier in risk["incidents"]}
+    if cited.difference(links):
+        gaps.append("Committed incident citations are incomplete; source links are unavailable.")
+    ordered_ids = sorted(cited, key=lambda i: (0, int(i[1:])) if re.fullmatch(r"I[0-9]+", i) else (1, i))
+    return {i: links[i] for i in ordered_ids if links.get(i)}
+
 
 SCOPE = [
     "Selected files are independent snapshots; other rules files are not read or merged.",
@@ -96,13 +122,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
-    try:
-        links = incident_links(revision=revision)
-    except (OSError, UnicodeError):
-        links = {}
-    cited = sorted({identifier for risk in risks for identifier in risk["incidents"]}, key=lambda i: int(i[1:]))
-    if any(identifier not in links for identifier in cited):
-        gaps.append("Committed incident citations are incomplete; source links are unavailable.")
+    links = cited_links(risks, revision, gaps)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
@@ -116,7 +136,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
-            "incident_links": {identifier: links[identifier] for identifier in cited if links.get(identifier)},
+            "incident_links": links,
             "inspection_gaps": gaps}
 
 

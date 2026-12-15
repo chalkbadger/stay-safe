@@ -179,6 +179,7 @@ class ConfigCase(unittest.TestCase):
 def copy_checkout(destination):
     destination.mkdir(parents=True)
     shutil.copytree(ROOT / "stay_safe", destination / "stay_safe", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "incidents", destination / "incidents")
     for name in ("incidents.md", "harnesses/codex.md", "harnesses/claude-code.md"):
         (destination / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination / name)

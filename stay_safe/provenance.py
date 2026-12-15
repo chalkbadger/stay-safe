@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLED = (ROOT / "stay_safe/package.txt").is_file()
@@ -86,6 +87,24 @@ def resource(name, root=ROOT):
     return root / name
 
 
+def incident_files(folder):
+    try:
+        if not stat.S_ISDIR(folder.lstat().st_mode):
+            raise OSError("Expected an incident directory")
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        return
+    for name in sorted(names):
+        if not re.fullmatch(r"[a-z]+-[0-9a-f]{6}\.md", name):
+            continue
+        path = folder / name
+        try:
+            data = path.read_bytes() if stat.S_ISREG(path.lstat().st_mode) else None
+        except OSError:
+            data = None
+        yield name, data
+
+
 def fingerprints(root=ROOT):
     hashes = {}
     for name in SOURCE_FILES:
@@ -93,6 +112,11 @@ def fingerprints(root=ROOT):
             hashes[name] = hashlib.sha256(resource(name, root).read_bytes()).hexdigest()
         except OSError:
             hashes[name] = None
+    try:
+        for name, data in incident_files(resource("incidents", root)):
+            hashes["incidents/" + name] = hashlib.sha256(data).hexdigest() if data is not None else None
+    except OSError:
+        hashes["incidents"] = None
     return hashes
 
 
