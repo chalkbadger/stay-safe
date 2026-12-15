@@ -117,6 +117,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    "If this approval applies, commands starting with its saved words may run "
                                    "outside the sandbox without asking you. A rule that asks first or forbids "
                                    "the command can override it.")
+        if entry["facts"].get("whole_shell_command"):
+            risk["whole_command_note"] = WHOLE_COMMAND
+            risk["explanation"] += " " + WHOLE_COMMAND
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -144,6 +147,8 @@ def cell(value):
     return escape(value, quote=True).replace("|", "&#124;").replace("\n", "&#10;")
 
 
+WHOLE_COMMAND = ("This approval stores a whole shell command, so any token or password typed in it is in this file "
+                 "in plain text.")
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
 TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
@@ -502,6 +507,9 @@ def advice(risk, files, contexts, tool_edit=""):
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
                   f"*Change it:* {fill(spec['where'])}, or ask Codex: \"{fill(spec['ask'])}; show only what you change.\""]
+    if "whole_command_note" in risk:
+        paragraphs[0] += (f" If line {fields['line']} holds a token or password, delete the line and rotate that "
+                          "secret with its provider.")
     if risk["rule"] == "unrestricted_filesystem":
         paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
     if spec is FULL_ACCESS_TOOLS:
@@ -1094,6 +1102,8 @@ def finding(risk, files=None, contexts=None):
         command = f" for a `{program}` command" if program else ""
         why = (f"Stay-safe found a saved approval{command}, but couldn't check every rule in this file. "
                "If this approval applies, matching commands may run outside the sandbox without asking you.")
+    if "whole_command_note" in risk:
+        why += " " + risk["whole_command_note"]
     if risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
         why += ("\n\n*What to check:* Look for a rules error when you start Codex. "
                 "If you see one, Codex didn't use any of your saved approvals.")

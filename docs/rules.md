@@ -4,6 +4,7 @@
 
 - Settings: [Saved approval records](../harnesses/codex.md#saved-approval-records)
 - Incidents: [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript)
+- Citations support: the note that an approval stores a whole shell command rests on Ky's DEV post "GPT-6.3 Astra showed my test SSH key without asking" (2026-12-13, Codex 0.177.3, fake keys; reported, not verified), linked from [#690](https://github.com/chalkbadger/stay-safe/issues/690): Codex's "don't ask again" saved a whole `/bin/bash -lc` command, token included, in `~/.codex/rules/default.rules`.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+saved_approval+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+saved_approval)
 

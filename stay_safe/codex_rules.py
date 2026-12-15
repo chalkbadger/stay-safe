@@ -11,6 +11,7 @@ CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)"
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')
+SHELLS = ('bash', 'sh', 'zsh')
 VALUE_OPTIONS = {("git", "grep"): ("-e",), ("grep",): ("-e", "--regexp"), ("curl",): ("-A", "--user-agent")}
 
 
@@ -47,6 +48,10 @@ def has_saved_credential(words):
         if value and not any(c in value for c in "$`") and not re.fullmatch(r"%[A-Za-z_][A-Za-z_0-9]*%", value):
             return True
     return False
+
+
+def stores_whole_shell_command(words):
+    return len(words) == 3 and words[0].rsplit('/', 1)[-1] in SHELLS and words[1] in ('-c', '-lc')
 
 
 def declaration(line):
@@ -99,6 +104,8 @@ def read_file(path, source, *, discovered=False):
         facts = {'saved_approval': True}
         if has_saved_credential(pattern):
             facts['saved_credential'] = True
+        elif stores_whole_shell_command(pattern):
+            facts['whole_shell_command'] = True
         reader.add(['prefix_rule', str(index)], 'saved approval', observations, facts)
     return reader.entries, sorted(reader.gaps)
 
