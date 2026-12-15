@@ -1,3 +1,4 @@
+from itertools import islice
 import json
 import subprocess
 import sys
@@ -8,8 +9,14 @@ from tests.support import ROOT
 from tests.test_incident_diff import ENTRY, LAST
 
 
-FIRST = "loss-50cd43"
-SECOND = "loss-370e56"
+def unused_ids():
+    for suffix in range(16 ** 6):
+        identifier = f"loss-{suffix:06x}"
+        if not (ROOT / "incidents" / (identifier + ".md")).exists():
+            yield identifier
+
+
+FIRST, SECOND, THIRD = islice(unused_ids(), 3)
 
 
 def entry(identifier):
@@ -53,7 +60,7 @@ class IncidentTests(GitCase):
             for identifier in (FIRST, SECOND):
                 self.assertEqual((self.folder / (identifier + ".md")).read_text(), entry(identifier))
             self.assertEqual(self.git(self.repo, "diff", "--name-only", "main"),
-                             "incidents/loss-370e56.md\nincidents/loss-50cd43.md")
+                             f"incidents/{FIRST}.md\nincidents/{SECOND}.md")
             trees.append(self.git(self.repo, "rev-parse", "HEAD^{tree}"))
         self.assertEqual(trees[0], trees[1])
 
@@ -100,7 +107,7 @@ class IncidentTests(GitCase):
         self.commit()
         result = self.guard("HEAD^")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.add("usage-abcdef")
+        self.add(THIRD)
         self.commit()
         result = self.guard("HEAD^^")
         self.assertEqual(result.returncode, 1)
@@ -109,7 +116,7 @@ class IncidentTests(GitCase):
     def test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence(self):
         path = self.add(FIRST)
         rules = self.repo / "stay_safe/rules.py"
-        rules.write_text(rules.read_text().replace('"I2", "I3", "I24"', '"I2", "loss-50cd43"'))
+        rules.write_text(rules.read_text().replace('"I2", "I3", "I24"', f'"I2", "{FIRST}"'))
         self.commit()
         revision = self.git(self.repo, "rev-parse", "HEAD")
         prefix = "https://github.com/chalkbadger/stay-safe/blob/" + revision + "/"
@@ -129,18 +136,21 @@ class IncidentTests(GitCase):
             self.assertEqual(result.returncode, status, result.stderr)
             return json.loads(result.stdout)
 
+        agents = (("codex", codex), ("claude", claude))
         hashes = []
-        for root, file in ((self.repo, path), (installed, installed / "stay_safe/data/incidents/loss-50cd43.md")):
-            for agent, config in (("codex", codex), ("claude", claude)):
+        for root, file in ((self.repo, path), (installed, installed / "stay_safe/data/incidents" / path.name)):
+            for agent, config in agents:
                 data = report(agent, config, 0)
-                self.assertEqual(data["incident_links"][FIRST], prefix + "incidents/loss-50cd43.md")
+                self.assertEqual(data["incident_links"][FIRST], prefix + f"incidents/{FIRST}.md")
                 self.assertEqual(data["incident_links"]["I2"], prefix + "incidents.md#i2-home-directory-added-to-a-delete-command")
                 hashes.append(data["provenance"]["tool_revision"])
             file.write_text(entry(FIRST).replace("a folder", "two folders"))
-            self.assertNotEqual(report("codex", codex, 0)["provenance"]["tool_revision"], hashes[-1])
+            for agent, config in agents:
+                self.assertNotEqual(report(agent, config, 0)["provenance"]["tool_revision"], hashes[-1])
             file.unlink()
-            missing = report("codex", codex, 2)
-            self.assertIn("Committed incident citations are incomplete; source links are unavailable.", missing["inspection_gaps"])
-            self.assertNotIn(FIRST, missing["incident_links"])
-            self.assertIn("I2", missing["incident_links"])
+            for agent, config in agents:
+                missing = report(agent, config, 2)
+                self.assertIn("Committed incident citations are incomplete; source links are unavailable.", missing["inspection_gaps"])
+                self.assertNotIn(FIRST, missing["incident_links"])
+                self.assertIn("I2", missing["incident_links"])
         self.assertEqual(len(set(hashes)), 1)
