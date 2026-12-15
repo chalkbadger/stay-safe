@@ -59,7 +59,7 @@ SCOPE = [
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured and which deny rules block a whole tool. For commands that stop programs, stay-safe "
-    "recognizes rules for all of Bash and specific command prefixes. Other matches were not checked.",
+    "recognizes rules for all shell commands and specific command prefixes. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, and a pre-tool hook "
     "command's ending `|| true`, `|| :` or `; exit 0`.",
