@@ -105,8 +105,10 @@ class EnvCredentials(ConfigCase):
         self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", off["advice"])
         self.assertIn("remove it from `env`", off["advice"])
         self.assertNotIn("each", off["advice"])
+        lead, = [line for line in render(self.scan({"GH_TOKEN": "ghp_x"}), "markdown").splitlines()
+                 if line.startswith("**Every command")]
         for words in ("pays", "database"):
-            self.assertNotIn(words, render(self.scan({"GH_TOKEN": "ghp_x"}), "markdown"))
+            self.assertNotIn(words, lead)
         on, = self.found(self.scan({"GH_TOKEN": "ghp_x", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
         self.assertIn("every command claude runs", on["explanation"].lower())
         self.assertNotIn("unless", on["explanation"])

@@ -688,6 +688,8 @@ CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
+SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
+SCRUB_REMOVES = {"ANTHROPIC_API_KEY"}
 
 
 class SettingsReader(Reader):
@@ -724,9 +726,9 @@ class SettingsReader(Reader):
         table = data.get("env")
         if not isinstance(table, dict):
             return False
-        names = sorted(set(table) & ENV_CREDENTIALS)
+        scrub = table.get(ENV_SCRUB) == "1"
+        names = sorted(set(table) & ENV_CREDENTIALS - (SCRUB_REMOVES if scrub else set()))
         if names:
-            scrub = table.get(ENV_SCRUB) == "1"
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
         return set(table) <= ENV_CREDENTIALS | {ENV_SCRUB}
