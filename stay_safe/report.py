@@ -160,7 +160,9 @@ FINDINGS = {
                "session and interrupted a two-hour disk check."},
     "auto_mode_pushes": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
-               "replaced an approved pull request's branch with main and closed the pull request."},
+               "replaced an approved pull request's branch with main and closed the pull request. Another reported "
+               "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
+               "starting a deploy."},
     "environment_credentials": {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. An agent that could read a production database URL dropped "
