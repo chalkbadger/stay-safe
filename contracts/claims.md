@@ -302,6 +302,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
 - I see the expected warnings tied to their settings and reported incidents. `test_report.py::test_cli_risks_have_expected_entries_incidents_and_status_in_both_formats`
 - I lose an incident citation and see the gap while the findings remain. `test_report.py::test_cli_reports_missing_incident_citation_and_preserves_safe_data`
+- In `--format json`, I see `credential_warning` on a saved approval that may hold a credential, `whole_command_note` on one that stores a whole shell command, and `scope_note` on the environment finding when `shell_environment_policy` has fields stay-safe doesn't read, each repeating a sentence of that finding's explanation, as the report guide lists them. `test_json_fields.py::test_each_optional_codex_field_appears_in_json_on_the_finding_it_is_for`
 
 ### Codex: Sandbox and approval
 
@@ -514,7 +515,8 @@ Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 - When I save a `git grep` or `grep` search pattern, or a `curl` user agent, that is an option name such as `--password` or `-u`, I see no credential warning for that line. `test_saved_credentials.py::test_an_option_name_given_as_another_options_value_is_not_a_password`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
 - When I scan a saved approval that stores a whole shell command in a complete or incomplete rules file, such as `["/bin/bash", "-lc", "<command>"]`, I see that any token or password typed in it is in the file in plain text, and a step to delete that line and rotate the secret; a prefix approval such as `["git", "status"]` gets neither, and the command's words stay out of every report. `test_saved_credentials.py::test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them`
-- When my saved approval is exactly `bash`, `sh` or `zsh` (with or without a path), then `-c` or `-lc`, then one command string, I see the whole-command note; other shells, flags or word counts get no note, and a whole command holding a recognized credential gets only the credential warning. `test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command`
+- When my saved approval is exactly `bash`, `sh` or `zsh` (with or without a path), then `-c` or `-lc`, then one non-blank command string, I see the whole-command note; other shells, flags or word counts get no note, and a whole command holding a recognized credential gets only the credential warning. `test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command`
+- When my saved whole shell command's string is empty or only spaces, such as `["bash", "-c", ""]`, I see the ordinary saved approval with no whole-command note or step to delete the line and rotate a secret, in Markdown or JSON. `test_saved_credentials.py::test_an_empty_or_spaces_only_command_string_gets_no_whole_command_note`
 
 ## [deny_rules_say_what_they_block] When a Claude Code deny rule covers an allowed tool, I see what it blocks and which rule to keep.
 Issue: https://github.com/chalkbadger/stay-safe/issues/387
