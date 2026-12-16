@@ -301,6 +301,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
 - I see the expected warnings tied to their settings and reported incidents. `test_report.py::test_cli_risks_have_expected_entries_incidents_and_status_in_both_formats`
 - I lose an incident citation and see the gap while the findings remain. `test_report.py::test_cli_reports_missing_incident_citation_and_preserves_safe_data`
+- In `--format json`, I see `credential_warning` on a saved approval that may hold a credential, `whole_command_note` on one that stores a whole shell command, and `scope_note` on the environment finding when `shell_environment_policy` has fields stay-safe doesn't read, each repeating a sentence of that finding's explanation, as the report guide lists them. `test_json_fields.py::test_each_optional_codex_field_appears_in_json_on_the_finding_it_is_for`
 
 ### Codex: Sandbox and approval
 
