@@ -8,7 +8,9 @@ from .claude import (LOADER_STATES, WORM_FILES, ENV_SCRUB, SCRUB_KEEPS, PUSH_COM
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import CREDENTIALS, FALLBACK, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
+from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, read_instructions
+from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
+                    evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -53,6 +55,8 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
 LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 SCOPE = [
     "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
+    "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
+    "`.claude/AGENTS.md` only for an instruction not to push, and no instruction files above it. "
     "It does not read account files or extension folders, or `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config.",
@@ -150,7 +154,11 @@ HEADLINES = {
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
          "whose trust extends to this folder, without asking you to trust this folder.")
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
+INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
+                   "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
+                   "applies when Claude Code loads this file.")
 WHY = {
+    INSTRUCTED_PUSHES.id: INSTRUCTION_WHY,
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
@@ -621,7 +629,7 @@ def auto_continue(entries, scopes, sources_read, project_unread, gaps):
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
-            plugin_home=None, mcp_json=None, hosted=False):
+            plugin_home=None, mcp_json=None, hosted=False, instructions_folder=None):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -667,9 +675,23 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         servers, missing, mcp_read = read_mcp_json(mcp_json, settings, discovered_files, source_scopes)
         entries.extend(servers)
         gaps.extend(missing)
+    instruction_files = {}
+    if instructions_folder is not None:
+        read, missing = read_instructions(instructions_folder)
+        gaps.extend(missing)
+        for position, (name, kind) in enumerate(read, 1):
+            source = INSTRUCTION_SOURCE.format(position)
+            instruction_files[source] = name
+            entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
+                            "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
+                            "facts": {"push_instruction": kind}})
+    names = [f"`{name}`" for name in instruction_files.values()]
+    read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
+                 ] if names else []
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    risks += instruction_risks(instruction_files, by_id, competing_rules)
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
@@ -691,8 +713,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id, SOCKETS.id,
-                            FALLBACK.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
+                            SOCKETS.id, FALLBACK.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -780,13 +802,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if mcp_read:
             sources_read.append(MCP_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
+    if discovered_files is not None:
+        discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
+            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE) + read_note,
             "_sandbox_off": sandbox_off,
             "_cloud": cloud,
             "_hosted": cloud or hosted,
@@ -1420,6 +1444,29 @@ def push_risks(entry, sources, competing_rules):
              "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
 
 
+NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
+
+
+def instruction_risks(files, entries, competing_rules):
+    covered = set()
+    for rules in competing_rules.values():
+        covered.update(rules[2])
+    if PUSH_COMMAND in covered:
+        return []
+    risks = []
+    for source, name in files.items():
+        kind = entries[f"{source}:push"]["facts"]["push_instruction"]
+        if kind:
+            advice = (f"Add `Bash({PUSH_COMMAND} *)` to `permissions.ask` so Claude Code asks before each push, "
+                      f"including a force push, in every permission mode. Bash rules match the command as written, "
+                      f"so {PUSH_LIMIT} won't trigger the prompt.")
+            risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
+                          "incidents": list(INSTRUCTED_PUSHES.incidents),
+                          "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
+                          "advice": advice})
+    return risks
+
+
 def host_risks(entry, sources, entries, gaps, scopes, files):
     if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
         return []
@@ -1868,6 +1915,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
+    elif rule == INSTRUCTED_PUSHES.id:
+        change = ("*Change it:* Add the rule to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
+                  "this project, or in your user settings to cover every project. Keep any existing entries.")
+        check = ("*Check:* Review `permissions.ask` and `permissions.deny` in your settings files, then scan again. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can also hold rules stay-safe "
+                 "doesn't read.")
     elif rule == HOSTS.id:
         change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
         check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
@@ -1941,6 +1994,9 @@ def flag_winner(source, entries):
     return None
 
 
+INSTRUCTION_GAP = re.compile(re.escape(INSTRUCTION_UNREAD).replace(r"\{\}", "(.+)"))
+
+
 PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
     PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
     PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
@@ -1992,6 +2048,11 @@ def gap(text, files, entries, gaps):
                      "Check that Claude Code is installed. To check a settings file, replace `./settings.json` "
                      "with your file's path in this command:\n\n```sh\n"
                      "python3 -m stay_safe --agent claude --config ./settings.json\n```")
+    unread = INSTRUCTION_GAP.fullmatch(message)
+    if unread:
+        lead_step = (f"**Not checked: `{unread[1]}`.** It should be a regular UTF-8 file of at most 1 MiB, opened "
+                     "without a symbolic link, so stay-safe didn't read it or check it for an instruction not to push.",
+                     "Read this instruction file yourself.")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()
@@ -2060,6 +2121,8 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- Permission mode: `{mode}`. {explanation}"
     if entry["kind"] == "MCP file":
         return f"- {entry['observations'][0]}"
+    if entry["kind"] == "instruction file":
+        return f"- Push instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]
         name = first.removeprefix("monitor ")
@@ -2146,7 +2209,8 @@ def markdown(report, files=None):
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead,
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).", step,
-            f"*Rule {rule} · setting `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+            f"*Rule {rule} · {'instruction file' if source.startswith(INSTRUCTION_SOURCE.format('')) else 'setting'} "
+            f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
@@ -2188,7 +2252,8 @@ def markdown(report, files=None):
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
-        kind = "Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE else "Settings"
+        kind = ("Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE
+                else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format("")) else "Settings")
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]

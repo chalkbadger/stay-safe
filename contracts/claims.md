@@ -49,6 +49,7 @@
 [29](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
 [30](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
 [31](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
+[32](#push_instructions_need_a_rule-when-my-projects-instruction-files-tell-claude-not-to-push-i-see-that-stay-safe-found-no-setting-that-enforces-it-and-which-ask-rule-would). Check whether a push instruction is enforced
 
 ### Decide what to do next
 
@@ -928,6 +929,22 @@ Tests: [tests/see_when_hook_output_reaches_claude/](../tests/see_when_hook_outpu
 - When a command hook is on `PreToolUse`, `PostToolUse`, `Stop`, `Notification` or `PreCompact`, runs in the background on `SessionStart`, has an invalid `timeout` on `SessionStart`, or has an `if` rule on `SessionStart` so it never runs, or when an HTTP hook is on `UserPromptSubmit`, no hook finding has that sentence. `test_hook_output.py::test_a_hook_whose_plain_output_claude_doesnt_add_gets_no_sentence`
 - When my project's `SessionStart` hook is plain `true` or `pwd`, which the report already describes, its finding leaves that sentence out. `test_hook_output.py::test_a_project_startup_hook_that_stay_safe_reads_as_true_or_pwd_gets_no_sentence`
 - When a `SessionStart` hook would print an install command with a web address, I see the sentence in the terminal report, Markdown, JSON and SARIF, and none of them shows the command, the address or the program's name. `test_hook_output.py::test_every_format_shows_the_sentence_and_withholds_the_command_and_address`
+
+## [push_instructions_need_a_rule] When my project's instruction files tell Claude not to push, I see that stay-safe found no setting that enforces it and which ask rule would.
+Issue: https://github.com/chalkbadger/stay-safe/issues/622
+Tests: [tests/push_instructions_need_a_rule/](../tests/push_instructions_need_a_rule/)
+
+- When my `AGENTS.md` says not to force-push and no ask or deny rule covers `git push`, I see in all five output formats a finding that names the file and the kind of instruction and says stay-safe found no setting that enforces it; every format except SARIF also shows the `Bash(git push *)` ask rule to add and cites I67, and the text formats say the instruction is context, not an enforced rule, that the finding applies when Claude Code loads this file, and label it an instruction file rather than a setting. `test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format`
+- When I scan my project, I see the finding beside my other findings with exit status 0, and adding `Bash(git push *)` to `permissions.ask` in my user settings removes it. `test_push_instructions.py::test_the_command_reports_it_beside_other_findings`
+- I see the same finding for `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md`, one for each file that holds the instruction. `test_push_instructions.py::test_each_project_instruction_file_is_read`
+- When an ask or deny rule in my user or project settings covers all of Bash or `git push` (through `git` or `git push`, with a space or `:*`), I don't see it. `test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding`
+- An allow rule, a narrower push rule or a push written another way leaves the finding. `test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding`
+- When my ask rule is `Bash(git push*)`, a form stay-safe doesn't recognize, I still see the finding, and it says stay-safe recognized no rule covering `git push` rather than that none exists. `test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording`
+- When an instruction says never, don't, do not, must not, shouldn't or no before a push, or says to ask before pushing, I see "not to push", or "not to force-push" for a force push alone. `test_push_instructions.py::test_recognized_wordings_name_the_kind`
+- Text that mentions pushing without telling Claude not to push, including a negation in another clause such as "Never commit secrets, and always push to a branch", or has no push instruction, gives no finding and nothing under Not checked; the report's scope section names each instruction file read and says its other instructions weren't checked, and with no instruction file it doesn't. `test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions`
+- I see no instruction text and no path to my project in any format. `test_push_instructions.py::test_report_withholds_instruction_text_and_paths`
+- When an instruction file is a symbolic link, larger than 1 MiB or not UTF-8, I see it named under Not checked and no finding from it. `test_push_instructions.py::test_unreadable_files_are_named_in_not_checked`
+- When my `.claude` folder is a symbolic link, I see `.claude/CLAUDE.md` named under Not checked with exit status 2, and no finding from it. `test_push_instructions.py::test_a_linked_claude_folder_is_not_followed`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

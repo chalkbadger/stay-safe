@@ -53,6 +53,12 @@ SOCKETS = Rule("sandbox_docker_socket",
                ("I16",))
 
 
+INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
+                         "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
+                         "Claude Code treats instructions as context, not enforced rules.",
+                         ("I67",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -81,6 +87,7 @@ RULES = (
     READS,
     PROCESSES,
     PUSHES,
+    INSTRUCTED_PUSHES,
     PEERS,
     HOSTS,
     CREDENTIALS,

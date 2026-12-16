@@ -316,7 +316,8 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
         gaps.append(project_gap)
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
-                                 mcp_json=Path(".mcp.json") if has_mcp else None), files
+                                 mcp_json=Path(".mcp.json") if has_mcp else None,
+                                 instructions_folder=Path(".")), files
 
 
 def discover_runs(args, agents):
