@@ -168,6 +168,9 @@ FINDINGS = {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. An agent that could read a production database URL dropped "
                "all 22 production tables with a migration command."},
+    "sandbox_docker_socket": {
+        "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
+               "and Gemini CLI escape their sandboxes."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -1381,7 +1384,7 @@ GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",
-      "saved_approval")),
+      "sandbox_docker_socket", "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
