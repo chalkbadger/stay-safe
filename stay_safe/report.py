@@ -157,6 +157,9 @@ FINDINGS = {
     "unsandboxed_processes": {
         "how": "A user reported that a Claude Code subagent trying to stop a test run closed their Linux desktop "
                "session and interrupted a two-hour disk check."},
+    "auto_mode_pushes": {
+        "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
+               "replaced an approved pull request's branch with main and closed the pull request."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -1308,7 +1311,7 @@ def made_by(provenance):
 GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "saved_approval")),
+     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),

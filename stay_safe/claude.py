@@ -598,11 +598,21 @@ RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
 PROCESS_COMMANDS = ("pkill", "killall")
+PUSH_COMMAND = "git push"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
 SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON object."
 JSON_STOPPED = "The JSON parser stopped at line"
+
+
+def covered_commands(specifier):
+    def prefixes(command):
+        words = command.split()
+        return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
+    return {command for command in CHECKED_COMMANDS
+            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))}
 
 
 MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."
@@ -713,7 +723,7 @@ class SettingsReader(Reader):
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
         self.competing_kinds = []
-        self.process_checks = set()
+        self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         for key in ("deny", "ask"):
@@ -722,7 +732,7 @@ class SettingsReader(Reader):
                 self.gap(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
                 continue
             has_rule = unchecked = False
-            process_checks = set()
+            covered, unchecked_covered = set(), set()
             for position, item in enumerate(value, 1):
                 if not isinstance(item, str):
                     self.gap(f"Rule {position} in permissions.{key} must be written as text.")
@@ -734,6 +744,7 @@ class SettingsReader(Reader):
                     has_rule = True
                     tool = found[1]
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
+                        covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
                         self.add(["permissions", "deny", str(position)], "deny rule",
                                  [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
@@ -748,16 +759,17 @@ class SettingsReader(Reader):
                         continue
                     unchecked = True
                     if tool == "Bash":
-                        process_checks.update(command for command in PROCESS_COMMANDS
-                                              if found[2] in (None, "*", f"{command} *", f"{command}:*"))
+                        unchecked_covered.update(covered_commands(found[2]))
                     if key == "deny" and tool in ("Bash", "WebFetch"):
                         self.scoped_denies.setdefault(tool, []).append(position)
             if has_rule:
                 self.competing_kinds.append(key)
+            self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
-                self.process_checks.update(process_checks)
-                detail = ("stay-safe recognized rules for stopping programs but did not check which other commands match."
-                          if process_checks else "Their matches were not checked.")
+                kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)))
+                         if unchecked_covered.intersection(commands)]
+                detail = (f"stay-safe recognized rules for {' and '.join(kinds)} but did not check which other "
+                          "commands match." if kinds else "Their matches were not checked.")
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
@@ -1369,7 +1381,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
         location.capture(info, content, "Claude Code")
     result = reader.read(data)
     if competing_rules is not None and reader.competing_kinds:
-        competing_rules[source] = (scope, reader.competing_kinds, reader.process_checks)
+        competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands)
     if marketplaces is not None:
         for name, origin in reader.marketplaces.items():
             if marketplaces.get(name) != "local":

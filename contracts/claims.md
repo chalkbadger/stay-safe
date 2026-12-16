@@ -37,7 +37,8 @@
 [17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts\
 [18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH\
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
-[20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse
+[20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
+[21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking
 
 ### Decide what to do next
 
@@ -755,6 +756,19 @@ Tests: [tests/see_when_a_rules_file_cannot_parse/](../tests/see_when_a_rules_fil
 - When brackets or quotes appear only inside comments or inside single, double, triple-quoted, raw or escaped strings, I see no unbalanced item. `test_unbalanced_rules.py::test_brackets_and_quotes_in_comments_and_strings_do_not_count`
 - When a bracket never closes, a closing bracket has no match or the wrong match, or a string never ends, I see the line where the problem starts: the outermost open bracket, the opener a closer fails to match, and lines inside multiline strings counted. `test_unbalanced_rules.py::test_the_line_where_an_unbalanced_bracket_or_quote_starts_is_named`
 - In the JSON report's scope, I read that other rules files in the Codex folder are checked only for unbalanced brackets and quotes. `test_unbalanced_rules.py::test_the_scope_says_other_rules_files_are_checked_only_for_balance`
+
+## [auto_mode_can_push] I see when auto mode lets Claude Code push to my repository without asking, and which ask rule brings the prompt back.
+Issue: https://github.com/chalkbadger/stay-safe/issues/678
+Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
+
+- When my file selects auto mode and no rule covers `git push`, I see in all five output formats that Claude can push to any branch, including the default branch, without asking. Every format except SARIF also shows the `Bash(git push *)` ask rule to add and that it matches the command as written; SARIF links the rule's documentation. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
+- I see the push warning beside my other findings when stay-safe discovers my settings. `test_pushes.py::test_discovered_auto_mode_shows_the_push_finding`
+- When auto mode is the built-in mode, I see the same warning. `test_pushes.py::test_built_in_auto_mode_warns`
+- With the sandbox on in auto mode, I still see it. `test_pushes.py::test_the_sandbox_does_not_hide_the_warning`
+- When an ask or deny rule covers all of Bash, `git` or `git push`, I don't see it. `test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning`
+- During discovery, a covering rule in my project file clears the warning that my user file's auto mode raises. `test_pushes.py::test_discovery_combines_push_rules_across_files`
+- When a file sets `disableAutoMode` or selects another mode, I don't see it for that file. `test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning`
+- Narrower push rules and pushes written another way leave the warning, and my rule arguments stay private. `test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
