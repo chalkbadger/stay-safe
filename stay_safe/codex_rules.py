@@ -13,6 +13,8 @@ UNBALANCED = ('Rules file {label} has an unbalanced bracket or quote starting on
               'Codex may ignore every rules file.')
 UNBALANCED_WITHHELD = ('A rules file whose name was withheld has an unbalanced bracket or quote starting on line '
                        '{position}; Codex may ignore every rules file.')
+UNBALANCED_WITHHELD_MANY = ('{count} rules files whose names were withheld have an unbalanced bracket or quote '
+                            'starting on line {position}; Codex may ignore every rules file.')
 CLOSERS = {')': '(', ']': '[', '}': '{'}
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')
@@ -165,7 +167,7 @@ def other_files(path, source):
     except OSError:
         return [f'{source}: The rules directory cannot be listed; '
                 'other rules files may exist and were not inspected.']
-    gaps = set()
+    gaps, withheld = set(), {}
     for name in names:
         if name in ('.rules', 'default.rules') or not name.endswith('.rules'):
             continue
@@ -177,8 +179,13 @@ def other_files(path, source):
             if stat.S_ISREG(mode):
                 gaps.add(f'{source}: Other rules files exist and were not inspected.')
                 broken = sibling_line(directory / name)
-                if broken is not None:
+                if broken is not None and public_name(name):
                     gaps.add(f'{source}: {unbalanced_gap(name, broken)}')
+                elif broken is not None:
+                    withheld[broken] = withheld.get(broken, 0) + 1
+    for broken, count in withheld.items():
+        message = UNBALANCED_WITHHELD_MANY if count > 1 else UNBALANCED_WITHHELD
+        gaps.add(f'{source}: {message.format(count=count, position=broken)}')
     return sorted(gaps)
 
 
