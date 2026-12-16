@@ -40,7 +40,8 @@
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-or-open-pull-requests-without-asking-and-which-ask-rules-bring-the-prompt-back). Check whether Claude Code could push or open pull requests without asking\
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
-[23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed
+[23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
+[24](#see_which_credentials_the_sandbox_blocks-when-the-claude-code-sandbox-is-on-i-see-whether-it-keeps-commands-from-reading-ssh-aws-and-env-files-in-my-home-folder-without-the-report-showing-my-paths). See which credential locations the Claude Code sandbox blocks
 
 ### Decide what to do next
 
@@ -815,6 +816,22 @@ Tests: [tests/see_what_auto_mode_setup_changed/](../tests/see_what_auto_mode_set
 - No entry's text, path or repo name appears in any output format. `test_auto_mode_setup.py::test_entry_text_stays_private_in_every_format`
 - A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
 - With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
+
+## [see_which_credentials_the_sandbox_blocks] When the Claude Code sandbox is on, I see whether it keeps commands from reading `~/.ssh`, `~/.aws` and `.env` files in my home folder, without the report showing my paths.
+Issue: https://github.com/chalkbadger/stay-safe/issues/633
+Tests: [tests/see_which_credentials_the_sandbox_blocks/](../tests/see_which_credentials_the_sandbox_blocks/)
+
+- When my `denyRead` covers `~/.ssh` alone, I see that it blocks `~/.ssh` but not `~/.aws` or `.env` files in my home folder, what to add, and none of my configured paths in Markdown or JSON. `test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths`
+- When I deny `~`, or `~/.ssh`, `~/.aws` and `~/**/.env` in any trailing form, I see all three blocked. `test_claude_sandbox_read_blocks.py::test_home_or_each_location_counts_as_covering_all_three`
+- When my user and project files each deny one location, I see both counted. `test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files`
+- When I deny nothing, or only absolute paths, `/**/.env` or `~/.aws/credentials`, I see that none of the three is blocked and what to add. `test_claude_sandbox_read_blocks.py::test_no_deny_entries_report_none_and_say_what_to_add`
+- When an `allowRead` entry lies inside a blocked location or stay-safe can't place it, or my user settings deny `**/.env`, which means `~/.claude`, I don't see that location counted, and I see which one `allowRead` can re-open. `test_claude_sandbox_read_blocks.py::test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted`
+- When `allowRead` is my whole home folder, the root or a folder outside these locations, I still see them blocked. `test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block`
+- When `sandbox.filesystem.disabled` is set, I see no location blocked. `test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered`
+- When `permissions.blockReadsOutsideWorkingDirectories` is set, I see that stay-safe didn't count it and why, and the result is the same as without it. `test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so`
+- When a location isn't blocked and I have `Read` deny rules or `sandbox.credentials`, I see that stay-safe didn't check whether they block it. `test_claude_sandbox_read_blocks.py::test_read_deny_rules_and_credentials_are_named_as_unchecked`
+- When the sandbox is off or a settings file wasn't inspected, I see no such line. `test_claude_sandbox_read_blocks.py::test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read`
+- When I select several files, each file with the sandbox on gets its own line. `test_claude_sandbox_read_blocks.py::test_selected_files_each_get_their_own_line`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
