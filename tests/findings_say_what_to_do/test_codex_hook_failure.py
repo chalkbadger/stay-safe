@@ -89,9 +89,12 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
                 self.assertEqual([r for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"], [])
 
     def test_an_unknown_onfailure_value_is_not_checked(self):
-        for name, value in (("other word", '"deny"'), ("other case", '"Block"'), ("not a string", "true")):
+        cases = [(name, hooks(COMMAND + f"\nonFailure = {value}"))
+                 for name, value in (("other word", '"deny"'), ("other case", '"Block"'), ("not a string", "true"))]
+        cases.append(("beside a hook with block", hooks(COMMAND + '\nonFailure = "deny"', MCP + '\nonFailure = "block"')))
+        for name, text in cases:
             with self.subTest(name):
-                markdown, report = self.scan(hooks(COMMAND + f"\nonFailure = {value}"))
+                markdown, report = self.scan(text)
                 found = [item for item in gap_items(markdown) if item.startswith(UNKNOWN_TITLE)]
                 self.assertEqual(len(found), 1, gap_items(markdown))
                 self.assertIn('`onFailure = "block"`', found[0])

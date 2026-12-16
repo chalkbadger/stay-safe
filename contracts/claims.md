@@ -843,13 +843,11 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 ### Codex: Hooks that fail
 
-Sources: [openai/codex#68177](https://github.com/openai/codex/issues/68177), [#68352](https://github.com/openai/codex/issues/68352), [#68301](https://github.com/openai/codex/issues/68301) and [#68411](https://github.com/openai/codex/issues/68411) (reported, not verified); Codex behavior is cited in [`harnesses/codex.md`](../harnesses/codex.md#codex-hooks-that-fail).
-
 - When a Codex `PreToolUse` command hook sets no `onFailure` or sets `"continue"`, the hook's finding says that when the hook fails to start, errors, times out or answers in a form Codex doesn't accept, Codex runs the tool call anyway, and suggests `onFailure = "block"` for Codex 0.173.0 or later. It adds that a hook Codex skips, such as an untrusted project hook, doesn't run at all. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
 - When I add `onFailure = "block"` to that hook, the next scan says a failed check stops the call, and the hook keeps its finding. `test_codex_hook_failure.py::test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call`
 - When some of my `PreToolUse` hooks set `onFailure = "block"` and others don't, I see that the others let the call run. `test_codex_hook_failure.py::test_hooks_with_and_without_block_say_which_ones_let_the_call_run`
 - An MCP tool hook on `PreToolUse` gets the same failure behavior in Your setup. `test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup`
-- When a `PreToolUse` hook's `onFailure` is anything other than `"continue"` or `"block"`, I see it under Not checked, with no failure text for that hook. `test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked`
+- When a `PreToolUse` hook's `onFailure` is anything other than `"continue"` or `"block"`, I see it under Not checked, and the report gives no failure text for my `PreToolUse` hooks. `test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked`
 - Background (`async = true`) command hooks, hooks on other events, prompt and agent handlers, and empty commands get no failure text. `test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text`
 
 ### Claude Code: Permissions

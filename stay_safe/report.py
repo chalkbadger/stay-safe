@@ -8,8 +8,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
@@ -456,6 +456,21 @@ def pick_spec(spec, context):
     return spec
 
 
+HOOK_FAILS = ("fails to start, exits with an error, times out, or answers in a form Codex doesn't accept, such as "
+              '`"permissionDecision": "ask"` or exit code 2 with nothing on stderr')
+HOOK_FAILURE = {
+    ON_FAILURE[frozenset({"continue"})]:
+        f"When a hook here {HOOK_FAILS}, Codex runs the tool call anyway. To stop the call instead, set "
+        '`onFailure = "block"` on each hook you rely on (Codex 0.173.0 or later).',
+    ON_FAILURE[frozenset({"block"})]:
+        f'When a hook here {HOOK_FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure = "block"` asks.',
+    ON_FAILURE[frozenset({"continue", "block"})]:
+        f'When a hook here without `onFailure = "block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
+        'it stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.'}
+HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
+                "apply to it.")
+
+
 def advice(risk, files, contexts, tool_edit=""):
     source, _, name = risk["entry"].partition(":")
     keys = parts(name)
@@ -501,6 +516,9 @@ def advice(risk, files, contexts, tool_edit=""):
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
+    failure = next((HOOK_FAILURE[o] for o in risk["configured_evidence"] if o in HOOK_FAILURE), None)
+    if failure:
+        paragraphs[0] += " " + failure + " " + HOOK_SKIPPED
     if "check" in spec:
         paragraphs.append(f"*Check:* {fill(spec['check'])}")
     return "\n\n".join(paragraphs)
@@ -700,6 +718,9 @@ GAPS = {
     "hooks contains an invalid handler group.":
         "**Not checked: a group of hooks.** A hook group in your config file isn't in the expected form, so "
         "stay-safe couldn't read the hooks in it.",
+    UNKNOWN_ON_FAILURE:
+        "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
+        "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
     "Hook execution policy is outside reader coverage.":
         "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
         "decide whether Codex runs your hooks, so it treats each hook command as able to run.",
@@ -919,6 +940,9 @@ STEPS = {
         "Write `notify` as a list that starts with the program, or remove it.",
     "hooks contains an invalid event configuration.": "Write each hook event as a list of hook groups, or remove it.",
     "hooks contains an invalid handler group.": "Fix or remove that hook group.",
+    UNKNOWN_ON_FAILURE:
+        'Set `onFailure = "block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
+        "the call run (Codex 0.173.0 or later).",
     "Hook execution policy is outside reader coverage.":
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
     CACHED_FULL_ACCESS_GAP:
@@ -1199,6 +1223,9 @@ SETUP_WORDS = {
     "configured program path in Codex app bundle": "configured path inside the Codex app bundle on macOS",
     "notification command configured; command withheld": "start a program (command left out)",
     "contents withheld": "set (contents left out)", "absent": "none found",
+    ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure = "block"` stops it)',
+    ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure = "block"`)',
+    ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure = "block"` fails, Codex runs the tool call anyway',
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",
     "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.":
         "none found, so stay-safe assessed Codex's documented defaults (the environment of commands and the ChatGPT "
