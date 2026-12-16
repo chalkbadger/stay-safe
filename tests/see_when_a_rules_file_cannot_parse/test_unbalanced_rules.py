@@ -154,15 +154,16 @@ class UnbalancedRulesTests(ConfigCase):
                               [item('broken.rules', 1, '$CODEX_HOME/rules/broken.rules'),
                                item('second.rules', 2, '$CODEX_HOME/rules/second.rules')])
 
-    def test_two_neighbors_with_withheld_names_broken_on_the_same_line_are_counted_in_one_item(self):
+    def test_neighbors_with_withheld_names_broken_on_the_same_line_are_counted_in_one_item(self):
         home = self.codex_home(FORBID, [('.alpha-client.rules', BROKEN), ('.beta-client.rules', BROKEN),
+                                        ('.delta-client.rules', BROKEN),
                                         ('.gamma-client.rules', 'x = 1\n' + BROKEN)])
         out = self.discover(home, 'json')
         self.assertCountEqual(json.loads(out)['inspection_gaps'],
-                              [UNCHECKED, OTHER, WITHHELD_MANY.format(count=2, line=1), WITHHELD.format(line=2)])
+                              [UNCHECKED, OTHER, WITHHELD_MANY.format(count=3, line=1), WITHHELD.format(line=2)])
         markdown = self.discover(home, 'markdown')
         self.assertCountEqual([text for text in gap_items(markdown) if 'unbalanced' in text],
-                              [withheld_many_item(2, 1), withheld_item(2)])
+                              [withheld_many_item(3, 1), withheld_item(2)])
         for text in (out, markdown):
             self.assertNotIn('client', text)
 
