@@ -199,7 +199,7 @@ PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, 
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
                   "Claude Code version, user settings, managed settings and any --settings, --permission-mode "
                   "or --dangerously-skip-permissions flags used to start the session.")
-GROUP_LABELS = ("Shell commands and permission mode", "Network access", "Programs Claude Code starts")
+GROUP_LABELS = ("Known worm hooks", "Shell commands and permission mode", "Network access", "Programs Claude Code starts")
 NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
         "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
@@ -1046,19 +1046,23 @@ def worm_headline(entry, cloud):
     return " ".join(sentences)
 
 
-def worm_finding(risk, path, details):
+def worm_finding(risk, path, details, cloud):
     records = details["handlers"]
     files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
     named = series([f"`{file}`" for file in files], " and ")
     hooks = "this hook" if len(records) == 1 else "these hooks"
     title = risk["explanation"]
     verb = "runs" if len(files) == 1 else "run"
-    lead = (f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} on your computer "
-            "with your account's access.")
-    what = (f"*What to do:* Keep this project's hooks off until its maintainer has reviewed {hooks} and {named}. To "
-            "turn them off, set `\"disableAllHooks\": true` in `.claude/settings.local.json` before you start Claude "
-            "Code in this folder. That also turns off your user hooks here.")
+    where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
+    lead = f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
     places = series([where(record) for record in records], " and ")
+    if cloud:
+        what = (f"*What to do:* Remove {hooks} until the project's maintainer has reviewed {hooks} and {named}.\n\n"
+                f"*Change it:* in {path}, remove {places} using a text editor.")
+    else:
+        what = (f"*What to do:* Keep this project's hooks off until its maintainer has reviewed {hooks} and {named}. "
+                "To turn them off, set `\"disableAllHooks\": true` in `.claude/settings.local.json` before you start "
+                "Claude Code in this folder. That also turns off your user hooks here.")
     extra = "".join(f" {file}" for file in files if not file.startswith(".claude/"))
     check = (f"*Check:* Ask the maintainer whether they added {places} in {path}. In a git repository, "
              f"`git log -p -- .claude/{extra}` shows who changed the settings and {named}.")
@@ -1509,7 +1513,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == "known_worm_hook":
-        return worm_finding(risk, path, details)
+        return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + READ_WHY)
     if rule == "network_access" and details is not None:
         title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
@@ -1864,7 +1868,7 @@ def markdown(report, files=None):
             group = PLACE[risk["rule"]][0]
             if number > 1:
                 lines.append("")
-            label = "Configured programs" if group == 2 and invalid_program else GROUP_LABELS[group]
+            label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
             lines += [f"**{label}**", ""]
         lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')})")
     if risks:

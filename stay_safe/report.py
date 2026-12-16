@@ -1333,6 +1333,8 @@ def made_by(provenance):
 
 
 GROUPS = (
+    ("A known worm's startup hook", ("is a known worm's startup hook", "are known worms' startup hooks"),
+     ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",
@@ -1343,7 +1345,7 @@ GROUPS = (
      ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
-     ("known_worm_hook", "configured_program")),
+     ("configured_program",)),
     ("Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
      "That does not make them minor.",
      ("rests on Codex's source code alone", "rest on Codex's source code alone"),
