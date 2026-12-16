@@ -557,8 +557,8 @@
   {
     "setting": "hooks.*",
     "value": "command handler with nonempty command",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nmatcher=\"shell\"\nhooks=[{type=\"command\",command=\"synthetic-command\",timeout=30}]",
-    "entry": "hooks.PreToolUse",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nmatcher=\"shell\"\nhooks=[{type=\"command\",command=\"synthetic-command\",timeout=30}]",
+    "entry": "hooks.PostToolUse",
     "gaps": [
       "Hook execution policy is outside reader coverage."
     ]
@@ -566,8 +566,8 @@
   {
     "setting": "hooks.*",
     "value": "command handler with empty command and nonempty Windows command",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"\",commandWindows=\"synthetic-command\"}]",
-    "entry": "hooks.PreToolUse",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nhooks=[{type=\"command\",command=\"\",commandWindows=\"synthetic-command\"}]",
+    "entry": "hooks.PostToolUse",
     "gaps": [
       "Hook execution policy is outside reader coverage."
     ]
@@ -575,8 +575,8 @@
   {
     "setting": "hooks.*",
     "value": "no command handler with nonempty command",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"prompt\"},{type=\"agent\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\"},{type=\"command\",command=\"\"}]",
-    "entry": "hooks.PreToolUse",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nhooks=[{type=\"prompt\"},{type=\"agent\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\"},{type=\"command\",command=\"\"}]",
+    "entry": "hooks.PostToolUse",
     "gaps": [
       "Hook execution policy is outside reader coverage."
     ]
@@ -584,9 +584,46 @@
   {
     "setting": "hooks.state",
     "value": "trusts, distrusts or disables a hook",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\"}]\n[hooks.state.\"/home/user/.codex/config.toml:pre_tool_use:0:0\"]\nenabled=false",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\"}]\n[hooks.state.\"/home/user/.codex/config.toml:post_tool_use:0:0\"]\nenabled=false",
+    "entry": "hooks.PostToolUse",
+    "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "command or MCP tool handler with onFailure unset or continue",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\",onFailure=\"continue\"}]",
     "entry": "hooks.PreToolUse",
     "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "command or MCP tool handler with onFailure block",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\",onFailure=\"block\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\",onFailure=\"block\"}]",
+    "entry": "hooks.PreToolUse",
+    "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "handlers with and without onFailure block",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\",onFailure=\"block\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\"}]",
+    "entry": "hooks.PreToolUse",
+    "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "onFailure other than continue or block",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\",onFailure=\"deny\"},{type=\"command\",command=\"synthetic-command\",onFailure=\"block\"}]",
+    "entry": "hooks.PreToolUse",
+    "gaps": [
+      "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked.",
       "Hook execution policy is outside reader coverage."
     ]
   },

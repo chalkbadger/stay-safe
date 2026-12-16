@@ -41,7 +41,9 @@
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-or-open-pull-requests-without-asking-and-which-ask-rules-bring-the-prompt-back). Check whether Claude Code could push or open pull requests without asking\
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
 [23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
-[24](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
+[24](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command\
+[25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains\
+[26](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
 
 ### Decide what to do next
 
@@ -817,6 +819,30 @@ Tests: [tests/see_what_auto_mode_setup_changed/](../tests/see_what_auto_mode_set
 - A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
 - With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
 
+## [settings_pass_credentials_to_commands] When my Claude Code settings put a credential in `env`, I see that every command Claude runs gets it, and its value stays private.
+Issue: https://github.com/chalkbadger/stay-safe/issues/726
+Tests: [tests/settings_pass_credentials_to_commands/](../tests/settings_pass_credentials_to_commands/)
+
+- When `env` sets `ANTHROPIC_API_KEY`, `DATABASE_URL` or both, I see in all five output formats that every command Claude runs and every program it starts gets them, with the advice to remove them from `env` or set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `1`. Every format except SARIF cites I36 and I23; SARIF links the rule's documentation. No format shows the values. `test_env_credentials.py::test_credential_names_in_env_warn_in_all_five_formats_without_their_values`
+- When `env` sets only `DISABLE_AUTO_COMPACT`, I see no finding and `env` stays under Not checked. A name stay-safe doesn't recognize keeps `env` under Not checked beside the finding, and appears in no format. `test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private`
+- When every name in `env` is one stay-safe recognizes, I see the finding and `env` no longer appears under Not checked. `test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked`
+- When the same `env` sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `"1"`, the finding says the scrub is on, that it removes credentials it recognizes by name or value, and that it leaves GitHub tokens and proxy settings in place. `test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves`
+- `GH_TOKEN` and `GITHUB_TOKEN` reach commands whether the scrub is on or off: the finding says so, and offers the scrub only when `env` also holds a name it can remove. `test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off`
+- With the scrub on, the finding leaves out `ANTHROPIC_API_KEY`, which Claude Code's docs list as removed, and I see no finding when it is the only match; `OPENAI_API_KEY` and `DATABASE_URL` stay, removed only when the scrub recognizes them. `test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_left_out`
+- When I move the key out of `env` and scan again, the warning is gone. `test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning`
+
+## [auto_mode_can_reach_other_hosts] I see when auto mode can let a sandboxed command reach hosts outside my allowed domains, and which setting stops it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/708
+Tests: [tests/auto_mode_can_reach_other_hosts/](../tests/auto_mode_can_reach_other_hosts/)
+
+- When my file selects auto mode with the sandbox on, I see in all five output formats that the classifier can let a sandboxed command reach hosts outside my allowed domains. Every format except SARIF also names `sandbox.network.strictAllowlist` and links Claude Code's settings reference; SARIF links the rule's documentation. `test_sandbox_hosts.py::test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats`
+- When my file sets no mode and turns the sandbox on, I see the note, because auto can be the built-in mode. `test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note`
+- When my file sets `strictAllowlist: true`, selects `default` mode or turns the sandbox off, I don't see the note; `false`, `null` or any other value keeps it. `test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note`
+- When my selected file sets `strictAllowlist: true`, its setup line says it counts only when this file is my user settings or passed with `--settings`. `test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag`
+- When my file has `allowedDomains` or another `sandbox.network` field besides `strictAllowlist`, I see "Not checked: other `sandbox` settings", and the domains stay out of the report. `test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked`
+- During discovery, `strictAllowlist: true` in my project's `.claude/settings.json` doesn't remove the note, because Claude Code reads it only from user settings. `test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings`
+- When I add `strictAllowlist: true` to my user settings, the note goes away. `test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note`
+
 ## [see_when_the_sandbox_may_not_run] When I turn on the Claude Code sandbox, I see that commands run unsandboxed on a machine where it can't start, and which setting makes Claude Code stop instead.
 Issue: https://github.com/chalkbadger/stay-safe/issues/679
 Tests: [tests/see_when_the_sandbox_may_not_run/](../tests/see_when_the_sandbox_may_not_run/)
@@ -872,6 +898,18 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 - When I run the manual command in the local usage guide, I see variable names even when their values span several lines. `test_what_to_do.py::test_environment_check_lists_variable_names_without_values`
 - When I read the environment warning, I see how to check a command in the Codex session I want to inspect. `test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session`
+
+### Codex: Hooks that fail
+
+- When a Codex `PreToolUse` command hook sets no `onFailure` or sets `"continue"`, the hook's finding says that when the hook fails to start, errors, times out or answers in a form Codex doesn't accept, Codex runs the tool call anyway. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding suggests `onFailure = "block"` for Codex 0.173.0 or later. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding says a hook Codex skips, such as an untrusted project hook, doesn't run at all. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- When I add `onFailure = "block"` to that hook, the next scan says a failed check stops the call, and the hook keeps its finding. `test_codex_hook_failure.py::test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call`
+- When some of my `PreToolUse` hooks set `onFailure = "block"` and others don't, in one group or in separate groups, I see that the others let the call run. `test_codex_hook_failure.py::test_hooks_with_and_without_block_say_which_ones_let_the_call_run`
+- When a background (`async = true`) command hook sits beside hooks that set `onFailure = "block"`, the report never says a failed check stops the call; it says the background hook can't stop the call. `test_codex_hook_failure.py::test_a_background_hook_beside_blocking_hooks_never_says_a_failed_check_stops_the_call`
+- An MCP tool hook on `PreToolUse` gets the same failure behavior in Your setup. `test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup`
+- When a `PreToolUse` hook's `onFailure` is anything other than `"continue"` or `"block"`, I see it under Not checked, and the report gives no failure text for my `PreToolUse` hooks. `test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked`
+- Background command hooks on their own, hooks on other events, prompt and agent handlers, empty commands, and MCP tool hooks with an empty `server` or `tool` get no failure text. `test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text`
 
 ### Claude Code: Permissions
 

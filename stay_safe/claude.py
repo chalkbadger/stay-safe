@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
@@ -699,7 +700,12 @@ TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
                      "it in `.claude/settings.json`")
+STRICT_PROJECT = "Claude Code doesn't read strictAllowlist from project settings"
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
+ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
+ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
+SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
+SCRUB_REMOVES = {"ANTHROPIC_API_KEY"}
 
 
 class SettingsReader(Reader):
@@ -716,9 +722,10 @@ class SettingsReader(Reader):
         self.plugins(data)
         self.mcp_approvals(data)
         self.peer_messages(data)
+        env_read = self.environment(data)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS)
+                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set()))
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -730,6 +737,17 @@ class SettingsReader(Reader):
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
+
+    def environment(self, data):
+        table = data.get("env")
+        if not isinstance(table, dict):
+            return False
+        scrub = table.get(ENV_SCRUB) == "1"
+        names = sorted(set(table) & ENV_CREDENTIALS - (SCRUB_REMOVES if scrub else set()))
+        if names:
+            self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
+                     {CREDENTIALS.id: True, "names": names, "scrub": scrub})
+        return set(table) <= ENV_CREDENTIALS | {ENV_SCRUB}
 
     def peer_messages(self, data):
         if "crossSessionInbound" in data:
@@ -1128,7 +1146,16 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("sandbox must be a table.")
             return
-        self.unknown(value, SANDBOX, "sandbox")
+        network = value.get("network", {})
+        strict = network.get("strictAllowlist") if isinstance(network, dict) else None
+        others = set(value) - SANDBOX - {"network"} or not isinstance(network, dict) or set(network) - {
+            "strictAllowlist"} or strict is not None and not isinstance(strict, bool)
+        if others:
+            self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
+        if isinstance(strict, bool):
+            notes = ([STRICT_PROJECT] if self.scope == "project" else
+                     [CLASSIFY_SELECTED] if self.scope is None and strict else [])
+            self.add(["sandbox", "network", "strictAllowlist"], "setting", [str(strict).lower(), *notes])
         enabled = self.boolean(value, "enabled", False, "sandbox.enabled")
         if enabled is not None and ("enabled" in value or self.scope != "project"):
             label = str(enabled).lower() if "enabled" in value else "false (default)"
