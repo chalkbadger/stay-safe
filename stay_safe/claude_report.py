@@ -735,11 +735,20 @@ def skip_clause(observed):
 
 TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
 PRETOOL_DECISION = "block or change a matching tool call, or approve it without asking you."
+CONTEXT_EVENTS = ("UserPromptSubmit", "UserPromptExpansion", "SessionStart", "PostModelSwitch")
+CONTEXT_OUTPUT = ("When {} exits with code 0, what it prints as plain text is added to Claude's context, so it can "
+                  "tell Claude to install or run something. Claude may follow it without asking you, depending on "
+                  "your permission settings.")
 PRETOOL_PERMISSION = f"can {PRETOOL_DECISION}"
 CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this position {PRETOOL_PERMISSION}"),
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
+
+
+def adds_context(record):
+    return (runs(record) and record["kind"] == "command" and record["event"] in CONTEXT_EVENTS
+            and not record["background"] and not record["invalid"] and not record.get("startup_command"))
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -992,6 +1001,9 @@ def hook_headline(rule, facts, cloud):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
+        if adds_context(record):
+            who = "this hook" if len(running) == 1 else "the" + subject(record)[3:]
+            lead += " " + CONTEXT_OUTPUT.format(who)
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["invalid"]:
