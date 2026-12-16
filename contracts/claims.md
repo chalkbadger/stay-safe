@@ -886,6 +886,18 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - When I run the manual command in the local usage guide, I see variable names even when their values span several lines. `test_what_to_do.py::test_environment_check_lists_variable_names_without_values`
 - When I read the environment warning, I see how to check a command in the Codex session I want to inspect. `test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session`
 
+### Codex: Hooks that fail
+
+- When a Codex `PreToolUse` command hook sets no `onFailure` or sets `"continue"`, the hook's finding says that when the hook fails to start, errors, times out or answers in a form Codex doesn't accept, Codex runs the tool call anyway. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding suggests `onFailure = "block"` for Codex 0.173.0 or later. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding says a hook Codex skips, such as an untrusted project hook, doesn't run at all. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- When I add `onFailure = "block"` to that hook, the next scan says a failed check stops the call, and the hook keeps its finding. `test_codex_hook_failure.py::test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call`
+- When some of my `PreToolUse` hooks set `onFailure = "block"` and others don't, in one group or in separate groups, I see that the others let the call run. `test_codex_hook_failure.py::test_hooks_with_and_without_block_say_which_ones_let_the_call_run`
+- When a background (`async = true`) command hook sits beside hooks that set `onFailure = "block"`, the report never says a failed check stops the call; it says the background hook can't stop the call. `test_codex_hook_failure.py::test_a_background_hook_beside_blocking_hooks_never_says_a_failed_check_stops_the_call`
+- An MCP tool hook on `PreToolUse` gets the same failure behavior in Your setup. `test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup`
+- When a `PreToolUse` hook's `onFailure` is anything other than `"continue"` or `"block"`, I see it under Not checked, and the report gives no failure text for my `PreToolUse` hooks. `test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked`
+- Background command hooks on their own, hooks on other events, prompt and agent handlers, empty commands, and MCP tool hooks with an empty `server` or `tool` get no failure text. `test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text`
+
 ### Claude Code: Permissions
 
 - When I review a broad Bash allowance, I see where to turn off the sandbox approval that could still let eligible commands run without asking after I remove the rule. `test_claude_advice.py::test_bash_allowance_edit_names_the_remaining_sandbox_approval`
