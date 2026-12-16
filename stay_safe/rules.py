@@ -47,6 +47,12 @@ CREDENTIALS = Rule("environment_credentials",
                    ("I36", "I23"))
 
 
+SOCKETS = Rule("sandbox_docker_socket",
+               "Sandboxed commands can connect to the Docker socket, so they can control the Docker daemon and, "
+               "through it, reach your whole machine.",
+               ("I16",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -72,6 +78,7 @@ RULES = (
     PEERS,
     HOSTS,
     CREDENTIALS,
+    SOCKETS,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "

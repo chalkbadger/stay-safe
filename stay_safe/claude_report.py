@@ -2,13 +2,13 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import CREDENTIALS, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, evaluate
+from .rules import CREDENTIALS, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -154,6 +154,8 @@ WHY = {
               "approves it, your domain list doesn't stop the connection.",
     CREDENTIALS.id: "A command, or a program it starts, can act with the credential's access or show its value in "
                     "its output.",
+    SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses: access to the Docker "
+                "socket effectively grants access to the host system.",
     PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
                "you've seen them.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
@@ -302,6 +304,12 @@ GAPS = {
     "permissions contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: other `permissions` settings,** such as extra directories Claude Code may reach.",
         "Review the `permissions` block yourself."),
+    SOCKET_LIST: (
+        "**Not checked: `sandbox.network.allowUnixSockets`.** It isn't a list of socket paths.",
+        "Make it a list of the socket paths sandboxed commands need, or remove it."),
+    "sandbox.network.allowAllUnixSockets has an invalid boolean; its behavior is unknown.": (
+        "**Not checked: `sandbox.network.allowAllUnixSockets`.** It isn't `true` or `false`.",
+        "Set it to `true` or `false`."),
     "sandbox contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: other `sandbox` settings,** such as commands excluded from the sandbox or allowed domains.",
         "Review the `sandbox` block yourself."),
@@ -666,6 +674,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules)
+    risks += socket_risks(by_id, gaps, discovered_files, sources_read)
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
     for risk in risks:
@@ -675,7 +684,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id, SOCKETS.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -1372,6 +1381,40 @@ def unsandboxed(sources, entries, gaps):
     return "older retry" if "true" in retries[last + 1:] else None
 
 
+EXCEPTIONS = "with exceptions in "
+SOCKET_SETTINGS = {
+    "allowAllUnixSockets": (
+        "`sandbox.network.allowAllUnixSockets` lets sandboxed commands connect to every Unix socket, including the "
+        "Docker socket when Docker runs, so they can control the Docker daemon and, through it, reach your whole "
+        "machine.",
+        "Set `sandbox.network.allowAllUnixSockets` to `false`, or remove it. On macOS, list only the sockets you "
+        "need in `sandbox.network.allowUnixSockets`, leaving out Docker's. On Linux and WSL2, `false` blocks Unix "
+        "sockets for sandboxed commands when the sandbox's seccomp filter is installed."),
+    "allowUnixSockets": (
+        "On macOS, `sandbox.network.allowUnixSockets` lets sandboxed commands connect to a Docker socket, so they can "
+        "control the Docker daemon and, through it, reach your whole machine. Claude Code ignores this list on "
+        "Linux and WSL2.",
+        "Remove the Docker socket's path from `sandbox.network.allowUnixSockets` and keep the entries for other "
+        "sockets you use. Sandboxed commands that need Docker will then stop working inside the sandbox."),
+}
+
+
+def socket_risks(entries, gaps, discovered_files, sources_read):
+    risks = []
+    for sources in [list(discovered_files)] if discovered_files else [[source] for source in sources_read]:
+        if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+            continue
+        every, origin = sandbox_setting("network.allowAllUnixSockets", sources, entries, gaps)
+        listed = [source for source in sources
+                  if entries.get(f"{source}:sandbox.network.allowUnixSockets", {}).get("facts", {}).get("docker_socket")]
+        key, source = ("allowAllUnixSockets", origin) if every == "true" else ("allowUnixSockets", next(iter(listed), None))
+        if source is not None:
+            explanation, advice = SOCKET_SETTINGS[key]
+            risks.append({"rule": SOCKETS.id, "entry": f"{source}:sandbox.network.{key}",
+                          "incidents": list(SOCKETS.incidents), "explanation": explanation, "advice": advice})
+    return risks
+
+
 def process_risks(entry, sources, competing_rules):
     covered = set()
     for source in sources:
@@ -1840,6 +1883,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = f"*Change it:* Edit `env` in {path}. Keep the entries you still need."
         check = (f"*Check:* Look at the names under `env` in {path}. Other settings files, managed settings and your "
                  "shell can also set variables; this finding covers only this file.")
+    elif rule == SOCKETS.id:
+        change = f"*Change it:* Edit `sandbox.network` in {path}. Keep any other entries."
+        check = (f"*Check:* Look at `allowUnixSockets` and `allowAllUnixSockets` under `sandbox.network` in {path}, "
+                 "then scan again. Other settings files, `--settings` and managed settings can add sockets too.")
     elif rule in (PROCESSES.id, PUSHES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
@@ -2037,7 +2084,9 @@ def setup_line(entry, files, cloud=False, report=None):
                  for note in entry["observations"]]
         return f"- MCP server {name}: {', '.join(words)}"
     keys = entry["name"].split(".")
-    words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else o.removeprefix("tool: "))
+    words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else
+                       re.sub(r"(sandbox\.network\.\w+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else
+                       o.removeprefix("tool: "))
              for o in entry["observations"]]
     if entry["name"] == "autoMode" or keys[0] == "autoMode" and keys[1] in AUTO_MODE_LISTS:
         return f"- `{entry['name']}`: {' '.join(words)}"
@@ -2054,6 +2103,8 @@ def setup_line(entry, files, cloud=False, report=None):
     label = {"permissions.defaultMode": "Permission mode", "sandbox.enabled": "Sandbox",
              "sandbox.autoAllowBashIfSandboxed": "Auto-allow sandboxed Bash commands",
              "sandbox.allowUnsandboxedCommands": "Retry commands outside the sandbox",
+             "sandbox.network.allowUnixSockets": "Unix sockets sandboxed commands can use on macOS",
+             "sandbox.network.allowAllUnixSockets": "Every Unix socket open to sandboxed commands",
              "settings": "Settings file"}.get(entry["name"], f"`{entry['name']}`")
     return f"- {label}: {', '.join(words)}"
 
