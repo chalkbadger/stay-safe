@@ -9,7 +9,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
@@ -589,6 +590,12 @@ GAPS = {
     "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",
+    WINDOWS_READ_LIMITS:
+        "**Not checked: whether your read limits hold on Windows.** Codex's sandbox enforces the `\"deny\"` entries "
+        "in your permission profiles. Users report that with the elevated Windows sandbox "
+        "(`[windows] sandbox = \"elevated\"`, or the older `elevated_windows_sandbox = true` under `[features]`), "
+        f"Codex can still read files outside the folders a profile allows ([openai/codex#61669]({WINDOWS_READ_LIMITS_ISSUE}), reported, "
+        f"not verified; [our reply]({WINDOWS_READ_LIMITS_REPLY})).",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "**Not checked: which sandbox Codex uses.** Your config file sets both `default_permissions` and "
         "`sandbox_mode`, so stay-safe can't tell which one Codex uses.",
@@ -838,6 +845,9 @@ STEPS = {
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`.",
     "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
         "Review your permission profiles yourself; findings about this file's sandbox may not apply.",
+    WINDOWS_READ_LIMITS:
+        "To check yours, put a dummy file outside your workspace and the folders your profile allows, then ask Codex "
+        "to read it. When Codex shows what's in it, don't rely on that read limit.",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "Keep only one of `default_permissions` and `sandbox_mode`, then run stay-safe again.",
     LEGACY_PROFILE_SELECTOR:
