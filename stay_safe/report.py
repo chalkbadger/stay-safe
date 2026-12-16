@@ -9,9 +9,10 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
-from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
 from .incidents import Catalog
@@ -153,13 +154,19 @@ FINDINGS = {
                "and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance."},
     "unsandboxed_reads": {
         "how": "A user reported that a file-edit hook kept Claude from editing a data file, but Claude occasionally "
-               "wrote the file anyway by running Python through Bash."},
+               "wrote the file anyway by running Python through Bash. Another user reported that Claude "
+               "deleted their real home directory while cleaning up after a test."},
     "unsandboxed_processes": {
         "how": "A user reported that a Claude Code subagent trying to stop a test run closed their Linux desktop "
                "session and interrupted a two-hour disk check."},
     "auto_mode_pushes": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
-               "replaced an approved pull request's branch with main and closed the pull request."},
+               "replaced an approved pull request's branch with main and closed the pull request. Another reported "
+               "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
+               "starting a deploy."},
+    "auto_mode_peer_messages": {
+        "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
+               "command allowlist, which let them copy environment variables out."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -586,6 +593,12 @@ GAPS = {
     "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",
+    WINDOWS_READ_LIMITS:
+        "**Not checked: whether your read limits hold on Windows.** Codex's sandbox enforces the `\"deny\"` entries "
+        "in your permission profiles. Users report that with the elevated Windows sandbox "
+        "(`[windows] sandbox = \"elevated\"`, or the older `elevated_windows_sandbox = true` under `[features]`), "
+        f"Codex can still read files outside the folders a profile allows ([openai/codex#61669]({WINDOWS_READ_LIMITS_ISSUE}), reported, "
+        f"not verified; [our reply]({WINDOWS_READ_LIMITS_REPLY})).",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "**Not checked: which sandbox Codex uses.** Your config file sets both `default_permissions` and "
         "`sandbox_mode`, so stay-safe can't tell which one Codex uses.",
@@ -715,6 +728,9 @@ GAPS = {
     UNBALANCED_WITHHELD:
         "**Not checked: whether Codex uses your rules.** A rules file has an unbalanced bracket or quote starting "
         "on line {position}. Its name is left out of this report. " + PARSE_EFFECT,
+    UNBALANCED_WITHHELD_MANY:
+        "**Not checked: whether Codex uses your rules.** {count} rules files have an unbalanced bracket or quote "
+        "starting on line {position}. Their names are left out of this report. " + PARSE_EFFECT,
     UNCHECKED_RULE_LINES:
         "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
         "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
@@ -832,6 +848,9 @@ STEPS = {
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`.",
     "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
         "Review your permission profiles yourself; findings about this file's sandbox may not apply.",
+    WINDOWS_READ_LIMITS:
+        "To check yours, put a dummy file outside your workspace and the folders your profile allows, then ask Codex "
+        "to read it. When Codex shows what's in it, don't rely on that read limit.",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "Keep only one of `default_permissions` and `sandbox_mode`, then run stay-safe again.",
     LEGACY_PROFILE_SELECTOR:
@@ -918,6 +937,8 @@ STEPS = {
     UNBALANCED: "Fix the bracket or quote that starts on line {position} of `{label}`, then run stay-safe again.",
     UNBALANCED_WITHHELD: "Find the `.rules` file with an unbalanced bracket or quote on line {position}, fix it, "
                          "then run stay-safe again.",
+    UNBALANCED_WITHHELD_MANY: "Find the `.rules` files with an unbalanced bracket or quote on line {position}, "
+                              "fix them, then run stay-safe again.",
     UNCHECKED_RULE_LINES:
         "Review the other lines in your rules file yourself, especially rules that ask first or forbid a command.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
@@ -974,7 +995,7 @@ def lookup(table, message):
     for key, text in table.items():
         if "{label}" in key or "{position}" in key:
             pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
-            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
+            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)").replace(r"\{count\}", r"(?P<count>[0-9]+)")
             found = re.fullmatch(pattern, message)
             if found:
                 return text.format(**found.groupdict())
@@ -1150,8 +1171,9 @@ def gap_file(source, message, files):
     named = re.fullmatch(re.escape(UNBALANCED).replace(r"\{label\}", "(.+)").replace(r"\{position\}", "[0-9]+"), message)
     if named:
         return file.rsplit("/", 1)[0] + "/" + named[1]
-    withheld = re.fullmatch(re.escape(UNBALANCED_WITHHELD).replace(r"\{position\}", "[0-9]+"), message)
-    return None if withheld else file
+    withheld = (re.escape(template).replace(r"\{position\}", "[0-9]+").replace(r"\{count\}", "[0-9]+")
+                for template in (UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY))
+    return None if any(re.fullmatch(pattern, message) for pattern in withheld) else file
 
 
 SETUP_LABELS = {("approval_policy",): "Approval", ("sandbox_mode",): "Sandbox",
@@ -1311,7 +1333,8 @@ def made_by(provenance):
 GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "saved_approval")),
+     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",
+      "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),

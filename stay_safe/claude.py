@@ -597,9 +597,12 @@ UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
+POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
+UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND)
+PR_COMMAND = "gh pr create"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -673,6 +676,29 @@ def gap_order(message):
     return message, 0
 
 
+INBOUND_VALUES = ("accept", "hold", "refuse")
+INBOUND_UNRECOGNIZED = ("a value Claude Code doesn't recognize (withheld); Claude Code v2.1.248 or later holds messages "
+                        "while it's present; earlier versions deliver them")
+AUTO_MODE_TABLE = "autoMode must be a table; stay-safe skipped it."
+AUTO_MODE_LISTS = ("environment", "allow", "soft_deny", "hard_deny")
+AUTO_MODE_OTHERS = ("autoMode entries other than classifyAllShell, environment, allow, soft_deny and hard_deny were "
+                    "not evaluated; their values were withheld.")
+AUTO_MODE_LIST_INVALID = "autoMode.{} should be a list of entries; stay-safe skipped it."
+AUTO_MODE_PROJECT = ("Claude Code ignores `autoMode` in project settings, so this block has no effect. To use it, move it "
+                     "to your user settings (usually `~/.claude/settings.json`).")
+DEFAULTS_KEPT = "keeps Claude Code's built-in entries (`\"$defaults\"`)."
+SELECTED_LIST_NOTE = ". If this file is your user settings or passed with `--settings`, "
+DEFAULTS_DROPPED = ("has no `\"$defaults\"`{}it replaces Claude Code's built-in list and you won't get later updates "
+                    "to it. Add `\"$defaults\"` to the list to keep the built-in entries.")
+BLOCKS_DROPPED = ("has no `\"$defaults\"`{}it replaces Claude Code's built-in list: the built-in blocks are gone and "
+                  "you won't get later updates to them. Add `\"$defaults\"` to the list to bring them back.")
+TRUST_SLOTS = ("Trusted repo", "Source control")
+TRUST_LABEL = re.compile(r"\s*(trusted repo|source control)(?![a-z0-9])", re.IGNORECASE)
+TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever you work. Name there only repos and "
+                    "hosts you trust from every project.")
+CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
+CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
+                     "it in `.claude/settings.json`")
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 
 
@@ -689,8 +715,10 @@ class SettingsReader(Reader):
         self.programs(data)
         self.plugins(data)
         self.mcp_approvals(data)
+        self.peer_messages(data)
         resolve(self.entries, False)
-        others = set(data) - {"permissions", "sandbox", "disableAutoMode"} - PREFERENCES - PROGRAM_SETTINGS
+        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
+                  - PREFERENCES - PROGRAM_SETTINGS)
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -702,6 +730,57 @@ class SettingsReader(Reader):
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
+
+    def peer_messages(self, data):
+        if "crossSessionInbound" in data:
+            value = data["crossSessionInbound"]
+            self.add(["crossSessionInbound"], "setting",
+                     [value if value in INBOUND_VALUES else INBOUND_UNRECOGNIZED], {})
+        if "autoMode" not in data:
+            return
+        table = data["autoMode"]
+        if self.scope == "project":
+            self.add(["autoMode"], "setting", [AUTO_MODE_PROJECT], {})
+            return
+        if not isinstance(table, dict):
+            self.gap(AUTO_MODE_TABLE)
+            return
+        if set(table) - {"classifyAllShell", *AUTO_MODE_LISTS}:
+            self.gap(AUTO_MODE_OTHERS)
+        for key in AUTO_MODE_LISTS:
+            if key in table:
+                self.auto_mode_list(key, table[key])
+        if "classifyAllShell" not in table:
+            return
+        value = table["classifyAllShell"]
+        if not isinstance(value, bool):
+            self.gap(CLASSIFY_INVALID)
+            return
+        notes = [CLASSIFY_SELECTED] if self.scope is None and value else []
+        self.add(["autoMode", "classifyAllShell"], "setting", [str(value).lower(), *notes], {})
+
+    def auto_mode_list(self, key, value):
+        if not isinstance(value, list):
+            self.gap(AUTO_MODE_LIST_INVALID.format(key))
+            return
+        if "$defaults" in value:
+            notes = [DEFAULTS_KEPT]
+        else:
+            notes = [(BLOCKS_DROPPED if key.endswith("_deny") else DEFAULTS_DROPPED).format(
+                SELECTED_LIST_NOTE if self.scope is None else ", so ")]
+        if key == "environment":
+            found = [(position, TRUST_SLOTS[match[1].lower() == "source control"])
+                     for position, item in enumerate(value, 1)
+                     if isinstance(item, str) and (match := TRUST_LABEL.match(item))]
+            if found:
+                named = [f"entry {position} ({label})" for position, label in found]
+                listed = ", ".join(named[:-1]) + (" and " if len(named) > 1 else "") + named[-1]
+                many = len(found) > 1
+                subject = f"{listed} {'apply' if many else 'applies'}"
+                subject = (f"In your user settings, {subject}" if self.scope == "user"
+                           else f"If this file is your user settings, {subject}")
+                notes.append(TRUST_EVERYWHERE.format(subject, "they name" if many else "it names"))
+        self.add(["autoMode", key], "setting", notes, {})
 
     def permissions(self, value):
         table = self.table(value, "permissions")
@@ -766,9 +845,11 @@ class SettingsReader(Reader):
                 self.competing_kinds.append(key)
             self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
-                kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)))
+                kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
+                                                       ("opening pull requests", (PR_COMMAND,)))
                          if unchecked_covered.intersection(commands)]
-                detail = (f"stay-safe recognized rules for {' and '.join(kinds)} but did not check which other "
+                listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
+                detail = (f"stay-safe recognized rules for {listed} but did not check which other "
                           "commands match." if kinds else "Their matches were not checked.")
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
@@ -831,6 +912,14 @@ class SettingsReader(Reader):
                 self.gap("permissions.allow contains an unsupported WebFetch specifier. Its value was withheld.")
                 return
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})
+        elif found[1] == "PowerShell":
+            self.gap(POWERSHELL_READ)
+            spec = found[2]
+            if uncertain_bash_pattern(spec):
+                self.gap(f"Could not determine the PowerShell pattern's scope in rule {number} of permissions.allow.")
+            scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
+                     ["broad: every command"] if spec in (None, "*") else [])
+            self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})
         else:
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
 

@@ -24,6 +24,8 @@ UNCHECKED = 'rules-1: Rules contain lines that are not inspected.'
 OTHER = 'rules-1: Other rules files exist and were not inspected.'
 WITHHELD = ('rules-1: A rules file whose name was withheld has an unbalanced bracket or quote '
             'starting on line {line}; Codex may ignore every rules file.')
+WITHHELD_MANY = ('rules-1: {count} rules files whose names were withheld have an unbalanced bracket or quote '
+                 'starting on line {line}; Codex may ignore every rules file.')
 EFFECT = ("When one rules file can't be parsed, Codex may ignore every rules file, so rules that forbid a "
           "command or ask first may not apply in any of them.")
 
@@ -45,6 +47,13 @@ def withheld_item(line, file=None):
             f"starting on line {line}. Its name is left out of this report. {EFFECT}\n\n"
             f"*What to do:* Find the `.rules` file with an unbalanced bracket or quote on line {line}, fix it, "
             "then run stay-safe again." + (f"\n\n*File `{file}`*" if file else ""))
+
+
+def withheld_many_item(count, line):
+    return (f"**Not checked: whether Codex uses your rules.** {count} rules files have an unbalanced bracket or "
+            f"quote starting on line {line}. Their names are left out of this report. {EFFECT}\n\n"
+            f"*What to do:* Find the `.rules` files with an unbalanced bracket or quote on line {line}, fix them, "
+            "then run stay-safe again.")
 
 
 def unbalanced(gaps):
@@ -144,6 +153,19 @@ class UnbalancedRulesTests(ConfigCase):
         self.assertCountEqual([text for text in markdown if 'unbalanced' in text],
                               [item('broken.rules', 1, '$CODEX_HOME/rules/broken.rules'),
                                item('second.rules', 2, '$CODEX_HOME/rules/second.rules')])
+
+    def test_neighbors_with_withheld_names_broken_on_the_same_line_are_counted_in_one_item(self):
+        home = self.codex_home(FORBID, [('.alpha-client.rules', BROKEN), ('.beta-client.rules', BROKEN),
+                                        ('.delta-client.rules', BROKEN),
+                                        ('.gamma-client.rules', 'x = 1\n' + BROKEN)])
+        out = self.discover(home, 'json')
+        self.assertCountEqual(json.loads(out)['inspection_gaps'],
+                              [UNCHECKED, OTHER, WITHHELD_MANY.format(count=3, line=1), WITHHELD.format(line=2)])
+        markdown = self.discover(home, 'markdown')
+        self.assertCountEqual([text for text in gap_items(markdown) if 'unbalanced' in text],
+                              [withheld_many_item(3, 1), withheld_item(2)])
+        for text in (out, markdown):
+            self.assertNotIn('client', text)
 
     def test_a_neighbor_outside_the_file_limits_is_not_checked(self):
         home = self.codex_home(FORBID)
