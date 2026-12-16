@@ -149,9 +149,9 @@ HEADLINES = {
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
          "whose trust extends to this folder, without asking you to trust this folder.")
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
-INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and no `permissions.ask` or "
-                   "`permissions.deny` rule in the settings stay-safe read covers `git push`. This applies when Claude "
-                   "Code loads this file.")
+INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
+                   "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
+                   "applies when Claude Code loads this file.")
 WHY = {
     INSTRUCTED_PUSHES.id: INSTRUCTION_WHY,
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
@@ -1375,7 +1375,7 @@ def instruction_risks(files, entries, competing_rules):
                       f"so {PUSH_LIMIT} won't trigger the prompt.")
             risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
                           "incidents": list(INSTRUCTED_PUSHES.incidents),
-                          "explanation": f"`{name}` asks Claude not to {kind}, but no setting enforces it.",
+                          "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
                           "advice": advice})
     return risks
 

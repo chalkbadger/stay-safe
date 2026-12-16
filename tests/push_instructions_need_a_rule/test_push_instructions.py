@@ -85,7 +85,7 @@ class PushInstructions(ConfigCase):
         risk, = self.found(report)
         self.assertIn("`AGENTS.md`", risk["explanation"])
         self.assertIn("not to force-push", risk["explanation"])
-        self.assertIn("no setting enforces it", risk["explanation"])
+        self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
         self.assertIn(ASK, risk["advice"])
         self.assertIn("`permissions.ask`", risk["advice"])
         self.assertIn("as written", risk["advice"])
@@ -164,6 +164,16 @@ class PushInstructions(ConfigCase):
                     self.assertIn(ASK, risk["advice"])
         risk, = self.found(self.scan({"permissions": {"allow": ["Bash(git push *)"]}})[0])
         self.assertIn(ASK, risk["advice"])
+
+    def test_an_unrecognized_ask_rule_gets_the_qualified_wording(self):
+        self.write("AGENTS.md", FORCE)
+        report, files = self.scan(DEFAULT, {"permissions": {"ask": ["Bash(git push*)"]}})
+        risk, = self.found(report)
+        self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
+        text = render(report, "markdown", files)
+        self.assertIn("stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering `git push`", text)
+        for claim in ("no setting enforces it", "rule in the settings stay-safe read covers"):
+            self.assertNotIn(claim, text)
 
     def test_recognized_wordings_name_the_kind(self):
         for text, kind in [*((text, "not to push") for text in PUSHING),

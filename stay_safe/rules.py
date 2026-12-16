@@ -54,7 +54,7 @@ SOCKETS = Rule("sandbox_docker_socket",
 
 
 INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
-                         "An instruction file asks Claude not to push, but no ask or deny rule covers `git push`; "
+                         "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
                          "Claude Code treats instructions as context, not enforced rules.",
                          ("I67",))
 
