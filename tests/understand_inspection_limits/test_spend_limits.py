@@ -50,7 +50,7 @@ class SpendLimitScopeTests(ConfigCase):
                 self.assertEqual(limits.count("- " + SPEND), 1, limits)
                 self.assertEqual(json.loads(data.stdout)["scope"].count(SPEND), 1)
 
-    def test_the_report_names_where_to_set_a_limit_without_saying_whether_one_is_set(self):
+    def test_the_report_does_not_say_whether_a_limit_is_set(self):
         markdown, data = self.scan("user", '{"permissions":{"defaultMode":"auto"}}', "markdown", "json")
         for output in (markdown.stdout, data.stdout):
             with self.subTest(output=output[:20]):
