@@ -39,7 +39,8 @@
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking\
-[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules
+[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
+[23](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking
 
 ### Decide what to do next
 
@@ -787,6 +788,19 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - I see it when auto mode is the built-in mode, and not when a file sets `disableAutoMode` or selects another mode. `test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not`
 - When my file sets no mode, the warning's setting names `permissions.defaultMode`. `test_peer_messages.py::test_a_file_with_no_mode_names_the_mode`
 - My rule arguments, my other `autoMode` entries and an unrecognized `crossSessionInbound` value stay private. `test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private`
+
+## [see_which_mcp_tools_run_without_asking] When my Claude Code settings allow MCP tools, I see which servers and tools Claude Code can use without asking.
+Issue: https://github.com/chalkbadger/stay-safe/issues/727
+Tests: [tests/see_which_mcp_tools_run_without_asking/](../tests/see_which_mcp_tools_run_without_asking/)
+
+- When `permissions.allow` has `mcp__<server>__*` or `mcp__<server>`, I see a finding that Claude Code can use every tool on that server without asking, citing I7, I8 and I15, with advice to move tools that can write or delete data to `permissions.ask`. `test_mcp_allow_rules.py::test_whole_server_rules_say_every_tool_on_the_server`
+- When it has `mcp__<server>__<tool>`, I see a finding naming that one tool and its server. `test_mcp_allow_rules.py::test_a_single_tool_rule_names_its_tool`
+- When a server or tool name fails the rule for `.mcp.json` server names, I see the finding with that name withheld in every format. `test_mcp_allow_rules.py::test_a_name_outside_the_shareable_rule_is_withheld`
+- When the same file has a deny or ask rule for the same server or tool, I see that rule named beside the allowance, and whether it blocks or asks before all of the allowed tools or some of them. `test_mcp_allow_rules.py::test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance`
+- Deny and ask rules for another server, another tool or in another selected file are not named. `test_mcp_allow_rules.py::test_rules_for_another_server_tool_or_file_are_not_named`
+- When the same file has an MCP deny or ask rule in another form, such as `mcp__*`, I see that stay-safe didn't check whether it matches. `test_mcp_allow_rules.py::test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked`
+- When the allow list has only these MCP rules, the "outside reader coverage" gap doesn't appear; other tools and other `mcp__` forms, such as `mcp__*` or a partial wildcard, still produce it. `test_mcp_allow_rules.py::test_the_coverage_gap_goes_only_when_every_allow_rule_is_read`
+- When I narrow whole-server rules to single read-only tools and scan again, I see only those single-tool rules, each naming its tool. `test_mcp_allow_rules.py::test_my_story_narrowing_to_read_only_tools_lists_each_tool`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
