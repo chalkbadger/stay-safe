@@ -83,6 +83,7 @@ the JSON report keeps its own order.
 | 1 | Command approvals and file access | `unsandboxed_processes` | [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session) |
 | 1 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
 | 1 | Command approvals and file access | `auto_mode_peer_messages` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist) |
+| 1 | Command approvals and file access | `sandbox_docker_socket` | [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) |
 | 1 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
 | 2 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
 | 2 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) |

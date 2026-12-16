@@ -10,7 +10,9 @@ from .codex_rules import PROGRAMS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "network"}
+SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
                "timeZone", "prefersReducedMotion", "showTurnDuration", "terminalProgressBarEnabled",
@@ -1073,11 +1075,17 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("sandbox must be a table.")
             return
-        self.unknown(value, SANDBOX, "sandbox")
+        network = value.get("network", {})
+        if not isinstance(network, dict):
+            network = {}
+            self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
+        if not self.unknown(value, SANDBOX, "sandbox"):
+            self.unknown(network, set(SOCKETS), "sandbox")
         enabled = self.boolean(value, "enabled", False, "sandbox.enabled")
+        state = []
         if enabled is not None and ("enabled" in value or self.scope != "project"):
-            label = str(enabled).lower() if "enabled" in value else "false (default)"
-            self.add(["sandbox", "enabled"], "setting", [label])
+            state.append(str(enabled).lower() if "enabled" in value else "false (default)")
+            self.add(["sandbox", "enabled"], "setting", state)
         if "allowUnsandboxedCommands" in value:
             retry = self.boolean(value, "allowUnsandboxedCommands", None, "sandbox.allowUnsandboxedCommands")
             if retry is not None:
@@ -1089,7 +1097,29 @@ class SettingsReader(Reader):
                 self.add(["sandbox", key], "setting", [str(auto).lower()])
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
+        opened = self.sockets(network)
+        if enabled and opened:
+            state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
 
+    def sockets(self, network):
+        opened = []
+        paths = network.get("allowUnixSockets")
+        if "allowUnixSockets" in network and not text_list(paths):
+            self.gap(SOCKET_LIST)
+        elif paths is not None:
+            docker = any(path.rstrip("/").rsplit("/", 1)[-1] == "docker.sock" for path in paths)
+            count = f"{len(paths)} path{'' if len(paths) == 1 else 's'} (withheld)" if paths else "no paths"
+            notes = [count, "including a Docker socket"] if docker else [count]
+            self.add(["sandbox", "network", "allowUnixSockets"], "setting", notes, {"docker_socket": docker})
+            if paths:
+                opened.append("allowUnixSockets")
+        if "allowAllUnixSockets" in network:
+            every = self.boolean(network, "allowAllUnixSockets", None, "sandbox.network.allowAllUnixSockets")
+            if every is not None:
+                self.add(["sandbox", "network", "allowAllUnixSockets"], "setting", [str(every).lower()])
+                if every:
+                    opened.append("allowAllUnixSockets")
+        return opened
 
 def nonempty(value):
     return isinstance(value, str) and bool(value.strip())

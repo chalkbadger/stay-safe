@@ -44,6 +44,14 @@
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
 
+## sandbox_docker_socket
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`
+- Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket)
+- Citations support: I16 reports the escape in Codex, Cursor and Gemini CLI, not Claude Code. Claude Code's own docs warn that allowing `/var/run/docker.sock` "effectively grants access to the host system through the Docker socket", linked from the meanings row.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_docker_socket+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_docker_socket)
+
 ## unrestricted_filesystem
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `permissions`

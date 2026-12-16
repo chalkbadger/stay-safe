@@ -60,6 +60,7 @@ class DockerSocket(ConfigCase):
         for words in ("Docker daemon", "whole machine", f"`{ALL}`", "every Unix socket"):
             self.assertIn(words, risk["explanation"])
         self.assertIn(f"- Sandbox: on, with exceptions in `{ALL}`", self.setup(report))
+        self.assertNotIn("with exceptions in `", render(report, "markdown").split("## Claude Code setup")[0])
 
     def test_both_settings_give_one_finding_on_the_broader_setting(self):
         report = self.selected(sandbox(allowAllUnixSockets=True, allowUnixSockets=[DOCKER]))

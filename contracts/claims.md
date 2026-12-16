@@ -39,7 +39,8 @@
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking\
-[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules
+[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
+[23](#sandbox_opens_docker_socket-i-see-when-my-sandbox-settings-let-sandboxed-commands-reach-the-docker-socket-and-which-setting-to-change). Check whether sandboxed commands can reach the Docker socket
 
 ### Decide what to do next
 
@@ -787,6 +788,23 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - I see it when auto mode is the built-in mode, and not when a file sets `disableAutoMode` or selects another mode. `test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not`
 - When my file sets no mode, the warning's setting names `permissions.defaultMode`. `test_peer_messages.py::test_a_file_with_no_mode_names_the_mode`
 - My rule arguments, my other `autoMode` entries and an unrecognized `crossSessionInbound` value stay private. `test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private`
+
+## [sandbox_opens_docker_socket] I see when my sandbox settings let sandboxed commands reach the Docker socket, and which setting to change.
+Issue: https://github.com/chalkbadger/stay-safe/issues/728
+Tests: [tests/sandbox_opens_docker_socket/](../tests/sandbox_opens_docker_socket/)
+
+- When my sandbox is on and `sandbox.network.allowUnixSockets` lists a Docker socket, I see that sandboxed commands can control the Docker daemon and reach my whole machine on macOS, citing I16, and the sandbox line says "on, with exceptions" and names the setting. `test_sockets.py::test_a_docker_socket_entry_gives_the_finding_and_names_the_exception`
+- No output format shows my socket paths, including one under my home folder. `test_sockets.py::test_socket_paths_stay_out_of_every_format`
+- When `sandbox.network.allowAllUnixSockets` is `true` with the sandbox on, I see the finding on that setting. `test_sockets.py::test_every_unix_socket_gives_the_finding`
+- When both settings open the Docker socket, I see one finding, on `allowAllUnixSockets`. `test_sockets.py::test_both_settings_give_one_finding_on_the_broader_setting`
+- When the list holds only other sockets, I see no finding, and the sandbox line still names the exception. `test_sockets.py::test_another_socket_gives_no_finding_but_names_the_exception`
+- An empty list or `allowAllUnixSockets: false` leaves the sandbox line as "on". `test_sockets.py::test_closed_sockets_leave_the_sandbox_line_plain`
+- With the sandbox off, absent or invalid, I see no socket finding. `test_sockets.py::test_sandbox_off_or_absent_gives_no_finding`
+- When I remove the Docker socket entry, the finding goes away. `test_sockets.py::test_removing_the_entry_clears_the_finding`
+- `sandbox` fields stay-safe doesn't read, such as `excludedCommands`, still show as not checked. `test_sockets.py::test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap`
+- When a socket setting has the wrong type, I see it under Not checked and no finding. `test_sockets.py::test_invalid_socket_settings_are_not_checked`
+- During discovery, a socket list in my project file counts with my user file's sandbox, and a later `allowAllUnixSockets: false` or `enabled: false` clears the finding. `test_sockets.py::test_discovery_combines_the_socket_settings_across_files`
+- I see the finding in the Markdown report when stay-safe discovers my settings. `test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
