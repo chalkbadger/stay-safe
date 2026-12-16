@@ -797,6 +797,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
+    sandbox_reads = sandbox_read_blocks(discovered_files, by_id, gaps, sources_read)
     if mcp_json is not None:
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
@@ -812,10 +813,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE) + read_note,
             "_sandbox_off": sandbox_off,
+            "_sandbox_reads": sandbox_reads,
             "_cloud": cloud,
             "_hosted": cloud or hosted,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
-            "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
+            "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries
+                        if entry["kind"] != "sandbox reads"],
             "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice")
@@ -1354,6 +1357,125 @@ def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
         return ["These settings leave"] if enabled in ("false", "false (default)") else []
     return [f"`{source}` leaves" for source in sources_read
             if sandbox_setting("enabled", [source], entries, gaps)[0] == "false"]
+
+
+READ_KINDS = (("ssh", "`~/.ssh`", "~/.ssh"), ("aws", "`~/.aws`", "~/.aws"),
+              ("env", "`.env` files in your home folder", "~/**/.env"))
+OUTSIDE_READS = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
+                 "a user reported that on macOS it didn't stop a sandboxed program from reading outside the project.")
+
+
+def sandbox_read_blocks(discovered_files, entries, gaps, sources_read):
+    if discovered_files:
+        if any(source not in sources_read for source in discovered_files) or any(gap in LOCAL_GAPS for gap in gaps):
+            return []
+        groups = [("These settings turn", list(discovered_files))]
+    else:
+        groups = [(f"`{source}` turns", [source]) for source in sources_read]
+    sentences = []
+    for subject, sources in groups:
+        if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+            continue
+        facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
+                 if f"{source}:sandbox_reads" in entries]
+        sentences.append(read_block_sentence(subject, facts))
+    return sentences
+
+
+def read_depth(path):
+    return 0 if path == "/" else 1 if path == "~" else 2
+
+
+def deny_covers(path, kind):
+    return path in ("/", "~") or path == {"ssh": "~/.ssh", "aws": "~/.aws", "env": "~/**/.env"}[kind]
+
+
+def reopens(allow, deny, kind):
+    if allow in ("/", "~"):
+        return read_depth(allow) >= read_depth(deny)
+    if kind == "env":
+        return True
+    wild = min((allow.find(char) for char in "*?[" if char in allow), default=-1)
+    folder = allow if wild < 0 else allow[:wild].rpartition("/")[0]
+    location = f"~/.{kind}"
+    return folder in ("", "~") or folder == location or folder.startswith(location + "/")
+
+
+def them(items):
+    return "it" if len(items) == 1 else "them"
+
+
+def read_kind(kind, denies, placed, unplaced):
+    covering = [(deny, slash) for deny, slash in denies if deny_covers(deny, kind)]
+    if not covering:
+        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False
+    kept = [slash for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
+    if not kept:
+        return "reopened", False
+    if unplaced:
+        return "allow", False
+    return "blocked", all(kept)
+
+
+def read_block_sentence(subject, facts):
+    denies = [deny for fact in facts for deny in fact["deny"]]
+    allows = [path for fact in facts for path in fact["allow"]]
+    placed = [path for path in allows if not path.startswith("?")]
+    unplaced = list(dict.fromkeys(path[1:] for path in allows if path.startswith("?")))
+    disabled = [fact["disabled"] for fact in facts if fact["disabled"] is not False and not fact["project"]]
+    names = [label for _, label, _ in READ_KINDS]
+    start = f"{subject} the Bash sandbox on, "
+    if disabled:
+        if True in disabled:
+            text = (start + "but `sandbox.filesystem.disabled` turns off its read blocks, so sandboxed commands can "
+                    f"read {series(names, ' and ')}.")
+        else:
+            text = (start + "but `sandbox.filesystem.disabled` isn't `false`, so stay-safe counts none of "
+                    f"{series(names, ' and ')} as blocked for sandboxed commands.")
+    else:
+        status = {kind: read_kind(kind, denies, placed, unplaced) for kind, _, _ in READ_KINDS}
+        pick = lambda *wanted: [label for kind, label, _ in READ_KINDS if status[kind][0] in wanted]
+        blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "bare")
+        reopened = pick("reopened")
+        missing = [entry for kind, _, entry in READ_KINDS if status[kind][0] == "missing"]
+        if blocked and not open_kinds:
+            text = (start + "and `sandbox.filesystem.denyRead` blocks sandboxed commands from reading "
+                    f"{series(blocked, ' and ')}.")
+        elif blocked:
+            text = (start + "and `sandbox.filesystem.denyRead` blocks sandboxed commands from reading "
+                    f"{series(blocked, ' and ')}, but not {series(open_kinds, ' or ')}.")
+        elif open_kinds:
+            text = (start + "but `sandbox.filesystem.denyRead` doesn't block sandboxed commands from reading "
+                    f"{series(open_kinds, ' or ')}.")
+        else:
+            text = (start + "but stay-safe couldn't confirm that `sandbox.filesystem.denyRead` blocks sandboxed "
+                    f"commands from reading {series(unsure, ' or ')}.")
+        if unsure and (blocked or open_kinds):
+            text += f" stay-safe couldn't confirm that it blocks {series(unsure, ' or ')}."
+        if pick("allow"):
+            text += (f" `sandbox.filesystem.allowRead` has {series(unplaced, ' and ')}, which stay-safe can't place, "
+                     f"so it may re-open {them(pick('allow'))}.")
+        if pick("bare"):
+            text += " A `denyRead` entry of `~` alone has no documented meaning. Write `~/` for your home folder."
+        if reopened:
+            text += f" `sandbox.filesystem.allowRead` can re-open part of {series(reopened, ' and ')}."
+            text += f" Check its entries for paths inside {them(reopened)}."
+        if missing:
+            add = series([f"`{entry}`" for entry in missing], " and ")
+            text += f" To block them{' too' if len(missing) < len(READ_KINDS) else ''}, add {add} to `sandbox.filesystem.denyRead`."
+        slashed = [label for kind, label, _ in READ_KINDS if status[kind] == ("blocked", True)]
+        if slashed:
+            text += (" `denyRead` entries ending in `/` block reads only from Claude Code v2.1.224, so on earlier "
+                     f"versions sandboxed commands can still read {series(slashed, ' and ')}.")
+        unchecked = [name for key, name in (("read_deny", "`Read` deny rules"), ("credentials", "`sandbox.credentials`"))
+                     if any(fact[key] for fact in facts)]
+        if (open_kinds or unsure) and unchecked:
+            text += f" stay-safe didn't check whether your {series(unchecked, ' or ')} block them too."
+    if any(fact["project"] and fact["disabled"] is not False for fact in facts):
+        text += " `sandbox.filesystem.disabled` has no effect in project settings, so stay-safe ignored it there."
+    if any(fact["block_reads"] for fact in facts):
+        text += " " + OUTSIDE_READS
+    return text
 
 
 def unsandboxed(sources, entries, gaps):
@@ -2183,6 +2305,8 @@ def markdown(report, files=None):
     for subject in report.get("_sandbox_off", []):
         lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
                   "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
+    for sentence in report.get("_sandbox_reads", []):
+        lines += [sentence, ""]
     if sources:
         names = series([f"`{files.get(s) or s}`" for s in sources], " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]

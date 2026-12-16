@@ -50,6 +50,7 @@
 [30](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
 [31](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
 [32](#push_instructions_need_a_rule-when-my-projects-instruction-files-tell-claude-not-to-push-i-see-that-stay-safe-found-no-setting-that-enforces-it-and-which-ask-rule-would). Check whether a push instruction is enforced
+[33](#see_which_credentials_the_sandbox_blocks-when-the-claude-code-sandbox-is-on-i-see-whether-it-keeps-commands-from-reading-ssh-aws-and-env-files-in-my-home-folder-without-the-report-showing-my-paths). See which credential locations the Claude Code sandbox blocks
 
 ### Decide what to do next
 
@@ -945,6 +946,26 @@ Tests: [tests/push_instructions_need_a_rule/](../tests/push_instructions_need_a_
 - I see no instruction text and no path to my project in any format. `test_push_instructions.py::test_report_withholds_instruction_text_and_paths`
 - When an instruction file is a symbolic link, larger than 1 MiB or not UTF-8, I see it named under Not checked and no finding from it. `test_push_instructions.py::test_unreadable_files_are_named_in_not_checked`
 - When my `.claude` folder is a symbolic link, I see `.claude/CLAUDE.md` named under Not checked with exit status 2, and no finding from it. `test_push_instructions.py::test_a_linked_claude_folder_is_not_followed`
+
+## [see_which_credentials_the_sandbox_blocks] When the Claude Code sandbox is on, I see whether it keeps commands from reading `~/.ssh`, `~/.aws` and `.env` files in my home folder, without the report showing my paths.
+Issue: https://github.com/chalkbadger/stay-safe/issues/633
+Tests: [tests/see_which_credentials_the_sandbox_blocks/](../tests/see_which_credentials_the_sandbox_blocks/)
+
+- When my `denyRead` covers `~/.ssh` alone, I see that it blocks `~/.ssh` but not `~/.aws` or `.env` files in my home folder, what to add, and none of my configured paths in Markdown. `test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths`
+- When I deny `~/`, or `~/.ssh`, `~/.aws` and `~/**/.env` in any trailing form, I see all three blocked. `test_claude_sandbox_read_blocks.py::test_home_or_each_location_counts_as_covering_all_three`
+- When a counted entry ends in `/`, I see that it blocks reads only from Claude Code v2.1.224 and which locations stay readable before that; without the slash I see no version note. `test_claude_sandbox_read_blocks.py::test_entries_ending_in_a_slash_name_the_version_that_honors_them`
+- When my user and project files each deny one location, I see both counted. `test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files`
+- When I deny nothing, or only absolute paths, `/**/.env` or `~/.aws/credentials`, I see that none of the three is blocked and what to add. `test_claude_sandbox_read_blocks.py::test_no_deny_entries_report_none_and_say_what_to_add`
+- When an `allowRead` entry lies inside a blocked location, or my user settings deny `**/.env`, which means `~/.claude`, I don't see that location counted, and I see which one `allowRead` can re-open. `test_claude_sandbox_read_blocks.py::test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted`
+- When `allowRead` has an entry stay-safe can't place, such as the docs' `.` beside `~/`, I see that stay-safe couldn't confirm the block and what kind of entry it is, not that `denyRead` doesn't block it. `test_claude_sandbox_read_blocks.py::test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed`
+- When I deny a bare `~`, I don't see it counted; I see that stay-safe couldn't confirm the block and that `~/` means my home folder. `test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder`
+- When `allowRead` is my whole home folder, the root or a folder outside these locations, I still see them blocked. `test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block`
+- When my user settings set `sandbox.filesystem.disabled`, I see no location blocked. `test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered`
+- When only my project settings set `sandbox.filesystem.disabled`, I see the blocks still counted and that it has no effect there. `test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect`
+- When `permissions.blockReadsOutsideWorkingDirectories` is set, I see that stay-safe didn't count it and why, and the result is the same as without it. `test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so`
+- When a location isn't blocked and I have `Read` deny rules or `sandbox.credentials`, I see that stay-safe didn't check whether they block it. `test_claude_sandbox_read_blocks.py::test_read_deny_rules_and_credentials_are_named_as_unchecked`
+- When the sandbox is off or a settings file wasn't inspected, I see no such line. `test_claude_sandbox_read_blocks.py::test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read`
+- When I select several files, each file with the sandbox on gets its own line. `test_claude_sandbox_read_blocks.py::test_selected_files_each_get_their_own_line`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
