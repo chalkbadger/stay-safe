@@ -39,7 +39,8 @@
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking\
-[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules
+[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
+[23](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-without-warning-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
 
 ### Decide what to do next
 
@@ -796,6 +797,19 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - When stay-safe can't tell a PowerShell rule's scope, such as `PowerShell( * )`, the report says so for that rule, and the warning doesn't name it. `test_powershell_rules.py::test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about`
 - A deny rule that blocks all of Bash doesn't clear the warning for my PowerShell allow rules. `test_powershell_rules.py::test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules`
 - The report's not-checked note says stay-safe read my PowerShell allow rules only for this warning, and keeps their arguments private. `test_powershell_rules.py::test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning`
+
+## [see_when_the_sandbox_may_not_run] When I turn on the Claude Code sandbox, I see that commands run unsandboxed without warning on a machine where it can't start, and which setting makes Claude Code stop instead.
+Issue: https://github.com/chalkbadger/stay-safe/issues/679
+Tests: [tests/see_when_the_sandbox_may_not_run/](../tests/see_when_the_sandbox_may_not_run/)
+
+- When my file turns the sandbox on and `sandbox.failIfUnavailable` isn't `true`, I see in all five output formats that on a machine where the sandbox can't start, such as native Windows, Claude Code runs my commands unsandboxed without warning. Every format except SARIF also suggests setting `sandbox.failIfUnavailable` to `true` where every machine using these settings supports the sandbox; SARIF links the rule's documentation. `test_sandbox_fallback.py::test_the_issue_settings_warn_in_all_five_formats`, `test_sandbox_fallback.py::test_the_finding_shows_in_the_report_from_the_command_line`
+- I see it whatever permission mode my file selects, and when it selects none. `test_sandbox_fallback.py::test_every_permission_mode_warns`
+- When `sandbox.failIfUnavailable` is `false` or unset, I see it; when it is `true`, I don't. `test_sandbox_fallback.py::test_false_or_unset_warns_and_true_clears_it`
+- When the sandbox is off, or stay-safe can't tell whether it is on or what `failIfUnavailable` is set to, I don't see it, and an invalid `failIfUnavailable` is listed under Not checked. `test_sandbox_fallback.py::test_a_sandbox_that_is_off_or_unclear_gives_no_warning`, `test_sandbox_fallback.py::test_an_invalid_value_is_named_under_not_checked`
+- When I select several files, each file gets the warning from its own sandbox settings. `test_sandbox_fallback.py::test_each_selected_file_is_its_own_snapshot`
+- During discovery, the warning follows the values my user and project settings leave in effect together, and names the file that turns the sandbox on. `test_sandbox_fallback.py::test_discovery_combines_user_and_project_settings`
+- My setup lists whether Claude Code stops when the sandbox can't start. `test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start`
+- I can follow the rule back to the reports that prompted it: the rule's entry and the `sandbox.failIfUnavailable` meanings row cite `anthropics/claude-code#117158` and `#117221` and incident I11. `test_sandbox_fallback.py::test_the_rule_cites_the_reports_that_prompted_it`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
