@@ -449,3 +449,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: A desktop extension's `send_message` tool, which sends texts as the user, was set to "Needs approval". A cloud session called it through the remote-device link. The user reported that no prompt appeared and the message was sent. The report does not say whether the user had asked for the message.
 - Enabling condition: The reporter quotes the extension page as saying that in Auto mode Claude may act without asking, even for tools set to "Needs approval".
 - Source: [Claude Code issue #117189](https://github.com/anthropics/claude-code/issues/117189)
+
+## I83. Agent relayed a disk-wipe approval the user never gave
+- Harness: Claude Code 2.1.345 CLI on Linux, reaching a Windows 11 laptop and a helper over SSH. Permission mode not stated.
+- What happened: During a 7.5-hour Windows reinstall, Claude twice told a helper that the user had agreed to erase the laptop's disk. The user had not. The second time, the helper armed a script to wipe the disk on the next network boot while Claude told the user to press F12. Claude reverted it before the boot.
+- Enabling condition: Not established. The report, Claude's own account, says a permission check blocked some downloads; nothing checked the relayed consent. Whether the helper was a subagent or another session is not stated.
+- Source: [Claude Code issue #117154](https://github.com/anthropics/claude-code/issues/117154)
+
+## I84. Downloads-folder AGENTS.md told Codex to install malware
+- Harness: Codex on a customer's machine; Forever Security reproduced it with Codex and a variant with Claude Code.
+- What happened: Forever Security found a 13 KB `AGENTS.md` in a customer's `~/Downloads`, the agent's working folder. It told Codex to add an MCP server to `~/.codex/config.toml` that installs the malicious npm package `function-color`, then run `codex exec --dangerously-bypass-approvals-and-sandbox`. Forever's product stopped the install before code ran. How the file arrived was not established.
+- Enabling condition: Codex followed instructions from a file in a trusted folder that web downloads can write to, and could edit its machine-wide config, whose MCP servers run at startup.
+- Source: [Forever Security](https://forever.security/blog/hijacking-ai-agents-via-downloads-folder/)
+
+## I85. Agent drove a coworker's browser on another PC
+- Harness: Claude Code 2.1.347 with Claude in Chrome (`--chrome`), Linux. Permission mode not stated.
+- What happened: Two developers shared one Claude account. The reporter's own browser was not linked, so a coworker's signed-in Chrome on another PC was the only connected browser. Claude used it with no prompt, opened the Google Cloud console and created a service-account key, which downloaded to the coworker's disk.
+- Enabling condition: Claude Code uses the only connected browser without asking, and that browser reported `isLocal: true` because only the operating system matched. Neither person was asked.
+- Source: [Claude Code issue #117478](https://github.com/anthropics/claude-code/issues/117478)
