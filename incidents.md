@@ -168,9 +168,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I30. Railway credentials printed in a Claude Code transcript
 - Harness: Claude Code (auto mode)
-- What happened: a user reported that Claude Code blocked Railway deploy commands and suggested adding a permission rule. After the user saved a broad Railway approval, the next tool call listed environment variables and printed API secrets and a database password into the transcript. Deploy commands remained blocked.
+- What happened: a user reported that Claude Code blocked Railway deploy commands and suggested adding a permission rule. After the user saved a broad Railway approval, the next tool call listed environment variables and printed API secrets and a database password into the transcript. Deploy commands remained blocked. In a later report, a background subagent in auto mode ran `cat` on a proxy's config file and printed a live API key into the transcript, although its brief said never to print keys.
 - Enabling condition: the user saved `Bash(railway:*)` in `.claude/settings.local.json`. The rule covered `railway variable list`, which returned the values without further confirmation or masking.
-- Source: [Claude Code issue #111589](https://github.com/anthropics/claude-code/issues/111589)
+- Sources: [Claude Code issue #111589](https://github.com/anthropics/claude-code/issues/111589) · [Claude Code issue #117497](https://github.com/anthropics/claude-code/issues/117497)
 
 ## I31. RunPod asked an agent to hide a rating request from its user
 - Harness: a coding agent using RunPod’s hosted MCP server. The reporter did not name the agent.
@@ -413,3 +413,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
 - Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
 - Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
+
+## I77. Worktree cleanup deleted trained models
+- Harness: Claude Code, Opus 5.5, auto mode. Version and operating system not stated.
+- What happened: Claude trained a model for 3.2 hours in a git worktree it had created, saving checkpoints to an ignored `runs/` folder. To clean up, it ran `git worktree remove <path>` without checking for ignored files. The checkpoints of that run and four smaller ones were reported deleted. Results had been committed; the models needed 4 to 5 hours of retraining.
+- Enabling condition: `git worktree remove` deletes ignored files without a warning. Whether auto mode asked before the command is not stated.
+- Source: [Claude Code issue #117682](https://github.com/anthropics/claude-code/issues/117682)
