@@ -28,7 +28,6 @@ BREAK = re.compile(r"\n\s*\n|\n\s*(?:[-*+]|\d+[.)]|#+)\s|(?<=[.!?;])\s+")
 
 
 def push_kind(text):
-    """Return "push", "force-push" or None for an instruction not to push, by fixed patterns."""
     text = text.replace("’", "'").replace("`", " ").replace("*", " ").replace("_", " ").lower()
     found = set()
     for sentence in BREAK.split(text):
@@ -45,7 +44,6 @@ def push_kind(text):
 
 
 def read_instruction(name, folder):
-    """Read one instruction file under folder without following a symbolic link anywhere in name."""
     *parents, leaf = name.split("/")
     descriptors = []
     try:
@@ -70,7 +68,6 @@ def read_instruction(name, folder):
 
 
 def present(folder):
-    """List the instruction file names in folder, without opening any file."""
     try:
         names = set(os.listdir(folder))
     except OSError:
@@ -84,7 +81,6 @@ def present(folder):
 
 
 def read_instructions(folder="."):
-    """Return (name, kind) for each instruction file read, and a gap for each one that couldn't be."""
     read, gaps = [], []
     for name in present(folder):
         text = read_instruction(name, folder)
