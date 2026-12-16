@@ -46,6 +46,13 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
 
+## environment_credentials
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env`
+- Incidents: [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking), [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+environment_credentials+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+environment_credentials)
+
 ## sandbox_docker_socket
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`

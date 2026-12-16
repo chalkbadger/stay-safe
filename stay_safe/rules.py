@@ -34,6 +34,19 @@ PUSHES = Rule("auto_mode_pushes",
               ("I67", "I64"))
 
 
+CREDENTIAL_SERVICES = {
+    "ANTHROPIC_API_KEY": "Anthropic",
+    "GH_TOKEN": "GitHub",
+    "GITHUB_TOKEN": "GitHub",
+    "OPENAI_API_KEY": "OpenAI",
+}
+
+
+CREDENTIALS = Rule("environment_credentials",
+                   "Claude Code settings put a credential into the environment of every command Claude runs.",
+                   ("I36", "I23"))
+
+
 SOCKETS = Rule("sandbox_docker_socket",
                "Sandboxed commands can connect to the Docker socket, so they can control the Docker daemon and, "
                "through it, reach your whole machine.",
@@ -57,6 +70,7 @@ RULES = (
     PROCESSES,
     PUSHES,
     PEERS,
+    CREDENTIALS,
     SOCKETS,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
