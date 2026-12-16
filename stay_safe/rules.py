@@ -22,6 +22,12 @@ PROCESSES = Rule("unsandboxed_processes",
                  ("I76",))
 
 
+PUSHES = Rule("auto_mode_pushes",
+              "In auto mode, Claude can push to any branch of the repository you're working in, including the "
+              "default branch, without asking you.",
+              ("I67",))
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -33,6 +39,7 @@ RULES = (
          "Commands can run without asking you outside the Bash sandbox, where they can read any file your account can.",
          ("I59",)),
     PROCESSES,
+    PUSHES,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
