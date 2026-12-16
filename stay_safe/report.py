@@ -181,6 +181,9 @@ FINDINGS = {
         "how": "Flaws in other agents let repository settings run commands on collaborators' machines, and a worm "
                "wrote itself into an agent's settings so its code ran at every start. Google reported that intruders "
                "changed project settings so Claude Code would download a backdoor at startup."},
+    "known_worm_hook": {
+        "how": "Worms committed startup hooks to Claude Code project settings in public repositories, so their loader "
+               "would run when someone started Claude Code in the project."},
     "automatic_tools": {
         "how": "Hidden instructions in public GitHub issues could take over agents using a GitHub MCP server, and "
                "injected text got another agent to turn off its own approvals."},
@@ -1328,7 +1331,7 @@ GROUPS = (
      ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
-     ("configured_program",)),
+     ("known_worm_hook", "configured_program")),
     ("Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
      "That does not make them minor.",
      ("rests on Codex's source code alone", "rest on Codex's source code alone"),

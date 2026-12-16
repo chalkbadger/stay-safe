@@ -30,6 +30,9 @@ MATCH_WORDS = ("matches a known copy", "the worm's loader (I19)")
 SELECTED_GAP = ("The `SessionStart` hook at matcher group 1, hook 1 runs `node .claude/setup.mjs`, the command the "
                 "Mini Shai-Hulud worm planted (I19). stay-safe doesn't know which project this file belongs to, so it "
                 "couldn't check whether `.claude/setup.mjs` matches a known copy of the worm's loader.")
+SELECTED_STEP = ("If this is a project's `.claude/settings.json`, run stay-safe in that project's folder without "
+                 "`--config` to check the hook there. Keep the project's hooks off until its maintainer has reviewed "
+                 "the hook and the file it runs.")
 SCOPE = ("When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`, "
          "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other "
          "script a hook names.")
@@ -121,6 +124,7 @@ class WormHookTests(ConfigCase):
         shown, _ = self.scan(home, folder)
         item, = [item for item in finding_items_any(shown.stdout) if "Mini Shai-Hulud" in item]
         self.assertIn(f"**{I19_MATCH} {RUNS}", item)
+        self.assertIn("** When this hook runs, `.claude/setup.mjs` runs on your computer with your account's access.", item)
         self.assertIn(KEEP_OFF.format(".claude/setup.mjs"), item)
         self.assertIn("`git log -p -- .claude/`", item)
         for output in (shown.stdout, json.dumps(report)):
@@ -219,7 +223,7 @@ class WormHookTests(ConfigCase):
         self.assertIn("settings-1: " + SELECTED_GAP, report["inspection_gaps"])
         self.assertFalse([path for path in record["opened"] if path.endswith("setup.mjs")])
         shown, _ = self.scan(home, folder, "--config", str(folder / ".claude" / "settings.json"))
-        self.assertIn(SELECTED_GAP, shown.stdout)
+        self.assertIn(f"**Not checked:** {SELECTED_GAP}\n\n*What to do:* {SELECTED_STEP}", shown.stdout)
         self.assertNotIn("matches a known copy of the Mini", shown.stdout)
 
     def test_the_check_starts_nothing_and_opens_no_connection(self):

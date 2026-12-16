@@ -58,6 +58,13 @@
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+writable_project_settings+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+writable_project_settings)
 
+## known_worm_hook
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `hooks.SessionStart`
+- Incidents: [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+known_worm_hook+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+known_worm_hook)
+
 ## configured_program
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.state`

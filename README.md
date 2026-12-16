@@ -2,7 +2,7 @@
 
 **Discover: what can your agent do without asking you?**
 
-stay-safe reads your agent settings and explains what to keep or change. Starting with Claude Code and Codex. It doesn’t run your tools or change your settings. [Install it in a terminal](#install-from-pypi).
+stay-safe reads your agent settings and explains what to keep or change. Starting with Claude Code and Codex. It doesn’t run your tools or change your settings. The only script it reads is `.claude/setup.mjs`, and only when a project’s startup hook runs it the way a known worm does. [Install it in a terminal](#install-from-pypi).
 
 ## Example finding
 

@@ -1,4 +1,5 @@
 import errno
+import hashlib
 import json
 import os
 import re
@@ -563,6 +564,21 @@ PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay
                          "object that maps each plugin ID to true or false, or remove it.")
 PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "
                         "true or false, or remove it.")
+MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919"])
+WORM_COMMANDS = {"node .claude/setup.mjs": "I19", "node .github/setup.js": "I69"}
+WORM_COMMAND_OF = {worm: command for command, worm in WORM_COMMANDS.items()}
+WORM_FILES = {"I19": ".claude/setup.mjs", "I69": ".github/setup.js"}
+LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copy", "missing": "is missing",
+                 "not regular": "isn't a regular file, or it is reached through a symbolic link",
+                 "too large": "is larger than 1 MiB", "unreadable": "couldn't be read"}
+SELECTED_WORM = {
+    "I19": ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
+            "know which project this file belongs to, so it couldn't check whether `.claude/setup.mjs` matches a known "
+            "copy of the worm's loader."),
+    "I69": ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
+            "project this file belongs to, and it doesn't read `.github/setup.js`, so it can't confirm the file is the "
+            "worm."),
+}
 COMMAND = "command withheld"
 DISABLED = "turned off by disableAllHooks in this file"
 UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
@@ -690,6 +706,7 @@ CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    folder = None
     marketplaces = {}
 
     def read(self, data):
@@ -909,9 +926,14 @@ class SettingsReader(Reader):
             self.add_hooks(data["hooks"])
 
     def add_hooks(self, value, **plugin):
-        records = self.handlers(value)
+        records = self.handlers(value, worms=not plugin)
         for record in records if plugin else []:
             record["edit_if_may_skip_write"] = False
+        worms = [record for record in records if "worm" in record]
+        records = [record for record in records if "worm" not in record]
+        if worms:
+            self.add(["hooks", "SessionStart"], "hook", [], {"kind": "command", "handlers": worms, "project": True,
+                                                            "worm_hooks": True, "configured_program": False})
         for kind in KINDS:
             found = [record for record in records if record["kind"] == kind]
             if found:
@@ -1039,7 +1061,7 @@ class SettingsReader(Reader):
                 facts["ssh_invalid_positions"] = invalid
             self.add([name], "program", observations, facts)
 
-    def handlers(self, value):
+    def handlers(self, value, worms=False):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -1072,6 +1094,14 @@ class SettingsReader(Reader):
                                 and not any("command" in FIELD_TABLE[key].kinds
                                             for key in (handler.keys() & FIELD_TABLE.keys()) - {"type", "command"})):
                             record["startup_command"] = handler["command"]
+                        worm = (WORM_COMMANDS.get(handler["command"]) if worms and event == "SessionStart"
+                                and handler["type"] == "command" and "args" not in handler else None)
+                        if worm and self.scope == "project":
+                            record["worm"] = worm
+                            if worm == "I19":
+                                record["loader"] = loader_state(self.folder)
+                        elif worm and self.scope is None:
+                            self.gap(SELECTED_WORM[worm].format(subject_text(event, group, position)))
                         found.append(record)
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
@@ -1099,6 +1129,34 @@ class SettingsReader(Reader):
                 self.add(["sandbox", key], "setting", [str(auto).lower()])
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
+
+
+def subject_text(event, group, position):
+    return f"The `{event}` hook at matcher group {group}, hook {position}"
+
+
+def loader_state(folder):
+    held = []
+    try:
+        held.append(open_folder(folder))
+        held.append(open_input("setup.mjs", dir_fd=held[0]))
+        info = os.fstat(held[1])
+        if not stat.S_ISREG(info.st_mode):
+            return "not regular"
+        if info.st_size > MAX_BYTES:
+            return "too large"
+        with os.fdopen(held.pop(), "rb") as stream:
+            content = stream.read(MAX_BYTES + 1)
+    except FileNotFoundError:
+        return "missing"
+    except OSError as error:
+        return "not regular" if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK) else "unreadable"
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
+    if len(content) > MAX_BYTES:
+        return "too large"
+    return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
 
 
 def nonempty(value):
@@ -1297,6 +1355,9 @@ def handler_note(record, disabled):
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
+    if "worm" in record:
+        notes.append(f"runs {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
+        notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent") and not disabled:
@@ -1363,8 +1424,12 @@ def resolve(entries, discovered, local=False):
         active = not disabled and any(runs(record) for record in facts["handlers"])
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
+        if facts.get("worm_hooks"):
+            facts["configured_program"] = False
+            facts["known_worm_hook"] = True
         facts["allowlist"] = facts["kind"] == "http" and bool(entry["source"] in lists or discovered and lists)
-        observations = list(HEADS[facts["kind"]]) + ([ALLOWLIST] if facts["allowlist"] else [])
+        heads = ["known worm command"] if facts.get("worm_hooks") else list(HEADS[facts["kind"]])
+        observations = heads + ([ALLOWLIST] if facts["allowlist"] else [])
         observations += [handler_note(record, disabled) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
@@ -1386,6 +1451,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
+    reader.folder = path.parent
     try:
         if cloud:
             directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
