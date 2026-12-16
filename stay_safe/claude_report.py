@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (PUSH_COMMAND, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (PUSH_COMMAND, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
@@ -270,6 +270,11 @@ GAPS = {
         "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash` and "
         "`WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.",
         "Review `permissions.allow` yourself."),
+    POWERSHELL_READ: (
+        "**Not checked: PowerShell allow rules, except for messages from your other sessions.** stay-safe read "
+        "`PowerShell` allow rules only to check whether a message from another of your sessions can run them without "
+        "the auto-mode classifier. It didn't check what else they allow.",
+        "Review the `PowerShell` rules in `permissions.allow` yourself."),
     "permissions.allow is not a list; its rules were not evaluated.": (
         "**Not checked: `permissions.allow`.** It isn't a list.",
         "Review `permissions.allow` yourself."),
@@ -1166,8 +1171,7 @@ def push_risks(entry, sources, competing_rules):
 
 
 def peer_risks(entry, sources, entries, scopes, files):
-    if whole_bash_deny(sources, entries):
-        return []
+    bash_blocked = whole_bash_deny(sources, entries)
     for source in sources:
         inbound = entries.get(f"{source}:crossSessionInbound")
         if inbound and inbound["observations"][0] != "accept":
@@ -1176,11 +1180,15 @@ def peer_risks(entry, sources, entries, scopes, files):
         if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
             return []
     positions = {}
+    tools = []
     for other in entries.values():
         notes = other["observations"]
-        if (other["kind"] == "allow rule" and other["source"] in sources and notes[0] == "tool: Bash"
-                and "broad: every command" not in notes and UNCERTAIN_BASH not in notes):
+        tool = notes[0].removeprefix("tool: ") if notes else None
+        if (other["kind"] == "allow rule" and other["source"] in sources
+                and (tool == "PowerShell" or (tool == "Bash" and not bash_blocked))
+                and not {"broad: every command", UNCERTAIN_BASH, UNCERTAIN_POWERSHELL} & set(notes)):
             positions.setdefault(other["source"], []).append(other["name"].rsplit(".", 1)[1])
+            tools += [tool] if tool not in tools else []
     if not positions:
         return []
     named = []
@@ -1196,8 +1204,10 @@ def peer_risks(entry, sources, entries, scopes, files):
               "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
               "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
               "native Windows), which delivers messages between your sessions.")
+    shells = " and ".join(sorted(tools))
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
-             "explanation": PEERS.explanation, "advice": advice}]
+             "explanation": PEERS.explanation.replace("your Bash allow rules", f"your {shells} allow rules"),
+             "advice": advice}]
 
 
 def selected_default_risks(entries, gaps, competing_rules):
