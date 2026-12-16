@@ -34,6 +34,19 @@ PUSHES = Rule("auto_mode_pushes",
               ("I67", "I64"))
 
 
+CREDENTIAL_SERVICES = {
+    "ANTHROPIC_API_KEY": "Anthropic",
+    "GH_TOKEN": "GitHub",
+    "GITHUB_TOKEN": "GitHub",
+    "OPENAI_API_KEY": "OpenAI",
+}
+
+
+CREDENTIALS = Rule("environment_credentials",
+                   "Claude Code settings put a credential into the environment of every command Claude runs.",
+                   ("I36", "I23"))
+
+
 INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          "An instruction file asks Claude not to push, but no ask or deny rule covers `git push`; "
                          "Claude Code treats instructions as context, not enforced rules.",
@@ -58,6 +71,7 @@ RULES = (
     PUSHES,
     INSTRUCTED_PUSHES,
     PEERS,
+    CREDENTIALS,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "

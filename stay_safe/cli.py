@@ -12,6 +12,7 @@ from .report import count, inspect, render_all, report_problems
 from .repo_locations import selected_files
 from .save import NAME, save
 from .provenance import INSTALLED
+from .rules import CREDENTIAL_SERVICES
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 SAVE_FOLDER = "the current directory" if INSTALLED else "the stay-safe folder"
@@ -350,14 +351,6 @@ def discover_runs(args, agents):
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp))
     return runs
-
-
-CREDENTIAL_SERVICES = {
-    "ANTHROPIC_API_KEY": "Anthropic",
-    "GH_TOKEN": "GitHub",
-    "GITHUB_TOKEN": "GitHub",
-    "OPENAI_API_KEY": "OpenAI",
-}
 
 
 def check_environment_names():
