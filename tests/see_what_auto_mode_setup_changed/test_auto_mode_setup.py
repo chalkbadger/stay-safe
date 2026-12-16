@@ -47,7 +47,7 @@ class AutoModeSetup(ConfigCase):
             self.config(json.dumps(project), ".claude/settings.json")
         return run_home(home, "--agent", "claude", *args, cwd=self.root)
 
-    def assert_draft_items(self, markdown):
+    def assert_draft_items(self, markdown, opening):
         setup = section(markdown, "Claude Code setup")
         environment, = [line for line in setup.splitlines() if line.startswith("- `autoMode.environment`:")]
         allow, = [line for line in setup.splitlines() if line.startswith("- `autoMode.allow`:")]
@@ -55,8 +55,8 @@ class AutoModeSetup(ConfigCase):
             for words in (REPLACES, UPDATES, '`"$defaults"`'):
                 self.assertIn(words, line)
             self.assertNotIn(BLOCKS, line)
-        for words in ("entry 1", "Trusted repo", "entry 2", "Source control", EVERYWHERE, "trusts",
-                      "repos and hosts you trust from every project"):
+        for words in (f"{opening} entry 1 (Trusted repo) and entry 2 (Source control) apply in every project",
+                      "trusts", "repos and hosts you trust from every project"):
             self.assertIn(words, environment)
         self.assertNotIn("entry 3", environment)
         findings = section(without_rule_links(markdown), "Claude Code findings")
@@ -67,8 +67,8 @@ class AutoModeSetup(ConfigCase):
     def test_the_setup_draft_in_user_settings_shows_each_item_and_the_fix_clears_them(self):
         run = self.discovered(DRAFT)
         self.assertEqual(run.returncode, 2, run.stderr)
-        self.assert_draft_items(run.stdout)
-        self.assert_draft_items(render(self.selected(DRAFT), "markdown"))
+        self.assert_draft_items(run.stdout, "In your user settings,")
+        self.assert_draft_items(render(self.selected(DRAFT), "markdown"), "If this file is your user settings,")
         fixed = self.discovered(FIXED)
         for markdown in (fixed.stdout, render(self.selected(FIXED), "markdown")):
             for words in (REPLACES, EVERYWHERE, "Trusted repo", "Source control", f"`{PUSHES}`", "not evaluated"):
@@ -98,10 +98,28 @@ class AutoModeSetup(ConfigCase):
             "$defaults", "Organization: secret-org", "  source control: secret-org", "Key internal services: Trusted repo",
             "Trusted repositories: secret-repo", 7, "Trusted Repo - secret-checkout"]}})
         line, = setup_lines(report, "autoMode.environment")
-        for words in ("entry 3", "entry 7", EVERYWHERE):
+        for words in ("entry 3 (Source control) and entry 7 (Trusted repo)", EVERYWHERE):
             self.assertIn(words, line)
         for words in ("entry 2", "entry 4", "entry 5", "entry 6", REPLACES):
             self.assertNotIn(words, line)
+
+    def test_list_notes_state_the_effect_for_user_settings_and_qualify_it_for_a_selected_file(self):
+        project = {"autoMode": {"environment": ["Trusted repo: secret-checkout"], "soft_deny": ["Never touch secret-block"]}}
+        (self.root / "proj" / ".claude").mkdir(parents=True)
+        selected = self.root / "proj" / ".claude" / "settings.json"
+        selected.write_text(json.dumps(project), encoding="utf-8")
+        chosen = run_home(self.root, "--agent", "claude", "--config", str(selected), cwd=self.root).stdout
+        user = self.discovered(project).stdout
+        qualifier = "If this file is your user settings or passed with `--settings`, it replaces"
+        for name in ("autoMode.environment", "autoMode.soft_deny"):
+            with self.subTest(name=name):
+                line, = [line for line in section(chosen, "Claude Code setup").splitlines()
+                         if line.startswith(f"- `{name}`:")]
+                self.assertIn(f'- `{name}`: has no `"$defaults"`. {qualifier}', line)
+                line, = [line for line in section(user, "Claude Code setup").splitlines()
+                         if line.startswith(f"- `{name}`:")]
+                self.assertIn(f'- `{name}`: has no `"$defaults"`, so it replaces', line)
+                self.assertNotIn("If this file", line.split("Add")[0])
 
     def test_auto_mode_only_in_project_settings_has_no_effect_and_nothing_else(self):
         project = {"autoMode": {**DRAFT["autoMode"], "soft_deny": ["Never touch secret-block"],

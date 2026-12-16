@@ -687,9 +687,10 @@ AUTO_MODE_LIST_INVALID = "autoMode.{} should be a list of entries; stay-safe ski
 AUTO_MODE_PROJECT = ("Claude Code ignores `autoMode` in project settings, so this block has no effect. To use it, move it "
                      "to your user settings (usually `~/.claude/settings.json`).")
 DEFAULTS_KEPT = "keeps Claude Code's built-in entries (`\"$defaults\"`)."
-DEFAULTS_DROPPED = ("has no `\"$defaults\"`, so it replaces Claude Code's built-in list and you won't get later updates "
+SELECTED_LIST_NOTE = ". If this file is your user settings or passed with `--settings`, "
+DEFAULTS_DROPPED = ("has no `\"$defaults\"`{}it replaces Claude Code's built-in list and you won't get later updates "
                     "to it. Add `\"$defaults\"` to the list to keep the built-in entries.")
-BLOCKS_DROPPED = ("has no `\"$defaults\"`, so it replaces Claude Code's built-in list: the built-in blocks are gone and "
+BLOCKS_DROPPED = ("has no `\"$defaults\"`{}it replaces Claude Code's built-in list: the built-in blocks are gone and "
                   "you won't get later updates to them. Add `\"$defaults\"` to the list to bring them back.")
 TRUST_SLOTS = ("Trusted repo", "Source control")
 TRUST_LABEL = re.compile(r"\s*(trusted repo|source control)(?![a-z0-9])", re.IGNORECASE)
@@ -765,7 +766,8 @@ class SettingsReader(Reader):
         if "$defaults" in value:
             notes = [DEFAULTS_KEPT]
         else:
-            notes = [BLOCKS_DROPPED if key.endswith("_deny") else DEFAULTS_DROPPED]
+            notes = [(BLOCKS_DROPPED if key.endswith("_deny") else DEFAULTS_DROPPED).format(
+                SELECTED_LIST_NOTE if self.scope is None else ", so ")]
         if key == "environment":
             found = [(position, TRUST_SLOTS[match[1].lower() == "source control"])
                      for position, item in enumerate(value, 1)
@@ -846,7 +848,8 @@ class SettingsReader(Reader):
                 kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
                                                        ("opening pull requests", (PR_COMMAND,)))
                          if unchecked_covered.intersection(commands)]
-                detail = (f"stay-safe recognized rules for {' and '.join(kinds)} but did not check which other "
+                listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
+                detail = (f"stay-safe recognized rules for {listed} but did not check which other "
                           "commands match." if kinds else "Their matches were not checked.")
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])

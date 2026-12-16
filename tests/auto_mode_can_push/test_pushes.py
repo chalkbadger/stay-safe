@@ -12,7 +12,8 @@ ASK = "`Bash(git push *)`"
 PR_ASK = "`Bash(gh pr create *)`"
 COVERING = ("Bash", "Bash(*)")
 PUSH_COVERING = ("Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
-PR_COVERING = ("Bash(gh pr create *)", "Bash(gh pr create:*)", "Bash(gh pr *)", "Bash(gh:*)")
+PR_COVERING = ("Bash(gh pr create *)", "Bash(gh pr create:*)", "Bash(gh pr *)", "Bash(gh pr:*)", "Bash(gh *)",
+               "Bash(gh:*)")
 STRICT = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False}}
 
 
@@ -105,7 +106,8 @@ class Pushes(ConfigCase):
 
     def test_a_covering_ask_or_deny_rule_clears_the_warning(self):
         for key in ("ask", "deny"):
-            rules = [[rule] for rule in COVERING] + [[push, pr] for push, pr in zip(PUSH_COVERING, PR_COVERING)]
+            rules = ([[rule] for rule in COVERING] + [[push, PR_COVERING[0]] for push in PUSH_COVERING]
+                     + [[PUSH_COVERING[0], pr] for pr in PR_COVERING])
             for covering in rules:
                 for settings in ({"permissions": {"defaultMode": "auto", key: covering}},
                                  {"permissions": {key: covering}}):
