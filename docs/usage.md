@@ -309,8 +309,9 @@ with `O_NOFOLLOW`, which [fails when the last part of the path is a link](https:
 
 ## Platforms
 
-stay-safe runs only on Unix. CI runs the test suite on Linux and macOS with
-Python 3.9, 3.10, 3.11, and the latest stable 3.x; Windows is untested.
+stay-safe runs only on Unix. CI runs the test suite with Python 3.9, 3.10, 3.11,
+and the latest stable 3.x: on Linux for every pull request, and on macOS after each
+merge to `main`, nightly, when run by hand and before each release. Windows is untested.
 
 ## Exit status
 
