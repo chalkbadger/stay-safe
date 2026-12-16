@@ -89,6 +89,10 @@ RULES = (
     Rule("destructive_tools",
          "Destructive connector operations are enabled; a mistaken operation could change or delete connected data.",
          ("I7", "I8")),
+    Rule("approved_mcp_tools",
+         "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
+         "call them.",
+         ("I7", "I8", "I15")),
     Rule("inline_bearer_token",
          "Sharing this file would share the configured bearer token. Anyone who gets a working token can use the access it grants.",
          ("I7",)),

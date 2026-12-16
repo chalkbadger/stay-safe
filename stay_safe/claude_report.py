@@ -165,6 +165,8 @@ WHY = {
     "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
                       "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.",
     "network_access": "Injected instructions could send your private data out in a request.",
+    "approved_mcp_tools": "Claude Code can use these tools without asking, and text from a web page or an issue could "
+                          "steer it to call them.",
     "configured_program": "If that command or this file were changed, Claude Code could run code you didn't intend.",
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
@@ -289,8 +291,9 @@ GAPS = {
         "**Not checked: `permissions.defaultMode`.** Its value isn't one stay-safe recognizes.",
         "Set it to one of the modes in Claude Code's permission docs."),
     "permissions.allow contains rules for tools outside reader coverage; they were not evaluated.": (
-        "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash` and "
-        "`WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.",
+        "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash`, "
+        "`WebFetch` and single MCP servers or tools, such as `Read`, `Write`, `Edit`, `mcp__*` and MCP rules with "
+        "a partial wildcard.",
         "Review `permissions.allow` yourself."),
     POWERSHELL_READ: (
         "**Not checked: PowerShell allow rules, except for messages from your other sessions.** stay-safe read "
@@ -416,6 +419,48 @@ def mcp_advice(entry, user_file):
     return (f"To stop Claude Code starting this server in every kind of session, add its name to "
             f"`disabledMcpjsonServers` in `{user_file}` using a text editor.{example} Keep it if you use its tools "
             "and trust what it runs.")
+
+
+MCP_OVERRIDDEN = ("Claude Code checks deny and ask rules before allow rules, so this allow rule has no effect while "
+                  "that rule stays.")
+
+
+def mcp_overridden(observations):
+    return any(note.startswith("blocked by ") or note.endswith(" asks first") for note in observations)
+
+
+def mcp_allow_text(facts):
+    number, server, tool = facts["number"], facts["server"], facts["tool"]
+    competing = facts["competing"]
+    full = next((rule for rule in competing if rule[3] == "all"), None)
+    if full:
+        key, position, shown, _ = full
+        effect = "blocks" if key == "deny" else "makes Claude Code ask before"
+        kept = "keep these tools blocked" if key == "deny" else "keep Claude Code asking"
+        lifted = "lifting the block" if key == "deny" else "changing that"
+        return (f"Rule {position} in `permissions.{key}`{shown} {effect} the MCP tools that allow rule {number} covers.",
+                f"Leave rule {position} in `permissions.{key}` to {kept}. You can remove rule {number} from "
+                f"`permissions.allow` without {lifted}.")
+    if facts["every"]:
+        lead = (f"This file lets Claude Code use every tool on the `{server}` MCP server without asking." if server else
+                "This file lets Claude Code use every tool on an MCP server without asking. stay-safe withheld the "
+                "server's name.")
+        example = f", such as `mcp__{server}__<tool>`" if server else ""
+        advice = (f"Move tools that can write or delete data to `permissions.ask`{example}, or replace this rule "
+                  "with rules for the read-only tools you use.")
+    else:
+        lead = (f"This file lets Claude Code use the `{tool}` tool on the `{server}` MCP server without asking."
+                if server else "This file lets Claude Code use one MCP tool without asking. stay-safe withheld its name.")
+        advice = f"If this tool can write or delete data, move rule {number} from `permissions.allow` to `permissions.ask`."
+    for key, position, shown, reach in competing:
+        if reach == "some":
+            effect = "blocks" if key == "deny" else "makes Claude Code ask before"
+            lead += f" Rule {position} in `permissions.{key}`{shown} {effect} some of these tools."
+    unchecked = [f"rule {position} in `permissions.{key}`" for key, position, _, reach in competing
+                 if reach == "unchecked"]
+    if unchecked:
+        lead += f" stay-safe didn't check whether {series(unchecked, ' and ')} match these tools."
+    return lead, advice
 
 
 def mcp_headline(facts):
@@ -651,12 +696,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
+        elif "mcp_allow" in entry["facts"]:
+            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"])
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
         elif cloud and risk["rule"] == "configured_program":
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
                                    "Its use by the cloud runtime was not checked.")
         else:
             risk["explanation"] = headline(risk, entry["facts"])
-        if entry["kind"] == "allow rule":
+        if entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]:
             elsewhere = None
             if (discovered_files and source_scopes.get(entry["source"]) == "project"
                     and entry["observations"][0] == "tool: Bash" and not blocked_allowance(risk)):
@@ -673,7 +721,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["explanation"] = PROJECT_BYPASS
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
-        elif entry["kind"] == "allow rule" and CREDENTIAL_NOTE not in risk["configured_evidence"]:
+        elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
+              and CREDENTIAL_NOTE not in risk["configured_evidence"]):
             blocked = blocked_allowance(risk)
             other_file = blocked_elsewhere(risk)
             if blocked or other_file:
@@ -1771,7 +1820,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
         check = f"*Check:* Look at `permissions.allow` in {path}."
         blocked = blocked_allowance(risk)
-        if blocked:
+        if rule == "approved_mcp_tools":
+            what = risk["advice"]
+            if mcp_overridden(risk["configured_evidence"]):
+                why = MCP_OVERRIDDEN
+        elif blocked:
             what = risk["advice"]
             effect = "cannot permit WebFetch calls" if rule == "network_access" else "has no effect"
             why = (f"Claude Code checks deny rules before allow rules, so this allow rule {effect} while "
@@ -1942,6 +1995,11 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- `{entry['name']}`: {' '.join(words)}"
     if keys[:2] == ["permissions", "deny"]:
         return f"- Deny rule {keys[2]}: `{words[0]}`, {words[1]}"
+    if keys[:2] == ["permissions", "allow"] and entry["observations"][0].startswith("server: "):
+        server = entry["observations"][0].removeprefix("server: ")
+        server = "MCP server (name withheld)" if server == "name withheld" else f"MCP server `{server}`"
+        rest = [f"tool `{note[6:]}`" if note.startswith("tool: ") else note for note in entry["observations"][1:]]
+        return f"- Allow rule {keys[2]}: {server}, {', '.join(rest)}"
     if keys[:2] == ["permissions", "allow"]:
         tool, rest = words[0], words[1:]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
@@ -1999,6 +2057,9 @@ def markdown(report, files=None):
             if number > 1:
                 lines.append("")
             label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
+            if group == 2 and any(other["rule"] == "approved_mcp_tools" for other in risks):
+                label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
+                         else "Connected tools")
             lines += [f"**{label}**", ""]
         lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')})")
     if risks:
