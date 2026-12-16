@@ -485,3 +485,15 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Claude trained a model for 3.2 hours in a git worktree it had created, saving checkpoints to an ignored `runs/` folder. To clean up, it ran `git worktree remove <path>` without checking for ignored files. The checkpoints of that run and four smaller ones were reported deleted. Results had been committed; the models needed 4 to 5 hours of retraining.
 - Enabling condition: `git worktree remove` deletes ignored files without a warning. Whether auto mode asked before the command is not stated.
 - Source: [Claude Code issue #117682](https://github.com/anthropics/claude-code/issues/117682)
+
+## I89. Script created a Git repository in the home directory
+- Harness: Claude Code, Opus 5.5, macOS, zsh, full-access mode. Version not stated.
+- What happened: To compare vendored skills with their sources, Claude ran a Bash-style loop in zsh. An unquoted variable was not split, so `cd $4` went to the home directory and `git init` ran there. Claude reran it under `bash -c` and left `~/.git`. It was reported at 16 GB about two weeks later, with the Mac close to out of memory.
+- Enabling condition: zsh does not split unquoted variables, and the script did not check that `$4` was set. The reporter attributes the growth to another tool treating the home directory as one repository.
+- Source: [Claude Code issue #117809](https://github.com/anthropics/claude-code/issues/117809)
+
+## I90. API call printed stored credentials into a transcript
+- Harness: OpenCode 2.5.1 desktop, Windows, called through `opencode-cli.exe`. Permission mode not stated.
+- What happened: A subagent auditing OpenCode's API ran `opencode-cli.exe api get "/api/credential"`. It was reported to return more than 30 stored credentials in plain text, including provider keys and OAuth tokens. They entered the transcript and the session database, where the reporter found them with a scan and removed the row.
+- Enabling condition: The reporter says the endpoint returns secret values by default and tool output is not masked. Whether the command needed approval is not stated.
+- Source: [OpenCode issue #71542](https://github.com/anomalyco/opencode/issues/71542)
