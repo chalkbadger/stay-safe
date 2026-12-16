@@ -46,6 +46,13 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
 
+## auto_mode_sandbox_hosts
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, and `sandbox.network.strictAllowlist` with auto mode
+- Incidents: [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies); prompted by anthropics/claude-code#117473, a feature request, linked from the meanings row
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_sandbox_hosts+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_sandbox_hosts)
+
 ## environment_credentials
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env`
@@ -77,7 +84,7 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 
 ## configured_program
 
-- Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.state`
+- Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.PreToolUse`, `hooks.state`
 - Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor)
 - Citations support: the note that a Claude Code pre-tool hook with an `Edit` `if` rule may skip `Write` rests on [anthropics/claude-code#116910](https://github.com/anthropics/claude-code/issues/116910), item 1 (Claude Code 2.1.346; reported, not verified), with [our reply there](https://github.com/anthropics/claude-code/issues/116910#issuecomment-7753165561). See the `Edit` `if` rule row in the [Claude Code meanings](../harnesses/claude-code.md).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+configured_program+in%3Atitle%2Cbody)

@@ -42,7 +42,8 @@
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
 [23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
 [24](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command\
-[25](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
+[25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains\
+[26](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
 
 ### Decide what to do next
 
@@ -830,6 +831,18 @@ Tests: [tests/settings_pass_credentials_to_commands/](../tests/settings_pass_cre
 - With the scrub on, the finding leaves out `ANTHROPIC_API_KEY`, which Claude Code's docs list as removed, and I see no finding when it is the only match; `OPENAI_API_KEY` and `DATABASE_URL` stay, removed only when the scrub recognizes them. `test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_left_out`
 - When I move the key out of `env` and scan again, the warning is gone. `test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning`
 
+## [auto_mode_can_reach_other_hosts] I see when auto mode can let a sandboxed command reach hosts outside my allowed domains, and which setting stops it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/708
+Tests: [tests/auto_mode_can_reach_other_hosts/](../tests/auto_mode_can_reach_other_hosts/)
+
+- When my file selects auto mode with the sandbox on, I see in all five output formats that the classifier can let a sandboxed command reach hosts outside my allowed domains. Every format except SARIF also names `sandbox.network.strictAllowlist` and links Claude Code's settings reference; SARIF links the rule's documentation. `test_sandbox_hosts.py::test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats`
+- When my file sets no mode and turns the sandbox on, I see the note, because auto can be the built-in mode. `test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note`
+- When my file sets `strictAllowlist: true`, selects `default` mode or turns the sandbox off, I don't see the note; `false`, `null` or any other value keeps it. `test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note`
+- When my selected file sets `strictAllowlist: true`, its setup line says it counts only when this file is my user settings or passed with `--settings`. `test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag`
+- When my file has `allowedDomains` or another `sandbox.network` field besides `strictAllowlist`, I see "Not checked: other `sandbox` settings", and the domains stay out of the report. `test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked`
+- During discovery, `strictAllowlist: true` in my project's `.claude/settings.json` doesn't remove the note, because Claude Code reads it only from user settings. `test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings`
+- When I add `strictAllowlist: true` to my user settings, the note goes away. `test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note`
+
 ## [spot_known_worm_hooks] When my project's startup hook runs a known worm's command, I see which worm and whether stay-safe recognized its file.
 Issue: https://github.com/chalkbadger/stay-safe/issues/497
 Tests: [tests/spot_known_worm_hooks/](../tests/spot_known_worm_hooks/)
@@ -888,6 +901,18 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 - When I run the manual command in the local usage guide, I see variable names even when their values span several lines. `test_what_to_do.py::test_environment_check_lists_variable_names_without_values`
 - When I read the environment warning, I see how to check a command in the Codex session I want to inspect. `test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session`
+
+### Codex: Hooks that fail
+
+- When a Codex `PreToolUse` command hook sets no `onFailure` or sets `"continue"`, the hook's finding says that when the hook fails to start, errors, times out or answers in a form Codex doesn't accept, Codex runs the tool call anyway. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding suggests `onFailure = "block"` for Codex 0.173.0 or later. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding says a hook Codex skips, such as an untrusted project hook, doesn't run at all. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- When I add `onFailure = "block"` to that hook, the next scan says a failed check stops the call, and the hook keeps its finding. `test_codex_hook_failure.py::test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call`
+- When some of my `PreToolUse` hooks set `onFailure = "block"` and others don't, in one group or in separate groups, I see that the others let the call run. `test_codex_hook_failure.py::test_hooks_with_and_without_block_say_which_ones_let_the_call_run`
+- When a background (`async = true`) command hook sits beside hooks that set `onFailure = "block"`, the report never says a failed check stops the call; it says the background hook can't stop the call. `test_codex_hook_failure.py::test_a_background_hook_beside_blocking_hooks_never_says_a_failed_check_stops_the_call`
+- An MCP tool hook on `PreToolUse` gets the same failure behavior in Your setup. `test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup`
+- When a `PreToolUse` hook's `onFailure` is anything other than `"continue"` or `"block"`, I see it under Not checked, and the report gives no failure text for my `PreToolUse` hooks. `test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked`
+- Background command hooks on their own, hooks on other events, prompt and agent handlers, empty commands, and MCP tool hooks with an empty `server` or `tool` get no failure text. `test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text`
 
 ### Claude Code: Permissions
 

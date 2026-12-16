@@ -5,12 +5,12 @@ from tests.support import CHATGPT_APPS, ConfigCase
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 CATALOG = {'approval_policy': ['on-request'], 'sandbox_mode': ['read-only'],
            'shell_environment_policy': ['inherit: all (default)', 'ignore_default_excludes: true (default)'],
-           'hooks.PreToolUse': ['contents withheld'],
+           'hooks.PostToolUse': ['contents withheld'],
            'features.apps': CHATGPT_APPS}
 GAPS = ['config-1: Hook execution policy is outside reader coverage.']
-PROGRAM = ('configured_program', 'config-1:hooks.PreToolUse')
+PROGRAM = ('configured_program', 'config-1:hooks.PostToolUse')
 ENVIRONMENT = ('environment_inheritance', 'config-1:shell_environment_policy')
-STATE = '[hooks.state."/home/user/private/config.toml:pre_tool_use:0:0"]\n'
+STATE = '[hooks.state."/home/user/private/config.toml:post_tool_use:0:0"]\n'
 HASH = 'sha256:' + '0' * 64
 COMMAND = '{type="command", command="private-check"}'
 
@@ -25,24 +25,24 @@ class HookProgramTests(ConfigCase):
 
     def test_command_handler_reports_program_whatever_matcher_options_or_state(self):
         for text in [
-            f'[[hooks.PreToolUse]]\nhooks=[{COMMAND}]\n',
-            f'[[hooks.PreToolUse]]\nmatcher="shell"\nhooks=[{COMMAND}]\n',
-            '[[hooks.PreToolUse]]\nhooks=[{type="command", command="private-check", timeout=30}]\n',
-            '[[hooks.PreToolUse]]\nmatcher="shell"\nhooks=[{type="command", command="private-check", timeout=30, '
+            f'[[hooks.PostToolUse]]\nhooks=[{COMMAND}]\n',
+            f'[[hooks.PostToolUse]]\nmatcher="shell"\nhooks=[{COMMAND}]\n',
+            '[[hooks.PostToolUse]]\nhooks=[{type="command", command="private-check", timeout=30}]\n',
+            '[[hooks.PostToolUse]]\nmatcher="shell"\nhooks=[{type="command", command="private-check", timeout=30, '
             'async=true, statusMessage="private-status", commandWindows="private-windows"}]\n',
-            f'[[hooks.PreToolUse]]\nhooks=[{{type="prompt"}}, {COMMAND}]\n',
-            f'[[hooks.PreToolUse]]\nhooks=[{{type="agent"}}]\n[[hooks.PreToolUse]]\nhooks=[{COMMAND}]\n',
-            f'[[hooks.PreToolUse]]\nhooks=[{COMMAND}]\n[[hooks.PreToolUse]]\nhooks=[{{type="agent"}}]\n',
+            f'[[hooks.PostToolUse]]\nhooks=[{{type="prompt"}}, {COMMAND}]\n',
+            f'[[hooks.PostToolUse]]\nhooks=[{{type="agent"}}]\n[[hooks.PostToolUse]]\nhooks=[{COMMAND}]\n',
+            f'[[hooks.PostToolUse]]\nhooks=[{COMMAND}]\n[[hooks.PostToolUse]]\nhooks=[{{type="agent"}}]\n',
         ]:
             with self.subTest(text=text):
                 self.assert_hook(text, [PROGRAM])
 
     def test_unknown_group_field_gives_no_gap_of_its_own(self):
-        self.assert_hook(f'[[hooks.PreToolUse]]\nmatcher="shell"\nunknown_field="private-value"\nhooks=[{COMMAND}]\n',
+        self.assert_hook(f'[[hooks.PostToolUse]]\nmatcher="shell"\nunknown_field="private-value"\nhooks=[{COMMAND}]\n',
                          [PROGRAM])
 
     def test_hooks_state_with_a_modified_hash_or_enablement_keeps_the_program(self):
-        hook = f'[[hooks.PreToolUse]]\nmatcher="shell"\nhooks=[{COMMAND}]\n'
+        hook = f'[[hooks.PostToolUse]]\nmatcher="shell"\nhooks=[{COMMAND}]\n'
         for state in [f'trusted_hash="{HASH}"\n', 'enabled=true\n', f'enabled=false\ntrusted_hash="{HASH}"\n',
                       'enabled=false\n']:
             with self.subTest(state=state):
@@ -61,7 +61,7 @@ class HookProgramTests(ConfigCase):
             '{type="command", command=""}',
         ]:
             with self.subTest(handlers=handlers):
-                self.assert_hook(f'[[hooks.PreToolUse]]\nmatcher="shell"\nhooks=[{handlers}]\n', [])
+                self.assert_hook(f'[[hooks.PostToolUse]]\nmatcher="shell"\nhooks=[{handlers}]\n', [])
 
     def test_windows_command_alone_reports_program(self):
         for handler in [
@@ -70,7 +70,7 @@ class HookProgramTests(ConfigCase):
             '{type="command", command="private-check", commandWindows=""}',
         ]:
             with self.subTest(handler=handler):
-                self.assert_hook(f'[[hooks.PreToolUse]]\nhooks=[{handler}]\n', [PROGRAM])
+                self.assert_hook(f'[[hooks.PostToolUse]]\nhooks=[{handler}]\n', [PROGRAM])
 
     def test_empty_or_non_string_windows_command_reports_no_program(self):
         for handler in [
@@ -82,4 +82,4 @@ class HookProgramTests(ConfigCase):
             '{type="prompt", commandWindows="private-windows"}',
         ]:
             with self.subTest(handler=handler):
-                self.assert_hook(f'[[hooks.PreToolUse]]\nhooks=[{handler}]\n', [])
+                self.assert_hook(f'[[hooks.PostToolUse]]\nhooks=[{handler}]\n', [])
