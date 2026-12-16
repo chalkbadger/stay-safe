@@ -2,13 +2,13 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (PUSH_COMMAND, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (PUSH_COMMAND, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import PROCESSES, PUSHES, evaluate
+from .rules import PEERS, PROCESSES, PUSHES, READS as READ_RULE, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -58,13 +58,22 @@ SCOPE = [
     "with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured and which deny rules block a whole tool. For commands that stop programs and for `git push`, "
+    "are configured and which deny rules block a whole tool. For commands that stop programs, push or open pull requests, "
     "stay-safe recognizes rules for all shell commands and specific command prefixes. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, and a pre-tool hook "
     "command's ending `|| true`, `|| :` or `; exit 0`.",
     "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
     "can identify a project, a person or an employer, so review them before you share the report.",
+    "Nothing in the settings files stay-safe reads limits what Claude Code can spend, and stay-safe can't see "
+    "whether your account has a spend limit. You set one in claude.ai "
+    "[Settings > Usage](https://claude.ai/settings/usage) on a Pro, Max or Ultra plan, in your organization's "
+    "[admin settings](https://claude.ai/admin-settings/usage) on a Team or Enterprise plan, as a "
+    "[workspace spend limit](https://platform.claude.com/docs/en/build-with-claude/workspaces#workspace-limits) "
+    "in the Claude Console when you pay with an API key, and with your cloud provider's "
+    "[budget controls](https://code.claude.com/docs/en/costs#cloud-providers) on Amazon Bedrock, Google Cloud "
+    "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs, and stay-safe "
+    "doesn't read command-line flags.",
 ]
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
@@ -139,7 +148,10 @@ TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, o
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 WHY = {
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
-    PUSHES.id: "A push publishes commits where others can pull, review or deploy them before you've seen them.",
+    PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
+              "there on to this session in its message.",
+    PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
+               "you've seen them.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
                                 "run code you didn't want.",
     "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
@@ -149,22 +161,26 @@ WHY = {
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
 }
-READS = "unsandboxed_reads"
+READS = READ_RULE.id
+READ_INCIDENTS = READ_RULE.incidents
 READ_MODES = {
     "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
     "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
     None: "Your sessions start in auto mode, where a classifier, not you, approves Bash commands.",
     "VS Code": "VS Code sessions start in auto mode, where a classifier, not you, approves Bash commands.",
 }
+READ_WRITES = "These commands can also delete or change any file your account can, including your home directory."
+RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
+                  "including your home directory.")
 READ_SANDBOX = {
     "off": "The Bash sandbox is off, so these commands and the programs they start can read any file your account "
-           "can, including `~/.ssh`, `~/.aws` and `.env` files.",
+           f"can, including `~/.ssh`, `~/.aws` and `.env` files. {READ_WRITES}",
     "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside the "
              "sandbox, where they and the programs they start can read any file your account can, including "
-             "`~/.ssh`, `~/.aws` and `.env` files.",
+             f"`~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
     "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on. "
                    "Outside the sandbox, commands and the programs they start can read any "
-                   "file your account can, including `~/.ssh`, `~/.aws` and `.env` files.",
+                   f"file your account can, including `~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
 }
 READ_CHECKS = {
     "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
@@ -173,8 +189,8 @@ READ_CHECKS = {
     "version": "Claude Code starts sessions in auto mode by default from version 2.1.283.",
 }
 SELECTED_READ_TITLES = {
-    "off": "In auto mode, Bash commands can read your credential files when the sandbox is off.",
-    "retry": "In auto mode, Bash commands retried outside the sandbox can read your credential files.",
+    "off": f"In auto mode, Bash commands can read your credential files when the sandbox is off. {READ_WRITES}",
+    "retry": f"In auto mode, Bash commands retried outside the sandbox can read your credential files. {RETRIED_WRITES}",
 }
 SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
                        "Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
@@ -268,6 +284,11 @@ GAPS = {
         "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash` and "
         "`WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.",
         "Review `permissions.allow` yourself."),
+    POWERSHELL_READ: (
+        "**Not checked: PowerShell allow rules, except for messages from your other sessions.** stay-safe read "
+        "`PowerShell` allow rules only to check whether a message from another of your sessions can run them without "
+        "the auto-mode classifier. It didn't check what else they allow.",
+        "Review the `PowerShell` rules in `permissions.allow` yourself."),
     "permissions.allow is not a list; its rules were not evaluated.": (
         "**Not checked: `permissions.allow`.** It isn't a list.",
         "Review `permissions.allow` yourself."),
@@ -572,7 +593,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -784,12 +805,13 @@ def zero_ending_advice(ending, value, plugin):
 
 
 SKIPS_WRITE = ("Claude Code 2.1.346 was reported to skip a hook like this when Claude writes a whole file with "
-               "`Write`. If this hook guards files, check the path in its program instead of in `if`. ")
+               "`Write`. If this hook guards files, check the path in {} instead of in `if`. ")
+GUARD_CHECK = {"command": "its program", "http": "the service it calls"}
 
 
 def skips_write(record):
-    guard = record["kind"] == "command" and decides(record) and record["if_state"] == "filters"
-    return SKIPS_WRITE if guard and record["edit_if_may_skip_write"] else ""
+    guard = record["kind"] in GUARD_CHECK and decides(record) and record["if_state"] == "filters"
+    return SKIPS_WRITE.format(GUARD_CHECK[record["kind"]]) if guard and record["edit_if_may_skip_write"] else ""
 
 
 def command_failure(value, exec_form):
@@ -828,6 +850,8 @@ def hook_entry(record, label, short, path, plugin=False):
         elif kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
         if kind == "http" and event == "PreToolUse":
+            if record["if_state"] == "filters":
+                detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
             detail += " " + http_failure(record["on_failure"])
         text = f"**{label} {lead}.** {detail}"
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
@@ -1153,14 +1177,71 @@ def process_risks(entry, sources, competing_rules):
              "explanation": PROCESSES.explanation, "advice": advice}]
 
 
+PUSH_EXPLANATIONS = {
+    (PUSH_COMMAND,): "In auto mode, Claude can push to any branch of the repository you're working in, including the "
+                     "default branch, without asking you.",
+    (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
+    (PUSH_COMMAND, PR_COMMAND): PUSHES.explanation,
+}
+PUSH_LIMIT = "a push written another way, such as `git -C <folder> push`, or run from a script or a git alias,"
+PR_LIMIT = "a pull request opened another way, such as with `gh api` or from a script,"
+
+
 def push_risks(entry, sources, competing_rules):
-    if any(PUSH_COMMAND in competing_rules.get(source, ((), (), ()))[2] for source in sources):
+    covered = set()
+    for source in sources:
+        covered.update(competing_rules.get(source, ((), (), ()))[2])
+    missing = tuple(command for command in (PUSH_COMMAND, PR_COMMAND) if command not in covered)
+    if not missing:
         return []
-    advice = (f"Add `Bash({PUSH_COMMAND} *)` to `permissions.ask` so Claude Code asks before each push. Bash rules "
-              "match the command as written, so a push written another way, such as `git -C <folder> push`, or run "
-              "from a script or a git alias, won't trigger the prompt.")
+    rules = series([f"`Bash({command} *)`" for command in missing], " and ")
+    asks = series([{PUSH_COMMAND: "each push", PR_COMMAND: "each new pull request"}[command] for command in missing],
+                  " and ")
+    limits = series([{PUSH_COMMAND: PUSH_LIMIT, PR_COMMAND: PR_LIMIT}[command] for command in missing], " or ")
+    advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. Bash rules match the command as "
+              f"written, so {limits} won't trigger the prompt.")
     return [{"rule": PUSHES.id, "entry": entry, "incidents": list(PUSHES.incidents),
-             "explanation": PUSHES.explanation, "advice": advice}]
+             "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
+
+
+def peer_risks(entry, sources, entries, scopes, files):
+    bash_blocked = whole_bash_deny(sources, entries)
+    for source in sources:
+        inbound = entries.get(f"{source}:crossSessionInbound")
+        if inbound and inbound["observations"][0] != "accept":
+            return []
+        classify = entries.get(f"{source}:autoMode.classifyAllShell")
+        if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
+            return []
+    positions = {}
+    tools = []
+    for other in entries.values():
+        notes = other["observations"]
+        tool = notes[0].removeprefix("tool: ") if notes else None
+        if (other["kind"] == "allow rule" and other["source"] in sources
+                and (tool == "PowerShell" or (tool == "Bash" and not bash_blocked))
+                and not {"broad: every command", UNCERTAIN_BASH, UNCERTAIN_POWERSHELL} & set(notes)):
+            positions.setdefault(other["source"], []).append(other["name"].rsplit(".", 1)[1])
+            tools += [tool] if tool not in tools else []
+    if not positions:
+        return []
+    named = []
+    for source, numbers in positions.items():
+        rules = "rule" if len(numbers) == 1 else "rules"
+        place = f"`{files[source]}`" if files else "this file"
+        named.append(f"{rules} {series(numbers, ' and ')} of `permissions.allow` in {place}")
+    user = next((source for source in sources if scopes.get(source) == "user"), None)
+    location = (f"`{files[user]}`" if files and user else
+                "your user settings (usually `~/.claude/settings.json`)")
+    advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
+              f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
+              "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
+              "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
+              "native Windows), which delivers messages between your sessions.")
+    shells = " and ".join(sorted(tools))
+    return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
+             "explanation": PEERS.explanation.replace("your Bash allow rules", f"your {shells} allow rules"),
+             "advice": advice}]
 
 
 def selected_default_risks(entries, gaps, competing_rules):
@@ -1171,8 +1252,8 @@ def selected_default_risks(entries, gaps, competing_rules):
                 or f"{source}: permissions must be a table." in gaps):
             continue
         entry = f"{source}:sandbox.enabled"
-        anchor = entry if entry in entries else f"{source}:permissions.defaultMode"
-        pushes = push_risks(anchor, (source,), competing_rules)
+        anchor = f"{source}:permissions.defaultMode"
+        pushes = push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
         if pushes and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
@@ -1181,7 +1262,7 @@ def selected_default_risks(entries, gaps, competing_rules):
             continue
         gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
         if state:
-            risks.append({"rule": READS, "entry": entry, "incidents": ["I59"],
+            risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
                           "explanation": f"{SELECTED_READ_TITLES[state]} {READ_WHY}", "advice": READ_WHAT,
                           "check": SELECTED_READ_CHECK})
             risks += process_risks(entry, (source,), competing_rules)
@@ -1233,7 +1314,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risk = {"rule": READS, "entry": entry["id"], "incidents": ["I59"],
+            risk = {"rule": READS, "entry": entry["id"], "incidents": list(READ_INCIDENTS),
                     "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {READ_WHY}",
                     "advice": READ_WHAT}
             if any(notes):
@@ -1243,6 +1324,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 risks += process_risks(entry["id"], sources, competing_rules)
         if mode != "bypassPermissions":
             risks += push_risks(entry["id"], sources, competing_rules)
+            risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
     return risks
 
 
@@ -1374,6 +1456,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     from .report import FINDINGS
     rule = risk["rule"]
     title = risk["explanation"].removesuffix(" " + READ_WHY)
+    if rule == "network_access" and details is not None:
+        title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
     lead = f"**{title}**"
     what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
     why = READ_WHY if rule == READS else WHY.get((rule, scope(risk)), WHY[rule])
@@ -1473,6 +1557,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                     "fileSuggestion": "Removing it gives up the custom file suggestions this command supplies.",
                     "statusLine": "Removing it gives up the status display this command supplies."}[name]
             return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
+    elif rule == PEERS.id:
+        change = "*Change it:* Add one of these settings. Keep any existing entries."
+        check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
+                 "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
     elif rule in (PROCESSES.id, PUSHES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
@@ -1659,6 +1747,8 @@ def setup_line(entry, files, cloud=False):
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else o.removeprefix("tool: "))
              for o in entry["observations"]]
+    if entry["name"] == "autoMode" or keys[0] == "autoMode" and keys[1] in AUTO_MODE_LISTS:
+        return f"- `{entry['name']}`: {' '.join(words)}"
     if keys[:2] == ["permissions", "deny"]:
         return f"- Deny rule {keys[2]}: `{words[0]}`, {words[1]}"
     if keys[:2] == ["permissions", "allow"]:
