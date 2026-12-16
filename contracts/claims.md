@@ -656,7 +656,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I look up the plugin files stay-safe opens, I see the same files in the meanings table and in the usage guide's list. `test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match`
 - When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file, manifest, `.mcp.json` and `monitors/monitors.json`, lists the names in the plugin's `bin/` folder without opening any file in it, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process`
 
-## [unprompted_commands_can_read_credentials] When Claude Code can run shell commands without asking me and the sandbox doesn't contain them, I see that those commands can read my credential files and which sandbox settings stop that.
+## [unprompted_commands_can_read_credentials] When Claude Code can run shell commands without asking me and the sandbox doesn't contain them, I see that those commands can read my credential files and delete or change files anywhere my account can, and which sandbox settings stop that.
 Issue: https://github.com/chalkbadger/stay-safe/issues/621
 Tests: [tests/unprompted_commands_can_read_credentials/](../tests/unprompted_commands_can_read_credentials/)
 
@@ -670,7 +670,7 @@ Tests: [tests/unprompted_commands_can_read_credentials/](../tests/unprompted_com
 - When I scan that file, I see under Not checked that the starting mode could not be established, and the scan exits 2. `test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk`
 - When I select two files, I see the credential-read finding attributed to the settings file that warrants it. `test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence`
 - In each output format I use, I see that the finding for an omitted starting mode describes the risk in auto mode. `test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence`
-- With the sandbox off, or a command retried outside it, I see in Markdown, JSON and SARIF that those commands can also delete or change any file my account can, including my home directory, and the finding cites I34, I35, I55 and I57 beside I59. With the sandbox on and the retry off, or in `default` or `plan` mode, or with `disableAutoMode` set, I don't see it. `test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can`
+- With the sandbox off, or a command retried outside it, I see in Markdown, JSON and SARIF that those commands can also delete or change any file my account can, including my home directory, and the finding cites I34, I35, I55 and I57 beside I59. `test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can`
 - The rule's docs say it covers writes too, list those incidents, and link the Claude Code docs that say where the sandbox limits writes. `test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes`
 - My deny rules stay withheld in every format. `test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text`, `test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence`
 

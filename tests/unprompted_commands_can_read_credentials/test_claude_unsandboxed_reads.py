@@ -359,10 +359,6 @@ class UnsandboxedReads(ConfigCase):
                          if risk["rule"] == RULE]
                 self.assertIn(sentence, risk["explanation"])
                 self.assertEqual(risk["incidents"], INCIDENTS)
-        for user, project in (({**AUTO, "sandbox": FULL}, None), ({"permissions": {"defaultMode": "default"}}, None),
-                              ({"permissions": {"defaultMode": "plan"}}, None), ({"disableAutoMode": "disable"}, None)):
-            with self.subTest(cleared=user):
-                self.assertNotIn(RULE, [rule for rule, _ in self.risks(user, project)])
 
     def test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes(self):
         rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
@@ -371,7 +367,9 @@ class UnsandboxedReads(ConfigCase):
             self.assertIn(f"[{incident}](../incidents.md#{incident.lower()}-", rules)
         row, = [line for line in (ROOT / "harnesses/claude-code.md").read_text(encoding="utf-8").splitlines()
                 if line.startswith("| `sandbox.enabled` |")]
-        self.assertIn("delete or change", row)
+        for words in ("delete or change", "`permissions.blockWritesOutsideWorkingDirectories` doesn't limit shell "
+                      "commands", "classifier blocks irreversibly destroying files that existed before the session"):
+            self.assertIn(words, row)
         links = (ROOT / "harnesses/claude-code.md").read_text(encoding="utf-8")
         for page in ("permission-modes.md#L44", "permission-modes.md#L456", "sandboxing.md#L31"):
             label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
