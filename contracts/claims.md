@@ -39,7 +39,8 @@
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking\
-[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules
+[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
+[23](#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off). See when Claude Code continues a task after a usage limit
 
 ### Decide what to do next
 
@@ -795,6 +796,16 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - When stay-safe can't tell a PowerShell rule's scope, such as `PowerShell( * )`, the report says so for that rule, and the warning doesn't name it. `test_powershell_rules.py::test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about`
 - A deny rule that blocks all of Bash doesn't clear the warning for my PowerShell allow rules. `test_powershell_rules.py::test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules`
 - The report's not-checked note says stay-safe read my PowerShell allow rules only for this warning, and keeps their arguments private. `test_powershell_rules.py::test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning`
+
+## [continue_after_usage_limit] I see when Claude Code continues a task on its own after a usage limit, and how to turn it off.
+Issue: https://github.com/chalkbadger/stay-safe/issues/731
+Tests: [tests/continue_after_usage_limit/](../tests/continue_after_usage_limit/)
+
+- When my user settings file leaves out `autoContinueAtUsageLimit` and the project's `.claude/settings.json` doesn't set it, I see the setup line under my user settings file, citing I73, in Markdown and JSON. `test_auto_continue.py::test_a_user_file_that_leaves_the_key_out_shows_the_line_when_the_project_does_not_set_it`
+- When my user settings file sets it to `true`, I see the same line, also when the project's `.claude/settings.json` sets the key. `test_auto_continue.py::test_a_user_file_that_sets_true_shows_the_line_even_when_the_project_sets_the_key`
+- When my user settings file sets it to `false`, I see no such line. `test_auto_continue.py::test_a_user_file_that_sets_false_shows_no_line`
+- When my user settings file leaves it out and the project's `.claude/settings.json` sets it, to either value, I see no such line. `test_auto_continue.py::test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out`
+- The line is never counted as a finding. `test_auto_continue.py::test_the_line_is_never_counted_as_a_finding`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
