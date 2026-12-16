@@ -40,7 +40,8 @@
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-or-open-pull-requests-without-asking-and-which-ask-rules-bring-the-prompt-back). Check whether Claude Code could push or open pull requests without asking\
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
-[23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed
+[23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
+[24](#push_instructions_need_a_rule-when-my-projects-instruction-files-tell-claude-not-to-push-i-see-that-no-setting-enforces-it-and-which-ask-rule-would). Check whether a push instruction is enforced
 
 ### Decide what to do next
 
@@ -815,6 +816,20 @@ Tests: [tests/see_what_auto_mode_setup_changed/](../tests/see_what_auto_mode_set
 - No entry's text, path or repo name appears in any output format. `test_auto_mode_setup.py::test_entry_text_stays_private_in_every_format`
 - A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
 - With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
+
+## [push_instructions_need_a_rule] When my project's instruction files tell Claude not to push, I see that no setting enforces it and which ask rule would.
+Issue: https://github.com/chalkbadger/stay-safe/issues/622
+Tests: [tests/push_instructions_need_a_rule/](../tests/push_instructions_need_a_rule/)
+
+- When my `AGENTS.md` says not to force-push and no ask or deny rule covers `git push`, I see in all five output formats a finding that names the file and the kind of instruction; every format except SARIF also shows the `Bash(git push *)` ask rule to add and cites I67, and the text formats say the instruction is context, not an enforced rule, and that the finding applies when Claude Code loads this file. `test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format`
+- When I scan my project, I see the finding beside my other findings with exit status 2, and adding `Bash(git push *)` to `permissions.ask` in my user settings removes it. `test_push_instructions.py::test_the_command_reports_it_beside_other_findings`
+- I see the same finding for `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md`, one for each file that holds the instruction. `test_push_instructions.py::test_each_project_instruction_file_is_read`
+- When an ask or deny rule in my user or project settings covers all of Bash or `git push` (through `git` or `git push`, with a space or `:*`), I don't see it. `test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding`
+- An allow rule, a narrower push rule or a push written another way leaves the finding. `test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding`
+- When an instruction says never, don't, do not, must not, shouldn't or no before a push, or says to ask before pushing, I see "not to push", or "not to force-push" for a force push alone. `test_push_instructions.py::test_recognized_wordings_name_the_kind`
+- Text that mentions pushing without telling Claude not to push, or has no push instruction, gives no finding, and Not checked says that instructions other than pushing were not checked; with no instruction file, Not checked doesn't mention instructions. `test_push_instructions.py::test_other_text_gives_no_finding_and_not_checked_names_other_instructions`
+- I see no instruction text and no path to my project in any format. `test_push_instructions.py::test_report_withholds_instruction_text_and_paths`
+- When an instruction file is a symbolic link, larger than 1 MiB or not UTF-8, I see it named under Not checked and no finding from it. `test_push_instructions.py::test_unreadable_files_are_named_in_not_checked`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
