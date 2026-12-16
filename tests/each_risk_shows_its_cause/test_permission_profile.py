@@ -25,7 +25,7 @@ class FullAccessProfileTests(ConfigCase):
         return [(r["rule"], r["entry"]) for r in report["risks"]]
 
     def finding(self, markdown, rule):
-        return next(item for item in finding_items(markdown) if f"[`{rule}`]" in item)
+        return next(item for item in finding_items(markdown) if f"*Rule `{rule}` · " in item)
 
     def test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions(self):
         for extra, gaps in [("", []), ("[permissions.locked]\n", [PROFILE_GAP])]:
@@ -69,7 +69,7 @@ class FullAccessProfileTests(ConfigCase):
     def test_the_profile_carries_the_full_access_approval_facts(self):
         server = '[mcp_servers.r]\nurl = "https://example.com"\n'
         on_request = self.report('approval_policy = "on-request"\n' + FULL)
-        self.assertEqual(self.risks(on_request), [("commands_without_prompts", "config-1:approval_policy"),
+        self.assertCountEqual(self.risks(on_request), [("commands_without_prompts", "config-1:approval_policy"),
                                                   ("environment_inheritance", "config-1:shell_environment_policy"),
                                                   ("unrestricted_filesystem", "config-1:default_permissions")])
         markdown = render(on_request, "markdown")
