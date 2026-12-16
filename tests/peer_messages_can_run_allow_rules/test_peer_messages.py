@@ -131,6 +131,14 @@ class PeerMessages(ConfigCase):
             with self.subTest(settings=settings):
                 self.assertEqual(self.peers(self.selected(settings)), [])
 
+    def test_a_file_with_no_mode_names_the_mode(self):
+        report = self.selected({"permissions": {"allow": ["Bash(git push:*)"]}})
+        risk, = self.peers(report)
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        block, = [block for block in render(report, "markdown").split("\n\n")
+                  if f"`{RULE}`" in block and "· setting" in block]
+        self.assertIn("setting `settings-1:permissions.defaultMode` = `absent`", block)
+
     def test_rule_arguments_and_unrecognized_values_stay_private(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "allow": ["Bash(git push --private-flag:*)"]},
                                 "autoMode": {"classifyAllShell": False, "environment": ["private value"]}})

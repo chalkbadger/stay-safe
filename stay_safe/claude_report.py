@@ -1211,7 +1211,7 @@ def selected_default_risks(entries, gaps, competing_rules):
                 or f"{source}: permissions must be a table." in gaps):
             continue
         entry = f"{source}:sandbox.enabled"
-        anchor = entry if entry in entries else f"{source}:permissions.defaultMode"
+        anchor = f"{source}:permissions.defaultMode"
         pushes = push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
         if pushes and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",

@@ -256,6 +256,7 @@ class UnsandboxedReads(ConfigCase):
         unknown_mode = "This scan cannot establish your session’s starting mode from the selected file."
         for snapshots, source in (((settings, protected), "settings-1"), ((protected, settings), "settings-2")):
             entry = f"{source}:sandbox.enabled"
+            mode = f"{source}:permissions.defaultMode"
             for output in ("markdown", "json", "sarif"):
                 with self.subTest(source=source, output=output):
                     run = self.selected(*snapshots, output=output)
@@ -273,7 +274,7 @@ class UnsandboxedReads(ConfigCase):
                         self.assertEqual([(risk["rule"], risk["entry"], risk["explanation"])
                                           for risk in report["risks"]],
                                          [(RULE, entry, f"{headline} {SHELL_PATHS}"), (PROCESSES, entry, process),
-                                          (PUSHES, entry, push)])
+                                          (PUSHES, mode, push)])
                         gaps = report["inspection_gaps"]
                     else:
                         report = json.loads(run.stdout)["runs"][0]
@@ -281,7 +282,7 @@ class UnsandboxedReads(ConfigCase):
                                            risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
                                           for risk in report["results"]],
                                          [(RULE, f"{headline} {SHELL_PATHS}", entry), (PROCESSES, process, entry),
-                                          (PUSHES, push, entry)])
+                                          (PUSHES, push, mode)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices]
                     self.assertEqual([gap.split(": ", 1)[0] for gap in gaps if unknown_mode in gap], [source])
