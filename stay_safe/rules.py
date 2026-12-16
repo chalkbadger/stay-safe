@@ -28,6 +28,19 @@ PUSHES = Rule("auto_mode_pushes",
               ("I67",))
 
 
+CREDENTIAL_SERVICES = {
+    "ANTHROPIC_API_KEY": "Anthropic",
+    "GH_TOKEN": "GitHub",
+    "GITHUB_TOKEN": "GitHub",
+    "OPENAI_API_KEY": "OpenAI",
+}
+
+
+CREDENTIALS = Rule("environment_credentials",
+                   "Claude Code settings put a credential into the environment of every command Claude runs.",
+                   ("I36", "I23"))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -47,6 +60,7 @@ RULES = (
     PROCESSES,
     PUSHES,
     PEERS,
+    CREDENTIALS,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "

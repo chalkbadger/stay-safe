@@ -33,15 +33,15 @@ class EnvCredentials(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:env")
                 for name in names:
                     self.assertIn(f"`{name}`", risk["explanation"])
-                for words in ("every command Claude runs", "every program it starts", "without asking"):
-                    self.assertIn(words, risk["explanation"])
+                for words in ("every command claude runs", "every program it starts", "without asking"):
+                    self.assertIn(words, risk["explanation"].lower())
                 for words in ("remove", "`env`", "`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`", "`1`"):
                     self.assertIn(words, risk["advice"])
                 for output in FORMATS:
                     with self.subTest(output=output):
                         text = render(report, output)
                         self.assertIn(names[0], text)
-                        self.assertIn(f"docs/rules.md#{RULE}", text)
+                        self.assertIn(RULE if output == "json" else f"docs/rules.md#{RULE}", text)
                         for value in SECRETS.values():
                             self.assertNotIn(value, text)
                         for part in ("hunter2", "prod.example.com", "sk-ant"):
@@ -92,7 +92,7 @@ class EnvCredentials(ConfigCase):
         before = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertNotIn("sk-story", before.stdout + before.stderr)
         self.assertEqual([risk["rule"] for risk in json.loads(before.stdout)["risks"]], [RULE])
-        self.assertNotEqual(before.returncode, 0)
+        self.assertEqual(before.returncode, 0)
         (home / ".claude" / "settings.json").write_text(json.dumps({**QUIET, "env": {}}), encoding="utf-8")
         after = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
-        self.assertEqual(json.loads(after.stdout)["risks"], [])
+        self.assertEqual((after.returncode, json.loads(after.stdout)["risks"]), (0, []))

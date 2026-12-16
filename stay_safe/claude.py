@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
@@ -683,6 +684,8 @@ CLASSIFY_PROJECT = "Claude Code doesn't read autoMode from project settings"
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
                      "it in `.claude/settings.json`")
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
+ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
+ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
 
 
 class SettingsReader(Reader):
@@ -699,9 +702,10 @@ class SettingsReader(Reader):
         self.plugins(data)
         self.mcp_approvals(data)
         self.peer_messages(data)
+        env_read = self.environment(data)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS)
+                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set()))
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -713,6 +717,17 @@ class SettingsReader(Reader):
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
+
+    def environment(self, data):
+        table = data.get("env")
+        if not isinstance(table, dict):
+            return False
+        names = sorted(set(table) & ENV_CREDENTIALS)
+        if names:
+            scrub = table.get(ENV_SCRUB) == "1"
+            self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
+                     {CREDENTIALS.id: True, "names": names, "scrub": scrub})
+        return set(table) <= ENV_CREDENTIALS | {ENV_SCRUB}
 
     def peer_messages(self, data):
         if "crossSessionInbound" in data:
