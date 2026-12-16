@@ -11,7 +11,9 @@ from .rules import CREDENTIAL_SERVICES, CREDENTIALS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "network"}
+SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
                "timeZone", "prefersReducedMotion", "showTurnDuration", "terminalProgressBarEnabled",
@@ -1213,18 +1215,21 @@ class SettingsReader(Reader):
             return
         network = value.get("network", {})
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
-        others = set(value) - SANDBOX - {"network"} or not isinstance(network, dict) or set(network) - {
-            "strictAllowlist"} or strict is not None and not isinstance(strict, bool)
+        others = set(value) - SANDBOX or not isinstance(network, dict) or set(network) - {
+            "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
         if isinstance(strict, bool):
             notes = ([STRICT_PROJECT] if self.scope == "project" else
                      [CLASSIFY_SELECTED] if self.scope is None and strict else [])
             self.add(["sandbox", "network", "strictAllowlist"], "setting", [str(strict).lower(), *notes])
+        if not isinstance(network, dict):
+            network = {}
         enabled = self.boolean(value, "enabled", False, "sandbox.enabled")
+        state = []
         if enabled is not None and ("enabled" in value or self.scope != "project"):
-            label = str(enabled).lower() if "enabled" in value else "false (default)"
-            self.add(["sandbox", "enabled"], "setting", [label])
+            state.append(str(enabled).lower() if "enabled" in value else "false (default)")
+            self.add(["sandbox", "enabled"], "setting", state)
         if "allowUnsandboxedCommands" in value:
             retry = self.boolean(value, "allowUnsandboxedCommands", None, "sandbox.allowUnsandboxedCommands")
             if retry is not None:
@@ -1236,7 +1241,29 @@ class SettingsReader(Reader):
                 self.add(["sandbox", key], "setting", [str(auto).lower()])
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
+        opened = self.sockets(network)
+        if enabled and opened:
+            state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
 
+    def sockets(self, network):
+        opened = []
+        paths = network.get("allowUnixSockets")
+        if "allowUnixSockets" in network and not text_list(paths):
+            self.gap(SOCKET_LIST)
+        elif paths is not None:
+            docker = any(path.rsplit("/", 1)[-1] == "docker.sock" for path in paths)
+            count = f"{len(paths)} path{'' if len(paths) == 1 else 's'} (withheld)" if paths else "no paths"
+            notes = [count, "including a Docker socket"] if docker else [count]
+            self.add(["sandbox", "network", "allowUnixSockets"], "setting", notes, {"docker_socket": docker})
+            if paths:
+                opened.append("allowUnixSockets")
+        if "allowAllUnixSockets" in network:
+            every = self.boolean(network, "allowAllUnixSockets", None, "sandbox.network.allowAllUnixSockets")
+            if every is not None:
+                self.add(["sandbox", "network", "allowAllUnixSockets"], "setting", [str(every).lower()])
+                if every:
+                    opened.append("allowAllUnixSockets")
+        return opened
 
 def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
