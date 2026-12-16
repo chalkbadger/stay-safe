@@ -41,7 +41,8 @@
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-or-open-pull-requests-without-asking-and-which-ask-rules-bring-the-prompt-back). Check whether Claude Code could push or open pull requests without asking\
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
 [23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
-[24](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
+[24](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command\
+[25](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
 
 ### Decide what to do next
 
@@ -817,13 +818,25 @@ Tests: [tests/see_what_auto_mode_setup_changed/](../tests/see_what_auto_mode_set
 - A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
 - With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
 
-## [see_when_hook_output_reaches_claude] When Claude Code adds a hook's output to Claude's context, I see that the hook can tell Claude to install or run something.
+## [settings_pass_credentials_to_commands] When my Claude Code settings put a credential in `env`, I see that every command Claude runs gets it, and its value stays private.
+Issue: https://github.com/chalkbadger/stay-safe/issues/726
+Tests: [tests/settings_pass_credentials_to_commands/](../tests/settings_pass_credentials_to_commands/)
+
+- When `env` sets `ANTHROPIC_API_KEY`, `DATABASE_URL` or both, I see in all five output formats that every command Claude runs and every program it starts gets them, with the advice to remove them from `env` or set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `1`. Every format except SARIF cites I36 and I23; SARIF links the rule's documentation. No format shows the values. `test_env_credentials.py::test_credential_names_in_env_warn_in_all_five_formats_without_their_values`
+- When `env` sets only `DISABLE_AUTO_COMPACT`, I see no finding and `env` stays under Not checked. A name stay-safe doesn't recognize keeps `env` under Not checked beside the finding, and appears in no format. `test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private`
+- When every name in `env` is one stay-safe recognizes, I see the finding and `env` no longer appears under Not checked. `test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked`
+- When the same `env` sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `"1"`, the finding says the scrub is on, that it removes credentials it recognizes by name or value, and that it leaves GitHub tokens and proxy settings in place. `test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves`
+- `GH_TOKEN` and `GITHUB_TOKEN` reach commands whether the scrub is on or off: the finding says so, and offers the scrub only when `env` also holds a name it can remove. `test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off`
+- With the scrub on, the finding leaves out `ANTHROPIC_API_KEY`, which Claude Code's docs list as removed, and I see no finding when it is the only match; `OPENAI_API_KEY` and `DATABASE_URL` stay, removed only when the scrub recognizes them. `test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_left_out`
+- When I move the key out of `env` and scan again, the warning is gone. `test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning`
+
+## [see_when_hook_output_reaches_claude] When Claude Code adds a command hook's output to Claude's context, I see that the hook can tell Claude to install or run something.
 Issue: https://github.com/chalkbadger/stay-safe/issues/625
 Tests: [tests/see_when_hook_output_reaches_claude/](../tests/see_when_hook_output_reaches_claude/)
 
 - When my settings file or a plugin's cached hooks file has a command hook on `UserPromptSubmit`, `UserPromptExpansion`, `SessionStart` or `PostModelSwitch`, its finding says that when the hook exits with code 0, what it prints as plain text is added to Claude's context, so it can tell Claude to install or run something, and Claude may follow it without asking me, depending on my permission settings. `test_hook_output.py::test_a_command_hook_whose_plain_output_claude_reads_gets_the_sentence_in_settings_and_plugins`
 - When one file has a `SessionStart` hook, a `UserPromptSubmit` hook and a `PreToolUse` hook, I see that sentence twice, each naming its hook's event, matcher group and position. `test_hook_output.py::test_each_of_several_such_hooks_is_named_in_its_sentence`
-- When a command hook is on `PreToolUse`, `PostToolUse`, `Stop`, `Notification` or `PreCompact`, or runs in the background on `SessionStart`, its finding leaves that sentence out. `test_hook_output.py::test_a_hook_whose_plain_output_claude_doesnt_add_gets_no_sentence`
+- When a command hook is on `PreToolUse`, `PostToolUse`, `Stop`, `Notification` or `PreCompact`, runs in the background on `SessionStart`, has an invalid `timeout` on `SessionStart`, or has an `if` rule on `SessionStart` so it never runs, or when an HTTP hook is on `UserPromptSubmit`, no hook finding has that sentence. `test_hook_output.py::test_a_hook_whose_plain_output_claude_doesnt_add_gets_no_sentence`
 - When my project's `SessionStart` hook is plain `true` or `pwd`, which the report already describes, its finding leaves that sentence out. `test_hook_output.py::test_a_project_startup_hook_that_stay_safe_reads_as_true_or_pwd_gets_no_sentence`
 - When a `SessionStart` hook would print an install command with a web address, I see the sentence in the terminal report, Markdown, JSON and SARIF, and none of them shows the command, the address or the program's name. `test_hook_output.py::test_every_format_shows_the_sentence_and_withholds_the_command_and_address`
 

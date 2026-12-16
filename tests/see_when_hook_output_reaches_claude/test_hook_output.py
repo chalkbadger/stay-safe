@@ -44,6 +44,12 @@ class HookOutputTests(ConfigCase):
         self.assertEqual(len(risks), 1, run.stdout)
         return risks[0]["explanation"]
 
+    def hook_findings(self, home):
+        run = run_home(home, "--agent", "claude", "--format", "json")
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        return [risk["explanation"] for risk in json.loads(run.stdout)["risks"]
+                if risk["rule"] in ("configured_program", "network_access")]
+
     def test_a_command_hook_whose_plain_output_claude_reads_gets_the_sentence_in_settings_and_plugins(self):
         for event in CONTEXT_EVENTS:
             for source, home in self.homes(event, {event: [{"hooks": [command()]}]}).items():
@@ -74,6 +80,20 @@ class HookOutputTests(ConfigCase):
                 with self.subTest(case=name, source=source):
                     text = self.explanation(home)
                     self.assertIn("runs a command hook", text)
+                    self.assertNotIn("Claude's context", text)
+        skipped = {"invalid SessionStart": ({"SessionStart": [{"hooks": [command(timeout="x")]}]},
+                                            "has an invalid `timeout`"),
+                   "SessionStart with if": ({"PreToolUse": [{"hooks": [command("seed-tool")]}],
+                                             "SessionStart": [{"hooks": [command(**{"if": "Bash"})]}]},
+                                            "`SessionStart` hook at matcher group 1, hook 1 has an `if` rule"),
+                   "HTTP UserPromptSubmit": ({"UserPromptSubmit": [{"hooks": [{"type": "http",
+                                                                               "url": "https://example.org/h"}]}]},
+                                             "has an HTTP hook set to send hook data")}
+        for name, (hooks, shown) in skipped.items():
+            for source, home in self.homes(name.replace(" ", "-"), hooks).items():
+                with self.subTest(case=name, source=source):
+                    text = " ".join(self.hook_findings(home))
+                    self.assertIn(shown, text)
                     self.assertNotIn("Claude's context", text)
 
     def test_a_project_startup_hook_that_stay_safe_reads_as_true_or_pwd_gets_no_sentence(self):

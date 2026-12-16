@@ -2,13 +2,13 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (PUSH_COMMAND, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import PEERS, PROCESSES, PUSHES, READS as READ_RULE, evaluate
+from .rules import CREDENTIALS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -150,6 +150,8 @@ WHY = {
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
+    CREDENTIALS.id: "A command, or a program it starts, can act with the credential's access or show its value in "
+                    "its output.",
     PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
                "you've seen them.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
@@ -593,7 +595,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id):
+        if risk["rule"] == CREDENTIALS.id:
+            risk["explanation"], risk["advice"] = env_messages(entry["facts"])
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, CREDENTIALS.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -1256,6 +1260,47 @@ def peer_risks(entry, sources, entries, scopes, files):
              "advice": advice}]
 
 
+def env_messages(facts):
+    def listed(names):
+        return series([f"`{name}`" for name in names], " and ")
+
+    def pronoun(names):
+        return "it" if len(names) == 1 else "them"
+
+    names = facts["names"]
+    kept = [name for name in names if name in SCRUB_KEEPS]
+    removable = [name for name in names if name not in SCRUB_KEEPS]
+    them = pronoun(names)
+    move = (f"To keep commands from getting {them}, remove {them} from `env` and supply "
+            f"{'it' if len(names) == 1 else 'each'} only to the command that needs it.")
+    if facts["scrub"] and removable and kept:
+        title = (f"Every command Claude runs, and every program it starts, gets {listed(kept)} from `env` in this "
+                 f"file, and gets {listed(removable)} unless the credential scrub recognizes {pronoun(removable)}, "
+                 "so Claude can use or print them without asking.")
+    elif facts["scrub"] and removable:
+        title = (f"Claude Code passes {listed(names)} from `env` in this file to the programs it starts unless its "
+                 f"credential scrub recognizes {them}, so Claude could use or print {them} without asking.")
+    else:
+        title = (f"Every command Claude runs, and every program it starts, gets {listed(names)} from `env` in this "
+                 f"file, so Claude can use or print {them} without asking.")
+    if facts["scrub"]:
+        parts = [f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the shape "
+                 "of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens and proxy "
+                 "settings in place."]
+        if kept:
+            parts.append(f"It leaves {listed(kept)} in place, so commands still get {pronoun(kept)}.")
+        if removable:
+            parts.append(f"It removes {listed(removable)} only when it recognizes {pronoun(removable)}, and "
+                         "stay-safe doesn't read values.")
+        return title, " ".join(parts + [move])
+    advice = move
+    if removable:
+        advice += (f" Or set `{ENV_SCRUB}` to `1` in `env`, so Claude Code removes credentials it recognizes by name "
+                   "or by the shape of their value from Bash commands, hooks and stdio MCP servers")
+        advice += f"; it leaves {listed(kept)} in place." if kept else "."
+    return title, advice
+
+
 def selected_default_risks(entries, gaps, competing_rules):
     risks = []
     for index, gap in enumerate(gaps):
@@ -1573,6 +1618,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
+    elif rule == CREDENTIALS.id:
+        change = f"*Change it:* Edit `env` in {path}. Keep the entries you still need."
+        check = (f"*Check:* Look at the names under `env` in {path}. Other settings files, managed settings and your "
+                 "shell can also set variables; this finding covers only this file.")
     elif rule in (PROCESSES.id, PUSHES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
