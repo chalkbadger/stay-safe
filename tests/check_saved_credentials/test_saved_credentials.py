@@ -212,3 +212,22 @@ class SavedCredentialTests(ConfigCase):
         self.assertEqual([r["entry"] for r in risks if sentence in r["explanation"]],
                          [f"rules-1:prefix_rule.{line}" for line in range(1, 6)])
         self.assertEqual([r["entry"] for r in risks if WARNING in r["explanation"]], ["rules-1:prefix_rule.15"])
+
+    def test_an_empty_or_spaces_only_command_string_gets_no_whole_command_note(self):
+        sentence = "This approval stores a whole shell command"
+        path = self.config(record(["bash", "-c", ""]) + record(["sh", "-lc", "   "]), "local.rules")
+        status, output, err = self.run_cli(["--rules", str(path), "--format", "markdown"])
+        self.assertEqual(status, 0, err)
+        blocks = re.split(r"(?m)^(?:### )?Finding \d+$", output)[1:]
+        self.assertEqual(sorted(re.search(r"rules-1:prefix_rule\.\d+", b).group() for b in blocks),
+                         ["rules-1:prefix_rule.1", "rules-1:prefix_rule.2"])
+        self.assertNotIn(sentence, output)
+        self.assertNotIn("rotate", output)
+        self.assertNotIn("token or password", output)
+        status, output, err = self.run_cli(["--rules", str(path), "--format", "json"])
+        self.assertEqual(status, 0, err)
+        risks = json.loads(output)["risks"]
+        self.assertEqual([r["entry"] for r in risks], ["rules-1:prefix_rule.1", "rules-1:prefix_rule.2"])
+        for risk in risks:
+            self.assertNotIn("whole_command_note", risk)
+            self.assertNotIn(sentence, risk["explanation"])
