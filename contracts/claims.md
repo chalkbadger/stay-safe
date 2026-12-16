@@ -801,17 +801,17 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 Issue: https://github.com/chalkbadger/stay-safe/issues/728
 Tests: [tests/sandbox_opens_docker_socket/](../tests/sandbox_opens_docker_socket/)
 
-- When my sandbox is on and `sandbox.network.allowUnixSockets` lists a Docker socket, I see that sandboxed commands can control the Docker daemon and reach my whole machine on macOS, citing I16, and the sandbox line says "on, with exceptions" and names the setting. `test_sockets.py::test_a_docker_socket_entry_gives_the_finding_and_names_the_exception`
+- When my sandbox is on and `sandbox.network.allowUnixSockets` lists a Docker socket, I see that sandboxed commands can control the Docker daemon and reach my whole machine on macOS, citing I16. When one file both turns the sandbox on and lists the socket, its sandbox line says "on, with exceptions" and names the setting. `test_sockets.py::test_a_docker_socket_entry_gives_the_finding_and_names_the_exception`
 - No output format shows my socket paths, including one under my home folder. `test_sockets.py::test_socket_paths_stay_out_of_every_format`
 - When `sandbox.network.allowAllUnixSockets` is `true` with the sandbox on, I see the finding on that setting. `test_sockets.py::test_every_unix_socket_gives_the_finding`
 - When both settings open the Docker socket, I see one finding, on `allowAllUnixSockets`. `test_sockets.py::test_both_settings_give_one_finding_on_the_broader_setting`
-- When the list holds only other sockets, I see no finding, and the sandbox line still names the exception. `test_sockets.py::test_another_socket_gives_no_finding_but_names_the_exception`
+- When the list holds only other sockets, including a name that merely ends in `docker.sock`, I see no finding, and the sandbox line still names the exception. `test_sockets.py::test_another_socket_gives_no_finding_but_names_the_exception`
 - An empty list or `allowAllUnixSockets: false` leaves the sandbox line as "on". `test_sockets.py::test_closed_sockets_leave_the_sandbox_line_plain`
 - With the sandbox off, absent or invalid, I see no socket finding. `test_sockets.py::test_sandbox_off_or_absent_gives_no_finding`
 - When I remove the Docker socket entry, the finding goes away. `test_sockets.py::test_removing_the_entry_clears_the_finding`
 - `sandbox` fields stay-safe doesn't read, such as `excludedCommands`, still show as not checked. `test_sockets.py::test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap`
 - When a socket setting has the wrong type, I see it under Not checked and no finding. `test_sockets.py::test_invalid_socket_settings_are_not_checked`
-- During discovery, a socket list in my project file counts with my user file's sandbox, and a later `allowAllUnixSockets: false` or `enabled: false` clears the finding. `test_sockets.py::test_discovery_combines_the_socket_settings_across_files`
+- During discovery, a socket list in either my user or my project file counts with my user file's sandbox, and a later `allowAllUnixSockets: false` or `enabled: false` clears the finding. `test_sockets.py::test_discovery_combines_the_socket_settings_across_files`
 - I see the finding in the Markdown report when stay-safe discovers my settings. `test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.

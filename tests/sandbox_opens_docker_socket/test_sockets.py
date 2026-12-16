@@ -68,7 +68,8 @@ class DockerSocket(ConfigCase):
         self.assertEqual(risk["entry"], f"settings-1:{ALL}")
 
     def test_another_socket_gives_no_finding_but_names_the_exception(self):
-        for network in ({"allowUnixSockets": [SSH]}, {"allowUnixSockets": [SSH, "/tmp/docker.sock.bak"]}):
+        for network in ({"allowUnixSockets": [SSH]}, {"allowUnixSockets": [SSH, "/tmp/docker.sock.bak"]},
+                        {"allowUnixSockets": ["/tmp/notdocker.sock"]}):
             with self.subTest(network=network):
                 report = self.selected(sandbox(**network))
                 self.assertEqual(self.sockets(report), [])
@@ -132,6 +133,8 @@ class DockerSocket(ConfigCase):
 
         risk, = scan({"sandbox": {"enabled": True}}, {"sandbox": {"network": {"allowUnixSockets": [DOCKER]}}})
         self.assertEqual(risk["entry"], f"settings-2:{LIST}")
+        risk, = scan({"sandbox": {"enabled": True, "network": {"allowUnixSockets": [DOCKER]}}}, {"model": "sonnet"})
+        self.assertEqual(risk["entry"], f"settings-1:{LIST}")
         risk, = scan({"sandbox": {"enabled": True, "network": {"allowAllUnixSockets": True}}}, {})
         self.assertEqual(risk["entry"], f"settings-1:{ALL}")
         self.assertEqual(scan({"sandbox": {"enabled": True, "network": {"allowAllUnixSockets": True}}},

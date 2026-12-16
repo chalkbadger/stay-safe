@@ -1117,7 +1117,7 @@ class SettingsReader(Reader):
         if "allowUnixSockets" in network and not text_list(paths):
             self.gap(SOCKET_LIST)
         elif paths is not None:
-            docker = any(path.rstrip("/").rsplit("/", 1)[-1] == "docker.sock" for path in paths)
+            docker = any(path.rsplit("/", 1)[-1] == "docker.sock" for path in paths)
             count = f"{len(paths)} path{'' if len(paths) == 1 else 's'} (withheld)" if paths else "no paths"
             notes = [count, "including a Docker socket"] if docker else [count]
             self.add(["sandbox", "network", "allowUnixSockets"], "setting", notes, {"docker_socket": docker})
