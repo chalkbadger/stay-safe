@@ -29,9 +29,10 @@ its source label, such as `config-1`, when it has one. Then come your setup in p
 words, links to the rules and meanings sources, and what the report can't see, with a
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
+
 In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
 
-- `credential_warning`: when a saved approval may hold a literal credential, such as a password after `--password`. It names the line.
+- `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#check_saved_credentials-i-can-find-a-saved-codex-approval-that-may-contain-a-credential-without-revealing-its-value)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
 
