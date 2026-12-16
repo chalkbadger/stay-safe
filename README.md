@@ -20,6 +20,17 @@ stay-safe reads your agent settings and project instruction files and explains w
 
 [See full report](docs/example-report.md) · [Example settings](tests/runs_without_a_coding_agent/sample.toml)
 
+## What stay-safe checks
+
+Each claim says what you see, and links the tests that show it.
+
+- [Run a scan](contracts/claims.md#run-a-scan) without an agent, for one agent or both, and leave your settings unchanged.
+- [Read the report](contracts/claims.md#read-the-report): each warning's cause, what to do about it, and what still needs checking.
+- [Check specific settings](contracts/claims.md#check-specific-settings): credentials, what Claude Code can do without asking, the sandbox, hooks, plugins and MCP servers, and Codex settings it won't load.
+- [Share and verify a report](contracts/claims.md#share-and-verify-a-report) without exposing secrets, and reproduce it.
+- [Follow agent releases](contracts/claims.md#follow-agent-releases) that change what the report says.
+- [Contribute incidents](contracts/claims.md#contribute-incidents) without renumbering.
+
 ## Ask Codex or Claude Code
 
 In ChatGPT, choose **Code → New chat**. No project is needed for Codex user settings. For local Claude Code, open the project you want to check. Copy this request into the chat. For both reports, add “Check both agents.”

@@ -1,7 +1,7 @@
 import json
 
 from tests.support import run_home
-from tests.see_the_hooks_a_plugin_adds.test_plugin_hooks import HOOKS, PluginHookCase
+from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import HOOKS, PluginHookCase
 
 SHOWN = "convex@seed-market"
 HIDDEN = "seed-private@seed-private@seed-market"
