@@ -8,7 +8,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
@@ -470,6 +470,8 @@ HOOK_FAILURE = {
     ON_FAILURE[frozenset({"continue", "block"})]:
         f'When a hook here without `onFailure = "block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
         'it stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.'}
+HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
+                   'if it also sets `onFailure = "block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
                 "apply to it.")
 
@@ -521,7 +523,8 @@ def advice(risk, files, contexts, tool_edit=""):
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
     failure = next((HOOK_FAILURE[o] for o in risk["configured_evidence"] if o in HOOK_FAILURE), None)
     if failure:
-        paragraphs[0] += " " + failure + " " + HOOK_SKIPPED
+        background = HOOK_BACKGROUND + " " if BACKGROUND_HOOK in risk["configured_evidence"] else ""
+        paragraphs[0] += " " + failure + " " + background + HOOK_SKIPPED
     if "check" in spec:
         paragraphs.append(f"*Check:* {fill(spec['check'])}")
     return "\n\n".join(paragraphs)
@@ -1229,6 +1232,7 @@ SETUP_WORDS = {
     ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure = "block"` stops it)',
     ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure = "block"`)',
     ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure = "block"` fails, Codex runs the tool call anyway',
+    BACKGROUND_HOOK: "hooks with `async = true` can't stop the tool call",
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",
     "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.":
         "none found, so stay-safe assessed Codex's documented defaults (the environment of commands and the ChatGPT "

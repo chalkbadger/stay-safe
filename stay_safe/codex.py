@@ -59,6 +59,7 @@ UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"blo
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
               frozenset({"continue", "block"}): "on failure: the tool call runs for some hooks"}
+BACKGROUND_HOOK = "background hooks cannot stop the tool call"
 UNKNOWN = object()
 EXTRA_ROOTS = ("sandbox_workspace_write.writable_roots lists extra folders commands may write, "
                "some possibly outside the workspace. Their paths are withheld. ")
@@ -755,12 +756,16 @@ class Reader:
                         continue
                     program = program or any(runs_command(h) for h in group.get("hooks", []))
                     if name == "PreToolUse":
-                        policies.update(failure_policy(h) for h in group.get("hooks", []) if can_stop_call(h))
+                        policies.update("background" if runs_command(h) and h.get("async") is True
+                                        else failure_policy(h) for h in group.get("hooks", [])
+                                        if runs_command(h) or can_stop_call(h))
                 observations = ["contents withheld"]
                 if None in policies:
                     self.gap(UNKNOWN_ON_FAILURE)
-                elif policies:
-                    observations.append(ON_FAILURE[frozenset(policies)])
+                elif policies - {"background"}:
+                    observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
+                    if "background" in policies:
+                        observations.append(BACKGROUND_HOOK)
                 self.add(["hooks", name], "automation", observations, {"configured_program": program})
             self.gap("Hook execution policy is outside reader coverage.")
         self.settings = ("features",)
