@@ -125,17 +125,6 @@ jobs:
           python-version: '3.8'
       - name: Python 3.8 names the command to run and where to share feedback, and exits 1
         run: python tests/runs_without_a_coding_agent/old_python_check.py
-  old-python-macos:
-    # Preserve the required check name while the recovery job runs both macOS checks.
-    name: old-python (macos-latest)
-    needs: python-recovery
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Require the combined macOS job to pass
-        env:
-          RECOVERY_RESULT: ${{ needs.python-recovery.result }}
-        run: test "$RECOVERY_RESULT" = success
   python-recovery:
     name: Python 3.8 to 3.15 recovery
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
@@ -144,16 +133,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Download the source archive for this commit
-        env:
-          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           case "$GITHUB_EVENT_NAME" in
-            pull_request)
-              source_repository="${PR_HEAD_REPOSITORY:?missing pull request head repository}"
-              source_revision="${PR_HEAD_SHA:?missing pull request head SHA}"
-              ;;
-            push|schedule|workflow_dispatch|merge_group)
+            push|schedule|workflow_dispatch)
               source_repository="$GITHUB_REPOSITORY"
               source_revision="$GITHUB_SHA"
               ;;

@@ -27,7 +27,7 @@ Before tagging, check that the `Checks` run on the merge commit passed on macOS.
 Pull requests and the merge queue run Checks on Linux only; the run after each
 merge to `main` adds the macOS jobs. When that run is missing or failed, run Checks
 by hand (Actions, Checks, Run workflow on `main`) and tag only a commit whose macOS
-jobs all passed. The `Release` workflow stops when one of them is missing or failed.
+jobs all passed.
 
 Tag the merge commit on `main` and push the tag:
 
@@ -38,9 +38,8 @@ git push origin vX.Y.Z
 
 The workflow then:
 
-1. checks that every macOS job of the `Checks` workflow (`test (macos-latest, 3.9)`,
-   `3.10`, `3.11` and `3.x`, and `Python 3.8 to 3.15 recovery`) passed on the tagged
-   commit, and prints each job's result;
+1. checks that every macOS job of `Checks` passed on the tagged commit and prints
+   each job's result;
 2. checks that the tagged commit is on `main`, that the tag matches every version
    pin, and that the notes file exists;
 3. runs `python check_tests.py` and `python -m build`;
