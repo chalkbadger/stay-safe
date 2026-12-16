@@ -919,7 +919,7 @@ class SettingsReader(Reader):
             reach = "unchecked" if rule is None else mcp_reach(rule, allowed)
             if reach is None:
                 continue
-            shown = rule is not None and all(public_name(part) for part in rule if part is not None)
+            shown = named and rule is not None and all(public_name(part) for part in rule if part is not None)
             label = f"{key} rule {position}" + (f" (`{text}`)" if shown else "")
             observations.append(f"{label} not checked" if reach == "unchecked" else
                                 f"blocked by {label}" if (key, reach) == ("deny", "all") else

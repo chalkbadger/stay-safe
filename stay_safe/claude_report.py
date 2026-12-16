@@ -1833,6 +1833,9 @@ def markdown(report, files=None):
             if number > 1:
                 lines.append("")
             label = "Configured programs" if group == 2 and invalid_program else GROUP_LABELS[group]
+            if group == 1 and any(other["rule"] == "approved_mcp_tools" for other in risks):
+                label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
+                         else "Connected tools")
             lines += [f"**{label}**", ""]
         lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')})")
     if risks:

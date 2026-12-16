@@ -54,6 +54,41 @@ class McpAllowRules(ConfigCase):
                       "`permissions.ask`.", section(text, "Claude Code findings"))
         self.assertIn("- Allow rule 1: MCP server `github`, tool `get_issue`", section(text, "Claude Code setup"))
 
+    def test_a_server_name_containing_double_underscores_is_read_in_the_wildcard_form(self):
+        report, (risk,), _ = self.scan({"allow": ["mcp__reports__v2__*"]})
+        self.assertEqual((report["inspection_gaps"], risk["configured_evidence"]),
+                         ([], ["server: reports__v2", EVERY]))
+        self.assertEqual(risk["explanation"],
+                         "This file lets Claude Code use every tool on the `reports__v2` MCP server without asking.")
+        for deny in ("mcp__reports", "mcp__reports__v2", "mcp__reports__*"):
+            with self.subTest(deny=deny):
+                _, (risk,), _ = self.scan({"allow": ["mcp__reports__v2__*"], "deny": [deny]})
+                self.assertEqual(risk["configured_evidence"],
+                                 ["server: reports__v2", EVERY, f"blocked by deny rule 1 (`{deny}`)"])
+        _, (risk,), _ = self.scan({"allow": ["mcp__reports__v2__*"], "deny": ["mcp__reports__v3"]})
+        self.assertEqual(risk["configured_evidence"], ["server: reports__v2", EVERY])
+
+    def test_a_withheld_allowance_withholds_the_competing_rule_text_too(self):
+        for allow, competing, note in (
+                ("mcp__github__ghp_private-tool", {"deny": ["mcp__github"]}, "blocked by deny rule 1"),
+                ("mcp__github__ghp_private-tool", {"ask": ["mcp__github__*"]}, "ask rule 1 asks first"),
+                ("mcp__sk-private-server__*", {"deny": ["mcp__sk-private-server__private-marker"]},
+                 "deny rule 1 blocks some of these tools")):
+            with self.subTest(allow=allow, competing=competing):
+                report, (risk,), text = self.scan({"allow": [allow], **competing})
+                self.assertEqual(risk["configured_evidence"][2:], [note])
+                for output in (json.dumps(report), text, render(report, "plain"), render(report, "sarif")):
+                    self.assertNotIn("mcp__github", output)
+                    for private in PRIVATE:
+                        self.assertNotIn(private, output)
+
+    def test_the_summary_heading_says_connected_tools(self):
+        _, _, text = self.scan({"allow": ["mcp__github"]})
+        self.assertIn("**Connected tools**\n\n1. [", text)
+        self.assertNotIn("**Network access**", text)
+        _, _, text = self.scan({"allow": ["mcp__github", "WebFetch"]})
+        self.assertIn("**Network access and connected tools**\n\n1. [", text)
+
     def test_a_name_outside_the_shareable_rule_is_withheld(self):
         allow = ["mcp__sk-private-server__*", "mcp__github__ghp_private-tool", "mcp__sk-private-server__get_issue",
                  "mcp__sk-private-server"]
@@ -110,6 +145,12 @@ class McpAllowRules(ConfigCase):
                                    "deny": ["mcp__stripe", "mcp__github__create_issue", "Bash", "Read"],
                                    "ask": ["mcp__githubby__*"]})
         self.assertEqual(risk["configured_evidence"], ["server: github", "tool: get_issue"])
+        for prefix in ({"deny": ["mcp__git"]}, {"ask": ["mcp__git__*"]}, {"deny": ["mcp__git__hub"]}):
+            with self.subTest(prefix=prefix):
+                _, (risk,), _ = self.scan({"allow": ["mcp__github"], **prefix})
+                self.assertEqual((risk["configured_evidence"], risk["explanation"]), (
+                    ["server: github", EVERY],
+                    "This file lets Claude Code use every tool on the `github` MCP server without asking."))
         _, risks, _ = self.scan({"allow": ["mcp__github"]}, {"deny": ["mcp__github"]})
         risk, = risks
         self.assertEqual(risk["configured_evidence"], ["server: github", EVERY])
