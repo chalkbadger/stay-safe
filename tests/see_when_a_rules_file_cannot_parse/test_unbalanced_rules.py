@@ -40,11 +40,11 @@ def item(name, line, file):
             f"stay-safe again.\n\n*File `{file}`*")
 
 
-def withheld_item(line):
+def withheld_item(line, file=None):
     return (f"**Not checked: whether Codex uses your rules.** A rules file has an unbalanced bracket or quote "
             f"starting on line {line}. Its name is left out of this report. {EFFECT}\n\n"
             f"*What to do:* Find the `.rules` file with an unbalanced bracket or quote on line {line}, fix it, "
-            "then run stay-safe again.")
+            "then run stay-safe again." + (f"\n\n*File `{file}`*" if file else ""))
 
 
 def unbalanced(gaps):
@@ -126,6 +126,25 @@ class UnbalancedRulesTests(ConfigCase):
                          [withheld_item(2)])
         self.assertNotIn('private-team', out)
 
+    def test_a_selected_file_with_a_name_that_cannot_be_shown_is_reported_without_its_name(self):
+        report = self.select(BROKEN, '.acme-client.rules', 'json')
+        self.assertCountEqual(json.loads(report)['inspection_gaps'], [WITHHELD.format(line=1), UNCHECKED])
+        sarif = self.select(BROKEN, '.acme-client.rules', 'sarif')
+        markdown = self.select(BROKEN, '.acme-client.rules', 'markdown')
+        self.assertEqual([text for text in gap_items(markdown) if 'unbalanced' in text], [withheld_item(1, 'rules-1')])
+        for out in (report, sarif, markdown):
+            self.assertNotIn('acme', out)
+
+    def test_two_broken_neighbors_are_each_named_with_their_own_line(self):
+        home = self.codex_home(FORBID, [('broken.rules', BROKEN), ('second.rules', 'x = 1\n' + BROKEN)])
+        report = json.loads(self.discover(home, 'json'))
+        self.assertCountEqual(report['inspection_gaps'],
+                              [UNCHECKED, OTHER, gap('broken.rules', 1), gap('second.rules', 2)])
+        markdown = gap_items(self.discover(home, 'markdown'))
+        self.assertCountEqual([text for text in markdown if 'unbalanced' in text],
+                              [item('broken.rules', 1, '$CODEX_HOME/rules/broken.rules'),
+                               item('second.rules', 2, '$CODEX_HOME/rules/second.rules')])
+
     def test_a_neighbor_outside_the_file_limits_is_not_checked(self):
         home = self.codex_home(FORBID)
         rules = home / 'rules'
@@ -173,6 +192,10 @@ class UnbalancedRulesTests(ConfigCase):
             ('x = "abc\\', 1),
             ('x = r"abc\\"\n', 1),
             ('x = [\n  "#",\n', 1),
+            ('x = """doc\nline2\n"""\nprefix_rule(pattern=["ls"], decision="allow"\n', 4),
+            ('x = """a\nb"""\n)\n', 3),
+            ('prefix_rule(\n    pattern=["ls",\n', 1),
+            ('prefix_rule(\n    pattern=["ls",\n    decision="allow")\n', 2),
         ]
         for text, line in cases:
             with self.subTest(text=text):
