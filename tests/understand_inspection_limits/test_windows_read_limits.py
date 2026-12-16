@@ -1,11 +1,3 @@
-"""Read limits in Codex permission profiles on the elevated Windows sandbox.
-
-Users report that the elevated Windows sandbox lets Codex read files outside the folders a
-profile allows: openai/codex#61669 (https://github.com/openai/codex/issues/61669, reported,
-not verified) and our reply there
-(https://github.com/openai/codex/issues/61669#issuecomment-7776971549). The config below is the
-one from the forum roll-up linked from chalkbadger/stay-safe#723.
-"""
 import json
 
 from tests.support import ConfigCase, ReportRuns, gap_items, section
