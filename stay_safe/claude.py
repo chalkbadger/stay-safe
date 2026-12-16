@@ -20,7 +20,7 @@ PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle"
 NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
          "deniedMcpServers", "disableAllHooks", "disableAutoMode", "disabledMcpjsonServers",
          "enableAllProjectMcpServers", "enabledMcpjsonServers", "enabledPlugins", "env", "extraKnownMarketplaces",
-         "hooks", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
+         "hooks", "autoContinueAtUsageLimit", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
          "skipDangerousModePermissionPrompt", "sshConfigs", "sshHostCommands", "statusLine", "worktree"}
 HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
                "agent": ("prompt",)}
@@ -698,7 +698,6 @@ TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever
                     "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
-AUTO_CONTINUE_INVALID = "a value that isn't `true` or `false` (withheld)"
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
@@ -722,8 +721,8 @@ class SettingsReader(Reader):
         self.peer_messages(data)
         self.auto_continue(data)
         resolve(self.entries, False)
-        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode", AUTO_CONTINUE}
-                  - PREFERENCES - PROGRAM_SETTINGS)
+        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
+                  - PREFERENCES - PROGRAM_SETTINGS - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set()))
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -737,12 +736,11 @@ class SettingsReader(Reader):
         return self.entries, sorted(self.gaps, key=gap_order)
 
     def auto_continue(self, data):
-        if AUTO_CONTINUE not in data:
+        value = data.get(AUTO_CONTINUE)
+        if not isinstance(value, bool):
             return
-        value = data[AUTO_CONTINUE]
         notes = [AUTO_CONTINUE_PROJECT] if self.scope == "project" else []
-        self.add([AUTO_CONTINUE], "setting",
-                 [str(value).lower() if isinstance(value, bool) else AUTO_CONTINUE_INVALID, *notes], {})
+        self.add([AUTO_CONTINUE], "setting", [str(value).lower(), *notes], {})
 
     def peer_messages(self, data):
         if "crossSessionInbound" in data:

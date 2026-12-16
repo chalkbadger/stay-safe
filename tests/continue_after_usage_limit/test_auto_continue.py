@@ -3,6 +3,7 @@ import json
 from tests.support import ConfigCase, agent_home, run_home, section
 
 USER = "`~/.claude/settings.json`"
+EXPLANATION = ("claude.ai subscription", "continues it on its own", "up to three times", "How it has gone wrong", "I73")
 WORDS = ("claude.ai subscription", "usage limit", "continues it on its own", "up to three times",
          '`"autoContinueAtUsageLimit": false`', "[I73](")
 
@@ -47,10 +48,16 @@ class AutoContinue(ConfigCase):
         self.assertIn("incidents.md#i73-", report["incident_links"]["I73"])
 
     def assert_hidden(self, user, project=None):
-        self.assertEqual(self.markdown_lines(self.scan(user, project)), [])
+        markdown = self.scan(user, project)
         report = self.scan(user, project, "json")
+        observations = " ".join(note for entry in report["catalog"] for note in entry["observations"])
+        setup = section(markdown, "Claude Code setup")
+        for words in EXPLANATION:
+            self.assertNotIn(words, setup)
+            self.assertNotIn(words, observations)
         self.assertEqual(self.json_entries(report), [])
         self.assertNotIn("I73", report["incident_links"])
+        return markdown
 
     def test_a_user_file_that_leaves_the_key_out_shows_the_line_when_the_project_does_not_set_it(self):
         for project in (None, {}, {"permissions": {"allow": ["Read"]}}):
@@ -66,6 +73,16 @@ class AutoContinue(ConfigCase):
         for project in (None, {}):
             with self.subTest(project=project):
                 self.assert_hidden({"autoContinueAtUsageLimit": False}, project)
+
+    def test_a_value_other_than_true_or_false_stays_not_checked_and_shows_no_line(self):
+        for user, project in (({"autoContinueAtUsageLimit": "yes"}, None), ({"autoContinueAtUsageLimit": "false"}, None),
+                              ({"autoContinueAtUsageLimit": 1}, {}), ({}, {"autoContinueAtUsageLimit": "yes"})):
+            with self.subTest(user=user, project=project):
+                markdown = self.assert_hidden(user, project)
+                gaps = section(markdown, "Claude Code not checked")
+                self.assertIn("**Not checked: other settings.**", gaps)
+                self.assertIn("autoContinueAtUsageLimit", gaps)
+                self.assertNotIn("autoContinueAtUsageLimit", section(markdown, "Claude Code setup"))
 
     def test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out(self):
         for value in (True, False):

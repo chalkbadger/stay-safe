@@ -534,15 +534,18 @@ AUTO_CONTINUE_HOW = ("A user reported that automatic continue resumed a workflow
                      "three times, while they were away.")
 
 
-def auto_continue(entries, scopes, sources_read, project_unread):
+def auto_continue(entries, scopes, sources_read, project_unread, gaps):
     user = next((f"settings-{index}" for index, scope in enumerate(scopes, 1) if scope == "user"), None)
     if user not in sources_read:
         return
     found = {entry["source"]: entry for entry in entries if entry["name"] == AUTO_CONTINUE}
+    unread = {gap.partition(": ")[0] for gap in gaps if AUTO_CONTINUE in gap}
     entry = found.get(user)
+    if user in unread:
+        return
     if entry is None:
         projects = [f"settings-{index}" for index, scope in enumerate(scopes, 1) if scope == "project"]
-        if project_unread or any(source in found for source in projects):
+        if project_unread or any(source in found or source in unread for source in projects):
             return
         entry = {"id": f"{user}:{AUTO_CONTINUE}", "source": user, "name": AUTO_CONTINUE, "kind": "setting",
                  "observations": ["true (default)"], "facts": {}}
@@ -702,7 +705,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
             sources_read.append(MCP_SOURCE)
-    auto_continue(entries, scopes, sources_read, project_unread)
+    auto_continue(entries, scopes, sources_read, project_unread, gaps)
     from .report import INCIDENT_STATUS, cited_links
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
@@ -1735,7 +1738,7 @@ def gap_blocks(gaps, files, entries):
 def setup_line(entry, files, cloud=False, report=None):
     if entry["name"] == AUTO_CONTINUE:
         value, *notes = entry["observations"]
-        value = {"true (default)": "on (Claude Code's default)"}.get(value, value if " " in value else f"`{value}`")
+        value = {"true (default)": "on (Claude Code's default)"}.get(value, f"`{value}`")
         line = f"- Continue after a usage limit (`{AUTO_CONTINUE}`): {value}. {' '.join(notes)}".rstrip()
         if entry.get("incidents") and report:
             citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i

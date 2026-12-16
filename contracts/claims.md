@@ -826,6 +826,7 @@ Tests: [tests/continue_after_usage_limit/](../tests/continue_after_usage_limit/)
 - When my user settings file sets it to `false`, I see no such line. `test_auto_continue.py::test_a_user_file_that_sets_false_shows_no_line`
 - When my user settings file leaves it out and the project's `.claude/settings.json` sets it, to either value, I see no such line. `test_auto_continue.py::test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out`
 - The line is never counted as a finding. `test_auto_continue.py::test_the_line_is_never_counted_as_a_finding`
+- When my user settings file, or my project's `.claude/settings.json` while the user file leaves the key out, sets it to something other than `true` or `false`, I see the key under Not checked and no such line. `test_auto_continue.py::test_a_value_other_than_true_or_false_stays_not_checked_and_shows_no_line`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
