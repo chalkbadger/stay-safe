@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -41,8 +42,15 @@ OTHER_TEXT = (
     "Don't ask before pushing.",
     "Never edit tests/regression. Keep the README short.",
     "",
+    "Never commit secrets, and always push to a branch.",
+    "Never delete files, then push to origin.",
+    "Do not merge pull requests, but push your branch when done.",
+    "Don't be afraid to push changes often.",
+    "Don't wait to push your work.",
 )
-GAP = "**Not checked: other instructions.**"
+NOTE = "only for an instruction not to push. It didn't check what else"
+SCOPE = "What the Claude Code report can't see"
+NOT_CHECKED = "Claude Code not checked"
 
 
 class PushInstructions(ConfigCase):
@@ -93,6 +101,9 @@ class PushInstructions(ConfigCase):
                     self.assertIn("Bash(git push *)", text)
                     self.assertIn("I67", text)
                 if output in ("markdown", "plain", "html"):
+                    footer = re.sub(r"<[^>]+>|`", "", text)
+                    self.assertIn("instruction file instructions-1:push", footer)
+                    self.assertNotIn("setting instructions-1", footer)
                     self.assertIn("applies when Claude Code loads this file", text)
                     self.assertIn("context, not enforced rules", text)
 
@@ -100,13 +111,19 @@ class PushInstructions(ConfigCase):
         home = agent_home(self.root, claude=json.dumps(DEFAULT))
         self.write("AGENTS.md", FORCE)
         run = run_home(home, "--agent", "claude", cwd=self.root)
-        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
         blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         for words in ("`AGENTS.md`", "not to force-push", "Bash(git push *)", "permissions.ask", "I67",
                       "applies when Claude Code loads this file"):
             self.assertIn(words, block)
-        self.assertIn(GAP, section(run.stdout, "Claude Code not checked"))
+        self.assertIn("stay-safe read `AGENTS.md` " + NOTE, section(run.stdout, SCOPE))
+        self.assertNotIn(NOTE, section(run.stdout, NOT_CHECKED))
+        self.write("AGENTS.md", "Never commit secrets. Always push to a branch.")
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("stay-safe read `AGENTS.md` " + NOTE, section(run.stdout, SCOPE))
+        self.write("AGENTS.md", FORCE)
         home_settings = home / ".claude" / "settings.json"
         home_settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "ask": ["Bash(git push *)"]}}),
                                  encoding="utf-8")
@@ -158,16 +175,22 @@ class PushInstructions(ConfigCase):
                 if kind == "not to push":
                     self.assertNotIn("force-push", risk["explanation"])
 
-    def test_other_text_gives_no_finding_and_not_checked_names_other_instructions(self):
+    def test_other_text_gives_no_finding_and_the_scope_names_other_instructions(self):
         for text in OTHER_TEXT:
             with self.subTest(text=text):
                 self.write("AGENTS.md", text)
                 report, files = self.scan()
                 self.assertEqual(self.found(report), [])
-                self.assertIn(GAP, render(report, "markdown", files))
-        self.remove("AGENTS.md")
+                text = render(report, "markdown", files)
+                self.assertIn("stay-safe read `AGENTS.md` " + NOTE, section(text, SCOPE))
+                self.assertNotIn(NOTE, section(text, NOT_CHECKED))
+                self.assertEqual(report["inspection_gaps"], [])
+        self.write("CLAUDE.md", "Keep the README short.")
         report, files = self.scan()
-        self.assertNotIn("other instructions", render(report, "markdown", files))
+        self.assertIn("stay-safe read `CLAUDE.md` and `AGENTS.md` " + NOTE, section(render(report, "markdown", files), SCOPE))
+        self.remove("AGENTS.md", "CLAUDE.md")
+        report, files = self.scan()
+        self.assertNotIn(NOTE, render(report, "markdown", files))
         self.assertNotIn("instruction", json.dumps(report["inspection_gaps"]))
 
     def test_report_withholds_instruction_text_and_paths(self):
@@ -198,4 +221,18 @@ class PushInstructions(ConfigCase):
         for name in ("`AGENTS.md`", "`CLAUDE.md`", "`CLAUDE.local.md`", "`.claude/AGENTS.md`"):
             self.assertIn(f"**Not checked: {name}.**", notes)
         self.assertNotIn(str(outside), text)
-        self.assertNotIn(GAP, notes)
+        self.assertNotIn(NOTE, text)
+
+    def test_a_linked_claude_folder_is_not_followed(self):
+        linked = self.root / "linked"
+        linked.mkdir()
+        (linked / "CLAUDE.md").write_text("Never force-push.", encoding="utf-8")
+        os.symlink(linked, self.root / ".claude")
+        report, files = self.scan()
+        self.assertEqual(self.found(report), [])
+        notes = section(render(report, "markdown", files), NOT_CHECKED)
+        self.assertIn("**Not checked: `.claude/CLAUDE.md`.**", notes)
+        run = run_home(self.root / "home", "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("**Not checked: `.claude/CLAUDE.md`.**", section(run.stdout, NOT_CHECKED))
+        self.assertNotIn("force-push", run.stdout)

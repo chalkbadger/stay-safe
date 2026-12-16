@@ -9,8 +9,8 @@ INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENT
 INSTRUCTION_SOURCE = "instructions-{}"
 INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opened without a symbolic link; "
                       "stay-safe didn't read it.")
-OTHER_INSTRUCTIONS = ("Instruction files in this project were read only for instructions not to push; "
-                      "other instructions in them were not checked.")
+OTHER_INSTRUCTIONS = ("stay-safe read {} only for an instruction not to push. It didn't check what else {} Claude "
+                      "to do; settings, not instructions, decide what Claude Code does without asking.")
 
 NEGATION = r"(?:never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't|avoid)"
 FORCE_PUSH = r"(?:force[- ]?push(?:es|ed|ing)?\b|(?:git\s+)?push(?:es|ing)?\s+(?:--force\S*|-f\b))"
@@ -20,10 +20,10 @@ PUSH_OBJECT = (r"(?:to\b|any\w*\b|directly\b|upstream\b|origin\b|main\b|master\b
                r"branch\w*\b)")
 BARE_PUSH = rf"push(?:es|ing)?(?=\s*$|\s*[,:)]|\s+{PUSH_OBJECT})"
 PUSH = rf"(?:{FORCE_PUSH}|{GIT_PUSH}|{BARE_PUSH})"
-REVERSED = {"forget", "fail", "neglect", "hesitate", "skip", "omit", "miss", "ask"}
-TOLD_NOT_TO = re.compile(rf"\b{NEGATION}\b((?:\W+\w+){{0,4}}?)\W+({PUSH})")
+BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
+TOLD_NOT_TO = re.compile(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})")
 NO_FORCE = re.compile(rf"\bno\s+({FORCE_PUSH})")
-ASK_FIRST = re.compile(rf"\bask\b(?:\W+\w+){{0,3}}?\W+before\W+(?:\w+\W+){{0,2}}?({PUSH})")
+ASK_FIRST = re.compile(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})")
 BREAK = re.compile(r"\n\s*\n|\n\s*(?:[-*+]|\d+[.)]|#+)\s|(?<=[.!?;])\s+")
 
 
@@ -32,9 +32,7 @@ def push_kind(text):
     found = set()
     for sentence in BREAK.split(text):
         sentence = re.sub(r"\s+", " ", sentence).strip(" .!?;")
-        for match in TOLD_NOT_TO.finditer(sentence):
-            if not REVERSED.intersection(match[1].split()):
-                found.add(match[2])
+        found.update(match[1] for match in TOLD_NOT_TO.finditer(sentence))
         found.update(match[1] for match in NO_FORCE.finditer(sentence))
         found.update(match[1] for match in ASK_FIRST.finditer(sentence)
                      if not re.search(rf"\b{NEGATION}\W*$", sentence[:match.start()]))
@@ -88,6 +86,4 @@ def read_instructions(folder="."):
             gaps.append(INSTRUCTION_UNREAD.format(name))
             continue
         read.append((name, push_kind(text)))
-    if read:
-        gaps.append(OTHER_INSTRUCTIONS)
     return read, gaps

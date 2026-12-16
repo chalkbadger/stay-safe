@@ -260,10 +260,6 @@ GAPS = {
         (MISSING_FILE_MODE, "The settings file was not found", CHECK_MODE + " If you want to choose a startup mode, "
          "you can create the user settings file and set `permissions.defaultMode` to the mode you want, such as "
          "`default`."))},
-    OTHER_INSTRUCTIONS: (
-        "**Not checked: other instructions.** stay-safe read this project's instruction files only for an "
-        "instruction not to push. It didn't check what else they ask Claude to do.",
-        "Read them yourself. Settings, not instructions, decide what Claude Code does without asking."),
     PROJECT_LOCAL_GAP: (
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
@@ -682,6 +678,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
                             "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
                             "facts": {"push_instruction": kind}})
+    names = [f"`{name}`" for name in instruction_files.values()]
+    read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
+                 ] if names else []
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -800,7 +799,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if revision is None:
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
+            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE) + read_note,
             "_sandbox_off": sandbox_off,
             "_cloud": cloud,
             "_hosted": cloud or hosted,
@@ -2086,7 +2085,8 @@ def markdown(report, files=None):
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead,
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).", step,
-            f"*Rule {rule} · setting `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+            f"*Rule {rule} · {'instruction file' if source.startswith(INSTRUCTION_SOURCE.format('')) else 'setting'} "
+            f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
