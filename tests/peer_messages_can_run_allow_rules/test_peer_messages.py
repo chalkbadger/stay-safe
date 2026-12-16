@@ -38,7 +38,7 @@ class PeerMessages(ConfigCase):
         for words in ("another of your Claude Code sessions", "auto mode", "Bash allow rules", "classifier"):
             self.assertIn(words, risk["explanation"])
         for words in (rules, "`permissions.allow`", "`autoMode.classifyAllShell`", "`true`",
-                      "`crossSessionInbound`", '`"refuse"`', "v2.1.224 or later"):
+                      "`crossSessionInbound`", '`"refuse"`', "v2.1.224 or later (v2.1.234 on native Windows)"):
             self.assertIn(words, risk["advice"])
         self.assertEqual(risk["incidents"], ["I14"])
 
@@ -69,6 +69,10 @@ class PeerMessages(ConfigCase):
                 self.assertIn("saved_approval", [risk["rule"] for risk in report["risks"]])
         risk, = self.peers(self.selected({**PUSH, "autoMode": {"classifyAllShell": False}}))
         self.assert_warning(risk)
+        unrecognized = render(self.selected({**PUSH, "crossSessionInbound": "Accept"}), "markdown")
+        self.assertIn("v2.1.248 or later holds messages while it's present; earlier versions deliver them", unrecognized)
+        cleared = render(self.selected({**PUSH, **CLASSIFY}), "markdown")
+        self.assertIn("counts only when this file is your user settings or passed with `--settings`", cleared)
 
     def test_discovery_reads_inbound_from_every_file_and_classify_all_shell_only_from_user_settings(self):
         user = {**PUSH, "crossSessionInbound": "accept"}
@@ -94,6 +98,16 @@ class PeerMessages(ConfigCase):
                                 project={"permissions": {"allow": ["Read", "Bash(npm test)", "Bash(make:*)"]}})
         self.assert_warning(risk, rules="rules 2 and 3")
         self.assertIn("`.claude/settings.json`", risk["advice"])
+
+    def test_each_selected_file_counts_only_its_own_rules_and_inbound_value(self):
+        report = self.selected({"permissions": {"defaultMode": "auto", "allow": ["Bash(ls)"]}},
+                               {"crossSessionInbound": "refuse"})
+        risk, = self.peers(report)
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        report = self.selected({"permissions": {"defaultMode": "auto"}}, {"permissions": {"allow": ["Bash(make:*)"]}})
+        risk, = self.peers(report)
+        self.assertEqual(risk["entry"].partition(":")[0], "settings-2")
+        self.assert_warning(risk)
 
     def test_only_broad_bash_allow_rules_or_a_bash_deny_give_no_warning(self):
         for permissions in ({"allow": ["Bash"]}, {"allow": ["Bash(*)", "Bash"]}, {"allow": ["WebFetch"]}, {},

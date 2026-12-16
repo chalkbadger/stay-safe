@@ -1181,11 +1181,11 @@ def peer_risks(entry, sources, entries, scopes, files):
     user = next((source for source in sources if scopes.get(source) == "user"), None)
     location = (f"`{files[user]}`" if files and user else
                 "your user settings (usually `~/.claude/settings.json`)")
-    advice = (f"These allow rules let matching commands skip the classifier: {series(named, ' and ')}. To send every "
+    advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
               f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
               "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
-              "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later, which "
-              "delivers messages between your sessions.")
+              "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
+              "native Windows), which delivers messages between your sessions.")
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
              "explanation": PEERS.explanation, "advice": advice}]
 

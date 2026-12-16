@@ -674,11 +674,14 @@ def gap_order(message):
 
 
 INBOUND_VALUES = ("accept", "hold", "refuse")
-INBOUND_UNRECOGNIZED = "a value Claude Code doesn't recognize (withheld); Claude Code holds messages while it's present"
+INBOUND_UNRECOGNIZED = ("a value Claude Code doesn't recognize (withheld); Claude Code v2.1.248 or later holds messages "
+                        "while it's present; earlier versions deliver them")
 AUTO_MODE_TABLE = "autoMode must be a table; stay-safe skipped it."
 AUTO_MODE_OTHERS = "autoMode entries other than classifyAllShell were not evaluated; their values were withheld."
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 CLASSIFY_PROJECT = "Claude Code doesn't read autoMode from project settings"
+CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
+                     "it in `.claude/settings.json`")
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 
 
@@ -730,7 +733,8 @@ class SettingsReader(Reader):
         if not isinstance(value, bool):
             self.gap(CLASSIFY_INVALID)
             return
-        notes = [CLASSIFY_PROJECT] if self.scope == "project" else []
+        notes = ([CLASSIFY_PROJECT] if self.scope == "project" else
+                 [CLASSIFY_SELECTED] if self.scope is None and value else [])
         self.add(["autoMode", "classifyAllShell"], "setting", [str(value).lower(), *notes], {})
 
     def permissions(self, value):
