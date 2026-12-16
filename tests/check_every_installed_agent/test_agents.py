@@ -87,7 +87,8 @@ raise SystemExit(main(["--format", "json"]))
         status, report = self.json_run(home, "--agent", "claude")
         self.assertEqual((status, report["harness"]), (0, "Claude Code"))
         self.assertEqual([entry["id"] for entry in report["catalog"]],
-                         ["settings-1:permissions.defaultMode", "settings-1:sandbox.enabled"])
+                         ["settings-1:permissions.defaultMode", "settings-1:sandbox.enabled",
+                          "settings-1:autoContinueAtUsageLimit"])
 
     def test_claude_config_dir_selects_the_claude_folder(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "plan"}}')

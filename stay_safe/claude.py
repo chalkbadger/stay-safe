@@ -682,6 +682,10 @@ AUTO_MODE_TABLE = "autoMode must be a table; stay-safe skipped it."
 AUTO_MODE_OTHERS = "autoMode entries other than classifyAllShell were not evaluated; their values were withheld."
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 CLASSIFY_PROJECT = "Claude Code doesn't read autoMode from project settings"
+AUTO_CONTINUE = "autoContinueAtUsageLimit"
+AUTO_CONTINUE_INVALID = "a value that isn't `true` or `false` (withheld)"
+AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
+                         "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
                      "it in `.claude/settings.json`")
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
@@ -701,8 +705,9 @@ class SettingsReader(Reader):
         self.plugins(data)
         self.mcp_approvals(data)
         self.peer_messages(data)
+        self.auto_continue(data)
         resolve(self.entries, False)
-        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
+        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode", AUTO_CONTINUE}
                   - PREFERENCES - PROGRAM_SETTINGS)
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
@@ -715,6 +720,14 @@ class SettingsReader(Reader):
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
+
+    def auto_continue(self, data):
+        if AUTO_CONTINUE not in data:
+            return
+        value = data[AUTO_CONTINUE]
+        notes = [AUTO_CONTINUE_PROJECT] if self.scope == "project" else []
+        self.add([AUTO_CONTINUE], "setting",
+                 [str(value).lower() if isinstance(value, bool) else AUTO_CONTINUE_INVALID, *notes], {})
 
     def peer_messages(self, data):
         if "crossSessionInbound" in data:
