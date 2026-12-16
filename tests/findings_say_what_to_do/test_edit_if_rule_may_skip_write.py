@@ -1,8 +1,4 @@
 import json
-"""Reported in anthropics/claude-code#116910, item 1 (Claude Code 2.1.346; reproduced by the reporter):
-https://github.com/anthropics/claude-code/issues/116910
-Our reply: https://github.com/anthropics/claude-code/issues/116910#issuecomment-7753165561
-"""
 
 from tests.support import ConfigCase, run_home, section
 
