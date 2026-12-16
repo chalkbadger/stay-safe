@@ -29,6 +29,11 @@ its source label, such as `config-1`, when it has one. Then come your setup in p
 words, links to the rules and meanings sources, and what the report can't see, with a
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
+In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
+
+- `credential_warning`: when a saved approval may hold a literal credential, such as a password after `--password`. It names the line.
+- `whole_command_note`: when a saved approval stores a whole shell command, `bash`, `sh` or `zsh` then `-c` or `-lc` then a command string that isn't empty or only spaces, and no credential was recognized in it.
+- `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields other than `inherit` and `ignore_default_excludes`, which stay-safe doesn't read.
 
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
 can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an

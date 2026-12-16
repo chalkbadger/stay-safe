@@ -56,7 +56,8 @@ def has_saved_credential(words):
 
 
 def stores_whole_shell_command(words):
-    return len(words) == 3 and words[0].rsplit('/', 1)[-1] in SHELLS and words[1] in ('-c', '-lc')
+    return (len(words) == 3 and words[0].rsplit('/', 1)[-1] in SHELLS and words[1] in ('-c', '-lc')
+            and words[2].strip() != '')
 
 
 def declaration(line):
