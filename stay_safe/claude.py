@@ -21,7 +21,7 @@ PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle"
 NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
          "deniedMcpServers", "disableAllHooks", "disableAutoMode", "disabledMcpjsonServers",
          "enableAllProjectMcpServers", "enabledMcpjsonServers", "enabledPlugins", "env", "extraKnownMarketplaces",
-         "hooks", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
+         "hooks", "autoContinueAtUsageLimit", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
          "skipDangerousModePermissionPrompt", "sshConfigs", "sshHostCommands", "statusLine", "worktree"}
 HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
                "agent": ("prompt",)}
@@ -597,6 +597,8 @@ UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
+EVERY_TOOL = "every tool on this server"
+ONE_TOOL = "one tool (name withheld)"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
 POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
@@ -609,6 +611,29 @@ UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON obj
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
 SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON object."
 JSON_STOPPED = "The JSON parser stopped at line"
+
+
+MCP_PART = r"[^\s*()_](?:[^\s*()]*[^\s*()_])?"
+MCP_RULES = (re.compile(rf"mcp__({MCP_PART})__\*"), re.compile(rf"mcp__({MCP_PART})"),
+             re.compile(rf"mcp__({MCP_PART})__({MCP_PART})"))
+
+
+def mcp_rule(rule):
+    for form, pattern in enumerate(MCP_RULES):
+        found = pattern.fullmatch(rule)
+        if found and (form == 0 or rule[5:].count("__") == form - 1):
+            return found[1], found[2] if form == 2 else None
+    return None
+
+
+def mcp_reach(competing, allowed):
+    server, tool = competing
+    whole = server if tool is None else f"{server}__{tool}"
+    if allowed[0] == whole or allowed[0].startswith(whole + "__"):
+        return "all"
+    if allowed[0] == server and tool is not None:
+        return "all" if allowed[1] == tool else "some" if allowed[1] is None else None
+    return None
 
 
 def covered_commands(specifier):
@@ -699,8 +724,12 @@ TRUST_LABEL = re.compile(r"\s*(trusted repo|source control)(?![a-z0-9])", re.IGN
 TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever you work. Name there only repos and "
                     "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
+AUTO_CONTINUE = "autoContinueAtUsageLimit"
+AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
+                         "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
                      "it in `.claude/settings.json`")
+STRICT_PROJECT = "Claude Code doesn't read strictAllowlist from project settings"
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
@@ -723,10 +752,12 @@ class SettingsReader(Reader):
         self.plugins(data)
         self.mcp_approvals(data)
         self.peer_messages(data)
+        self.auto_continue(data)
         env_read = self.environment(data)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set()))
+                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set())
+                  - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set()))
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -738,6 +769,13 @@ class SettingsReader(Reader):
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
+
+    def auto_continue(self, data):
+        value = data.get(AUTO_CONTINUE)
+        if not isinstance(value, bool):
+            return
+        notes = [AUTO_CONTINUE_PROJECT] if self.scope == "project" else []
+        self.add([AUTO_CONTINUE], "setting", [str(value).lower(), *notes], {})
 
     def environment(self, data):
         table = data.get("env")
@@ -824,6 +862,7 @@ class SettingsReader(Reader):
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
+        self.mcp_competing = []
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -841,6 +880,9 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
+                    if found[2] is None and (tool.startswith("mcp__") or
+                                             "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
+                        self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
                         covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
@@ -939,8 +981,32 @@ class SettingsReader(Reader):
             scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
                      ["broad: every command"] if spec in (None, "*") else [])
             self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})
+        elif found[2] is None and (allowed := mcp_rule(found[1])):
+            self.mcp_allow(keys, number, allowed)
         else:
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
+
+    def mcp_allow(self, keys, number, allowed):
+        server, tool = allowed
+        named = public_name(server) and (tool is None or public_name(tool))
+        observations = [f"server: {server}" if named else "server: name withheld",
+                        EVERY_TOOL if tool is None else f"tool: {tool}" if named else ONE_TOOL]
+        competing = []
+        for key, position, text, rule in self.mcp_competing:
+            reach = "unchecked" if rule is None else mcp_reach(rule, allowed)
+            if reach is None:
+                continue
+            shown = named and rule is not None and all(public_name(part) for part in rule if part is not None)
+            label = f"{key} rule {position}" + (f" (`{text}`)" if shown else "")
+            observations.append(f"{label} not checked" if reach == "unchecked" else
+                                f"blocked by {label}" if (key, reach) == ("deny", "all") else
+                                f"{label} asks first" if reach == "all" else
+                                f"{label} blocks some of these tools" if key == "deny" else
+                                f"{label} asks before some of these tools")
+            competing.append((key, position, f" (`{text}`)" if shown else "", reach))
+        self.add(keys, "allow rule", observations, {"approved_mcp_tools": True, "mcp_allow": {
+            "number": number, "server": server if named else None, "tool": tool if named else None,
+            "every": tool is None, "competing": competing}})
 
     def plugins(self, data):
         self.marketplaces = marketplace_origins(data)
@@ -1147,7 +1213,16 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("sandbox must be a table.")
             return
-        self.unknown(value, SANDBOX, "sandbox")
+        network = value.get("network", {})
+        strict = network.get("strictAllowlist") if isinstance(network, dict) else None
+        others = set(value) - SANDBOX - {"network"} or not isinstance(network, dict) or set(network) - {
+            "strictAllowlist"} or strict is not None and not isinstance(strict, bool)
+        if others:
+            self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
+        if isinstance(strict, bool):
+            notes = ([STRICT_PROJECT] if self.scope == "project" else
+                     [CLASSIFY_SELECTED] if self.scope is None and strict else [])
+            self.add(["sandbox", "network", "strictAllowlist"], "setting", [str(strict).lower(), *notes])
         enabled = self.boolean(value, "enabled", False, "sandbox.enabled")
         if enabled is not None and ("enabled" in value or self.scope != "project"):
             label = str(enabled).lower() if "enabled" in value else "false (default)"

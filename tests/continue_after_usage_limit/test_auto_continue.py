@@ -1,0 +1,102 @@
+import json
+
+from tests.support import ConfigCase, agent_home, run_home, section
+
+USER = "`~/.claude/settings.json`"
+EXPLANATION = ("claude.ai subscription", "continues it on its own", "up to three times", "How it has gone wrong", "I73")
+WORDS = ("claude.ai subscription", "usage limit", "continues it on its own", "up to three times",
+         '`"autoContinueAtUsageLimit": false`', "[I73](")
+
+
+class AutoContinue(ConfigCase):
+    def scan(self, user, project=None, format_name="markdown"):
+        folder = self.root / f"case-{len(list(self.root.iterdir()))}"
+        folder.mkdir()
+        home = agent_home(folder, claude=json.dumps(user))
+        if project is not None:
+            (folder / ".claude").mkdir()
+            (folder / ".claude" / "settings.json").write_text(json.dumps(project), encoding="utf-8")
+        run = run_home(home, "--agent", "claude", "--format", format_name, cwd=folder)
+        return json.loads(run.stdout) if format_name == "json" else run.stdout
+
+    def user_setup(self, report):
+        for group in section(report, "Claude Code setup").split("\n\n"):
+            heading, *lines = group.splitlines()
+            if USER in heading:
+                return lines
+        raise AssertionError("The setup section has no group for the user settings file.")
+
+    def markdown_lines(self, report):
+        return [line for line in self.user_setup(report) if "autoContinueAtUsageLimit" in line and "I73" in line]
+
+    def json_entries(self, report):
+        return [entry for entry in report["catalog"] if "I73" in entry.get("incidents", [])]
+
+    def assert_shown(self, user, project=None):
+        line, = self.markdown_lines(self.scan(user, project))
+        for words in WORDS:
+            self.assertIn(words, line)
+        self.assertIn("(reported, not verified)", line)
+        report = self.scan(user, project, "json")
+        entry, = self.json_entries(report)
+        self.assertEqual((entry["source"], entry["name"], entry["kind"]),
+                         ("settings-1", "autoContinueAtUsageLimit", "setting"))
+        text = " ".join(entry["observations"])
+        for words in ("claude.ai subscription", "up to three times", '"autoContinueAtUsageLimit": false'):
+            self.assertIn(words, text)
+        self.assertIn("I73", report["incident_links"])
+        self.assertIn("incidents.md#i73-", report["incident_links"]["I73"])
+
+    def assert_hidden(self, user, project=None):
+        markdown = self.scan(user, project)
+        report = self.scan(user, project, "json")
+        observations = " ".join(note for entry in report["catalog"] for note in entry["observations"])
+        setup = section(markdown, "Claude Code setup")
+        for words in EXPLANATION:
+            self.assertNotIn(words, setup)
+            self.assertNotIn(words, observations)
+        self.assertEqual(self.json_entries(report), [])
+        self.assertNotIn("I73", report["incident_links"])
+        return markdown
+
+    def test_a_user_file_that_leaves_the_key_out_shows_the_line_when_the_project_does_not_set_it(self):
+        for project in (None, {}, {"permissions": {"allow": ["Read"]}}):
+            with self.subTest(project=project):
+                self.assert_shown({}, project)
+
+    def test_a_user_file_that_sets_true_shows_the_line_even_when_the_project_sets_the_key(self):
+        for project in (None, {"autoContinueAtUsageLimit": False}, {"autoContinueAtUsageLimit": True}):
+            with self.subTest(project=project):
+                self.assert_shown({"autoContinueAtUsageLimit": True}, project)
+
+    def test_a_user_file_that_sets_false_shows_no_line(self):
+        for project in (None, {}):
+            with self.subTest(project=project):
+                self.assert_hidden({"autoContinueAtUsageLimit": False}, project)
+
+    def test_a_value_other_than_true_or_false_stays_not_checked_and_shows_no_line(self):
+        for user, project in (({"autoContinueAtUsageLimit": "yes"}, None), ({"autoContinueAtUsageLimit": "false"}, None),
+                              ({"autoContinueAtUsageLimit": 1}, {}), ({}, {"autoContinueAtUsageLimit": "yes"})):
+            with self.subTest(user=user, project=project):
+                markdown = self.assert_hidden(user, project)
+                gaps = section(markdown, "Claude Code not checked")
+                self.assertIn("**Not checked: other settings.**", gaps)
+                self.assertIn("autoContinueAtUsageLimit", gaps)
+                self.assertNotIn("autoContinueAtUsageLimit", section(markdown, "Claude Code setup"))
+
+    def test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out(self):
+        for value in (True, False):
+            with self.subTest(value=value):
+                self.assert_hidden({}, {"autoContinueAtUsageLimit": value})
+
+    def test_the_line_is_never_counted_as_a_finding(self):
+        base = {"permissions": {"defaultMode": "default"}}
+        on, off = (self.scan({**base, **extra}, None, "json")
+                   for extra in ({}, {"autoContinueAtUsageLimit": False}))
+        self.assertEqual(len(on["risks"]), len(off["risks"]))
+        self.assertFalse(any("I73" in risk["incidents"] for risk in on["risks"]))
+        self.assertFalse(any(risk["entry"].endswith("autoContinueAtUsageLimit") for risk in on["risks"]))
+        shown, hidden = (self.scan({**base, **extra}) for extra in ({}, {"autoContinueAtUsageLimit": False}))
+        self.assertEqual(len(self.markdown_lines(shown)), 1)
+        self.assertEqual(shown.splitlines()[2].split(",")[0], hidden.splitlines()[2].split(",")[0])
+        self.assertNotIn("I73", section(shown, "Claude Code findings"))

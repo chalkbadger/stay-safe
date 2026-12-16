@@ -309,7 +309,7 @@ class ClaudeSettingsTests(ConfigCase):
             (["Bash(git status)", None], 1, malformed.format(2), repair),
             ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), repair),
             (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "allow rules for tools other than"),
-            (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__*"],
+            (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__get_*"],
              1, unsupported, "allow rules for tools other than"),
         ):
             with self.subTest(rules=rules):
@@ -344,7 +344,8 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual((report["risks"], report["inspection_gaps"]), ([], [
                     "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."]))
                 self.assertIn("**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than "
-                              "`Bash` and `WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.\n\n"
+                              "`Bash`, `WebFetch` and single MCP servers or tools, such as `Read`, `Write`, `Edit`, "
+                              "`mcp__*` and MCP rules with a partial wildcard.\n\n"
                               "*What to do:* Review `permissions.allow` yourself.", rendered.stdout)
 
     def test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file(self):
@@ -371,8 +372,8 @@ class ClaudeSettingsTests(ConfigCase):
             f"settings-2: Rule 1 in permissions.allow {text}",
         ])
         self.assertCountEqual([r["entry"] for r in report["risks"]],
-                              ["settings-1:permissions.allow.3", "settings-1:permissions.allow.7",
-                               "settings-1:permissions.allow.9"])
+                              ["settings-1:permissions.allow.3", "settings-1:permissions.allow.6",
+                               "settings-1:permissions.allow.7", "settings-1:permissions.allow.9"])
         ordered = [f"Rules 1, 2 and 10 {text}", "Rule 11 cannot be blank.", "Rule 12 must use Tool or Tool(specifier)."]
         offsets = [markdown.stdout.index(line) for line in ordered]
         self.assertEqual(offsets, sorted(offsets))
