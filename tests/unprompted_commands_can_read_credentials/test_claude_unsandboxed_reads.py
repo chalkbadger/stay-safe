@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, run_home, section, without_rule_links
+from tests.support import ROOT, ConfigCase, run_home, section, without_rule_links
 
 RULE = "unsandboxed_reads"
 PROCESSES = "unsandboxed_processes"
@@ -14,6 +14,11 @@ FULL = {"enabled": True, "allowUnsandboxedCommands": False}
 SHELL_PATHS = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
                "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files "
                "itself, such as a local web server. The sandbox applies these rules to the files commands open.")
+WRITES = "These commands can also delete or change any file your account can, including your home directory."
+RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
+                  "including your home directory.")
+INCIDENTS = ["I34", "I35", "I55", "I57", "I59"]
+DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/"
 
 
 class UnsandboxedReads(ConfigCase):
@@ -65,7 +70,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(self.risks(AUTO), AUTO_RISKS)
         headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. The Bash sandbox "
                     "is off, so these commands and the programs they start can read any file your account can, "
-                    "including `~/.ssh`, `~/.aws` and `.env` files.")
+                    f"including `~/.ssh`, `~/.aws` and `.env` files. {WRITES}")
         report = json.loads(self.scan(AUTO, None, "--format", "json").stdout)
         self.assertEqual([risk["explanation"] for risk in report["risks"] if risk["rule"] == RULE],
                          [f"{headline} {SHELL_PATHS}"])
@@ -195,9 +200,10 @@ class UnsandboxedReads(ConfigCase):
 
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
-            ({}, "In auto mode, Bash commands can read your credential files when the sandbox is off."),
+            ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}"),
             ({"sandbox": {"enabled": True}},
-             "In auto mode, Bash commands retried outside the sandbox can read your credential files."),
+             "In auto mode, Bash commands retried outside the sandbox can read your credential files. "
+             f"{RETRIED_WRITES}"),
         )
         for settings, headline in cases:
             with self.subTest(settings=settings):
@@ -248,7 +254,7 @@ class UnsandboxedReads(ConfigCase):
     def test_each_selected_file_supplies_its_own_credential_read_evidence(self):
         settings = {"permissions": {"deny": ["Read(**/private-test.env)"]}}
         protected = {"sandbox": FULL, "disableAutoMode": "disable"}
-        headline = "In auto mode, Bash commands can read your credential files when the sandbox is off."
+        headline = f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}"
         process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
                    "programs, even ending your desktop session.")
         push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
@@ -327,3 +333,44 @@ class UnsandboxedReads(ConfigCase):
                 data = json.loads(self.scan(user, None, "--format", "json").stdout)
                 self.assertEqual(len(data["inspection_gaps"]), 1)
                 self.assertEqual([risk["rule"] for risk in data["risks"]], [RULE, PROCESSES, PUSHES])
+
+    def test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        for user, project, sentence in ((AUTO, None, WRITES), ({}, None, WRITES), (bypass, None, WRITES),
+                                        ({**AUTO, "sandbox": {"enabled": True}}, None, RETRIED_WRITES),
+                                        ({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}},
+                                         RETRIED_WRITES)):
+            with self.subTest(user=user, project=project):
+                block = self.finding(self.scan(user, project))
+                self.assertIn(f"{sentence}**", block)
+                for incident in INCIDENTS:
+                    self.assertIn(incident, block)
+                self.assertIn("deleted their real home directory", block)
+                risk, = [risk for risk in json.loads(self.scan(user, project, "--format", "json").stdout)["risks"]
+                         if risk["rule"] == RULE]
+                self.assertIn(sentence, risk["explanation"])
+                self.assertEqual(risk["incidents"], INCIDENTS)
+                run = json.loads(self.scan(user, project, "--format", "sarif").stdout)["runs"][0]
+                result, = [result for result in run["results"] if result["ruleId"] == RULE]
+                self.assertIn(sentence, result["message"]["text"])
+        for settings, sentence in (({}, WRITES), ({"sandbox": {"enabled": True}}, RETRIED_WRITES)):
+            with self.subTest(selected=settings):
+                risk, = [risk for risk in json.loads(self.selected(settings, output="json").stdout)["risks"]
+                         if risk["rule"] == RULE]
+                self.assertIn(sentence, risk["explanation"])
+                self.assertEqual(risk["incidents"], INCIDENTS)
+
+    def test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes(self):
+        rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("writes", rules)
+        for incident in INCIDENTS:
+            self.assertIn(f"[{incident}](../incidents.md#{incident.lower()}-", rules)
+        row, = [line for line in (ROOT / "harnesses/claude-code.md").read_text(encoding="utf-8").splitlines()
+                if line.startswith("| `sandbox.enabled` |")]
+        for words in ("delete or change", "`permissions.blockWritesOutsideWorkingDirectories` doesn't limit shell "
+                      "commands", "classifier blocks irreversibly destroying files that existed before the session"):
+            self.assertIn(words, row)
+        links = (ROOT / "harnesses/claude-code.md").read_text(encoding="utf-8")
+        for page in ("permission-modes.md#L44", "permission-modes.md#L456", "sandboxing.md#L31"):
+            label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
+            self.assertIn(label, row)
