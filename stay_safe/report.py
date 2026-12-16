@@ -11,7 +11,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
-from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
 from .incidents import Catalog
@@ -718,6 +718,9 @@ GAPS = {
     UNBALANCED_WITHHELD:
         "**Not checked: whether Codex uses your rules.** A rules file has an unbalanced bracket or quote starting "
         "on line {position}. Its name is left out of this report. " + PARSE_EFFECT,
+    UNBALANCED_WITHHELD_MANY:
+        "**Not checked: whether Codex uses your rules.** {count} rules files have an unbalanced bracket or quote "
+        "starting on line {position}. Their names are left out of this report. " + PARSE_EFFECT,
     UNCHECKED_RULE_LINES:
         "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
         "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
@@ -921,6 +924,8 @@ STEPS = {
     UNBALANCED: "Fix the bracket or quote that starts on line {position} of `{label}`, then run stay-safe again.",
     UNBALANCED_WITHHELD: "Find the `.rules` file with an unbalanced bracket or quote on line {position}, fix it, "
                          "then run stay-safe again.",
+    UNBALANCED_WITHHELD_MANY: "Find the `.rules` files with an unbalanced bracket or quote on line {position}, "
+                              "fix them, then run stay-safe again.",
     UNCHECKED_RULE_LINES:
         "Review the other lines in your rules file yourself, especially rules that ask first or forbid a command.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
@@ -977,7 +982,7 @@ def lookup(table, message):
     for key, text in table.items():
         if "{label}" in key or "{position}" in key:
             pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
-            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
+            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)").replace(r"\{count\}", r"(?P<count>[0-9]+)")
             found = re.fullmatch(pattern, message)
             if found:
                 return text.format(**found.groupdict())
@@ -1153,8 +1158,9 @@ def gap_file(source, message, files):
     named = re.fullmatch(re.escape(UNBALANCED).replace(r"\{label\}", "(.+)").replace(r"\{position\}", "[0-9]+"), message)
     if named:
         return file.rsplit("/", 1)[0] + "/" + named[1]
-    withheld = re.fullmatch(re.escape(UNBALANCED_WITHHELD).replace(r"\{position\}", "[0-9]+"), message)
-    return None if withheld else file
+    withheld = (re.escape(template).replace(r"\{position\}", "[0-9]+").replace(r"\{count\}", "[0-9]+")
+                for template in (UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY))
+    return None if any(re.fullmatch(pattern, message) for pattern in withheld) else file
 
 
 SETUP_LABELS = {("approval_policy",): "Approval", ("sandbox_mode",): "Sandbox",
