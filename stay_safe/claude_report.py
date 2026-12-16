@@ -6,9 +6,9 @@ from .claude import (ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMA
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
-                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import CREDENTIALS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
+from .rules import CREDENTIALS, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -150,6 +150,8 @@ WHY = {
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
+    HOSTS.id: "Instructions in a web page or an issue can have a command name their own host. If the classifier "
+              "approves it, your domain list doesn't stop the connection.",
     CREDENTIALS.id: "A command, or a program it starts, can act with the credential's access or show its value in "
                     "its output.",
     SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses: access to the Docker "
@@ -161,6 +163,8 @@ WHY = {
     "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
                       "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.",
     "network_access": "Injected instructions could send your private data out in a request.",
+    "approved_mcp_tools": "Claude Code can use these tools without asking, and text from a web page or an issue could "
+                          "steer it to call them.",
     "configured_program": "If that command or this file were changed, Claude Code could run code you didn't intend.",
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
@@ -285,8 +289,9 @@ GAPS = {
         "**Not checked: `permissions.defaultMode`.** Its value isn't one stay-safe recognizes.",
         "Set it to one of the modes in Claude Code's permission docs."),
     "permissions.allow contains rules for tools outside reader coverage; they were not evaluated.": (
-        "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash` and "
-        "`WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.",
+        "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash`, "
+        "`WebFetch` and single MCP servers or tools, such as `Read`, `Write`, `Edit`, `mcp__*` and MCP rules with "
+        "a partial wildcard.",
         "Review `permissions.allow` yourself."),
     POWERSHELL_READ: (
         "**Not checked: PowerShell allow rules, except for messages from your other sessions.** stay-safe read "
@@ -420,6 +425,48 @@ def mcp_advice(entry, user_file):
             "and trust what it runs.")
 
 
+MCP_OVERRIDDEN = ("Claude Code checks deny and ask rules before allow rules, so this allow rule has no effect while "
+                  "that rule stays.")
+
+
+def mcp_overridden(observations):
+    return any(note.startswith("blocked by ") or note.endswith(" asks first") for note in observations)
+
+
+def mcp_allow_text(facts):
+    number, server, tool = facts["number"], facts["server"], facts["tool"]
+    competing = facts["competing"]
+    full = next((rule for rule in competing if rule[3] == "all"), None)
+    if full:
+        key, position, shown, _ = full
+        effect = "blocks" if key == "deny" else "makes Claude Code ask before"
+        kept = "keep these tools blocked" if key == "deny" else "keep Claude Code asking"
+        lifted = "lifting the block" if key == "deny" else "changing that"
+        return (f"Rule {position} in `permissions.{key}`{shown} {effect} the MCP tools that allow rule {number} covers.",
+                f"Leave rule {position} in `permissions.{key}` to {kept}. You can remove rule {number} from "
+                f"`permissions.allow` without {lifted}.")
+    if facts["every"]:
+        lead = (f"This file lets Claude Code use every tool on the `{server}` MCP server without asking." if server else
+                "This file lets Claude Code use every tool on an MCP server without asking. stay-safe withheld the "
+                "server's name.")
+        example = f", such as `mcp__{server}__<tool>`" if server else ""
+        advice = (f"Move tools that can write or delete data to `permissions.ask`{example}, or replace this rule "
+                  "with rules for the read-only tools you use.")
+    else:
+        lead = (f"This file lets Claude Code use the `{tool}` tool on the `{server}` MCP server without asking."
+                if server else "This file lets Claude Code use one MCP tool without asking. stay-safe withheld its name.")
+        advice = f"If this tool can write or delete data, move rule {number} from `permissions.allow` to `permissions.ask`."
+    for key, position, shown, reach in competing:
+        if reach == "some":
+            effect = "blocks" if key == "deny" else "makes Claude Code ask before"
+            lead += f" Rule {position} in `permissions.{key}`{shown} {effect} some of these tools."
+    unchecked = [f"rule {position} in `permissions.{key}`" for key, position, _, reach in competing
+                 if reach == "unchecked"]
+    if unchecked:
+        lead += f" stay-safe didn't check whether {series(unchecked, ' and ')} match these tools."
+    return lead, advice
+
+
 def mcp_headline(facts):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
@@ -536,6 +583,37 @@ def plugin_hooks(turned_on, entries, files, scopes):
     return found, gaps, labels
 
 
+AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a usage limit stops a task, Claude Code "
+                    "continues it on its own after the limit resets, up to three times. The continued task still asks "
+                    "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
+                    "This applies to interactive sessions in Claude Code v2.1.234 or later.")
+AUTO_CONTINUE_HOW = ("A user reported that automatic continue resumed a workflow they hadn't approved after each reset, "
+                     "three times, while they were away.")
+
+
+def auto_continue(entries, scopes, sources_read, project_unread, gaps):
+    user = next((f"settings-{index}" for index, scope in enumerate(scopes, 1) if scope == "user"), None)
+    if user not in sources_read:
+        return
+    found = {entry["source"]: entry for entry in entries if entry["name"] == AUTO_CONTINUE}
+    unread = {gap.partition(": ")[0] for gap in gaps if AUTO_CONTINUE in gap}
+    entry = found.get(user)
+    if user in unread:
+        return
+    if entry is None:
+        projects = [f"settings-{index}" for index, scope in enumerate(scopes, 1) if scope == "project"]
+        if project_unread or any(source in found or source in unread for source in projects):
+            return
+        entry = {"id": f"{user}:{AUTO_CONTINUE}", "source": user, "name": AUTO_CONTINUE, "kind": "setting",
+                 "observations": ["true (default)"], "facts": {}}
+        position = next((index for index in range(len(entries), 0, -1) if entries[index - 1]["source"] == user), 0)
+        entries.insert(position, entry)
+    elif entry["observations"][0] != "true":
+        return
+    entry["observations"].append(AUTO_CONTINUE_ON)
+    entry["incidents"] = ["I73"]
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None, mcp_json=None, hosted=False):
     entries, gaps, sources_read = [], list(gaps), []
@@ -606,7 +684,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, CREDENTIALS.id, SOCKETS.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id, SOCKETS.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -621,12 +699,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
+        elif "mcp_allow" in entry["facts"]:
+            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"])
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
         elif cloud and risk["rule"] == "configured_program":
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
                                    "Its use by the cloud runtime was not checked.")
         else:
             risk["explanation"] = headline(risk, entry["facts"])
-        if entry["kind"] == "allow rule":
+        if entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]:
             elsewhere = None
             if (discovered_files and source_scopes.get(entry["source"]) == "project"
                     and entry["observations"][0] == "tool: Bash" and not blocked_allowance(risk)):
@@ -643,7 +724,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["explanation"] = PROJECT_BYPASS
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
-        elif entry["kind"] == "allow rule" and CREDENTIAL_NOTE not in risk["configured_evidence"]:
+        elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
+              and CREDENTIAL_NOTE not in risk["configured_evidence"]):
             blocked = blocked_allowance(risk)
             other_file = blocked_elsewhere(risk)
             if blocked or other_file:
@@ -687,8 +769,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
             sources_read.append(MCP_SOURCE)
+    auto_continue(entries, scopes, sources_read, project_unread, gaps)
     from .report import INCIDENT_STATUS, cited_links
-    links = cited_links(risks, revision, gaps, catalog)
+    links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
@@ -1251,6 +1334,25 @@ def push_risks(entry, sources, competing_rules):
              "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
 
 
+def host_risks(entry, sources, entries, gaps, scopes, files):
+    if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+        return []
+    for source in sources:
+        strict = entries.get(f"{source}:sandbox.network.strictAllowlist")
+        if strict and scopes.get(source) != "project" and strict["observations"][0] == "true":
+            return []
+    user = next((source for source in sources if scopes.get(source) == "user"), None)
+    location = (f"`{files[user]}`" if files and user else
+                "your user settings (usually `~/.claude/settings.json`)")
+    advice = (f"To keep sandboxed commands to your allowed domains, set `sandbox.network.strictAllowlist` to `true` "
+              f"in {location}; Claude Code doesn't read it from project settings. Your organization can set "
+              "`sandbox.network.allowManagedDomainsOnly` in managed settings instead. `strictAllowlist` also changes "
+              "which allowed-domain lists apply: "
+              "https://code.claude.com/docs/en/settings-reference#sandbox-network-strictallowlist")
+    return [{"rule": HOSTS.id, "entry": entry, "incidents": list(HOSTS.incidents),
+             "explanation": HOSTS.explanation, "advice": advice}]
+
+
 def peer_risks(entry, sources, entries, scopes, files):
     bash_blocked = whole_bash_deny(sources, entries)
     for source in sources:
@@ -1341,7 +1443,8 @@ def selected_default_risks(entries, gaps, competing_rules):
             continue
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
-        pushes = push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
+        pushes = (push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
+                  + host_risks(anchor, (source,), entries, gaps, {}, None))
         if pushes and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
@@ -1413,6 +1516,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         if mode != "bypassPermissions":
             risks += push_risks(entry["id"], sources, competing_rules)
             risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
+            risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
     return risks
 
 
@@ -1649,6 +1753,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
+    elif rule == HOSTS.id:
+        change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
+        check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
+                 "`allowManagedDomainsOnly`, and stay-safe can't see them.")
     elif rule == CREDENTIALS.id:
         change = f"*Change it:* Edit `env` in {path}. Keep the entries you still need."
         check = (f"*Check:* Look at the names under `env` in {path}. Other settings files, managed settings and your "
@@ -1687,7 +1795,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                   f"{number} of `permissions.allow` in {path} and remove it; show only what you change.\"")
         check = f"*Check:* Look at `permissions.allow` in {path}."
         blocked = blocked_allowance(risk)
-        if blocked:
+        if rule == "approved_mcp_tools":
+            what = risk["advice"]
+            if mcp_overridden(risk["configured_evidence"]):
+                why = MCP_OVERRIDDEN
+        elif blocked:
             what = risk["advice"]
             effect = "cannot permit WebFetch calls" if rule == "network_access" else "has no effect"
             why = (f"Claude Code checks deny rules before allow rules, so this allow rule {effect} while "
@@ -1799,7 +1911,16 @@ def gap_blocks(gaps, files, entries):
     return blocks
 
 
-def setup_line(entry, files, cloud=False):
+def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] == AUTO_CONTINUE:
+        value, *notes = entry["observations"]
+        value = {"true (default)": "on (Claude Code's default)"}.get(value, f"`{value}`")
+        line = f"- Continue after a usage limit (`{AUTO_CONTINUE}`): {value}. {' '.join(notes)}".rstrip()
+        if entry.get("incidents") and report:
+            citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
+                                  for i in entry["incidents"])
+            line += f" *How it has gone wrong:* {AUTO_CONTINUE_HOW} {citations} ({report['incident_status']})."
+        return line
     if entry["name"] in WORKSPACE_COMMANDS:
         name = entry["name"]
         for note in entry["observations"]:
@@ -1849,6 +1970,11 @@ def setup_line(entry, files, cloud=False):
         return f"- `{entry['name']}`: {' '.join(words)}"
     if keys[:2] == ["permissions", "deny"]:
         return f"- Deny rule {keys[2]}: `{words[0]}`, {words[1]}"
+    if keys[:2] == ["permissions", "allow"] and entry["observations"][0].startswith("server: "):
+        server = entry["observations"][0].removeprefix("server: ")
+        server = "MCP server (name withheld)" if server == "name withheld" else f"MCP server `{server}`"
+        rest = [f"tool `{note[6:]}`" if note.startswith("tool: ") else note for note in entry["observations"][1:]]
+        return f"- Allow rule {keys[2]}: {server}, {', '.join(rest)}"
     if keys[:2] == ["permissions", "allow"]:
         tool, rest = words[0], words[1:]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
@@ -1908,6 +2034,9 @@ def markdown(report, files=None):
             if number > 1:
                 lines.append("")
             label = "Configured programs" if group == 2 and invalid_program else GROUP_LABELS[group]
+            if group == 1 and any(other["rule"] == "approved_mcp_tools" for other in risks):
+                label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
+                         else "Connected tools")
             lines += [f"**{label}**", ""]
         lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')})")
     if risks:
@@ -1932,7 +2061,7 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
-        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud))
+        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud, report))
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"

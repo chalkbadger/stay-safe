@@ -55,6 +55,11 @@ SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
+UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
+ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
+              frozenset({"block"}): "on failure: the tool call stops",
+              frozenset({"continue", "block"}): "on failure: the tool call runs for some hooks"}
+BACKGROUND_HOOK = "background hooks cannot stop the tool call"
 UNKNOWN = object()
 EXTRA_ROOTS = ("sandbox_workspace_write.writable_roots lists extra folders commands may write, "
                "some possibly outside the workspace. Their paths are withheld. ")
@@ -101,6 +106,24 @@ def codex_home_override():
 def app_bundle_program(command):
     return (command.startswith("/Applications/Codex.app/Contents/") and not command.endswith("/")
             and ".." not in command.split("/") and not command.endswith("/."))
+
+
+def runs_command(handler):
+    return (isinstance(handler, dict) and handler.get("type") == "command" and isinstance(handler.get("command"), str)
+            and any(isinstance(handler.get(key), str) and bool(handler[key].strip())
+                    for key in ("command", "commandWindows", "command_windows")))
+
+
+def can_stop_call(handler):
+    if runs_command(handler):
+        return handler.get("async") is not True
+    return (isinstance(handler, dict) and handler.get("type") == "mcp_tool"
+            and all(isinstance(handler.get(key), str) and bool(handler[key].strip()) for key in ("server", "tool")))
+
+
+def failure_policy(handler):
+    value = handler.get("onFailure", "continue")
+    return value if isinstance(value, str) and value in ("continue", "block") else None
 
 
 def denies(value):
@@ -726,17 +749,24 @@ class Reader:
                 if not isinstance(hooks[name], list):
                     self.gap("hooks contains an invalid event configuration.")
                     continue
-                program = False
+                program, policies = False, set()
                 for group in hooks[name]:
                     if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
                         self.gap("hooks contains an invalid handler group.")
                         continue
-                    program = program or any(
-                        isinstance(h, dict) and h.get("type") == "command" and isinstance(h.get("command"), str)
-                        and any(isinstance(h.get(key), str) and bool(h[key].strip())
-                                for key in ("command", "commandWindows", "command_windows"))
-                        for h in group.get("hooks", []))
-                self.add(["hooks", name], "automation", ["contents withheld"], {"configured_program": program})
+                    program = program or any(runs_command(h) for h in group.get("hooks", []))
+                    if name == "PreToolUse":
+                        policies.update("background" if runs_command(h) and h.get("async") is True
+                                        else failure_policy(h) for h in group.get("hooks", [])
+                                        if runs_command(h) or can_stop_call(h))
+                observations = ["contents withheld"]
+                if None in policies:
+                    self.gap(UNKNOWN_ON_FAILURE)
+                elif policies - {"background"}:
+                    observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
+                    if "background" in policies:
+                        observations.append(BACKGROUND_HOOK)
+                self.add(["hooks", name], "automation", observations, {"configured_program": program})
             self.gap("Hook execution policy is outside reader coverage.")
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")

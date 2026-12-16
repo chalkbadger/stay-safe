@@ -10,7 +10,7 @@ from tests.support import ConfigCase, REPORT, agent_home, copy_checkout, run_che
 
 SETTINGS = {"permissions": {"defaultMode": "seed-mode-value", "allow": [
                 "Bash(seed-command --token sk-seed-token)", "WebFetch(domain:seed-host.example)",
-                "mcp__seed_server__seed_tool"], "deny": ["Bash(seed-denied)"],
+                "mcp__sk-seed-server__seed_tool"], "deny": ["Bash(seed-denied)"],
                             "additionalDirectories": ["/seed-path"]},
             "sandbox": {"enabled": True, "network": {"allowedDomains": ["seed-domain.example"]}},
             "env": {"SEED_TOKEN": "seed-env-value"}, "apiKeyHelper": "seed-helper", "seed-key": "seed-value"}
