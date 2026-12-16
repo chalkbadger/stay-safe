@@ -44,7 +44,8 @@
 [24](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command\
 [25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains\
 [26](#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off). See when Claude Code continues a task after a usage limit\
-[27](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking
+[27](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking\
+[28](#sandbox_opens_docker_socket-i-see-when-my-sandbox-settings-let-sandboxed-commands-reach-the-docker-socket-and-which-setting-to-change). Check whether sandboxed commands can reach the Docker socket
 
 ### Decide what to do next
 
@@ -869,6 +870,23 @@ Tests: [tests/see_which_mcp_tools_run_without_asking/](../tests/see_which_mcp_to
 - When the allow list has only these MCP rules, the "outside reader coverage" gap doesn't appear; other tools and other `mcp__` forms, such as `mcp__*` or a partial wildcard, still produce it. `test_mcp_allow_rules.py::test_the_coverage_gap_goes_only_when_every_allow_rule_is_read`
 - In the summary, these findings are listed under a heading that names connected tools. `test_mcp_allow_rules.py::test_the_summary_heading_says_connected_tools`
 - When I narrow whole-server rules to single read-only tools and scan again, I see only those single-tool rules, each naming its tool. `test_mcp_allow_rules.py::test_my_story_narrowing_to_read_only_tools_lists_each_tool`
+
+## [sandbox_opens_docker_socket] I see when my sandbox settings let sandboxed commands reach the Docker socket, and which setting to change.
+Issue: https://github.com/chalkbadger/stay-safe/issues/728
+Tests: [tests/sandbox_opens_docker_socket/](../tests/sandbox_opens_docker_socket/)
+
+- When my sandbox is on and `sandbox.network.allowUnixSockets` lists a Docker socket, I see that sandboxed commands can control the Docker daemon and reach my whole machine on macOS, citing I16. When one file both turns the sandbox on and lists the socket, its sandbox line says "on, with exceptions" and names the setting. `test_sockets.py::test_a_docker_socket_entry_gives_the_finding_and_names_the_exception`
+- No output format shows my socket paths, including one under my home folder. `test_sockets.py::test_socket_paths_stay_out_of_every_format`
+- When `sandbox.network.allowAllUnixSockets` is `true` with the sandbox on, I see the finding on that setting. `test_sockets.py::test_every_unix_socket_gives_the_finding`
+- When both settings open the Docker socket, I see one finding, on `allowAllUnixSockets`. `test_sockets.py::test_both_settings_give_one_finding_on_the_broader_setting`
+- When the list holds only other sockets, including a name that merely ends in `docker.sock`, I see no finding, and the sandbox line still names the exception. `test_sockets.py::test_another_socket_gives_no_finding_but_names_the_exception`
+- An empty list or `allowAllUnixSockets: false` leaves the sandbox line as "on". `test_sockets.py::test_closed_sockets_leave_the_sandbox_line_plain`
+- With the sandbox off, absent or invalid, I see no socket finding. `test_sockets.py::test_sandbox_off_or_absent_gives_no_finding`
+- When I remove the Docker socket entry, the finding goes away. `test_sockets.py::test_removing_the_entry_clears_the_finding`
+- `sandbox` fields stay-safe doesn't read, such as `excludedCommands`, still show as not checked. `test_sockets.py::test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap`
+- When a socket setting has the wrong type, I see it under Not checked and no finding. `test_sockets.py::test_invalid_socket_settings_are_not_checked`
+- During discovery, a socket list in either my user or my project file counts with my user file's sandbox, and a later `allowAllUnixSockets: false` or `enabled: false` clears the finding. `test_sockets.py::test_discovery_combines_the_socket_settings_across_files`
+- I see the finding in the Markdown report when stay-safe discovers my settings. `test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
