@@ -190,6 +190,10 @@ FINDINGS = {
         "why": DESTRUCTIVE,
         "how": "Agents have deleted production data with a token they found, and changed a database after being told "
                "to stop."},
+    "approved_mcp_tools": {
+        "how": "Agents have deleted production data with a token they found and changed a database after being told "
+               "to stop. Hidden instructions in public GitHub issues could take over agents using a GitHub MCP "
+               "server."},
     "network_access": {
         "headline": "With these settings, commands Codex runs can use the network.",
         "why": "Your sandbox allows network access, so injected instructions could send your private data to an "
@@ -1325,7 +1329,8 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "inline_bearer_token")),
+     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "approved_mcp_tools",
+      "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
