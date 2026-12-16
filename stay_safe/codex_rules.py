@@ -3,14 +3,20 @@ import os
 import re
 import stat
 
-from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input
+from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 
 
 RECORD = re.compile(r'prefix_rule\(pattern=(\[.*\]), decision="allow"\)')
 CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)")
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
+UNBALANCED = ('Rules file {label} has an unbalanced bracket or quote starting on line {position}; '
+              'Codex may ignore every rules file.')
+UNBALANCED_WITHHELD = ('A rules file whose name was withheld has an unbalanced bracket or quote starting on line '
+                       '{position}; Codex may ignore every rules file.')
+CLOSERS = {')': '(', ']': '[', '}': '{'}
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')
+SHELLS = ('bash', 'sh', 'zsh')
 VALUE_OPTIONS = {("git", "grep"): ("-e",), ("grep",): ("-e", "--regexp"), ("curl",): ("-A", "--user-agent")}
 
 
@@ -49,6 +55,10 @@ def has_saved_credential(words):
     return False
 
 
+def stores_whole_shell_command(words):
+    return len(words) == 3 and words[0].rsplit('/', 1)[-1] in SHELLS and words[1] in ('-c', '-lc')
+
+
 def declaration(line):
     record = RECORD.fullmatch(line)
     if record is None:
@@ -60,6 +70,44 @@ def declaration(line):
     if not pattern or not all(isinstance(token, str) for token in pattern):
         return None
     return pattern
+
+
+def unbalanced_line(text):
+    stack, index, line = [], 0, 1
+    while index < len(text):
+        char = text[index]
+        if char == '#':
+            end = text.find('\n', index)
+            index = len(text) if end < 0 else end
+            continue
+        if char in '"\'':
+            start = line
+            quote = char * 3 if text.startswith(char * 3, index) else char
+            index += len(quote)
+            while not text.startswith(quote, index):
+                if index >= len(text) or (len(quote) == 1 and text[index] == '\n'):
+                    return start
+                step = 2 if text[index] == '\\' else 1
+                line += text.count('\n', index, index + step)
+                index += step
+            index += len(quote)
+            continue
+        if char == '\n':
+            line += 1
+        elif char in '([{':
+            stack.append((char, line))
+        elif char in CLOSERS:
+            if not stack or stack[-1][0] != CLOSERS[char]:
+                return stack[-1][1] if stack else line
+            stack.pop()
+        index += 1
+    return stack[0][1] if stack else None
+
+
+def unbalanced_gap(name, line):
+    if public_name(name):
+        return UNBALANCED.format(label=name, position=line)
+    return UNBALANCED_WITHHELD.format(position=line)
 
 
 @exclude_account_files
@@ -86,6 +134,9 @@ def read_file(path, source, *, discovered=False):
         reader.gap('Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.')
         return [], sorted(reader.gaps)
 
+    broken = unbalanced_line(text)
+    if broken is not None:
+        reader.gap(unbalanced_gap(path.name, broken))
     for index, line in enumerate(text.split('\n'), 1):
         if not line.strip() or line.lstrip().startswith('#'):
             continue
@@ -99,6 +150,8 @@ def read_file(path, source, *, discovered=False):
         facts = {'saved_approval': True}
         if has_saved_credential(pattern):
             facts['saved_credential'] = True
+        elif stores_whole_shell_command(pattern):
+            facts['whole_shell_command'] = True
         reader.add(['prefix_rule', str(index)], 'saved approval', observations, facts)
     return reader.entries, sorted(reader.gaps)
 
@@ -123,4 +176,18 @@ def other_files(path, source):
         else:
             if stat.S_ISREG(mode):
                 gaps.add(f'{source}: Other rules files exist and were not inspected.')
+                broken = sibling_line(directory / name)
+                if broken is not None:
+                    gaps.add(f'{source}: {unbalanced_gap(name, broken)}')
     return sorted(gaps)
+
+
+def sibling_line(path):
+    try:
+        with os.fdopen(open_input(path), 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
+            content = stream.read(MAX_BYTES + 1)
+        return None if len(content) > MAX_BYTES else unbalanced_line(content.decode('utf-8'))
+    except (OSError, ValueError):
+        return None

@@ -4,6 +4,7 @@
 
 - Settings: [Saved approval records](../harnesses/codex.md#saved-approval-records)
 - Incidents: [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript)
+- Citations support: the note that an approval stores a whole shell command rests on Ky's DEV post "GPT-6.3 Astra showed my test SSH key without asking" (2026-12-13, Codex 0.177.3, fake keys; reported, not verified), linked from [#690](https://github.com/chalkbadger/stay-safe/issues/690): Codex's "don't ask again" saved a whole `/bin/bash -lc` command, token included, in `~/.codex/rules/default.rules`.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+saved_approval+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+saved_approval)
 
@@ -21,6 +22,20 @@
 - Incidents: [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
+
+## unsandboxed_processes
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `permissions.ask` and `permissions.deny` for `pkill` and `killall`
+- Incidents: [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_processes+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_processes)
+
+## auto_mode_pushes
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`
+- Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch); prompted by anthropics/claude-code#117131, reported, not verified, and our reply there; both linked from the meanings row
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 
 ## unrestricted_filesystem
 
@@ -40,6 +55,7 @@
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.state`
 - Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor)
+- Citations support: the note that a Claude Code pre-tool hook with an `Edit` `if` rule may skip `Write` rests on [anthropics/claude-code#116910](https://github.com/anthropics/claude-code/issues/116910), item 1 (Claude Code 2.1.346; reported, not verified), with [our reply there](https://github.com/anthropics/claude-code/issues/116910#issuecomment-7753165561). See the `Edit` `if` rule row in the [Claude Code meanings](../harnesses/claude-code.md).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+configured_program+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+configured_program)
 

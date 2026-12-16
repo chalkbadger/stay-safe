@@ -59,7 +59,7 @@ class RiskOutputTests(ConfigCase):
         self.assertEqual(section(run.stdout, "Your setup").splitlines(), SETUP)
         self.assertEqual(finding_items(run.stdout), [
             RISK.format(f"[I2]({source}incidents.md#i2-synthetic-retained-incident), I3, I24")])
-        self.assertIn(f"]({source}stay_safe/rules.py)", section(run.stdout, "Sources"))
+        self.assertIn(f"]({source}harnesses/codex.md)", section(run.stdout, "Sources"))
         self.assertEqual(gap_items(run.stdout), [gap_text(CITATION_GAP)])
         self.assertEqual(path.read_bytes(), before)
         self.assertNotIn(str(path), run.stdout)

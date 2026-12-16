@@ -325,7 +325,7 @@ for what accompanies a report with gaps.
 
 Use this route only if the chat can read the public repository and save files to a local temporary folder. No private repository or settings file needs to go through GitHub.
 
-1. Read the Git tree of `chalkbadger/stay-safe` at the commit identified by the release tag in the ZIP link. Resolve that tag to its full commit ID before copying files. Copy the tracked files under `stay_safe/`, plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
+1. Read the Git tree of `chalkbadger/stay-safe` at the commit identified by the release tag in the ZIP link. Resolve that tag to its full commit ID before copying files. Copy the tracked files under `stay_safe/` and `incidents/` (when present), plus `harnesses/codex.md`, `harnesses/claude-code.md`, and `incidents.md`, into a new temporary folder outside the project. Preserve their paths and bytes.
 2. Check each file against its blob ID in that tree before executing any code. Git hashes the bytes of `blob `, the decimal file size, a NUL byte, and the file content with SHA-1. Then replace the literal `$Format:%H$` line in `stay_safe/release.txt` with that full commit ID, as Git does when creating the ZIP. Keep the final newline.
 3. From the original working directory, run the Python command in the [local run instructions](local-scan-prompt.txt) with the path to the temporary copy and the selected agent flag. If any file is unavailable or fails verification, discard the temporary copy.
 

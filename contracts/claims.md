@@ -35,7 +35,10 @@
 [15](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first\
 [16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds\
 [17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts\
-[18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH
+[18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH\
+[19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
+[20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
+[21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking
 
 ### Decide what to do next
 
@@ -62,6 +65,10 @@
 ### Check open reports
 
 [1](#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce). Run the open cases and their controls
+
+### Contribute incidents
+
+[1](#independent_incidents-i-can-add-an-incident-and-cite-it-without-renumbering-when-another-incident-merges-first). Add independent incident reports
 
 ## [runs_without_a_coding_agent] I can run stay-safe without an agent and get guidance if my Python is too old.
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
@@ -393,7 +400,7 @@ Tests: [tests/follow_rule_evidence/](../tests/follow_rule_evidence/)
 
 - I find each rule's section with matching setting rows and incident references and valid local targets and GitHub search and form URLs. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
 - I follow the saved-approval finding and its rule index to the Codex approval and Claude Code credential reports. `test_index.py::test_saved_approval_links_to_both_incident_entries_in_the_report_and_index`
-- I see each readable finding's rule linked at the report revision, or plain text when that revision is unknown. `test_index.py::test_readable_rule_links_follow_revision_and_unknown_stays_plain`
+- I see each readable finding's rule linked at the report revision, or plain text when that revision is unknown, and Sources has no separate link to the rule code. `test_index.py::test_readable_rule_links_follow_revision_and_unknown_stays_plain`
 - I find the index's search label configured on the challenge form, with the rule ID directed to its required finding field. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
 - I read what the `network_access` and `commands_without_prompts` citations support, with links to the incidents, rule, and sources the note names. `test_index.py::test_index_matches_rules_incidents_and_resolvable_links`
 
@@ -504,6 +511,8 @@ Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 - When I select a rules file or let stay-safe find it, I see the flagged line in each report without its private command or value. `test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value`
 - When I save a `git grep` or `grep` search pattern, or a `curl` user agent, that is an option name such as `--password` or `-u`, I see no credential warning for that line. `test_saved_credentials.py::test_an_option_name_given_as_another_options_value_is_not_a_password`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
+- When I scan a saved approval that stores a whole shell command in a complete or incomplete rules file, such as `["/bin/bash", "-lc", "<command>"]`, I see that any token or password typed in it is in the file in plain text, and a step to delete that line and rotate the secret; a prefix approval such as `["git", "status"]` gets neither, and the command's words stay out of every report. `test_saved_credentials.py::test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them`
+- When my saved approval is exactly `bash`, `sh` or `zsh` (with or without a path), then `-c` or `-lc`, then one command string, I see the whole-command note; other shells, flags or word counts get no note, and a whole command holding a recognized credential gets only the credential warning. `test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command`
 
 ## [deny_rules_say_what_they_block] When a Claude Code deny rule covers an allowed tool, I see what it blocks and which rule to keep.
 Issue: https://github.com/chalkbadger/stay-safe/issues/387
@@ -650,7 +659,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 Issue: https://github.com/chalkbadger/stay-safe/issues/621
 Tests: [tests/unprompted_commands_can_read_credentials/](../tests/unprompted_commands_can_read_credentials/)
 
-- I see that those commands can read my credential files, that my `Read` deny rules don't stop a program that opens files itself, and which sandbox settings stop that. `test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix`
+- I see that those commands can read my credential files and which sandbox settings stop the reads. In Markdown, JSON and SARIF I see that a path the shell builds, such as a glob in `cat .en?`, or a program that opens files itself can get past my `Read` deny rules, and that the sandbox applies those rules to the files commands open. `test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix`, `test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence`
 - I see it wherever the permission mode comes from, and which sessions it applies to. `test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding`, `test_claude_unsandboxed_reads.py::test_selected_explicit_modes_keep_their_findings`, `test_claude_unsandboxed_reads.py::test_no_mode_set_gives_the_finding_conditioned_on_the_built_in_auto_default`, `test_claude_unsandboxed_reads.py::test_a_project_auto_or_a_missing_user_file_gives_the_built_in_mode_finding`, `test_claude_unsandboxed_reads.py::test_another_project_mode_without_a_user_mode_names_vs_code_sessions`
 - Once the sandbox contains them, or every Bash command is denied, I see no finding; while a project setting can still let commands out, I keep seeing it. `test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding`, `test_claude_unsandboxed_reads.py::test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions`, `test_claude_unsandboxed_reads.py::test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding`
 - When an unchecked setting could change the mode or the sandbox, I see what stay-safe could not check and no credential-read finding. `test_claude_unsandboxed_reads.py::test_an_uncertain_sandbox_gives_no_finding`, `test_claude_unsandboxed_reads.py::test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding`, `test_claude_unsandboxed_reads.py::test_selected_files_keep_their_safeguards`
@@ -716,6 +725,50 @@ Tests: [tests/see_the_programs_a_plugin_adds/](../tests/see_the_programs_a_plugi
 - When `bin` is a symbolic link or a regular file, I see one gap and stay-safe lists nothing through it. `test_plugin_programs.py::test_a_symlinked_or_regular_file_bin_gives_one_gap_and_lists_nothing_through_it`
 - When stay-safe can't list `bin`, I see one gap. `test_plugin_programs.py::test_a_bin_folder_stay_safe_cannot_list_gives_one_gap`
 - When a plugin's ID is withheld, I see how many names its `bin/` holds and none of the names. `test_plugin_programs.py::test_a_withheld_plugin_id_hides_the_names_and_counts_them`
+
+## [auto_mode_can_stop_programs] I see when Claude Code could stop my other programs without asking in auto mode and how to block the commands.
+Issue: https://github.com/chalkbadger/stay-safe/issues/682
+Tests: [tests/auto_mode_can_stop_programs/](../tests/auto_mode_can_stop_programs/)
+
+- When I select auto mode with the sandbox off, I see how I could lose my desktop session, the reported incident and which two deny rules to add. `test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits`
+- I see why rules matching commands as written cannot stop the same action inside a script. `test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits`
+- When my file leaves the mode unset and asks about or denies one command, I see the edit for the other command only. `test_processes.py::test_ask_or_deny_leaves_only_the_other_edit`
+- I can tell that stay-safe still did not check how my rules match other commands. `test_processes.py::test_ask_or_deny_leaves_only_the_other_edit`
+- When my rules cover both commands, I see only the credential-read warning unless I deny Bash entirely, and the classifier stays unchecked. `test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied`
+- With the built-in auto mode, I see the warning clear when a project rule covers the remaining command, but separate scans of those files each suggest their own missing rule. `test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice`
+- When I select two files, I see a process warning only for the one where auto mode can apply and Bash can run outside the sandbox. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
+- I see `disableAutoMode` under Not checked for the file that sets it. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
+- I still see the credential-read warning for the other snapshot when one file sets `disableAutoMode`. `test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked`
+- My narrower rules leave the warning in all five output formats without revealing my command arguments. `test_processes.py::test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits`
+
+## [see_when_a_rules_file_cannot_parse] When a Codex rules file has an unbalanced bracket or quote, I see which file and line, and that Codex may ignore every rules file.
+Issue: https://github.com/chalkbadger/stay-safe/issues/665
+Tests: [tests/see_when_a_rules_file_cannot_parse/](../tests/see_when_a_rules_file_cannot_parse/)
+
+- When I select a rules file whose `prefix_rule(` never closes, I see an item naming the file and line 1 and saying Codex may ignore every rules file, in the Markdown, JSON and SARIF reports. `test_unbalanced_rules.py::test_a_selected_file_with_an_unclosed_rule_names_the_file_and_line_in_every_report`
+- When I select a file of valid multiline rules, I see the existing "some lines" item and no unbalanced item. `test_unbalanced_rules.py::test_a_selected_file_of_valid_multiline_rules_keeps_only_the_some_lines_item`
+- When stay-safe finds `broken.rules` with an unclosed rule beside a valid `default.rules`, I see the item once, naming `broken.rules` and line 1, and after I close the rule the item is gone. `test_unbalanced_rules.py::test_a_broken_file_found_beside_default_rules_is_named_once_and_goes_away_when_fixed`
+- When stay-safe finds an unclosed rule on line 3 of `default.rules` beside a valid `team.rules`, I see the item naming `default.rules` and line 3. `test_unbalanced_rules.py::test_a_broken_default_rules_is_named_and_its_valid_neighbor_is_not`
+- When the broken file's name could be private, such as `.private-team.rules`, I see the item with its line but without its name. `test_unbalanced_rules.py::test_a_neighbor_with_a_name_that_cannot_be_shown_is_reported_without_its_name`
+- When I select a broken rules file whose name could be private, such as `.acme-client.rules`, I see the item with its line but without its name in the Markdown, JSON and SARIF reports. `test_unbalanced_rules.py::test_a_selected_file_with_a_name_that_cannot_be_shown_is_reported_without_its_name`
+- When stay-safe finds two broken rules files beside `default.rules`, I see one item for each, naming each file and its own line. `test_unbalanced_rules.py::test_two_broken_neighbors_are_each_named_with_their_own_line`
+- When a broken neighboring rules file is a link, larger than 1 MiB, not UTF-8 or a named pipe, I see only the existing other-rules-files item. `test_unbalanced_rules.py::test_a_neighbor_outside_the_file_limits_is_not_checked`
+- When brackets or quotes appear only inside comments or inside single, double, triple-quoted, raw or escaped strings, I see no unbalanced item. `test_unbalanced_rules.py::test_brackets_and_quotes_in_comments_and_strings_do_not_count`
+- When a bracket never closes, a closing bracket has no match or the wrong match, or a string never ends, I see the line where the problem starts: the outermost open bracket, the opener a closer fails to match, and lines inside multiline strings counted. `test_unbalanced_rules.py::test_the_line_where_an_unbalanced_bracket_or_quote_starts_is_named`
+- In the JSON report's scope, I read that other rules files in the Codex folder are checked only for unbalanced brackets and quotes. `test_unbalanced_rules.py::test_the_scope_says_other_rules_files_are_checked_only_for_balance`
+
+## [auto_mode_can_push] I see when auto mode lets Claude Code push to my repository without asking, and which ask rule brings the prompt back.
+Issue: https://github.com/chalkbadger/stay-safe/issues/678
+Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
+
+- When my file selects auto mode and no rule covers `git push`, I see in all five output formats that Claude can push to any branch, including the default branch, without asking. Every format except SARIF also shows the `Bash(git push *)` ask rule to add and that it matches the command as written; SARIF links the rule's documentation. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
+- I see the push warning beside my other findings when stay-safe discovers my settings. `test_pushes.py::test_discovered_auto_mode_shows_the_push_finding`
+- When auto mode is the built-in mode, I see the same warning. `test_pushes.py::test_built_in_auto_mode_warns`
+- With the sandbox on in auto mode, I still see it. `test_pushes.py::test_the_sandbox_does_not_hide_the_warning`
+- When an ask or deny rule covers all of Bash, `git` or `git push`, I don't see it. `test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning`
+- During discovery, a covering rule in my project file clears the warning that my user file's auto mode raises. `test_pushes.py::test_discovery_combines_push_rules_across_files`
+- When a file sets `disableAutoMode` or selects another mode, I don't see it for that file. `test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning`
+- Narrower push rules and pushes written another way leave the warning, and my rule arguments stay private. `test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
@@ -805,6 +858,8 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - After I read about a hook and its rules in my project, I see when Claude Code runs that hook. `test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules`
 - When my project file also has hooks for other events, I see that Claude Code runs every hook in that file and which hooks receive the tool inputs. `test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events`
 - I see that explanation only for a matching foreground pre-tool command hook. `test_pretool_command_permission.py::test_only_matching_foreground_pretool_commands_get_the_permission_explanation`
+- When a pre-tool command hook that can block calls, whose matcher can match `Write` or `NotebookEdit` (missing, empty, `*`, or a `|` list of tool names), has an `if` rule for `Edit`, I see in the Markdown, JSON and SARIF reports that Claude Code 2.1.346 was reported to skip such a hook for `Write`, and to check the path in its program; the `if` rule's path stays withheld. `test_edit_if_rule_may_skip_write.py::test_a_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report`
+- When the matcher is `Edit` alone or a regular expression, the hook has no `if` rule, its `if` rule names another tool, or the hook is not on `PreToolUse`, I see no such note. `test_edit_if_rule_may_skip_write.py::test_a_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note`
 - When I rely on a pre-tool hook in my project's settings, I see how to keep it where this repository can't change it, then how to remove it. `test_keep_a_pretool_hook.py::test_a_project_hook_can_be_kept_and_moved_out_of_the_project`, `test_keep_a_pretool_hook.py::test_several_project_hooks_are_moved_together`, `test_keep_a_pretool_hook.py::test_beside_a_permission_request_hook_the_advice_counts_and_names_only_pretool_hooks`, `test_keep_a_pretool_hook.py::test_a_permission_request_hook_alone_gets_no_keep_advice`
 - When it's already in my user settings, I see that I can keep it. `test_keep_a_pretool_hook.py::test_a_user_hook_can_be_kept_without_being_moved`, `test_keep_a_pretool_hook.py::test_several_user_hooks_are_kept_where_they_are`
 - When stay-safe can't tell where the file lives, I see where to keep it and how to remove it. `test_keep_a_pretool_hook.py::test_a_selected_file_says_where_to_keep_the_hook_and_how_to_remove_it`, `test_keep_a_pretool_hook.py::test_several_hooks_in_selected_files_share_the_keep_advice_and_one_limit`
@@ -1016,9 +1071,13 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/4
 Tests: [tests/anyone_can_recheck_a_report/](../tests/anyone_can_recheck_a_report/)
 
 - I see the source revision, with evidence links fixed to that revision. `test_revision.py::test_reports_show_expected_commit_hashes_and_evidence_in_both_formats`
+- From an unzipped release, I can follow numbered and separate incident links to the archived commit in both JSON and Markdown. `test_release_archive.py::test_unzipped_archive_links_numbered_and_separate_incidents_in_one_finding`
 - I rerun the same code on the same files and get the same report. `test_repeatable.py::test_report_is_deterministic`
 - I edit source files and their fingerprints change without claiming a new commit. `test_revision.py::test_local_edits_change_hashes_but_never_claim_a_clean_checkout`
 - I run without an identifiable revision and see that gap instead of unverified source links. `test_revision.py::test_unknown_revision_cli_withholds_links_and_preserves_findings`
+- I add or remove a cited incident while a Codex or Claude Code report runs, and the report's fingerprint, links and gaps all describe the same catalog; the next report shows the change. `test_catalog_snapshot.py::test_a_catalog_change_during_a_report_matches_one_control_and_the_next_report_sees_it`
+- I run a report and stay-safe opens each incident file once for both the fingerprint and the links; I edit any incident, cited or not, and the next report's fingerprint changes. `test_catalog_snapshot.py::test_one_report_reads_each_catalog_file_once_and_the_next_report_sees_changes`
+- From a checkout or an installed wheel, I can follow numbered and separate incident links at the reported commit, see a gap for missing or unreadable evidence, and recalculate the fingerprint from the files. `test_catalog_snapshot.py::test_checkout_and_installed_wheel_keep_links_gaps_and_an_inventory_digest`, `test_catalog_snapshot.py::test_a_separate_incident_file_i_cannot_open_gives_a_gap_in_checkout_and_wheel`
 
 ## [find_feedback] I can report a problem, suggest an idea or challenge a finding without sharing private files.
 Issue: https://github.com/chalkbadger/stay-safe/issues/53
@@ -1071,3 +1130,20 @@ Tests: [tests/check_open_cases/](../tests/check_open_cases/)
 - When I get the required Calendar reviewer load error alongside its configured findings, I see that the reviewer bug no longer reproduces. `test_verdicts.py::test_invalid_calendar_reviewer_can_keep_both_calendar_findings`
 - When I mistype the corpus option, I see the unknown argument and a usage error. `test_command.py::test_unknown_option_names_the_typo_without_running_any_tests`
 - When I get a changed explanation for the identifiable saved approval alongside another report change, I still see the wording change flagged. `test_verdicts.py::test_identifiable_approval_wording_changes_are_reported_alongside_other_changes`
+
+## [independent_incidents] I can add an incident and cite it without renumbering when another incident merges first.
+Issue: https://github.com/chalkbadger/stay-safe/issues/681
+Tests: [tests/independent_incidents/](../tests/independent_incidents/)
+
+- I merge two additions on the same topic in either order and both files pass the catalog check with their original IDs and text. `test_incidents.py::test_parallel_additions_keep_both_ids_and_text_in_either_order`
+- I can reach the folder for new reports from the numbered catalog. `test_incidents.py::test_catalog_points_to_the_incident_directory`
+- I see the check name the offending incident when its heading, title length or source is invalid. `test_incidents.py::test_invalid_separate_entries_fail_the_catalog_check`
+- When I include a placeholder filename or an unrelated file alongside a valid addition, the check rejects the change and names the file. `test_incidents.py::test_valid_addition_does_not_hide_a_placeholder_or_unrelated_file`
+- I can extend a published description. `test_incidents.py::test_published_field_accepts_a_body_extension_but_keeps_its_label`
+- When I change a published field label, the check rejects the edit and names the incident. `test_incidents.py::test_published_field_accepts_a_body_extension_but_keeps_its_label`
+- I can add another source to a published file but the check rejects replacing its title or removing the file. `test_incidents.py::test_existing_file_accepts_an_extra_source_but_rejects_replacement_and_removal`
+- I can mix numbered and separate additions up to three in one change and see the fourth rejected. `test_incidents.py::test_one_limit_covers_numbered_and_separate_entries`
+- I follow both kinds of incident link at the reported revision in Markdown and JSON from Codex and Claude Code, using either source or a wheel. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
+- When I edit a separate incident in either copy, the report fingerprint changes. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
+- When I remove that incident, I see a citation gap and the numbered link remains. `test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence`
+- When I switch revisions and rebuild a wheel in place, its report fingerprint matches the checkout I just built. `test_incidents.py::test_rebuilt_wheel_matches_the_current_checkout`

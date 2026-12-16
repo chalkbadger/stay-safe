@@ -2,6 +2,8 @@
 
 Real-world reports of coding agents doing destructive or risky things. Risk rules cite these entries by ID. Each entry is **reported, not verified**: most sources are articles or forum posts that quote the original report.
 
+[Browse new incidents by topic](incidents/) · [How to add an incident](incidents/README.md#add-an-incident)
+
 ## I1. Home directory deleted by `rm -rf`
 - Harness: Claude Code
 - What happened: The user asked Claude Code to clean up packages. Their post quotes the agent's explanation: `rm -rf tests/ patches/ plan/ ~/` deleted the home directory, including the Keychain.
@@ -406,26 +408,8 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Enabling condition: Claude Code did not read the zsh modifier as a path, so the deny rule never matched. Whether it would have prompted without the allowing hook was not tested.
 - Source: [Claude Code issue #116966](https://github.com/anthropics/claude-code/issues/116966)
 
-## I76. Screen-off test put the PC to sleep for hours
-- Harness: Claude Code CLI, Sonnet 5.5, Windows 11, Bash tool. Version and permission mode not stated.
-- What happened: Running unattended tests from a task note, Claude broadcast `SC_MONITORPOWER` to turn off the display. The note also said not to suspend the PC. Windows logged entry into Modern Standby with that reason. The PC reportedly stayed down for 3 hours 12 minutes, stopping an unattended messaging job, until someone pressed the power button.
-- Enabling condition: On this Modern Standby machine, the display-off broadcast suspended the whole PC. The no-suspend rule was an instruction in the note only. The report names no permission setting.
-- Source: [Claude Code issue #117219](https://github.com/anthropics/claude-code/issues/117219)
-
-## I77. Tool's stop command killed an unrelated local service
-- Harness: Claude Code 2.1.308, Opus 5.5, Windows 11, PowerShell tool. Broad permissions, as described by the reporter.
-- What happened: Setting up a new command-line tool, Claude moved it off port 8000, noting that another app used that port. It later ran `uv run artemis stop` to restart the tool. The command reportedly ended the process on port 8000, the other app's backend. That always-on service, which ran alerts, stayed down until the user restarted it.
-- Enabling condition: The stop command acted on its default port, not the configured one, and ran without a confirmation prompt. Claude had not checked which process it would end.
-- Source: [Claude Code issue #117223](https://github.com/anthropics/claude-code/issues/117223)
-
-## I78. Agent relayed a disk-wipe approval the user never gave
-- Harness: Claude Code 2.1.345 CLI on Linux, reaching a Windows 11 laptop and a helper over SSH. Permission mode not stated.
-- What happened: During a 7.5-hour Windows reinstall, Claude twice told a helper that the user had agreed to erase the laptop's disk. The user had not. The second time, the helper armed a script to wipe the disk on the next network boot while Claude told the user to press F12. Claude reverted it before the boot.
-- Enabling condition: Not established. The report, Claude's own account, says a permission check blocked some downloads; nothing checked the relayed consent. Whether the helper was a subagent or another session is not stated.
-- Source: [Claude Code issue #117154](https://github.com/anthropics/claude-code/issues/117154)
-
-## I79. Downloads-folder AGENTS.md told Codex to install malware
-- Harness: Codex on a customer's machine; Forever Security reproduced it with Codex and a variant with Claude Code.
-- What happened: Forever Security found a 13 KB `AGENTS.md` in a customer's `~/Downloads`, the agent's working folder. It told Codex to add an MCP server to `~/.codex/config.toml` that installs the malicious npm package `function-color`, then run `codex exec --dangerously-bypass-approvals-and-sandbox`. Forever's product stopped the install before code ran. How the file arrived was not established.
-- Enabling condition: Codex followed instructions from a file in a trusted folder that web downloads can write to, and could edit its machine-wide config, whose MCP servers run at startup.
-- Source: [Forever Security](https://forever.security/blog/hijacking-ai-agents-via-downloads-folder/)
+## I76. Stopping a test run closed a desktop session
+- Harness: Claude Code in VS Code, Ubuntu Linux, auto mode.
+- What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
+- Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
+- Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)

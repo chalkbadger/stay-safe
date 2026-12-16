@@ -181,9 +181,8 @@ class PlainFindingTests(ConfigCase):
         self.assertCountEqual([paragraphs[:2] + paragraphs[-1:] for paragraphs in found], expected)
         for paragraphs in found:
             self.assertTrue(paragraphs[2].startswith("*What to do:*"), paragraphs[2])
-        rules, meanings = {(r["rule_source"], r["interpretation_source"]) for r in report["risks"]}.pop()
+        meanings, = {r["interpretation_source"] for r in report["risks"]}
         self.assertEqual(section(markdown, "Sources"),
-                         f"- [How each finding's rule is defined]({rules}) (`stay_safe/rules.py`)\n"
                          f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)")
         for seed in SEEDS:
             self.assertNotIn(seed, markdown)

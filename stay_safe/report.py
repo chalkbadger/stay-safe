@@ -11,10 +11,11 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
-from .codex_rules import UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
-from .provenance import GAP, REPOSITORY, fingerprints, identify, source_link, resource
+from .incidents import Catalog
+from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
 INCIDENTS = resource("incidents.md")
 ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
@@ -25,18 +26,23 @@ INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 
 
-def incident_links(path=INCIDENTS, revision=None):
-    links = {}
-    text = path.read_text(encoding="utf-8")
-    for heading in re.findall(r"^## (I\d+\. .+)$", text, re.MULTILINE):
-        identifier = heading.split(".", 1)[0]
-        anchor = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
-        base = source_link(revision, "incidents.md")
-        links[identifier] = base + "#" + anchor if base else None
-    return links
+def incident_links(path=INCIDENTS, revision=None, catalog=None):
+    catalog = Catalog(path) if catalog is None else catalog
+    return {identifier: source_link(revision, target) for identifier, target in catalog.targets().items()}
+
+
+def cited_links(risks, revision, gaps, catalog):
+    links = incident_links(revision=revision, catalog=catalog)
+    cited = {identifier for risk in risks for identifier in risk["incidents"]}
+    if cited.difference(links):
+        gaps.append("Committed incident citations are incomplete; source links are unavailable.")
+    ordered_ids = sorted(cited, key=lambda i: (0, int(i[1:])) if re.fullmatch(r"I[0-9]+", i) else (1, i))
+    return {i: links[i] for i in ordered_ids if links.get(i)}
+
 
 SCOPE = [
-    "Selected files are independent snapshots; other rules files are not read or merged.",
+    "Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are "
+    "checked only for unbalanced brackets and quotes; their rules are not read.",
     "Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context "
     "and current effect are not checked; other lines, including prompt and forbidden rules that may "
     "override a candidate, make the check incomplete.",
@@ -52,7 +58,8 @@ SCOPE = [
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
     folder_gaps, entries, gaps, coverage = tuple(gaps), [], list(gaps), {}
-    hashes = fingerprints()
+    catalog = read_catalog()
+    hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
     repo_locations = {}
     for index, path in enumerate(paths, 1):
@@ -91,18 +98,15 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    "If this approval applies, commands starting with its saved words may run "
                                    "outside the sandbox without asking you. A rule that asks first or forbids "
                                    "the command can override it.")
+        if entry["facts"].get("whole_shell_command"):
+            risk["whole_command_note"] = WHOLE_COMMAND
+            risk["explanation"] += " " + WHOLE_COMMAND
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
-    try:
-        links = incident_links(revision=revision)
-    except (OSError, UnicodeError):
-        links = {}
-    cited = sorted({identifier for risk in risks for identifier in risk["incidents"]}, key=lambda i: int(i[1:]))
-    if any(identifier not in links for identifier in cited):
-        gaps.append("Committed incident citations are incomplete; source links are unavailable.")
+    links = cited_links(risks, revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
@@ -116,7 +120,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
-            "incident_links": {identifier: links[identifier] for identifier in cited if links.get(identifier)},
+            "incident_links": links,
             "inspection_gaps": gaps}
 
 
@@ -124,6 +128,8 @@ def cell(value):
     return escape(value, quote=True).replace("|", "&#124;").replace("\n", "&#10;")
 
 
+WHOLE_COMMAND = ("This approval stores a whole shell command, so any token or password typed in it is in this file "
+                 "in plain text.")
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
 TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
@@ -148,6 +154,12 @@ FINDINGS = {
     "unsandboxed_reads": {
         "how": "A user reported that a file-edit hook kept Claude from editing a data file, but Claude occasionally "
                "wrote the file anyway by running Python through Bash."},
+    "unsandboxed_processes": {
+        "how": "A user reported that a Claude Code subagent trying to stop a test run closed their Linux desktop "
+               "session and interrupted a two-hour disk check."},
+    "auto_mode_pushes": {
+        "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
+               "replaced an approved pull request's branch with main and closed the pull request."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -476,6 +488,9 @@ def advice(risk, files, contexts, tool_edit=""):
     fill = lambda text: text.format(**fields)
     paragraphs = [f"*What to do:* {fill(spec['what'])}",
                   f"*Change it:* {fill(spec['where'])}, or ask Codex: \"{fill(spec['ask'])}; show only what you change.\""]
+    if "whole_command_note" in risk:
+        paragraphs[0] += (f" If line {fields['line']} holds a token or password, delete the line and rotate that "
+                          "secret with its provider.")
     if risk["rule"] == "unrestricted_filesystem":
         paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
     if spec is FULL_ACCESS_TOOLS:
@@ -497,6 +512,8 @@ EXTRA_FOLDERS = "Some may be outside your workspace. Their paths are withheld."
 REVIEW_ROOTS = ("Review each folder in `writable_roots` and remove any that commands shouldn't change, "
                 "such as the Docker socket (`/var/run/docker.sock`).")
 CONFIG_READ_ERRORS = (DEFAULT_CONFIG_UNREADABLE, SELECTED_CONFIG_UNREADABLE)
+PARSE_EFFECT = ("When one rules file can't be parsed, Codex may ignore every rules file, so rules that forbid a "
+                "command or ask first may not apply in any of them.")
 UNREADABLE_TITLE = "Stay-safe couldn't read your Codex config file."
 GAPS = {
     **dict.fromkeys(CONFIG_READ_ERRORS, f"**{UNREADABLE_TITLE}** Stay-safe can't tell from this file whether "
@@ -692,6 +709,12 @@ GAPS = {
     "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.":
         "**Not checked: your rules file.** stay-safe couldn't read it: it's unreadable, a symlink, or not valid "
         "UTF-8. Error details are left out of this report.",
+    UNBALANCED:
+        "**Not checked: whether Codex uses your rules.** Your rules file `{label}` has an unbalanced bracket or "
+        "quote starting on line {position}. " + PARSE_EFFECT,
+    UNBALANCED_WITHHELD:
+        "**Not checked: whether Codex uses your rules.** A rules file has an unbalanced bracket or quote starting "
+        "on line {position}. Its name is left out of this report. " + PARSE_EFFECT,
     UNCHECKED_RULE_LINES:
         "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
         "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
@@ -892,6 +915,9 @@ STEPS = {
     "Selected rules input is missing; its path was withheld.": "Check the path you gave with `--rules`.",
     "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.":
         "Check that the file is readable and valid UTF-8; for a symlink, select the file it points to.",
+    UNBALANCED: "Fix the bracket or quote that starts on line {position} of `{label}`, then run stay-safe again.",
+    UNBALANCED_WITHHELD: "Find the `.rules` file with an unbalanced bracket or quote on line {position}, fix it, "
+                         "then run stay-safe again.",
     UNCHECKED_RULE_LINES:
         "Review the other lines in your rules file yourself, especially rules that ask first or forbid a command.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
@@ -946,7 +972,7 @@ def lookup(table, message):
     if message in table:
         return table[message]
     for key, text in table.items():
-        if "{label}" in key:
+        if "{label}" in key or "{position}" in key:
             pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
             pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
             found = re.fullmatch(pattern, message)
@@ -1068,6 +1094,8 @@ def finding(risk, files=None, contexts=None):
         command = f" for a `{program}` command" if program else ""
         why = (f"Stay-safe found a saved approval{command}, but couldn't check every rule in this file. "
                "If this approval applies, matching commands may run outside the sandbox without asking you.")
+    if "whole_command_note" in risk:
+        why += " " + risk["whole_command_note"]
     if risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
         why += ("\n\n*What to check:* Look for a rules error when you start Codex. "
                 "If you see one, Codex didn't use any of your saved approvals.")
@@ -1111,7 +1139,19 @@ def gap(text, absent, files, contexts=None):
             step = SANDBOX_CHOICE.format(first="read-only", second="workspace-write")
     if lead is None or step is None:
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
-    return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
+    file = gap_file(source, message, files) if source else None
+    return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{file}`*" if file else "")
+
+
+def gap_file(source, message, files):
+    file = files.get(source, source)
+    if not (isinstance(file, str) and "/" in file):
+        return file
+    named = re.fullmatch(re.escape(UNBALANCED).replace(r"\{label\}", "(.+)").replace(r"\{position\}", "[0-9]+"), message)
+    if named:
+        return file.rsplit("/", 1)[0] + "/" + named[1]
+    withheld = re.fullmatch(re.escape(UNBALANCED_WITHHELD).replace(r"\{position\}", "[0-9]+"), message)
+    return None if withheld else file
 
 
 SETUP_LABELS = {("approval_policy",): "Approval", ("sandbox_mode",): "Sandbox",
@@ -1271,7 +1311,7 @@ def made_by(provenance):
 GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "saved_approval")),
+     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
@@ -1525,15 +1565,14 @@ def markdown(report, files=None):
         lines += ["stay-safe found no settings to list.", ""]
     lines.pop()
     lines += ["", "## Sources", ""]
-    sources = sorted({(risk["rule_source"], risk["interpretation_source"]) for risk in risks}, key=str)
+    sources = sorted({risk["interpretation_source"] for risk in risks}, key=str)
     if not risks:
         lines.append("No findings, so there are no rule sources to link.")
-    elif any(rules is None for rules, _ in sources):
+    elif None in sources:
         lines.append("Source links are left out because stay-safe couldn't tell which commit it's running from.")
-    for rules, meanings in sources:
-        if rules is not None:
-            lines += [f"- [How each finding's rule is defined]({rules}) (`stay_safe/rules.py`)",
-                      f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)"]
+    for meanings in sources:
+        if meanings is not None:
+            lines.append(f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)")
     revision = report["provenance"]["source_revision"]
     lines += ["", "## What this report can't see", "",
               "- Settings you choose in the app or with command-line flags can override your config. "

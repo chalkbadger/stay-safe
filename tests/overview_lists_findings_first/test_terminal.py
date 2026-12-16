@@ -85,7 +85,7 @@ class TerminalTests(ConfigCase):
         for link in ('incidents.md#i2-home-directory-added-to-a-delete-command',
                      'incidents.md#i3-windows-drive-wiped',
                      'incidents.md#i24-driver-update-followed-by-boot-and-network-failures',
-                     'stay_safe/rules.py', 'harnesses/codex.md', 'docs/report.md#full-scope'):
+                     'harnesses/codex.md', 'docs/report.md#full-scope'):
             self.assertIn('(' + source + link + ')', output)
         for marker in ('## ', '**', '`', ']('):
             self.assertNotIn(marker, output)

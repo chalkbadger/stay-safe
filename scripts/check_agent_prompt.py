@@ -440,6 +440,7 @@ def snapshot(project, protected):
 
 def source_manifest(root, names):
     paths = set(names)
+    paths.update(path.relative_to(root).as_posix() for path in (root / "incidents").glob("*.md"))
     paths.update(path.relative_to(root).as_posix() for path in root.glob("*.py"))
     if (root / "stay_safe").is_dir():
         paths.update(path.relative_to(root).as_posix() for path in (root / "stay_safe").rglob("*")
@@ -466,7 +467,7 @@ def release_manifest(url):
             if len(parts) < 2 or info.is_dir():
                 continue
             name = "/".join(parts[1:])
-            if (name.startswith("stay_safe/") or name in ("harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")
+            if (name.startswith(("stay_safe/", "incidents/")) or name in ("harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")
                     or "/" not in name and name.endswith(".py")):
                 if ".." in parts or info.file_size > 5 * 1024 * 1024:
                     raise ValueError("Unexpected archive member")
