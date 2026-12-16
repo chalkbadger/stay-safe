@@ -39,7 +39,7 @@
 
 ## auto_mode_peer_messages
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `crossSessionInbound` and `autoMode.classifyAllShell` with Bash allow rules
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `crossSessionInbound` and `autoMode.classifyAllShell` with Bash and PowerShell allow rules
 - Incidents: [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist); prompted by anthropics/claude-code#116781, a feature request, and our reply there; both linked from the meanings row
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
