@@ -40,7 +40,8 @@
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-or-open-pull-requests-without-asking-and-which-ask-rules-bring-the-prompt-back). Check whether Claude Code could push or open pull requests without asking\
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
-[23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed
+[23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
+[24](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
 
 ### Decide what to do next
 
@@ -815,6 +816,16 @@ Tests: [tests/see_what_auto_mode_setup_changed/](../tests/see_what_auto_mode_set
 - No entry's text, path or repo name appears in any output format. `test_auto_mode_setup.py::test_entry_text_stays_private_in_every_format`
 - A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
 - With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
+
+## [see_when_hook_output_reaches_claude] When Claude Code adds a hook's output to Claude's context, I see that the hook can tell Claude to install or run something.
+Issue: https://github.com/chalkbadger/stay-safe/issues/625
+Tests: [tests/see_when_hook_output_reaches_claude/](../tests/see_when_hook_output_reaches_claude/)
+
+- When my settings file or a plugin's cached hooks file has a command hook on `UserPromptSubmit`, `UserPromptExpansion`, `SessionStart` or `PostModelSwitch`, its finding says that when the hook exits with code 0, what it prints as plain text is added to Claude's context, so it can tell Claude to install or run something, and Claude may follow it without asking me, depending on my permission settings. `test_hook_output.py::test_a_command_hook_whose_plain_output_claude_reads_gets_the_sentence_in_settings_and_plugins`
+- When one file has a `SessionStart` hook, a `UserPromptSubmit` hook and a `PreToolUse` hook, I see that sentence twice, each naming its hook's event, matcher group and position. `test_hook_output.py::test_each_of_several_such_hooks_is_named_in_its_sentence`
+- When a command hook is on `PreToolUse`, `PostToolUse`, `Stop`, `Notification` or `PreCompact`, or runs in the background on `SessionStart`, its finding leaves that sentence out. `test_hook_output.py::test_a_hook_whose_plain_output_claude_doesnt_add_gets_no_sentence`
+- When my project's `SessionStart` hook is plain `true` or `pwd`, which the report already describes, its finding leaves that sentence out. `test_hook_output.py::test_a_project_startup_hook_that_stay_safe_reads_as_true_or_pwd_gets_no_sentence`
+- When a `SessionStart` hook would print an install command with a web address, I see the sentence in the terminal report, Markdown, JSON and SARIF, and none of them shows the command, the address or the program's name. `test_hook_output.py::test_every_format_shows_the_sentence_and_withholds_the_command_and_address`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
