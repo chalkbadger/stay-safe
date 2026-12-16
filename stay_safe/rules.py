@@ -34,6 +34,12 @@ PUSHES = Rule("auto_mode_pushes",
               ("I67", "I64"))
 
 
+INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
+                         "An instruction file asks Claude not to push, but no ask or deny rule covers `git push`; "
+                         "Claude Code treats instructions as context, not enforced rules.",
+                         ("I67",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -50,6 +56,7 @@ RULES = (
     READS,
     PROCESSES,
     PUSHES,
+    INSTRUCTED_PUSHES,
     PEERS,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",

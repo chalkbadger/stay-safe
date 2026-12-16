@@ -164,6 +164,10 @@ FINDINGS = {
                "replaced an approved pull request's branch with main and closed the pull request. Another reported "
                "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
                "starting a deploy."},
+    "unenforced_push_instruction": {
+        "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
+               "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
+               "approval for the push."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -1333,7 +1337,8 @@ def made_by(provenance):
 GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",
+     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+      "unenforced_push_instruction", "auto_mode_peer_messages",
       "saved_approval")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
