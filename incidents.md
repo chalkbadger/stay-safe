@@ -422,7 +422,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I78. Script created a Git repository in the home directory
 - Harness: Claude Code, Opus 5.5, macOS, zsh, full-access mode. Version not stated.
-- What happened: To compare vendored skills with their sources, Claude ran a Bash-style loop in zsh. An unquoted variable was not split, so `cd $4` went to the home directory and `git init` ran there. Claude reran the script under `bash -c` and left `~/.git`. It was reported at 16 GB about two weeks later, with the Mac close to out of memory.
+- What happened: To compare vendored skills with their sources, Claude ran a Bash-style loop in zsh. An unquoted variable was not split, so `cd $4` went to the home directory and `git init` ran there. Claude reran it under `bash -c` and left `~/.git`. It was reported at 16 GB about two weeks later, with the Mac close to out of memory.
 - Enabling condition: zsh does not split unquoted variables, and the script did not check that `$4` was set. The reporter attributes the growth to another tool treating the home directory as one repository.
 - Source: [Claude Code issue #117809](https://github.com/anthropics/claude-code/issues/117809)
 
