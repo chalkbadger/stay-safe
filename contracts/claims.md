@@ -765,6 +765,7 @@ Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
 - When my file selects auto mode and no rule covers `git push`, I see in all five output formats that Claude can push to any branch, including the default branch, without asking. Every format except SARIF also shows the `Bash(git push *)` ask rule to add and that it matches the command as written; SARIF links the rule's documentation. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
 - I see the push warning beside my other findings when stay-safe discovers my settings. `test_pushes.py::test_discovered_auto_mode_shows_the_push_finding`
 - When auto mode is the built-in mode, I see the same warning. `test_pushes.py::test_built_in_auto_mode_warns`
+- When my file sets no mode, the warning's setting names `permissions.defaultMode`, even with the sandbox on, and the credential-read and stop-programs findings still name `sandbox.enabled`. `test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox`
 - With the sandbox on in auto mode, I still see it. `test_pushes.py::test_the_sandbox_does_not_hide_the_warning`
 - When an ask or deny rule covers all of Bash, `git` or `git push`, I don't see it. `test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning`
 - During discovery, a covering rule in my project file clears the warning that my user file's auto mode raises. `test_pushes.py::test_discovery_combines_push_rules_across_files`
@@ -783,6 +784,7 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - Narrow Bash allow rules in my project file count too, and the warning names them by position and file. `test_peer_messages.py::test_project_allow_rules_count_and_are_named_by_file`
 - When my only Bash allow rules are `Bash` or `Bash(*)`, which auto mode drops, or a deny rule blocks all of Bash, I don't see it. `test_peer_messages.py::test_only_broad_bash_allow_rules_or_a_bash_deny_give_no_warning`
 - I see it when auto mode is the built-in mode, and not when a file sets `disableAutoMode` or selects another mode. `test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not`
+- When my file sets no mode, the warning's setting names `permissions.defaultMode`. `test_peer_messages.py::test_a_file_with_no_mode_names_the_mode`
 - My rule arguments, my other `autoMode` entries and an unrecognized `crossSessionInbound` value stay private. `test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
