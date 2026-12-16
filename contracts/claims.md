@@ -923,6 +923,11 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 - When I pass an invalid argument, I get no report and stay-safe exits 1. `test_status.py::test_invalid_arguments_print_no_report_and_exit_1`
 - When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
 
+### Claude Code: Spending
+
+- When I run stay-safe on any Claude Code settings, including a file that requests auto mode, an empty user settings file, a file selected with `--config` and a cloud scan, I see under *What the Claude Code report can't see* and in the JSON report's `scope` list that nothing in the settings files it reads limits spending. The same item links where I set a limit on a Pro, Max or Ultra plan, a Team or Enterprise plan, a Claude Console API key and a cloud provider, and says `--max-budget-usd` and `--max-turns` limit only `claude -p` runs and stay-safe doesn't read flags. `test_spend_limits.py::test_every_claude_code_report_says_its_settings_cannot_limit_spending`
+- The report doesn't say whether my account has a spend limit. `test_spend_limits.py::test_the_report_names_where_to_set_a_limit_without_saying_whether_one_is_set`
+
 ### Codex: What a check ruled out
 
 - When I set `approval_policy = "on-request"` with a `read-only` or `workspace-write` sandbox, I see under "Ruled out" that Codex asks before a command runs outside the sandbox. `test_ruled_out.py::test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts`
