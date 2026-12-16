@@ -8,7 +8,7 @@ from .claude import (PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DIS
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import PEERS, PROCESSES, PUSHES, SOCKETS, evaluate
+from .rules import PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -65,6 +65,15 @@ SCOPE = [
     "command's ending `|| true`, `|| :` or `; exit 0`.",
     "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
     "can identify a project, a person or an employer, so review them before you share the report.",
+    "Nothing in the settings files stay-safe reads limits what Claude Code can spend, and stay-safe can't see "
+    "whether your account has a spend limit. You set one in claude.ai "
+    "[Settings > Usage](https://claude.ai/settings/usage) on a Pro, Max or Ultra plan, in your organization's "
+    "[admin settings](https://claude.ai/admin-settings/usage) on a Team or Enterprise plan, as a "
+    "[workspace spend limit](https://platform.claude.com/docs/en/build-with-claude/workspaces#workspace-limits) "
+    "in the Claude Console when you pay with an API key, and with your cloud provider's "
+    "[budget controls](https://code.claude.com/docs/en/costs#cloud-providers) on Amazon Bedrock, Google Cloud "
+    "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs, and stay-safe "
+    "doesn't read command-line flags.",
 ]
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
@@ -154,22 +163,26 @@ WHY = {
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
 }
-READS = "unsandboxed_reads"
+READS = READ_RULE.id
+READ_INCIDENTS = READ_RULE.incidents
 READ_MODES = {
     "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
     "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
     None: "Your sessions start in auto mode, where a classifier, not you, approves Bash commands.",
     "VS Code": "VS Code sessions start in auto mode, where a classifier, not you, approves Bash commands.",
 }
+READ_WRITES = "These commands can also delete or change any file your account can, including your home directory."
+RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
+                  "including your home directory.")
 READ_SANDBOX = {
     "off": "The Bash sandbox is off, so these commands and the programs they start can read any file your account "
-           "can, including `~/.ssh`, `~/.aws` and `.env` files.",
+           f"can, including `~/.ssh`, `~/.aws` and `.env` files. {READ_WRITES}",
     "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside the "
              "sandbox, where they and the programs they start can read any file your account can, including "
-             "`~/.ssh`, `~/.aws` and `.env` files.",
+             f"`~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
     "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on. "
                    "Outside the sandbox, commands and the programs they start can read any "
-                   "file your account can, including `~/.ssh`, `~/.aws` and `.env` files.",
+                   f"file your account can, including `~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
 }
 READ_CHECKS = {
     "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
@@ -178,8 +191,8 @@ READ_CHECKS = {
     "version": "Claude Code starts sessions in auto mode by default from version 2.1.283.",
 }
 SELECTED_READ_TITLES = {
-    "off": "In auto mode, Bash commands can read your credential files when the sandbox is off.",
-    "retry": "In auto mode, Bash commands retried outside the sandbox can read your credential files.",
+    "off": f"In auto mode, Bash commands can read your credential files when the sandbox is off. {READ_WRITES}",
+    "retry": f"In auto mode, Bash commands retried outside the sandbox can read your credential files. {RETRIED_WRITES}",
 }
 SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
                        "Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
@@ -1292,7 +1305,7 @@ def selected_default_risks(entries, gaps, competing_rules):
             continue
         gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
         if state:
-            risks.append({"rule": READS, "entry": entry, "incidents": ["I59"],
+            risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
                           "explanation": f"{SELECTED_READ_TITLES[state]} {READ_WHY}", "advice": READ_WHAT,
                           "check": SELECTED_READ_CHECK})
             risks += process_risks(entry, (source,), competing_rules)
@@ -1344,7 +1357,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
-            risk = {"rule": READS, "entry": entry["id"], "incidents": ["I59"],
+            risk = {"rule": READS, "entry": entry["id"], "incidents": list(READ_INCIDENTS),
                     "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {READ_WHY}",
                     "advice": READ_WHAT}
             if any(notes):
