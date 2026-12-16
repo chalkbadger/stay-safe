@@ -592,8 +592,9 @@ GAPS = {
         "they allow.",
     WINDOWS_READ_LIMITS:
         "**Not checked: whether your read limits hold on Windows.** Codex's sandbox enforces the `\"deny\"` entries "
-        "in your permission profiles. Users report that with `[windows] sandbox = \"elevated\"`, Codex can still read "
-        f"files outside the folders a profile allows ([openai/codex#61669]({WINDOWS_READ_LIMITS_ISSUE}), reported, "
+        "in your permission profiles. Users report that with the elevated Windows sandbox "
+        "(`[windows] sandbox = \"elevated\"`, or the older `elevated_windows_sandbox = true` under `[features]`), "
+        f"Codex can still read files outside the folders a profile allows ([openai/codex#61669]({WINDOWS_READ_LIMITS_ISSUE}), reported, "
         f"not verified; [our reply]({WINDOWS_READ_LIMITS_REPLY})).",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "**Not checked: which sandbox Codex uses.** Your config file sets both `default_permissions` and "

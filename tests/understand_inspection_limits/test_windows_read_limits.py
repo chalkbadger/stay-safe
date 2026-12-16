@@ -18,6 +18,7 @@ default_permissions = "locked"
 "C:\\\\work" = "write"
 """
 ELEVATED = '\n[windows]\nsandbox = "elevated"\n'
+LEGACY = '\n[features]\nelevated_windows_sandbox = true\n'
 FORUM = PROFILE + ELEVATED
 
 
@@ -44,6 +45,7 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
                  ("no default_permissions", FORUM.replace('default_permissions = "locked"\n', "")),
                  ("deny nested in a table", PROFILE.replace('":root" = "deny"', '":root" = "read"\n'
                                                             '":workspace_roots" = { "secrets" = "deny" }') + ELEVATED),
+                 ("older elevated_windows_sandbox setting", PROFILE + LEGACY),
                  ("older none spelling", FORUM.replace('":root" = "deny"', '":root" = "none"')),
                  ("second profile denies", PROFILE.replace('":root" = "deny"', '":root" = "read"')
                   + '\n[permissions.other.filesystem]\n":root" = "deny"\n' + ELEVATED)]
@@ -70,6 +72,8 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
         cases = [("no windows table", PROFILE),
                  ("windows table without sandbox", PROFILE + '\n[windows]\nallow_mxc = false\n'),
                  ("unelevated", PROFILE + '\n[windows]\nsandbox = "unelevated"\n'),
+                 ("unelevated overrides the older setting", PROFILE + LEGACY + '\n[windows]\nsandbox = "unelevated"\n'),
+                 ("older setting turned off", PROFILE + '\n[features]\nelevated_windows_sandbox = false\n'),
                  ("no deny entry", PROFILE.replace('":root" = "deny"', '":root" = "read"') + ELEVATED),
                  ("deny outside filesystem", PROFILE.replace('":root" = "deny"', '":root" = "read"')
                   + '\n[permissions.locked.network]\nmode = "deny"\n' + ELEVATED),

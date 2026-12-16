@@ -340,15 +340,20 @@ class Reader:
                              {"network_access": active and value})
 
     def windows_read_limits(self, data):
-        windows, permissions = data.get("windows"), data.get("permissions")
-        if not (isinstance(windows, dict) and windows.get("sandbox") == "elevated" and isinstance(permissions, dict)
+        windows, permissions, features = data.get("windows"), data.get("permissions"), data.get("features")
+        if isinstance(windows, dict) and "sandbox" in windows:
+            elevated = windows["sandbox"] == "elevated"
+        else:
+            elevated = isinstance(features, dict) and features.get("elevated_windows_sandbox") is True
+        if not (elevated and isinstance(permissions, dict)
                 and any(isinstance(profile, dict) and denies(profile.get("filesystem"))
                         for profile in permissions.values())):
             return False
         self.gap(WINDOWS_READ_LIMITS, "windows", "permissions")
-        self.settings = ("windows",)
-        self.unknown(windows, {"sandbox"}, "windows")
-        return True
+        if isinstance(windows, dict):
+            self.settings = ("windows",)
+            self.unknown(windows, {"sandbox"}, "windows")
+        return isinstance(windows, dict)
 
     def shell_environment(self, data):
         label = "shell_environment_policy"
