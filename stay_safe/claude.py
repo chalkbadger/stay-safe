@@ -598,6 +598,8 @@ UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
+POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
+UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND)
@@ -880,6 +882,14 @@ class SettingsReader(Reader):
                 self.gap("permissions.allow contains an unsupported WebFetch specifier. Its value was withheld.")
                 return
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})
+        elif found[1] == "PowerShell":
+            self.gap(POWERSHELL_READ)
+            spec = found[2]
+            if uncertain_bash_pattern(spec):
+                self.gap(f"Could not determine the PowerShell pattern's scope in rule {number} of permissions.allow.")
+            scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
+                     ["broad: every command"] if spec in (None, "*") else [])
+            self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})
         else:
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
 

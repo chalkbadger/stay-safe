@@ -39,7 +39,7 @@
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking\
-[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
+[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
 [23](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command
 
 ### Decide what to do next
@@ -774,7 +774,7 @@ Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
 - When a file sets `disableAutoMode` or selects another mode, I don't see it for that file. `test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning`
 - Narrower push rules and pushes written another way leave the warning, and my rule arguments stay private. `test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private`
 
-## [peer_messages_can_run_allow_rules] I see when a message from another of my sessions can run my Bash allow rules without the auto-mode classifier, and how to stop it.
+## [peer_messages_can_run_allow_rules] I see when a message from another of my sessions can run my Bash or PowerShell allow rules without the auto-mode classifier, and how to stop it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/699
 Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run_allow_rules/)
 
@@ -788,6 +788,12 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - I see it when auto mode is the built-in mode, and not when a file sets `disableAutoMode` or selects another mode. `test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not`
 - When my file sets no mode, the warning's setting names `permissions.defaultMode`. `test_peer_messages.py::test_a_file_with_no_mode_names_the_mode`
 - My rule arguments, my other `autoMode` entries and an unrecognized `crossSessionInbound` value stay private. `test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private`
+- When auto mode can apply and I allow a narrow PowerShell rule such as `PowerShell(git push *)`, I see the warning, which names the rule and says PowerShell allow rules; `autoMode.classifyAllShell: true` in my user settings or `crossSessionInbound: "refuse"` clears it. `test_powershell_rules.py::test_narrow_powershell_rule_warns_and_user_classify_all_shell_or_refuse_clears_it`
+- When I allow both narrow Bash and narrow PowerShell rules, one warning names them together. `test_powershell_rules.py::test_bash_and_powershell_rules_are_named_together`
+- When my only PowerShell allow rules are `PowerShell` or `PowerShell(*)`, which auto mode drops, I don't see it. `test_powershell_rules.py::test_only_broad_powershell_rules_give_no_warning`
+- When stay-safe can't tell a PowerShell rule's scope, such as `PowerShell( * )`, the report says so for that rule, and the warning doesn't name it. `test_powershell_rules.py::test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about`
+- A deny rule that blocks all of Bash doesn't clear the warning for my PowerShell allow rules. `test_powershell_rules.py::test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules`
+- The report's not-checked note says stay-safe read my PowerShell allow rules only for this warning, and keeps their arguments private. `test_powershell_rules.py::test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning`
 
 ## [settings_pass_credentials_to_commands] When my Claude Code settings put a credential in `env`, I see that every command Claude runs gets it, and its value stays private.
 Issue: https://github.com/chalkbadger/stay-safe/issues/726
