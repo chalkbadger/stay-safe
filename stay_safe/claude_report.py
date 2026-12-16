@@ -791,12 +791,13 @@ def zero_ending_advice(ending, value, plugin):
 
 
 SKIPS_WRITE = ("Claude Code 2.1.346 was reported to skip a hook like this when Claude writes a whole file with "
-               "`Write`. If this hook guards files, check the path in its program instead of in `if`. ")
+               "`Write`. If this hook guards files, check the path in {} instead of in `if`. ")
+GUARD_CHECK = {"command": "its program", "http": "the service it calls"}
 
 
 def skips_write(record):
-    guard = record["kind"] == "command" and decides(record) and record["if_state"] == "filters"
-    return SKIPS_WRITE if guard and record["edit_if_may_skip_write"] else ""
+    guard = record["kind"] in GUARD_CHECK and decides(record) and record["if_state"] == "filters"
+    return SKIPS_WRITE.format(GUARD_CHECK[record["kind"]]) if guard and record["edit_if_may_skip_write"] else ""
 
 
 def command_failure(value, exec_form):
@@ -835,6 +836,8 @@ def hook_entry(record, label, short, path, plugin=False):
         elif kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
         if kind == "http" and event == "PreToolUse":
+            if record["if_state"] == "filters":
+                detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
             detail += " " + http_failure(record["on_failure"])
         text = f"**{label} {lead}.** {detail}"
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
@@ -1422,6 +1425,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     from .report import FINDINGS
     rule = risk["rule"]
     title = risk["explanation"].removesuffix(" " + READ_WHY)
+    if rule == "network_access" and details is not None:
+        title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
     lead = f"**{title}**"
     what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
     why = READ_WHY if rule == READS else WHY.get((rule, scope(risk)), WHY[rule])
