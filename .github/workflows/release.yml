@@ -10,7 +10,32 @@ permissions:
 concurrency: release
 
 jobs:
+  macos-checks:
+    name: The tagged commit passed the macOS checks
+    runs-on: ubuntu-latest
+    permissions:
+      checks: read
+      contents: read
+    steps:
+      - name: Every macOS job of the Checks workflow passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?filter=all&per_page=100" --jq '.check_runs[] | {name, id, status, conclusion}' > "$RUNNER_TEMP/check-runs.json"
+          failed=0
+          for name in 'test (macos-latest, 3.9)' 'test (macos-latest, 3.10)' 'test (macos-latest, 3.11)' 'test (macos-latest, 3.x)' 'Python 3.8 to 3.15 recovery'; do
+            result=$(jq -rs --arg name "$name" 'map(select(.name == $name)) | max_by(.id) | if . == null then "missing" elif .status != "completed" then .status else .conclusion end' "$RUNNER_TEMP/check-runs.json")
+            echo "$name: $result"
+            if [ "$result" != success ]; then
+              failed=1
+            fi
+          done
+          if [ "$failed" = 1 ]; then
+            echo "Delete this tag, run Checks by hand on main (Actions, Checks, Run workflow) and tag a commit whose macOS jobs all passed." >&2
+            exit 1
+          fi
   publish:
+    needs: macos-checks
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

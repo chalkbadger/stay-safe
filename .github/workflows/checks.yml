@@ -7,6 +7,7 @@ on:
     branches: [main]
   schedule:
     - cron: '47 8 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,10 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        # Pull requests and the merge queue run on Linux only; pushes to main, the daily run and runs by hand add macOS.
+        os: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-latest"]') }}
         python: ['3.9', '3.10', '3.11', '3.x']
-        # Pull requests and the merge queue skip macOS on 3.10 and 3.11; pushes to main and the daily run use all eight jobs.
-        exclude: ${{ github.event_name != 'push' && github.event_name != 'schedule' && fromJSON('[{"os":"macos-latest","python":"3.10"},{"os":"macos-latest","python":"3.11"}]') || fromJSON('[]') }}
     runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -90,9 +90,9 @@ jobs:
       - if: matrix.python == '3.11'
         run: python -m pip install git+https://github.com/chalkbadger/wirth@85f75083eabe91e1082557af64118cc9a84cf5da
       - name: Validate the contract against the commit this pull request is merged onto (chalkbadger/wirth#69)
-        if: matrix.python == '3.11' && github.event_name != 'push' && github.event_name != 'schedule'
+        if: matrix.python == '3.11' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         run: wirth validate --base HEAD^1
-      - if: matrix.python == '3.11' && (github.event_name == 'push' || github.event_name == 'schedule')
+      - if: matrix.python == '3.11' && github.event_name != 'pull_request' && github.event_name != 'merge_group'
         run: wirth validate
   cited-tests:
     name: Every cited test ran and passed
@@ -110,9 +110,9 @@ jobs:
           path: reports
           merge-multiple: true
       - run: python -m pip install git+https://github.com/chalkbadger/wirth@85f75083eabe91e1082557af64118cc9a84cf5da
-      - name: One report arrived from each test job, six on pull requests and in the merge queue, eight otherwise
+      - name: One report arrived from each test job, four on pull requests and in the merge queue, eight otherwise
         env:
-          EXPECTED_REPORTS: ${{ github.event_name != 'push' && github.event_name != 'schedule' && 6 || 8 }}
+          EXPECTED_REPORTS: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 4 || 8 }}
         run: test "$(ls reports/junit-*.xml | wc -l)" -eq "$EXPECTED_REPORTS"
       - run: wirth check reports/junit-*.xml
   old-python:
@@ -125,34 +125,17 @@ jobs:
           python-version: '3.8'
       - name: Python 3.8 names the command to run and where to share feedback, and exits 1
         run: python tests/runs_without_a_coding_agent/old_python_check.py
-  old-python-macos:
-    # Preserve the required check name while the recovery job runs both macOS checks.
-    name: old-python (macos-latest)
-    needs: python-recovery
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Require the combined macOS job to pass
-        env:
-          RECOVERY_RESULT: ${{ needs.python-recovery.result }}
-        run: test "$RECOVERY_RESULT" = success
   python-recovery:
     name: Python 3.8 to 3.15 recovery
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Download the source archive for this commit
-        env:
-          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           case "$GITHUB_EVENT_NAME" in
-            pull_request)
-              source_repository="${PR_HEAD_REPOSITORY:?missing pull request head repository}"
-              source_revision="${PR_HEAD_SHA:?missing pull request head SHA}"
-              ;;
-            push|schedule|merge_group)
+            push|schedule|workflow_dispatch)
               source_repository="$GITHUB_REPOSITORY"
               source_revision="$GITHUB_SHA"
               ;;

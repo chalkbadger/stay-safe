@@ -164,6 +164,10 @@ FINDINGS = {
                "replaced an approved pull request's branch with main and closed the pull request. Another reported "
                "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
                "starting a deploy."},
+    "environment_credentials": {
+        "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
+               "commands' environment, without asking. An agent that could read a production database URL dropped "
+               "all 22 production tables with a migration command."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -1369,7 +1373,8 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "inline_bearer_token")),
+     ("destructive_tools", "network_access", "environment_inheritance", "environment_credentials", "automatic_tools",
+      "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
