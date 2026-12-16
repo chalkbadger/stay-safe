@@ -8,7 +8,7 @@ from .claude import (PUSH_COMMAND, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHH
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import PROCESSES, PUSHES, evaluate
+from .rules import PEERS, PROCESSES, PUSHES, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -139,6 +139,8 @@ TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, o
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 WHY = {
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
+    PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
+              "there on to this session in its message.",
     PUSHES.id: "A push publishes commits where others can pull, review or deploy them before you've seen them.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
                                 "run code you didn't want.",
@@ -572,7 +574,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -1163,6 +1165,41 @@ def push_risks(entry, sources, competing_rules):
              "explanation": PUSHES.explanation, "advice": advice}]
 
 
+def peer_risks(entry, sources, entries, scopes, files):
+    if whole_bash_deny(sources, entries):
+        return []
+    for source in sources:
+        inbound = entries.get(f"{source}:crossSessionInbound")
+        if inbound and inbound["observations"][0] != "accept":
+            return []
+        classify = entries.get(f"{source}:autoMode.classifyAllShell")
+        if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
+            return []
+    positions = {}
+    for other in entries.values():
+        notes = other["observations"]
+        if (other["kind"] == "allow rule" and other["source"] in sources and notes[0] == "tool: Bash"
+                and "broad: every command" not in notes and UNCERTAIN_BASH not in notes):
+            positions.setdefault(other["source"], []).append(other["name"].rsplit(".", 1)[1])
+    if not positions:
+        return []
+    named = []
+    for source, numbers in positions.items():
+        rules = "rule" if len(numbers) == 1 else "rules"
+        place = f"`{files[source]}`" if files else "this file"
+        named.append(f"{rules} {series(numbers, ' and ')} of `permissions.allow` in {place}")
+    user = next((source for source in sources if scopes.get(source) == "user"), None)
+    location = (f"`{files[user]}`" if files and user else
+                "your user settings (usually `~/.claude/settings.json`)")
+    advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
+              f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
+              "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
+              "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
+              "native Windows), which delivers messages between your sessions.")
+    return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
+             "explanation": PEERS.explanation, "advice": advice}]
+
+
 def selected_default_risks(entries, gaps, competing_rules):
     risks = []
     for index, gap in enumerate(gaps):
@@ -1172,7 +1209,7 @@ def selected_default_risks(entries, gaps, competing_rules):
             continue
         entry = f"{source}:sandbox.enabled"
         anchor = entry if entry in entries else f"{source}:permissions.defaultMode"
-        pushes = push_risks(anchor, (source,), competing_rules)
+        pushes = push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
         if pushes and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
@@ -1243,6 +1280,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 risks += process_risks(entry["id"], sources, competing_rules)
         if mode != "bypassPermissions":
             risks += push_risks(entry["id"], sources, competing_rules)
+            risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
     return risks
 
 
@@ -1473,6 +1511,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                     "fileSuggestion": "Removing it gives up the custom file suggestions this command supplies.",
                     "statusLine": "Removing it gives up the status display this command supplies."}[name]
             return title, lead, FINDINGS[rule]["how"], f"{advice} {cost}\n\n{check}"
+    elif rule == PEERS.id:
+        change = "*Change it:* Add one of these settings. Keep any existing entries."
+        check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
+                 "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
     elif rule in (PROCESSES.id, PUSHES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
