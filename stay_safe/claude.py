@@ -599,6 +599,8 @@ UNCERTAIN_BASH = "Bash pattern scope unchecked"
 EVERY_TOOL = "every tool on this server"
 ONE_TOOL = "one tool (name withheld)"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
+POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
+UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND)
@@ -894,6 +896,14 @@ class SettingsReader(Reader):
                 self.gap("permissions.allow contains an unsupported WebFetch specifier. Its value was withheld.")
                 return
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})
+        elif found[1] == "PowerShell":
+            self.gap(POWERSHELL_READ)
+            spec = found[2]
+            if uncertain_bash_pattern(spec):
+                self.gap(f"Could not determine the PowerShell pattern's scope in rule {number} of permissions.allow.")
+            scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
+                     ["broad: every command"] if spec in (None, "*") else [])
+            self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})
         elif found[2] is None and (allowed := mcp_rule(found[1])):
             self.mcp_allow(keys, number, allowed)
         else:
