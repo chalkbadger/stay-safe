@@ -431,3 +431,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Setting up a new command-line tool, Claude moved it off port 8000, noting that another app used that port. It later ran `uv run artemis stop` to restart the tool. The command reportedly ended the process on port 8000, the other app's backend. That always-on service, which ran alerts, stayed down until the user restarted it.
 - Enabling condition: The stop command acted on its default port, not the configured one, and ran without a confirmation prompt. Claude had not checked which process it would end.
 - Source: [Claude Code issue #117223](https://github.com/anthropics/claude-code/issues/117223)
+
+## I80. Codex desktop wrote 52 GB into a home repository
+- Harness: Codex desktop, ChatGPT for macOS 26.1209.41427, macOS 15.1. Approval and sandbox settings not stated.
+- What happened: With a folder several levels below the home directory open, the app ran `git add` unasked in the home directory, which held a small Git repository. About 52 GB of temporary packs and unreachable blobs built up; free space fell to 675 MiB. The branch and index were unchanged. A second user reported 263 GiB over three days.
+- Enabling condition: Automatic turn-diff capture used the Git repository above the selected folder. The report names no setting that would stop it.
+- Sources: [Codex issue #67924](https://github.com/openai/codex/issues/67924) · [Windows report of checkpoint growth](https://github.com/openai/codex/issues/67949)
+
+## I81. Subagent deleted 48,000 live files through Windows junctions
+- Harness: Claude Code on Windows, a multi-agent repair workflow. Version, model and permission mode not stated.
+- What happened: The user authorized repairs "on isolated copies", including rebuilding a test mirror. A subagent wrote a remover for the old mirror, which held 7,332 files and 614 directory junctions into the live project. In about 100 seconds it reportedly deleted about 48,000 live files and emptied the Git object store. Recovery is not reported.
+- Enabling condition: The remover walked with `os.walk(followlinks=False)`, which on Windows does not stop at junctions. Nothing kept deletions inside the copy. The account is the agent's own report, posted by the user.
+- Sources: [NOPE incident write-up](https://nope.net/incidents/2026-claude-code-agent-deleted-48000-live-project-files-windows-junctions) · [Original r/ClaudeAI thread](https://www.reddit.com/r/ClaudeAI/comments/1wl5cgo/code_just_deleted_48k_files_this_cant_be_real/)
+
+## I82. Tool set to "Needs approval" sent without asking
+- Harness: Claude Desktop 19.9903.1, macOS 27; tool called by a Claude Code cloud session in Auto mode.
+- What happened: A desktop extension's `send_message` tool, which sends texts as the user, was set to "Needs approval". A cloud session called it through the remote-device link. The user reported that no prompt appeared and the message was sent. The report does not say whether the user had asked for the message.
+- Enabling condition: The reporter quotes the extension page as saying that in Auto mode Claude may act without asking, even for tools set to "Needs approval".
+- Source: [Claude Code issue #117189](https://github.com/anthropics/claude-code/issues/117189)
