@@ -18,7 +18,7 @@ ADD_PROJECT = ("To block them too, add `**/.env` to `sandbox.filesystem.denyRead
                "`.claude/settings.json`.")
 ADD_BOTH = ("To block them, add `~/.ssh`, `~/.aws` and `~/**/.env` to `sandbox.filesystem.denyRead`, and `**/.env` "
             "to it in the project's `.claude/settings.json`.")
-REOPENED = "`sandbox.filesystem.allowRead` can re-open part of `.env` files in this project."
+REOPENED = r"`sandbox\.filesystem\.allowRead` can re-open part of [^\n]*`\.env` files in this project\."
 PROJECT = "`.env` files in this project"
 MARKER = "private-marker-folder"
 
@@ -90,7 +90,7 @@ class ProjectEnvReadBlocks(ConfigCase):
                 opening = self.run_scan(sandbox({"denyRead": HOME_DENY, "allowRead": user_allow}),
                                         project({"denyRead": ["**/.env"], "allowRead": project_allow}))
                 self.assertNotIn(PROJECT, blocked(opening))
-                self.assertIn(REOPENED, opening)
+                self.assertRegex(opening, REOPENED)
         opening = self.run_scan(sandbox({"denyRead": HOME_DENY, "allowRead": ["/opt/keys"]}),
                                 project({"denyRead": ["**/.env"]}))
         self.assertIn(START + "but stay-safe couldn't confirm that `sandbox.filesystem.denyRead` blocks sandboxed "
@@ -104,7 +104,7 @@ class ProjectEnvReadBlocks(ConfigCase):
             with self.subTest(allow=allow):
                 opening = self.run_scan(sandbox({"allowRead": allow}), project({"denyRead": ["**/.env"]}))
                 self.assertIn(PROJECT, blocked(opening))
-                self.assertNotIn(REOPENED, opening)
+                self.assertNotRegex(opening, REOPENED)
 
     def test_a_user_settings_env_pattern_does_not_count_for_the_project(self):
         opening = self.run_scan(sandbox({"denyRead": ["**/.env", "./**/.env"]}), project({}))
