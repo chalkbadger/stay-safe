@@ -6,7 +6,8 @@ from .claude import (LOADER_STATES, WORM_FILES, ENV_SCRUB, SCRUB_KEEPS, PUSH_COM
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
-                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs,
+                     BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, read_instructions
 from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
@@ -756,6 +757,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["explanation"] = PROJECT_BYPASS
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+                reliance = (discovered and not cloud and not project_unread and source_scopes.get(source) == "user"
+                            and project_reliance(by_id, gaps, source_scopes, competing_rules, mcp_json is not None))
+                if reliance:
+                    risk["project_reliance"] = reliance
+                    risk["incidents"] += [i for i in RELIANCE_INCIDENTS if i not in risk["incidents"]]
         elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
               and CREDENTIAL_NOTE not in risk["configured_evidence"]):
             blocked = blocked_allowance(risk)
@@ -1884,6 +1890,58 @@ def bash_allowance_advice(source, entries, gaps, discovered_files, project_unrea
             f"set `sandbox.autoAllowBashIfSandboxed` to `false` in `{location}`.")
 
 
+RELIES = "This project relies on "
+RELIES_ON_PROMPTS = RELIES + "permission prompts, and your user settings turn them off."
+NOTHING_LEFT = "Nothing in your user or project settings blocks or asks about a command."
+RELIES_ON_RULES = (RELIES + "the {} in your user and project settings, and your user settings turn permission "
+                   "prompts off. They are the only rules left there that block or ask about a command. stay-safe "
+                   "didn't check what they cover.")
+ALLOW_UNLIMITED = "The project's allow rules don't limit Claude Code in this mode."
+SERVERS_UNASKED = "The servers in `.mcp.json` can start without asking once you trust the folder."
+RELIANCE_ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "
+                   "`claude --permission-mode default`, or open it in a container.")
+RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
+RELIANCE_HOW = ("Repository settings could run commands on collaborators' machines, and intruders changed Claude Code "
+                "project settings to download a backdoor. A crafted command got past another agent's command "
+                "allowlist. Malware tried to start installed agents with approvals skipped.")
+MODE_INVALID = "permissions.defaultMode is unsupported or invalid; its value was withheld."
+RULES_UNREAD = ("permissions must be a table.", "permissions.deny must be a list of rule strings. Its rules were not evaluated.",
+                "permissions.ask must be a list of rule strings. Its rules were not evaluated.")
+HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evaluated.",
+                "hooks contains an event that is not a list of matcher groups; it was not evaluated.",
+                "hooks contains a matcher group without a list of handlers; it was not evaluated.",
+                "hooks contains a handler that is not a valid hook; it was not evaluated.")
+
+
+def project_reliance(entries, gaps, scopes, competing_rules, mcp_present):
+    project = [source for source, scope in scopes.items() if scope == "project"]
+    if not (project or mcp_present):
+        return None
+    for source in scopes:
+        mine = [gap.partition(": ")[2] for gap in gaps if gap.startswith(f"{source}: ")]
+        if (f"{source}:permissions.disableBypassPermissionsMode" in entries or BYPASS_DISABLE_INVALID in mine
+                or any(gap in RULES_UNREAD + HOOKS_UNREAD for gap in mine)):
+            return None
+        if source in project and (f"{source}:permissions.defaultMode" in entries or MODE_INVALID in mine):
+            return None
+    kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
+    pretool = any(entry["kind"] == "hook" and entry["source"] in scopes
+                  and any(record["event"] == "PreToolUse" for record in entry["facts"]["handlers"])
+                  for entry in entries.values())
+    named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
+                                        ("`PreToolUse` hooks", pretool)) if found]
+    parts = [RELIES_ON_RULES.format(series(named, " and ")) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
+    if any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values()):
+        parts.append(ALLOW_UNLIMITED)
+    user = [source for source, scope in scopes.items() if scope == "user"]
+    skips = any(entries.get(f"{source}:skipDangerousModePermissionPrompt", {}).get("observations") == ["true"]
+                for source in user)
+    if skips and any(entry["source"] == MCP_SOURCE and entry["kind"] == "MCP server"
+                     and not entry["observations"][-1].startswith("rejected") for entry in entries.values()):
+        parts.append(SERVERS_UNASKED)
+    return " ".join([*parts, RELIANCE_ADVICE])
+
+
 def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
     override_check = (" Check .claude/settings.local.json, --settings and managed settings for overrides."
                       if discovered_files else " Check where this snapshot applies in settings precedence.")
@@ -2001,6 +2059,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     if rule == "known_worm_hook":
         return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + READ_WHY)
+    reliance = risk.get("project_reliance")
     if rule == "network_access" and details is not None:
         title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
     lead = f"**{title}**"
@@ -2173,8 +2232,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             why = "Claude Code checks deny rules before allow rules, so this allow rule has no effect while that deny rule stays."
         elif "advice" in risk:
             what = risk["advice"]
-    return (title, f"{lead} {why}", FINDINGS[rule]["how"],
-            "\n\n".join([f"*What to do:* {what}", change, check]))
+    if reliance:
+        why += f" {reliance}"
+    how = FINDINGS[rule]["how"] + (f" {RELIANCE_HOW}" if reliance else "")
+    return (title, f"{lead} {why}", how, "\n\n".join([f"*What to do:* {what}", change, check]))
 
 
 def flag_winner(source, entries):
@@ -2354,7 +2415,10 @@ def setup_line(entry, files, cloud=False, report=None):
     if keys[:2] == ["permissions", "allow"]:
         tool, rest = words[0], words[1:]
         return f"- Allow rule {keys[2]}: `{tool}`" + (f", {', '.join(rest)}" if rest else " (details left out)")
+    if entry["name"] == "permissions.disableBypassPermissionsMode":
+        return "- Bypass mode: turned off by `permissions.disableBypassPermissionsMode`"
     label = {"permissions.defaultMode": "Permission mode", "sandbox.enabled": "Sandbox",
+             "skipDangerousModePermissionPrompt": "Skip the bypass warning (`skipDangerousModePermissionPrompt`)",
              "sandbox.autoAllowBashIfSandboxed": "Auto-allow sandboxed Bash commands",
              "sandbox.allowUnsandboxedCommands": "Retry commands outside the sandbox",
              "sandbox.network.allowUnixSockets": "Unix sockets sandboxed commands can use on macOS",

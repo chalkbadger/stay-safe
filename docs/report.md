@@ -36,6 +36,8 @@ In the JSON report, a Codex finding under `risks` can carry these optional field
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
 
+In a Claude Code report, the bypass finding for your user settings can carry `project_reliance` in JSON: [the statement about a project that relies on permission prompts](../contracts/claims.md#projects_that_rely_on_prompts-when-my-user-settings-run-claude-code-in-bypass-mode-i-see-when-a-project-relies-on-the-permission-prompts-that-mode-turns-off), which Markdown shows after the finding's explanation.
+
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
 can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
 agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't
