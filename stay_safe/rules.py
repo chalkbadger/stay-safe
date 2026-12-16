@@ -36,7 +36,7 @@ PEERS = Rule("auto_mode_peer_messages",
 
 FALLBACK = Rule("sandbox_fallback",
                 "On a machine where the sandbox can't start, such as native Windows, Claude Code runs your commands "
-                "unsandboxed without warning.",
+                "unsandboxed.",
                 ("I11",))
 
 

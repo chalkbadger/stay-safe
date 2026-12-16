@@ -142,8 +142,17 @@ class ClaudeAdviceTests(ConfigCase):
             paths.append(path)
         report = run_home(home, *args)
         self.assertEqual(report.returncode, 2)
-        findings = [item for item in items(section(report.stdout, "Claude Code findings").split("\n\n", 1)[1])
-                    if "`unsandboxed_reads`" not in item and "`sandbox_fallback`" not in item]
+        found = items(section(report.stdout, "Claude Code findings").split("\n\n", 1)[1])
+        fallbacks = [item for item in found if "`sandbox_fallback`" in item]
+        self.assertEqual(len(fallbacks), 4)
+        for number, item in zip((1, 2, 3, 5), fallbacks):
+            path = f"`<settings-{number}>`"
+            steps = [p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
+            self.assertEqual([step.split(":*", 1)[0] for step in steps], ["*What to do", "*Change it", "*Check"])
+            self.assertIn(f"`sandbox` in {path}", steps[1])
+            self.assertIn("`sandbox.failIfUnavailable` to `true`", steps[1])
+            self.assertIn(f"Look for `failIfUnavailable` under `sandbox` in {path}", steps[2])
+        findings = [item for item in found if "`unsandboxed_reads`" not in item and item not in fallbacks]
         self.assertEqual(len(findings), 5)
         self.assertIn("autoAllowBashIfSandboxed", findings[0])
         self.assertIn("without a prompt", findings[0])

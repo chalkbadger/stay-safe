@@ -41,7 +41,7 @@
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-or-open-pull-requests-without-asking-and-which-ask-rules-bring-the-prompt-back). Check whether Claude Code could push or open pull requests without asking\
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
 [23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
-[24](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-without-warning-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
+[24](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
 
 ### Decide what to do next
 
@@ -815,14 +815,14 @@ Tests: [tests/see_what_auto_mode_setup_changed/](../tests/see_what_auto_mode_set
 - A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
 - With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
 
-## [see_when_the_sandbox_may_not_run] When I turn on the Claude Code sandbox, I see that commands run unsandboxed without warning on a machine where it can't start, and which setting makes Claude Code stop instead.
+## [see_when_the_sandbox_may_not_run] When I turn on the Claude Code sandbox, I see that commands run unsandboxed on a machine where it can't start, and which setting makes Claude Code stop instead.
 Issue: https://github.com/chalkbadger/stay-safe/issues/679
 Tests: [tests/see_when_the_sandbox_may_not_run/](../tests/see_when_the_sandbox_may_not_run/)
 
-- When my file turns the sandbox on and `sandbox.failIfUnavailable` isn't `true`, I see in all five output formats that on a machine where the sandbox can't start, such as native Windows, Claude Code runs my commands unsandboxed without warning. Every format except SARIF also suggests setting `sandbox.failIfUnavailable` to `true` where every machine using these settings supports the sandbox; SARIF links the rule's documentation. `test_sandbox_fallback.py::test_the_issue_settings_warn_in_all_five_formats`, `test_sandbox_fallback.py::test_the_finding_shows_in_the_report_from_the_command_line`
+- When my file turns the sandbox on and `sandbox.failIfUnavailable` isn't `true`, I see in all five output formats that on a machine where the sandbox can't start, such as native Windows, Claude Code runs my commands unsandboxed. Every format except SARIF also suggests setting `sandbox.failIfUnavailable` to `true` where every machine using these settings supports the sandbox; SARIF links the rule's documentation. `test_sandbox_fallback.py::test_the_issue_settings_warn_in_all_five_formats`, `test_sandbox_fallback.py::test_the_finding_shows_in_the_report_from_the_command_line`, `test_sandbox_fallback.py::test_the_finding_says_what_to_change_and_where_to_check`
 - I see it whatever permission mode my file selects, and when it selects none. `test_sandbox_fallback.py::test_every_permission_mode_warns`
 - When `sandbox.failIfUnavailable` is `false` or unset, I see it; when it is `true`, I don't. `test_sandbox_fallback.py::test_false_or_unset_warns_and_true_clears_it`
-- When the sandbox is off, or stay-safe can't tell whether it is on or what `failIfUnavailable` is set to, I don't see it, and an invalid `failIfUnavailable` is listed under Not checked. `test_sandbox_fallback.py::test_a_sandbox_that_is_off_or_unclear_gives_no_warning`, `test_sandbox_fallback.py::test_an_invalid_value_is_named_under_not_checked`
+- When the sandbox is off, or stay-safe can't tell whether it is on or what `failIfUnavailable` is set to, I don't see it, and an invalid `failIfUnavailable` is listed under Not checked. `test_sandbox_fallback.py::test_a_sandbox_that_is_off_or_unclear_gives_no_warning`, `test_sandbox_fallback.py::test_an_invalid_value_is_named_under_not_checked`, `test_sandbox_fallback.py::test_discovery_gives_no_warning_when_a_file_that_could_set_the_value_was_not_read`
 - When I select several files, each file gets the warning from its own sandbox settings. `test_sandbox_fallback.py::test_each_selected_file_is_its_own_snapshot`
 - During discovery, the warning follows the values my user and project settings leave in effect together, and names the file that turns the sandbox on. `test_sandbox_fallback.py::test_discovery_combines_user_and_project_settings`
 - My setup lists whether Claude Code stops when the sandbox can't start. `test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start`
