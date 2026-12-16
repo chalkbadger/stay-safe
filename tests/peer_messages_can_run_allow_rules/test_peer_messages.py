@@ -141,7 +141,7 @@ class PeerMessages(ConfigCase):
 
     def test_rule_arguments_and_unrecognized_values_stay_private(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "allow": ["Bash(git push --private-flag:*)"]},
-                                "autoMode": {"classifyAllShell": False, "environment": ["private value"]}})
+                                "autoMode": {"classifyAllShell": False, "futureField": ["private value"]}})
         self.assert_warning(self.peers(report)[0])
         hidden = self.selected({**PUSH, "crossSessionInbound": "private value"})
         for output in ("markdown", "plain", "html", "json", "sarif"):
