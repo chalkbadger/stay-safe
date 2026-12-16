@@ -55,6 +55,7 @@
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `permissions`
 - Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals) (GitHub Copilot edited its own approval settings), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) (intruders edited Claude Code project settings)
+- Citations support: the Not checked item that a permission profile's read limits may not hold on the elevated Windows sandbox (`[windows] sandbox = "elevated"`, or the older `[features] elevated_windows_sandbox = true` when `[windows] sandbox` is unset) rests on [openai/codex#61669](https://github.com/openai/codex/issues/61669) (reported, not verified), with [our reply there](https://github.com/openai/codex/issues/61669#issuecomment-7776971549). It is a Not checked item, not a finding of this rule. See the `permissions` row for that sandbox in the [Codex meanings](../harnesses/codex.md).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unrestricted_filesystem+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unrestricted_filesystem)
 
