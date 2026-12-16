@@ -18,6 +18,9 @@ NOTES = {
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
     'saved_approval': {'rules': [], 'incidents': [], 'external': [('/chalkbadger/stay-safe/issues/690', '')]},
+    'configured_program': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/116910', ''),
+        ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561')]},
 }
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
 FIELDS = ('- Settings:', '- Incidents:', '- Citations support:', '- Challenges:', '- [Challenge this rule](')
