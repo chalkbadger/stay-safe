@@ -44,6 +44,14 @@
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
 
+## sandbox_fallback
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.failIfUnavailable`
+- Incidents: [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run)
+- Citations support: prompted by [anthropics/claude-code#117158](https://github.com/anthropics/claude-code/issues/117158) (reported, not verified), where `sandbox.failIfUnavailable: true` in managed settings stops Claude Code on native Windows, so shared settings can't require the sandbox everywhere, and [anthropics/claude-code#117221](https://github.com/anthropics/claude-code/issues/117221) (reported, not verified), where an approved cleanup on native Windows 11, which the sandbox doesn't cover, deleted files through folder links. [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) shows sandbox startup failing and the agent asking to run outside the sandbox.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_fallback+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_fallback)
+
 ## unrestricted_filesystem
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `permissions`

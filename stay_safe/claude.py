@@ -10,7 +10,7 @@ from .codex_rules import PROGRAMS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable"}
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
                "timeZone", "prefersReducedMotion", "showTurnDuration", "terminalProgressBarEnabled",
@@ -1088,10 +1088,11 @@ class SettingsReader(Reader):
         if enabled is not None and ("enabled" in value or self.scope != "project"):
             label = str(enabled).lower() if "enabled" in value else "false (default)"
             self.add(["sandbox", "enabled"], "setting", [label])
-        if "allowUnsandboxedCommands" in value:
-            retry = self.boolean(value, "allowUnsandboxedCommands", None, "sandbox.allowUnsandboxedCommands")
-            if retry is not None:
-                self.add(["sandbox", "allowUnsandboxedCommands"], "setting", [str(retry).lower()])
+        for key in ("allowUnsandboxedCommands", "failIfUnavailable"):
+            if key in value:
+                setting = self.boolean(value, key, None, f"sandbox.{key}")
+                if setting is not None:
+                    self.add(["sandbox", key], "setting", [str(setting).lower()])
         key = "autoAllowBashIfSandboxed"
         if key in value:
             auto = self.boolean(value, key, None, f"sandbox.{key}")

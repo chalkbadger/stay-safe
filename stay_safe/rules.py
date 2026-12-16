@@ -34,6 +34,12 @@ PEERS = Rule("auto_mode_peer_messages",
              ("I14",))
 
 
+FALLBACK = Rule("sandbox_fallback",
+                "On a machine where the sandbox can't start, such as native Windows, Claude Code runs your commands "
+                "unsandboxed without warning.",
+                ("I11",))
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -47,6 +53,7 @@ RULES = (
     PROCESSES,
     PUSHES,
     PEERS,
+    FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "

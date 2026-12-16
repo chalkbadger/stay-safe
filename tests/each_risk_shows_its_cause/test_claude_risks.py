@@ -69,7 +69,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             with self.subTest(key=key):
                 rules = ["Bash(git status)", "WebFetch"]
                 path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, key: rules},
-                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False}}))
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "failIfUnavailable": True}}))
                 args = ("--agent", "claude", "--config", str(path))
                 data = self.run_cli(*args, "--format", "json")
                 self.assertEqual(data.returncode, 2)
