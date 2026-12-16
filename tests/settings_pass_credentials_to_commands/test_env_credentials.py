@@ -49,6 +49,8 @@ class EnvCredentials(ConfigCase):
                         if output != "sarif":
                             self.assertIn("I36", text)
                             self.assertIn("I23", text)
+                self.assertIn("*Check:* Look at the names under `env` in `<settings-1>`. Other settings files",
+                              render(report, "markdown"))
 
     def test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private(self):
         report = self.scan({"DISABLE_AUTO_COMPACT": "1"})
@@ -86,6 +88,7 @@ class EnvCredentials(ConfigCase):
         off = self.found(self.scan({**SECRETS, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "0"}))[0]
         self.assertNotIn("is on", off["explanation"] + " " + off["advice"])
         self.assertNotIn("proxy settings", off["explanation"])
+        self.assertNotIn("ANTHROPIC_API_KEY", risk["explanation"])
 
     def test_my_story_moving_the_key_out_clears_the_warning(self):
         home = agent_home(self.root, claude=json.dumps({**QUIET, "env": {"ANTHROPIC_API_KEY": "sk-story"}}))
@@ -96,3 +99,28 @@ class EnvCredentials(ConfigCase):
         (home / ".claude" / "settings.json").write_text(json.dumps({**QUIET, "env": {}}), encoding="utf-8")
         after = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertEqual((after.returncode, json.loads(after.stdout)["risks"]), (0, []))
+
+    def test_github_tokens_reach_commands_with_the_scrub_on_or_off(self):
+        off, = self.found(self.scan({"GH_TOKEN": "ghp_x"}))
+        self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", off["advice"])
+        self.assertIn("remove it from `env`", off["advice"])
+        self.assertNotIn("each", off["advice"])
+        for words in ("pays", "database"):
+            self.assertNotIn(words, render(self.scan({"GH_TOKEN": "ghp_x"}), "markdown"))
+        on, = self.found(self.scan({"GH_TOKEN": "ghp_x", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
+        self.assertIn("every command claude runs", on["explanation"].lower())
+        self.assertNotIn("unless", on["explanation"])
+        self.assertIn("leaves `GH_TOKEN` in place, so commands still get it", on["advice"])
+        mixed, = self.found(self.scan({"GITHUB_TOKEN": "a", "OPENAI_API_KEY": "b"}))
+        self.assertIn("`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `1`", mixed["advice"])
+        self.assertIn("leaves `GITHUB_TOKEN` in place", mixed["advice"])
+
+    def test_with_the_scrub_on_anthropic_api_key_is_left_out(self):
+        alone = self.scan({"ANTHROPIC_API_KEY": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
+        self.assertEqual(self.found(alone), [])
+        self.assertFalse(self.env_unchecked(alone))
+        risk, = self.found(self.scan({"ANTHROPIC_API_KEY": "a", "OPENAI_API_KEY": "b",
+                                      "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
+        self.assertNotIn("ANTHROPIC_API_KEY", risk["explanation"] + risk["advice"])
+        self.assertIn("`OPENAI_API_KEY`", risk["explanation"])
+        self.assertIn("removes `OPENAI_API_KEY` only when it recognizes it", risk["advice"])

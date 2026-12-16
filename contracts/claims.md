@@ -805,6 +805,8 @@ Tests: [tests/settings_pass_credentials_to_commands/](../tests/settings_pass_cre
 - When `env` sets only `DISABLE_AUTO_COMPACT`, I see no finding and `env` stays under Not checked. A name stay-safe doesn't recognize keeps `env` under Not checked beside the finding, and appears in no format. `test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private`
 - When every name in `env` is one stay-safe recognizes, I see the finding and `env` no longer appears under Not checked. `test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked`
 - When the same `env` sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `"1"`, the finding says the scrub is on, that it removes credentials it recognizes by name or value, and that it leaves GitHub tokens and proxy settings in place. `test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves`
+- `GH_TOKEN` and `GITHUB_TOKEN` reach commands whether the scrub is on or off: the finding says so, and offers the scrub only when `env` also holds a name it can remove. `test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off`
+- With the scrub on, the finding leaves out `ANTHROPIC_API_KEY`, which Claude Code's docs list as removed, and I see no finding when it is the only match; `OPENAI_API_KEY` and `DATABASE_URL` stay, removed only when the scrub recognizes them. `test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_left_out`
 - When I move the key out of `env` and scan again, the warning is gone. `test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
