@@ -53,6 +53,12 @@ SOCKETS = Rule("sandbox_docker_socket",
                ("I16",))
 
 
+INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
+                         "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
+                         "Claude Code treats instructions as context, not enforced rules.",
+                         ("I67",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -65,6 +71,12 @@ HOSTS = Rule("auto_mode_sandbox_hosts",
              ("I70",))
 
 
+FALLBACK = Rule("sandbox_fallback",
+                "On a machine where the sandbox can't start, such as native Windows, Claude Code runs your commands "
+                "unsandboxed.",
+                ("I11",))
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -75,10 +87,12 @@ RULES = (
     READS,
     PROCESSES,
     PUSHES,
+    INSTRUCTED_PUSHES,
     PEERS,
     HOSTS,
     CREDENTIALS,
     SOCKETS,
+    FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "

@@ -8,7 +8,9 @@ from .claude import (LOADER_STATES, WORM_FILES, ENV_SCRUB, SCRUB_KEEPS, PUSH_COM
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import CREDENTIALS, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
+from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, read_instructions
+from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
+                    evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -53,6 +55,8 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
 LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 SCOPE = [
     "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
+    "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
+    "`.claude/AGENTS.md` only for an instruction not to push, and no instruction files above it. "
     "It does not read account files or extension folders, or `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config.",
@@ -150,7 +154,11 @@ HEADLINES = {
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
          "whose trust extends to this folder, without asking you to trust this folder.")
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
+INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
+                   "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
+                   "applies when Claude Code loads this file.")
 WHY = {
+    INSTRUCTED_PUSHES.id: INSTRUCTION_WHY,
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
@@ -160,6 +168,8 @@ WHY = {
                     "its output.",
     SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses: access to the Docker "
                 "socket effectively grants access to the host system.",
+    FALLBACK.id: "The sandbox's limits on which files and addresses commands can reach don't apply there, so a "
+                 "mistaken or injected command can reach whatever your account can.",
     PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
                "you've seen them.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
@@ -619,7 +629,7 @@ def auto_continue(entries, scopes, sources_read, project_unread, gaps):
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
-            plugin_home=None, mcp_json=None, hosted=False):
+            plugin_home=None, mcp_json=None, hosted=False, instructions_folder=None):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -665,9 +675,23 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         servers, missing, mcp_read = read_mcp_json(mcp_json, settings, discovered_files, source_scopes)
         entries.extend(servers)
         gaps.extend(missing)
+    instruction_files = {}
+    if instructions_folder is not None:
+        read, missing = read_instructions(instructions_folder)
+        gaps.extend(missing)
+        for position, (name, kind) in enumerate(read, 1):
+            source = INSTRUCTION_SOURCE.format(position)
+            instruction_files[source] = name
+            entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
+                            "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
+                            "facts": {"push_instruction": kind}})
+    names = [f"`{name}`" for name in instruction_files.values()]
+    read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
+                 ] if names else []
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    risks += instruction_risks(instruction_files, by_id, competing_rules)
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
@@ -681,6 +705,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     risks += socket_risks(by_id, gaps, discovered_files, sources_read)
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
+    risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -688,7 +713,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id, SOCKETS.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
+                            SOCKETS.id, FALLBACK.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -771,23 +797,28 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
+    sandbox_reads = sandbox_read_blocks(discovered_files, by_id, gaps, sources_read)
     if mcp_json is not None:
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
             sources_read.append(MCP_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
+    if discovered_files is not None:
+        discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE),
+            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE) + read_note,
             "_sandbox_off": sandbox_off,
+            "_sandbox_reads": sandbox_reads,
             "_cloud": cloud,
             "_hosted": cloud or hosted,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
-            "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
+            "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries
+                        if entry["kind"] != "sandbox reads"],
             "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice")
@@ -837,11 +868,20 @@ def skip_clause(observed):
 
 TESTED_NAMES = {"command": "command hook", "http": "HTTP hook"}
 PRETOOL_DECISION = "block or change a matching tool call, or approve it without asking you."
+CONTEXT_EVENTS = ("UserPromptSubmit", "UserPromptExpansion", "SessionStart", "PostModelSwitch")
+CONTEXT_OUTPUT = ("When {} exits with code 0, what it prints as plain text is added to Claude's context, so it can "
+                  "tell Claude to install or run something. Claude may follow it without asking you, depending on "
+                  "your permission settings.")
 PRETOOL_PERMISSION = f"can {PRETOOL_DECISION}"
 CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this position {PRETOOL_PERMISSION}"),
           "PermissionRequest": ("can run when Claude Code asks for your permission",
                                 "A hook in this position can grant the permission without asking you and change the "
                                 "call.")}
+
+
+def adds_context(record):
+    return (runs(record) and record["kind"] == "command" and record["event"] in CONTEXT_EVENTS
+            and not record["background"] and not record["invalid"] and not record.get("startup_command"))
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -1094,6 +1134,9 @@ def hook_headline(rule, facts, cloud):
             lead += f" {subject(record)} can also approve tool calls without asking you and change what they do."
         if effect(record, False):
             lead += f" {subject(record)} {effect(record, False)}."
+        if adds_context(record):
+            who = "this hook" if len(running) == 1 else "the" + subject(record)[3:]
+            lead += " " + CONTEXT_OUTPUT.format(who)
         if record["event"] == "PreSkillShellCommand" and runs(record):
             lead += f" {subject(record)} needs Claude Code v2.1.332 or later."
         if record["invalid"]:
@@ -1316,6 +1359,125 @@ def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
             if sandbox_setting("enabled", [source], entries, gaps)[0] == "false"]
 
 
+READ_KINDS = (("ssh", "`~/.ssh`", "~/.ssh"), ("aws", "`~/.aws`", "~/.aws"),
+              ("env", "`.env` files in your home folder", "~/**/.env"))
+OUTSIDE_READS = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
+                 "a user reported that on macOS it didn't stop a sandboxed program from reading outside the project.")
+
+
+def sandbox_read_blocks(discovered_files, entries, gaps, sources_read):
+    if discovered_files:
+        if any(source not in sources_read for source in discovered_files) or any(gap in LOCAL_GAPS for gap in gaps):
+            return []
+        groups = [("These settings turn", list(discovered_files))]
+    else:
+        groups = [(f"`{source}` turns", [source]) for source in sources_read]
+    sentences = []
+    for subject, sources in groups:
+        if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+            continue
+        facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
+                 if f"{source}:sandbox_reads" in entries]
+        sentences.append(read_block_sentence(subject, facts))
+    return sentences
+
+
+def read_depth(path):
+    return 0 if path == "/" else 1 if path == "~" else 2
+
+
+def deny_covers(path, kind):
+    return path in ("/", "~") or path == {"ssh": "~/.ssh", "aws": "~/.aws", "env": "~/**/.env"}[kind]
+
+
+def reopens(allow, deny, kind):
+    if allow in ("/", "~"):
+        return read_depth(allow) >= read_depth(deny)
+    if kind == "env":
+        return True
+    wild = min((allow.find(char) for char in "*?[" if char in allow), default=-1)
+    folder = allow if wild < 0 else allow[:wild].rpartition("/")[0]
+    location = f"~/.{kind}"
+    return folder in ("", "~") or folder == location or folder.startswith(location + "/")
+
+
+def them(items):
+    return "it" if len(items) == 1 else "them"
+
+
+def read_kind(kind, denies, placed, unplaced):
+    covering = [(deny, slash) for deny, slash in denies if deny_covers(deny, kind)]
+    if not covering:
+        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False
+    kept = [slash for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
+    if not kept:
+        return "reopened", False
+    if unplaced:
+        return "allow", False
+    return "blocked", all(kept)
+
+
+def read_block_sentence(subject, facts):
+    denies = [deny for fact in facts for deny in fact["deny"]]
+    allows = [path for fact in facts for path in fact["allow"]]
+    placed = [path for path in allows if not path.startswith("?")]
+    unplaced = list(dict.fromkeys(path[1:] for path in allows if path.startswith("?")))
+    disabled = [fact["disabled"] for fact in facts if fact["disabled"] is not False and not fact["project"]]
+    names = [label for _, label, _ in READ_KINDS]
+    start = f"{subject} the Bash sandbox on, "
+    if disabled:
+        if True in disabled:
+            text = (start + "but `sandbox.filesystem.disabled` turns off its read blocks, so sandboxed commands can "
+                    f"read {series(names, ' and ')}.")
+        else:
+            text = (start + "but `sandbox.filesystem.disabled` isn't `false`, so stay-safe counts none of "
+                    f"{series(names, ' and ')} as blocked for sandboxed commands.")
+    else:
+        status = {kind: read_kind(kind, denies, placed, unplaced) for kind, _, _ in READ_KINDS}
+        pick = lambda *wanted: [label for kind, label, _ in READ_KINDS if status[kind][0] in wanted]
+        blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "bare")
+        reopened = pick("reopened")
+        missing = [entry for kind, _, entry in READ_KINDS if status[kind][0] == "missing"]
+        if blocked and not open_kinds:
+            text = (start + "and `sandbox.filesystem.denyRead` blocks sandboxed commands from reading "
+                    f"{series(blocked, ' and ')}.")
+        elif blocked:
+            text = (start + "and `sandbox.filesystem.denyRead` blocks sandboxed commands from reading "
+                    f"{series(blocked, ' and ')}, but not {series(open_kinds, ' or ')}.")
+        elif open_kinds:
+            text = (start + "but `sandbox.filesystem.denyRead` doesn't block sandboxed commands from reading "
+                    f"{series(open_kinds, ' or ')}.")
+        else:
+            text = (start + "but stay-safe couldn't confirm that `sandbox.filesystem.denyRead` blocks sandboxed "
+                    f"commands from reading {series(unsure, ' or ')}.")
+        if unsure and (blocked or open_kinds):
+            text += f" stay-safe couldn't confirm that it blocks {series(unsure, ' or ')}."
+        if pick("allow"):
+            text += (f" `sandbox.filesystem.allowRead` has {series(unplaced, ' and ')}, which stay-safe can't place, "
+                     f"so it may re-open {them(pick('allow'))}.")
+        if pick("bare"):
+            text += " A `denyRead` entry of `~` alone has no documented meaning. Write `~/` for your home folder."
+        if reopened:
+            text += f" `sandbox.filesystem.allowRead` can re-open part of {series(reopened, ' and ')}."
+            text += f" Check its entries for paths inside {them(reopened)}."
+        if missing:
+            add = series([f"`{entry}`" for entry in missing], " and ")
+            text += f" To block them{' too' if len(missing) < len(READ_KINDS) else ''}, add {add} to `sandbox.filesystem.denyRead`."
+        slashed = [label for kind, label, _ in READ_KINDS if status[kind] == ("blocked", True)]
+        if slashed:
+            text += (" `denyRead` entries ending in `/` block reads only from Claude Code v2.1.224, so on earlier "
+                     f"versions sandboxed commands can still read {series(slashed, ' and ')}.")
+        unchecked = [name for key, name in (("read_deny", "`Read` deny rules"), ("credentials", "`sandbox.credentials`"))
+                     if any(fact[key] for fact in facts)]
+        if (open_kinds or unsure) and unchecked:
+            text += f" stay-safe didn't check whether your {series(unchecked, ' or ')} block them too."
+    if any(fact["project"] and fact["disabled"] is not False for fact in facts):
+        text += " `sandbox.filesystem.disabled` has no effect in project settings, so stay-safe ignored it there."
+    if any(fact["block_reads"] for fact in facts):
+        text += " " + OUTSIDE_READS
+    return text
+
+
 def unsandboxed(sources, entries, gaps):
     enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
     retries = [sandbox_setting("allowUnsandboxedCommands", (source,), entries, gaps)[0] for source in sources]
@@ -1402,6 +1564,29 @@ def push_risks(entry, sources, competing_rules):
               f"written, so {limits} won't trigger the prompt.")
     return [{"rule": PUSHES.id, "entry": entry, "incidents": list(PUSHES.incidents),
              "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
+
+
+NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
+
+
+def instruction_risks(files, entries, competing_rules):
+    covered = set()
+    for rules in competing_rules.values():
+        covered.update(rules[2])
+    if PUSH_COMMAND in covered:
+        return []
+    risks = []
+    for source, name in files.items():
+        kind = entries[f"{source}:push"]["facts"]["push_instruction"]
+        if kind:
+            advice = (f"Add `Bash({PUSH_COMMAND} *)` to `permissions.ask` so Claude Code asks before each push, "
+                      f"including a force push, in every permission mode. Bash rules match the command as written, "
+                      f"so {PUSH_LIMIT} won't trigger the prompt.")
+            risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
+                          "incidents": list(INSTRUCTED_PUSHES.incidents),
+                          "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
+                          "advice": advice})
+    return risks
 
 
 def host_risks(entry, sources, entries, gaps, scopes, files):
@@ -1502,6 +1687,33 @@ def env_messages(facts):
                    "or by the shape of their value from Bash commands, hooks and stdio MCP servers")
         advice += f"; it leaves {listed(kept)} in place." if kept else "."
     return title, advice
+
+
+FALLBACK_ADVICE = ("Where every machine using these settings supports the sandbox, set `sandbox.failIfUnavailable` "
+                   "to `true` so Claude Code stops at startup when the sandbox can't start. Claude Code's sandbox "
+                   "runs on macOS, Linux and WSL2. On native Windows, `true` stops Claude Code from starting, so don't "
+                   "count on the sandbox on those machines.")
+
+
+def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread, paths):
+    if discovered_files:
+        user = next(iter(discovered_files))
+        fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
+        if project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
+                source not in sources_read and not (fresh and source == user) for source in discovered_files):
+            return []
+        snapshots = [list(discovered_files)]
+    else:
+        snapshots = [[f"settings-{index}"] for index in range(1, len(paths) + 1)]
+    risks = []
+    for sources in snapshots:
+        enabled, source = sandbox_setting("enabled", sources, entries, gaps)
+        stops, _ = sandbox_setting("failIfUnavailable", sources, entries, gaps)
+        if enabled == "true" and stops in ("unset", "false"):
+            risks.append({"rule": FALLBACK.id, "entry": f"{source}:sandbox.enabled",
+                          "incidents": list(FALLBACK.incidents), "explanation": FALLBACK.explanation,
+                          "advice": FALLBACK_ADVICE})
+    return risks
 
 
 def selected_default_risks(entries, gaps, competing_rules):
@@ -1825,6 +2037,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
+    elif rule == INSTRUCTED_PUSHES.id:
+        change = ("*Change it:* Add the rule to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
+                  "this project, or in your user settings to cover every project. Keep any existing entries.")
+        check = ("*Check:* Review `permissions.ask` and `permissions.deny` in your settings files, then scan again. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can also hold rules stay-safe "
+                 "doesn't read.")
     elif rule == HOSTS.id:
         change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
         check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
@@ -1837,6 +2055,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = f"*Change it:* Edit `sandbox.network` in {path}. Keep any other entries."
         check = (f"*Check:* Look at `allowUnixSockets` and `allowAllUnixSockets` under `sandbox.network` in {path}, "
                  "then scan again. Other settings files, `--settings` and managed settings can add sockets too.")
+    elif rule == FALLBACK.id:
+        change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set "
+                  "`sandbox.failIfUnavailable` to `true`; show only what you change.\"")
+        check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
     elif rule in (PROCESSES.id, PUSHES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
@@ -1893,6 +2116,9 @@ def flag_winner(source, entries):
     return None
 
 
+INSTRUCTION_GAP = re.compile(re.escape(INSTRUCTION_UNREAD).replace(r"\{\}", "(.+)"))
+
+
 PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
     PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD,
     PLUGIN_MANIFEST_MCP, PLUGIN_MCP_UNREAD, PLUGIN_MANIFEST_MONITORS, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD,
@@ -1944,6 +2170,11 @@ def gap(text, files, entries, gaps):
                      "Check that Claude Code is installed. To check a settings file, replace `./settings.json` "
                      "with your file's path in this command:\n\n```sh\n"
                      "python3 -m stay_safe --agent claude --config ./settings.json\n```")
+    unread = INSTRUCTION_GAP.fullmatch(message)
+    if unread:
+        lead_step = (f"**Not checked: `{unread[1]}`.** It should be a regular UTF-8 file of at most 1 MiB, opened "
+                     "without a symbolic link, so stay-safe didn't read it or check it for an instruction not to push.",
+                     "Read this instruction file yourself.")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()
@@ -2012,6 +2243,8 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- Permission mode: `{mode}`. {explanation}"
     if entry["kind"] == "MCP file":
         return f"- {entry['observations'][0]}"
+    if entry["kind"] == "instruction file":
+        return f"- Push instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]
         name = first.removeprefix("monitor ")
@@ -2057,6 +2290,7 @@ def setup_line(entry, files, cloud=False, report=None):
              "sandbox.allowUnsandboxedCommands": "Retry commands outside the sandbox",
              "sandbox.network.allowUnixSockets": "Unix sockets sandboxed commands can use on macOS",
              "sandbox.network.allowAllUnixSockets": "Every Unix socket open to sandboxed commands",
+             "sandbox.failIfUnavailable": "Stop when the sandbox can't start",
              "settings": "Settings file"}.get(entry["name"], f"`{entry['name']}`")
     return f"- {label}: {', '.join(words)}"
 
@@ -2071,6 +2305,8 @@ def markdown(report, files=None):
     for subject in report.get("_sandbox_off", []):
         lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
                   "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
+    for sentence in report.get("_sandbox_reads", []):
+        lines += [sentence, ""]
     if sources:
         names = series([f"`{files.get(s) or s}`" for s in sources], " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
@@ -2097,7 +2333,8 @@ def markdown(report, files=None):
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead,
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).", step,
-            f"*Rule {rule} · setting `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+            f"*Rule {rule} · {'instruction file' if source.startswith(INSTRUCTION_SOURCE.format('')) else 'setting'} "
+            f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
@@ -2139,7 +2376,8 @@ def markdown(report, files=None):
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
-        kind = "Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE else "Settings"
+        kind = ("Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE
+                else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format("")) else "Settings")
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]

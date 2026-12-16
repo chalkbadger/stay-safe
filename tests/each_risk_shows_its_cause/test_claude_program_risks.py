@@ -6,6 +6,9 @@ from tests.support import closing_line, agent_home, run_home
 USER = {"permissions": {"defaultMode": "default"}}
 START = ("This file's `hooks` setting runs a command hook on your computer: on `SessionStart` (matcher group 1, "
          "hook 1).")
+OUTPUT = (" When this hook exits with code 0, what it prints as plain text is added to Claude's context, so it can tell "
+          "Claude to install or run something. Claude may follow it without asking you, depending on your permission "
+          "settings.")
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
          "whose trust extends to this folder, without asking you to trust this folder.")
 INVALID = "settings-2: hooks contains a handler that is not a valid hook; it was not evaluated."
@@ -44,7 +47,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-2:hooks", "configured_program")], []))
-        self.assertEqual(report["risks"][0]["explanation"], START + TRUST.format("it"))
+        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT + TRUST.format("it"))
         self.assertEqual(report["risks"][0]["incidents"], ["I13", "I14", "I19", "I33"])
 
         markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
@@ -60,7 +63,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-1:hooks", "configured_program")], []))
-        self.assertEqual(report["risks"][0]["explanation"], START)
+        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT)
         markdown = run_home(home, cwd=folder).stdout
         self.assertIn("*Change it:* in `~/.claude/settings.json`, remove hook 1 of matcher group 1 under "
                       "`hooks.SessionStart`", markdown)
@@ -104,7 +107,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-1:hooks", "configured_program")], []))
-        self.assertEqual(report["risks"][0]["explanation"], START)
+        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT)
         self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", LINE]})
         self.assertEqual(self.catalog(report, "disableAllHooks"),
                          {"settings-1": ["true", "overridden by settings-2"], "settings-2": ["false"]})
@@ -376,7 +379,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(self.catalog(report, "hooks"),
                                  {"settings-2": ["command withheld", LINE, skipped, "project settings"]})
                 self.assertEqual(report["risks"][0]["explanation"],
-                                 START + " The `SessionStart` hook at matcher group 1, hook 2 has an `if` rule on an "
+                                 START + OUTPUT + " The `SessionStart` hook at matcher group 1, hook 2 has an `if` rule on an "
                                  "event without tool calls, so it never runs." + TRUST.format("it"))
                 self.assertIn("**Settings file `.claude/settings.json` (`settings-2`)**\n- `hooks`: command withheld, "
                               f"{LINE}, {skipped}, project settings\n", markdown.stdout)

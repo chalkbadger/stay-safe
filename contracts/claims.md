@@ -47,6 +47,10 @@
 [27](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking\
 [28](#sandbox_opens_docker_socket-i-see-when-my-sandbox-settings-let-sandboxed-commands-reach-the-docker-socket-and-which-setting-to-change). Check whether sandboxed commands can reach the Docker socket\
 [29](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
+[30](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
+[31](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
+[32](#push_instructions_need_a_rule-when-my-projects-instruction-files-tell-claude-not-to-push-i-see-that-stay-safe-found-no-setting-that-enforces-it-and-which-ask-rule-would). Check whether a push instruction is enforced
+[33](#see_which_credentials_the_sandbox_blocks-when-the-claude-code-sandbox-is-on-i-see-whether-it-keeps-commands-from-reading-ssh-aws-and-env-files-in-my-home-folder-without-the-report-showing-my-paths). See which credential locations the Claude Code sandbox blocks
 
 ### Decide what to do next
 
@@ -903,6 +907,65 @@ Tests: [tests/spot_known_worm_hooks/](../tests/spot_known_worm_hooks/)
 - When `disableAllHooks` turns the hook off, the warning says so and doesn't say Claude Code runs it. `test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running`
 - When I select the settings file with `--config`, I keep the program finding, see under Not checked that stay-safe couldn't check `.claude/setup.mjs`, and the scan exits with status 2. `test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked`
 - The check starts no process and opens no network connection. `test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection`
+
+## [see_when_the_sandbox_may_not_run] When I turn on the Claude Code sandbox, I see that commands run unsandboxed on a machine where it can't start, and which setting makes Claude Code stop instead.
+Issue: https://github.com/chalkbadger/stay-safe/issues/679
+Tests: [tests/see_when_the_sandbox_may_not_run/](../tests/see_when_the_sandbox_may_not_run/)
+
+- When my file turns the sandbox on and `sandbox.failIfUnavailable` isn't `true`, I see in all five output formats that on a machine where the sandbox can't start, such as native Windows, Claude Code runs my commands unsandboxed. Every format except SARIF also suggests setting `sandbox.failIfUnavailable` to `true` where every machine using these settings supports the sandbox; SARIF links the rule's documentation. `test_sandbox_fallback.py::test_the_issue_settings_warn_in_all_five_formats`, `test_sandbox_fallback.py::test_the_finding_shows_in_the_report_from_the_command_line`, `test_sandbox_fallback.py::test_the_finding_says_what_to_change_and_where_to_check`
+- I see it whatever permission mode my file selects, and when it selects none. `test_sandbox_fallback.py::test_every_permission_mode_warns`
+- When `sandbox.failIfUnavailable` is `false` or unset, I see it; when it is `true`, I don't. `test_sandbox_fallback.py::test_false_or_unset_warns_and_true_clears_it`
+- When the sandbox is off, or stay-safe can't tell whether it is on or what `failIfUnavailable` is set to, I don't see it, and an invalid `failIfUnavailable` is listed under Not checked. `test_sandbox_fallback.py::test_a_sandbox_that_is_off_or_unclear_gives_no_warning`, `test_sandbox_fallback.py::test_an_invalid_value_is_named_under_not_checked`, `test_sandbox_fallback.py::test_discovery_gives_no_warning_when_a_file_that_could_set_the_value_was_not_read`
+- When I select several files, each file gets the warning from its own sandbox settings. `test_sandbox_fallback.py::test_each_selected_file_is_its_own_snapshot`
+- During discovery, the warning follows the values my user and project settings leave in effect together, and names the file that turns the sandbox on. `test_sandbox_fallback.py::test_discovery_combines_user_and_project_settings`
+- My setup lists whether Claude Code stops when the sandbox can't start. `test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start`
+- I can follow the rule back to the reports that prompted it: the rule's entry and the `sandbox.failIfUnavailable` meanings row cite `anthropics/claude-code#117158` and `#117221` and incident I11. `test_sandbox_fallback.py::test_the_rule_cites_the_reports_that_prompted_it`
+
+## [see_when_hook_output_reaches_claude] When Claude Code adds a command hook's output to Claude's context, I see that the hook can tell Claude to install or run something.
+Issue: https://github.com/chalkbadger/stay-safe/issues/625
+Tests: [tests/see_when_hook_output_reaches_claude/](../tests/see_when_hook_output_reaches_claude/)
+
+- When my settings file or a plugin's cached hooks file has a command hook on `UserPromptSubmit`, `UserPromptExpansion`, `SessionStart` or `PostModelSwitch`, its finding says that when the hook exits with code 0, what it prints as plain text is added to Claude's context, so it can tell Claude to install or run something, and Claude may follow it without asking me, depending on my permission settings. `test_hook_output.py::test_a_command_hook_whose_plain_output_claude_reads_gets_the_sentence_in_settings_and_plugins`
+- When one file has a `SessionStart` hook, a `UserPromptSubmit` hook and a `PreToolUse` hook, I see that sentence twice, each naming its hook's event, matcher group and position. `test_hook_output.py::test_each_of_several_such_hooks_is_named_in_its_sentence`
+- When a command hook is on `PreToolUse`, `PostToolUse`, `Stop`, `Notification` or `PreCompact`, runs in the background on `SessionStart`, has an invalid `timeout` on `SessionStart`, or has an `if` rule on `SessionStart` so it never runs, or when an HTTP hook is on `UserPromptSubmit`, no hook finding has that sentence. `test_hook_output.py::test_a_hook_whose_plain_output_claude_doesnt_add_gets_no_sentence`
+- When my project's `SessionStart` hook is plain `true` or `pwd`, which the report already describes, its finding leaves that sentence out. `test_hook_output.py::test_a_project_startup_hook_that_stay_safe_reads_as_true_or_pwd_gets_no_sentence`
+- When a `SessionStart` hook would print an install command with a web address, I see the sentence in the terminal report, Markdown, JSON and SARIF, and none of them shows the command, the address or the program's name. `test_hook_output.py::test_every_format_shows_the_sentence_and_withholds_the_command_and_address`
+
+## [push_instructions_need_a_rule] When my project's instruction files tell Claude not to push, I see that stay-safe found no setting that enforces it and which ask rule would.
+Issue: https://github.com/chalkbadger/stay-safe/issues/622
+Tests: [tests/push_instructions_need_a_rule/](../tests/push_instructions_need_a_rule/)
+
+- When my `AGENTS.md` says not to force-push and no ask or deny rule covers `git push`, I see in all five output formats a finding that names the file and the kind of instruction and says stay-safe found no setting that enforces it; every format except SARIF also shows the `Bash(git push *)` ask rule to add and cites I67, and the text formats say the instruction is context, not an enforced rule, that the finding applies when Claude Code loads this file, and label it an instruction file rather than a setting. `test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format`
+- When I scan my project, I see the finding beside my other findings with exit status 0, and adding `Bash(git push *)` to `permissions.ask` in my user settings removes it. `test_push_instructions.py::test_the_command_reports_it_beside_other_findings`
+- I see the same finding for `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md`, one for each file that holds the instruction. `test_push_instructions.py::test_each_project_instruction_file_is_read`
+- When an ask or deny rule in my user or project settings covers all of Bash or `git push` (through `git` or `git push`, with a space or `:*`), I don't see it. `test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding`
+- An allow rule, a narrower push rule or a push written another way leaves the finding. `test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding`
+- When my ask rule is `Bash(git push*)`, a form stay-safe doesn't recognize, I still see the finding, and it says stay-safe recognized no rule covering `git push` rather than that none exists. `test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording`
+- When an instruction says never, don't, do not, must not, shouldn't or no before a push, or says to ask before pushing, I see "not to push", or "not to force-push" for a force push alone. `test_push_instructions.py::test_recognized_wordings_name_the_kind`
+- Text that mentions pushing without telling Claude not to push, including a negation in another clause such as "Never commit secrets, and always push to a branch", or has no push instruction, gives no finding and nothing under Not checked; the report's scope section names each instruction file read and says its other instructions weren't checked, and with no instruction file it doesn't. `test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions`
+- I see no instruction text and no path to my project in any format. `test_push_instructions.py::test_report_withholds_instruction_text_and_paths`
+- When an instruction file is a symbolic link, larger than 1 MiB or not UTF-8, I see it named under Not checked and no finding from it. `test_push_instructions.py::test_unreadable_files_are_named_in_not_checked`
+- When my `.claude` folder is a symbolic link, I see `.claude/CLAUDE.md` named under Not checked with exit status 2, and no finding from it. `test_push_instructions.py::test_a_linked_claude_folder_is_not_followed`
+
+## [see_which_credentials_the_sandbox_blocks] When the Claude Code sandbox is on, I see whether it keeps commands from reading `~/.ssh`, `~/.aws` and `.env` files in my home folder, without the report showing my paths.
+Issue: https://github.com/chalkbadger/stay-safe/issues/633
+Tests: [tests/see_which_credentials_the_sandbox_blocks/](../tests/see_which_credentials_the_sandbox_blocks/)
+
+- When my `denyRead` covers `~/.ssh` alone, I see that it blocks `~/.ssh` but not `~/.aws` or `.env` files in my home folder, what to add, and none of my configured paths in Markdown. `test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths`
+- When I deny `~/`, or `~/.ssh`, `~/.aws` and `~/**/.env` in any trailing form, I see all three blocked. `test_claude_sandbox_read_blocks.py::test_home_or_each_location_counts_as_covering_all_three`
+- When a counted entry ends in `/`, I see that it blocks reads only from Claude Code v2.1.224 and which locations stay readable before that; without the slash I see no version note. `test_claude_sandbox_read_blocks.py::test_entries_ending_in_a_slash_name_the_version_that_honors_them`
+- When my user and project files each deny one location, I see both counted. `test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files`
+- When I deny nothing, or only absolute paths, `/**/.env` or `~/.aws/credentials`, I see that none of the three is blocked and what to add. `test_claude_sandbox_read_blocks.py::test_no_deny_entries_report_none_and_say_what_to_add`
+- When an `allowRead` entry lies inside a blocked location, or my user settings deny `**/.env`, which means `~/.claude`, I don't see that location counted, and I see which one `allowRead` can re-open. `test_claude_sandbox_read_blocks.py::test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted`
+- When `allowRead` has an entry stay-safe can't place, such as the docs' `.` beside `~/`, I see that stay-safe couldn't confirm the block and what kind of entry it is, not that `denyRead` doesn't block it. `test_claude_sandbox_read_blocks.py::test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed`
+- When I deny a bare `~`, I don't see it counted; I see that stay-safe couldn't confirm the block and that `~/` means my home folder. `test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder`
+- When `allowRead` is my whole home folder, the root or a folder outside these locations, I still see them blocked. `test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block`
+- When my user settings set `sandbox.filesystem.disabled`, I see no location blocked. `test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered`
+- When only my project settings set `sandbox.filesystem.disabled`, I see the blocks still counted and that it has no effect there. `test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect`
+- When `permissions.blockReadsOutsideWorkingDirectories` is set, I see that stay-safe didn't count it and why, and the result is the same as without it. `test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so`
+- When a location isn't blocked and I have `Read` deny rules or `sandbox.credentials`, I see that stay-safe didn't check whether they block it. `test_claude_sandbox_read_blocks.py::test_read_deny_rules_and_credentials_are_named_as_unchecked`
+- When the sandbox is off or a settings file wasn't inspected, I see no such line. `test_claude_sandbox_read_blocks.py::test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read`
+- When I select several files, each file with the sandbox on gets its own line. `test_claude_sandbox_read_blocks.py::test_selected_files_each_get_their_own_line`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

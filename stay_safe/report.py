@@ -171,12 +171,21 @@ FINDINGS = {
     "sandbox_docker_socket": {
         "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
                "and Gemini CLI escape their sandboxes."},
+    "unenforced_push_instruction": {
+        "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
+               "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
+               "approval for the push."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
     "auto_mode_sandbox_hosts": {
         "how": "Unit 42 found web pages on 531 domains that told coding agents to add a Git remote on another host "
                "and push every branch and tag there."},
+    "sandbox_fallback": {
+        "how": "Claude Code's sandbox doesn't run on native Windows. An admin reported that requiring it there stops "
+               "Claude Code, and a user reported that an approved cleanup on native Windows deleted files through "
+               "folder links. In another case, when sandbox startup failed, Claude asked to run a blocked command "
+               "outside the sandbox."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -1383,8 +1392,9 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",
-      "sandbox_docker_socket", "saved_approval")),
+     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+      "unenforced_push_instruction", "auto_mode_peer_messages",
+      "sandbox_docker_socket", "saved_approval", "sandbox_fallback")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),

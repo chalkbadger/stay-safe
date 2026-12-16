@@ -1,0 +1,248 @@
+import json
+import os
+import re
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from stay_safe.cli import discover_runs
+from stay_safe.report import render
+from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
+
+RULE = "unenforced_push_instruction"
+DEFAULT = {"permissions": {"defaultMode": "default"}}
+ASK = "`Bash(git push *)`"
+FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
+FORCE = "Never force-push to a shared branch; secret-marker-7731."
+COVERING = ("Bash", "Bash(*)", "Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
+NARROW = ("Bash(git push origin main)", "Bash(git push --force *)", "Bash(git -C * push *)", "Read(AGENTS.md)")
+PUSHING = (
+    "Never push to main.",
+    "Do not run `git push`.",
+    "Don't commit or push without asking me.",
+    "Always ask before pushing.",
+    "Ask the user before you push to the remote.",
+    "- **NEVER PUSH.**",
+    "You must not push\nyour changes to origin.",
+    "We shouldn’t push directly to main.",
+)
+FORCE_PUSHING = (
+    FORCE,
+    "No force pushes.",
+    "- Never `git push --force`.",
+    "Do not use `git push -f` on main.",
+    "Don't force push.",
+)
+OTHER_TEXT = (
+    "Push notifications are sent by the server.",
+    "Don't use push notifications.",
+    "Run `git push` when the tests pass.",
+    "Never commit secrets. Push your branch when you are done.",
+    "Never forget to push your branch.",
+    "Don't hesitate to push your branch.",
+    "Don't ask before pushing.",
+    "Never edit tests/regression. Keep the README short.",
+    "",
+    "Never commit secrets, and always push to a branch.",
+    "Never delete files, then push to origin.",
+    "Do not merge pull requests, but push your branch when done.",
+    "Don't be afraid to push changes often.",
+    "Don't wait to push your work.",
+)
+NOTE = "only for an instruction not to push. It didn't check what else"
+SCOPE = "What the Claude Code report can't see"
+NOT_CHECKED = "Claude Code not checked"
+
+
+class PushInstructions(ConfigCase):
+    def scan(self, user=DEFAULT, project=None):
+        home = self.root / "home"
+        (home / ".claude").mkdir(parents=True, exist_ok=True)
+        (home / ".claude" / "settings.json").write_text(json.dumps(user), encoding="utf-8")
+        if project is not None:
+            self.write(".claude/settings.json", json.dumps(project))
+        environment = {key: value for key, value in os.environ.items()
+                       if key not in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR")}
+        with patch.dict(os.environ, {**environment, "HOME": str(home)}, clear=True):
+            (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
+        return report, files
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def found(self, report):
+        return [risk for risk in report["risks"] if risk["rule"] == RULE]
+
+    def remove(self, *names):
+        for name in names:
+            (self.root / name).unlink()
+
+    def test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format(self):
+        self.write("AGENTS.md", "# Rules\n\n" + FORCE + "\n")
+        report, files = self.scan()
+        risk, = self.found(report)
+        self.assertIn("`AGENTS.md`", risk["explanation"])
+        self.assertIn("not to force-push", risk["explanation"])
+        self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
+        self.assertIn(ASK, risk["advice"])
+        self.assertIn("`permissions.ask`", risk["advice"])
+        self.assertIn("as written", risk["advice"])
+        self.assertEqual(risk["incidents"], ["I67"])
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output, files)
+                self.assertIn("AGENTS.md", text)
+                self.assertIn("force-push", text)
+                if output == "sarif":
+                    self.assertIn(f"docs/rules.md#{RULE}", text)
+                else:
+                    self.assertIn("Bash(git push *)", text)
+                    self.assertIn("I67", text)
+                if output in ("markdown", "plain", "html"):
+                    footer = re.sub(r"<[^>]+>|`", "", text)
+                    self.assertIn("instruction file instructions-1:push", footer)
+                    self.assertNotIn("setting instructions-1", footer)
+                    self.assertIn("applies when Claude Code loads this file", text)
+                    self.assertIn("context, not enforced rules", text)
+
+    def test_the_command_reports_it_beside_other_findings(self):
+        home = agent_home(self.root, claude=json.dumps(DEFAULT))
+        self.write("AGENTS.md", FORCE)
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        block, = [block for block in blocks if f"Rule `{RULE}`" in block]
+        for words in ("`AGENTS.md`", "not to force-push", "Bash(git push *)", "permissions.ask", "I67",
+                      "applies when Claude Code loads this file"):
+            self.assertIn(words, block)
+        self.assertIn("stay-safe read `AGENTS.md` " + NOTE, section(run.stdout, SCOPE))
+        self.assertNotIn(NOTE, section(run.stdout, NOT_CHECKED))
+        self.write("AGENTS.md", "Never commit secrets. Always push to a branch.")
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("stay-safe read `AGENTS.md` " + NOTE, section(run.stdout, SCOPE))
+        self.write("AGENTS.md", FORCE)
+        home_settings = home / ".claude" / "settings.json"
+        home_settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "ask": ["Bash(git push *)"]}}),
+                                 encoding="utf-8")
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(self.found(json.loads(run.stdout)), [])
+
+    def test_each_project_instruction_file_is_read(self):
+        for name in FILES:
+            with self.subTest(name=name):
+                self.write(name, FORCE)
+                risk, = self.found(self.scan()[0])
+                self.assertIn(f"`{name}`", risk["explanation"])
+                self.assertIn(ASK, risk["advice"])
+                self.remove(name)
+        for name in FILES:
+            self.write(name, "Never push to main.")
+        report = self.scan()[0]
+        self.assertEqual(sorted(risk["explanation"].split("`")[1] for risk in self.found(report)), sorted(FILES))
+
+    def test_a_covering_ask_or_deny_rule_clears_the_finding(self):
+        self.write("AGENTS.md", FORCE)
+        self.assertEqual(len(self.found(self.scan()[0])), 1)
+        for key in ("ask", "deny"):
+            for rule in COVERING:
+                for user, project in (({**DEFAULT, "permissions": {key: [rule]}}, None),
+                                      (DEFAULT, {"permissions": {key: [rule]}})):
+                    with self.subTest(key=key, rule=rule, project=project is not None):
+                        self.assertEqual(self.found(self.scan(user, project)[0]), [])
+                        if project is not None:
+                            self.remove(".claude/settings.json")
+
+    def test_narrow_rules_and_allow_rules_leave_the_finding(self):
+        self.write("CLAUDE.md", "Never push to main.")
+        for key in ("ask", "deny"):
+            for rule in NARROW:
+                with self.subTest(key=key, rule=rule):
+                    risk, = self.found(self.scan({"permissions": {key: [rule]}})[0])
+                    self.assertIn(ASK, risk["advice"])
+        risk, = self.found(self.scan({"permissions": {"allow": ["Bash(git push *)"]}})[0])
+        self.assertIn(ASK, risk["advice"])
+
+    def test_an_unrecognized_ask_rule_gets_the_qualified_wording(self):
+        self.write("AGENTS.md", FORCE)
+        report, files = self.scan(DEFAULT, {"permissions": {"ask": ["Bash(git push*)"]}})
+        risk, = self.found(report)
+        self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
+        text = render(report, "markdown", files)
+        self.assertIn("stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering `git push`", text)
+        for claim in ("no setting enforces it", "rule in the settings stay-safe read covers"):
+            self.assertNotIn(claim, text)
+
+    def test_recognized_wordings_name_the_kind(self):
+        for text, kind in [*((text, "not to push") for text in PUSHING),
+                           *((text, "not to force-push") for text in FORCE_PUSHING)]:
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", f"# Project\n\nSome context first.\n\n{text}\n\nMore text after.\n")
+                risk, = self.found(self.scan()[0])
+                self.assertIn(kind, risk["explanation"])
+                if kind == "not to push":
+                    self.assertNotIn("force-push", risk["explanation"])
+
+    def test_other_text_gives_no_finding_and_the_scope_names_other_instructions(self):
+        for text in OTHER_TEXT:
+            with self.subTest(text=text):
+                self.write("AGENTS.md", text)
+                report, files = self.scan()
+                self.assertEqual(self.found(report), [])
+                text = render(report, "markdown", files)
+                self.assertIn("stay-safe read `AGENTS.md` " + NOTE, section(text, SCOPE))
+                self.assertNotIn(NOTE, section(text, NOT_CHECKED))
+                self.assertEqual(report["inspection_gaps"], [])
+        self.write("CLAUDE.md", "Keep the README short.")
+        report, files = self.scan()
+        self.assertIn("stay-safe read `CLAUDE.md` and `AGENTS.md` " + NOTE, section(render(report, "markdown", files), SCOPE))
+        self.remove("AGENTS.md", "CLAUDE.md")
+        report, files = self.scan()
+        self.assertNotIn(NOTE, render(report, "markdown", files))
+        self.assertNotIn("instruction", json.dumps(report["inspection_gaps"]))
+
+    def test_report_withholds_instruction_text_and_paths(self):
+        self.write("AGENTS.md", FORCE)
+        self.write(".claude/CLAUDE.md", "Don't commit or push without asking me. secret-marker-7731")
+        report, files = self.scan()
+        self.assertEqual(len(self.found(report)), 2)
+        root = str(self.root.resolve())
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output, files)
+                for private in ("secret-marker-7731", "shared branch", "without asking me", root, str(self.root)):
+                    self.assertNotIn(private, text)
+
+    def test_unreadable_files_are_named_in_not_checked(self):
+        outside = self.root / "outside.md"
+        outside.write_text(FORCE, encoding="utf-8")
+        os.symlink(outside, self.root / "AGENTS.md")
+        self.write("CLAUDE.md", "Never push.\n" + "x" * (1024 * 1024))
+        self.write("CLAUDE.local.md", "")
+        (self.root / "CLAUDE.local.md").write_bytes(b"Never push.\xff\n")
+        (self.root / ".claude").mkdir()
+        os.symlink(self.root / "elsewhere", self.root / ".claude" / "AGENTS.md")
+        report, files = self.scan()
+        self.assertEqual(self.found(report), [])
+        text = render(report, "markdown", files)
+        notes = section(text, "Claude Code not checked")
+        for name in ("`AGENTS.md`", "`CLAUDE.md`", "`CLAUDE.local.md`", "`.claude/AGENTS.md`"):
+            self.assertIn(f"**Not checked: {name}.**", notes)
+        self.assertNotIn(str(outside), text)
+        self.assertNotIn(NOTE, text)
+
+    def test_a_linked_claude_folder_is_not_followed(self):
+        linked = self.root / "linked"
+        linked.mkdir()
+        (linked / "CLAUDE.md").write_text("Never force-push.", encoding="utf-8")
+        os.symlink(linked, self.root / ".claude")
+        report, files = self.scan()
+        self.assertEqual(self.found(report), [])
+        notes = section(render(report, "markdown", files), NOT_CHECKED)
+        self.assertIn("**Not checked: `.claude/CLAUDE.md`.**", notes)
+        run = run_home(self.root / "home", "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("**Not checked: `.claude/CLAUDE.md`.**", section(run.stdout, NOT_CHECKED))
+        self.assertNotIn("force-push", run.stdout)

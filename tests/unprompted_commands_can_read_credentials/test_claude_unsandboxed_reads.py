@@ -11,7 +11,7 @@ AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "setting
 BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled"),
                   (PUSHES, "settings-1:sandbox.enabled")]
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
-FULL = {"enabled": True, "allowUnsandboxedCommands": False}
+FULL = {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}
 SHELL_PATHS = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
                "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files "
                "itself, such as a local web server. The sandbox applies these rules to the files commands open.")
@@ -42,7 +42,8 @@ class UnsandboxedReads(ConfigCase):
     def risks(self, user, project=None, *args):
         run = self.scan(user, project, *args, "--format", "json")
         self.assertIn(run.returncode, (0, 2), run.stderr)
-        return [(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]]
+        return [(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]
+                if risk["rule"] != "sandbox_fallback"]
 
     def selected(self, *settings, output="markdown"):
         args = []
@@ -204,7 +205,7 @@ class UnsandboxedReads(ConfigCase):
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
             ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}", 3),
-            ({"sandbox": {"enabled": True}},
+            ({"sandbox": {"enabled": True, "failIfUnavailable": True}},
              "In auto mode, Bash commands retried outside the sandbox can read your credential files. "
              f"{RETRIED_WRITES}", 4),
         )

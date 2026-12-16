@@ -12,7 +12,7 @@ from .rules import CREDENTIAL_SERVICES, CREDENTIALS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "network"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
@@ -695,6 +695,7 @@ DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting 
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
+READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
 
@@ -763,6 +764,7 @@ class SettingsReader(Reader):
     def read(self, data):
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
+        self.sandbox_reads(data)
         if "disableAutoMode" in data or isinstance(data.get("permissions"), dict) and "disableAutoMode" in data["permissions"]:
             self.gap(DISABLE_AUTO_GAP)
         self.programs(data)
@@ -1260,10 +1262,11 @@ class SettingsReader(Reader):
         if enabled is not None and ("enabled" in value or self.scope != "project"):
             state.append(str(enabled).lower() if "enabled" in value else "false (default)")
             self.add(["sandbox", "enabled"], "setting", state)
-        if "allowUnsandboxedCommands" in value:
-            retry = self.boolean(value, "allowUnsandboxedCommands", None, "sandbox.allowUnsandboxedCommands")
-            if retry is not None:
-                self.add(["sandbox", "allowUnsandboxedCommands"], "setting", [str(retry).lower()])
+        for key in ("allowUnsandboxedCommands", "failIfUnavailable"):
+            if key in value:
+                setting = self.boolean(value, key, None, f"sandbox.{key}")
+                if setting is not None:
+                    self.add(["sandbox", key], "setting", [str(setting).lower()])
         key = "autoAllowBashIfSandboxed"
         if key in value:
             auto = self.boolean(value, key, None, f"sandbox.{key}")
@@ -1294,6 +1297,51 @@ class SettingsReader(Reader):
                 if every:
                     opened.append("allowAllUnixSockets")
         return opened
+
+    def sandbox_reads(self, data):
+        table = data.get("sandbox")
+        table = table if isinstance(table, dict) else {}
+        filesystem = table.get("filesystem")
+        filesystem = filesystem if isinstance(filesystem, dict) else {}
+        permissions = data.get("permissions")
+        permissions = permissions if isinstance(permissions, dict) else {}
+        deny = permissions.get("deny")
+        facts = {"deny": [read_path(item, self.scope) for item in read_list(filesystem.get("denyRead"))],
+                 "allow": [read_path(item, self.scope)[0] for item in read_list(filesystem.get("allowRead"))],
+                 "disabled": filesystem.get("disabled", False),
+                 "project": self.scope == "project",
+                 "credentials": "credentials" in table,
+                 "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
+                                                              for rule in deny),
+                 "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False}
+        if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads")):
+            self.add(["sandbox_reads"], "sandbox reads", [], facts)
+
+
+def read_list(value):
+    return value if isinstance(value, list) else []
+
+
+def read_path(item, scope):
+    if not isinstance(item, str):
+        return "?an entry that isn't text", False
+    path = item.strip()
+    if path in ("/", "//"):
+        return "/", False
+    if path == "~":
+        return "?a bare `~`", False
+    if path.startswith("~/"):
+        rest = path[1:]
+    elif path.startswith("/"):
+        return "?an absolute path", False
+    elif scope == "user":
+        rest = "/.claude/" + path.removeprefix("./")
+    else:
+        return "?a relative path", False
+    slash = rest.endswith("/")
+    rest = rest.rstrip("/").removesuffix("/**").rstrip("/")
+    return "~" + rest, slash
+
 
 def subject_text(event, group, position):
     return f"The `{event}` hook at matcher group {group}, hook {position}"

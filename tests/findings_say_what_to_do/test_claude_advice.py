@@ -7,8 +7,12 @@ SETTINGS = ('{"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bas
             '"WebFetch(domain:seed-host.example)"]}, "sandbox": {"enabled": false}}')
 
 
+def without_fallback(risks):
+    return [risk for risk in risks if risk["rule"] != "sandbox_fallback"]
+
+
 def without_read_risks(risks):
-    return [risk for risk in risks if risk["rule"] != "unsandboxed_reads"]
+    return [risk for risk in without_fallback(risks) if risk["rule"] != "unsandboxed_reads"]
 
 
 class ClaudeAdviceTests(ConfigCase):
@@ -138,8 +142,17 @@ class ClaudeAdviceTests(ConfigCase):
             paths.append(path)
         report = run_home(home, *args)
         self.assertEqual(report.returncode, 2)
-        findings = [item for item in items(section(report.stdout, "Claude Code findings").split("\n\n", 1)[1])
-                    if "`unsandboxed_reads`" not in item]
+        found = items(section(report.stdout, "Claude Code findings").split("\n\n", 1)[1])
+        fallbacks = [item for item in found if "`sandbox_fallback`" in item]
+        self.assertEqual(len(fallbacks), 4)
+        for number, item in zip((1, 2, 3, 5), fallbacks):
+            path = f"`<settings-{number}>`"
+            steps = [p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
+            self.assertEqual([step.split(":*", 1)[0] for step in steps], ["*What to do", "*Change it", "*Check"])
+            self.assertIn(f"`sandbox` in {path}", steps[1])
+            self.assertIn("`sandbox.failIfUnavailable` to `true`", steps[1])
+            self.assertIn(f"Look for `failIfUnavailable` under `sandbox` in {path}", steps[2])
+        findings = [item for item in found if "`unsandboxed_reads`" not in item and item not in fallbacks]
         self.assertEqual(len(findings), 5)
         self.assertIn("autoAllowBashIfSandboxed", findings[0])
         self.assertIn("without a prompt", findings[0])
@@ -150,7 +163,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("invalid", findings[4])
         self.assertNotIn("v2.1.324", findings[4])
         encoded = json.loads(run_home(home, *args, "--format", "json").stdout)
-        risks = [risk for risk in encoded["risks"] if risk["rule"] != "unsandboxed_reads"]
+        risks = without_read_risks(encoded["risks"])
         self.assertEqual(len(findings), len(risks))
         for i, (finding, risk) in enumerate(zip(findings, risks)):
             self.assertIn(f"<settings-{i + 1}>", finding)
@@ -159,7 +172,7 @@ class ClaudeAdviceTests(ConfigCase):
         selected["permissions"]["defaultMode"] = "default"
         paths[0].write_text(json.dumps(selected))
         after = json.loads(run_home(home, "--agent", "claude", "--config", str(paths[0]), "--format", "json").stdout)
-        self.assertEqual(after["risks"], [])
+        self.assertEqual(without_fallback(after["risks"]), [])
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(e["name"], e["observations"]) for e in after["catalog"]])
 
@@ -178,7 +191,7 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertEqual(data["inspection_gaps"], [])
             return data
 
-        risk, = report()["risks"]
+        risk, = without_fallback(report()["risks"])
         self.assertEqual(risk["entry"], "settings-1:permissions.allow.1")
         run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
@@ -194,7 +207,7 @@ class ClaudeAdviceTests(ConfigCase):
         del user_settings["permissions"]["allow"]
         (home / ".claude/settings.json").write_text(json.dumps(user_settings))
         after = report()
-        self.assertEqual(after["risks"], [])
+        self.assertEqual(without_fallback(after["risks"]), [])
         self.assertEqual([row["observations"] for row in after["catalog"]
                           if row["id"] == "settings-2:sandbox.autoAllowBashIfSandboxed"], [["true"]])
 
@@ -223,7 +236,7 @@ class ClaudeAdviceTests(ConfigCase):
         data = run_home(home, *args, "--format", "json")
         markdown = run_home(home, *args, "--format", "markdown")
         self.assertEqual((data.returncode, markdown.returncode), (0, 0))
-        broad, scoped = json.loads(data.stdout)["risks"]
+        broad, scoped = without_fallback(json.loads(data.stdout)["risks"])
         self.assertIn("broad: every command", broad["configured_evidence"])
         self.assertIn("program: git", scoped["configured_evidence"])
         first = items(section(markdown.stdout, "Claude Code findings"))[0]
@@ -243,7 +256,7 @@ class ClaudeAdviceTests(ConfigCase):
                 path = self.config(json.dumps(settings))
                 args = ("--agent", "claude", "--config", str(path))
                 data = json.loads(run_home(home, *args, "--format", "json").stdout)
-                risk, = data["risks"]
+                risk, = without_fallback(data["risks"])
                 markdown = section(run_home(home, *args).stdout, "Claude Code findings")
                 for advice in (risk.get("advice", ""), markdown):
                     if rule == "Bash(*)":
@@ -259,7 +272,7 @@ class ClaudeAdviceTests(ConfigCase):
         project = self.config('{"permissions":{"defaultMode":"default"},'
                               '"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true}}', "project.json")
         args = ("--agent", "claude", "--config", str(user), "--config", str(project))
-        risk, = json.loads(run_home(home, *args, "--format", "json").stdout)["risks"]
+        risk, = without_fallback(json.loads(run_home(home, *args, "--format", "json").stdout)["risks"])
         for advice in (risk.get("advice", ""), section(run_home(home, *args).stdout, "Claude Code findings")):
             self.assertIn("Remove this rule", advice)
             self.assertNotIn("sandbox.autoAllowBashIfSandboxed", advice)
@@ -295,7 +308,7 @@ class ClaudeAdviceTests(ConfigCase):
         for auto in (True, False):
             settings.write_text(json.dumps({"sandbox": {**sandbox, "autoAllowBashIfSandboxed": auto}}))
             edited, run = report()
-            self.assertEqual((run.returncode, run.stderr, edited["risks"]), (0, "", []))
+            self.assertEqual((run.returncode, run.stderr, without_fallback(edited["risks"])), (0, "", []))
             observation = next(e["observations"] for e in edited["catalog"]
                                if e["id"] == "settings-2:sandbox.autoAllowBashIfSandboxed")
             self.assertEqual(observation, [str(auto).lower()])
@@ -441,7 +454,7 @@ class ClaudeAdviceTests(ConfigCase):
         after = run_home(home, *args, "--format", "json")
         self.assertEqual(after.returncode, 0, after.stderr)
         report = json.loads(after.stdout)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual([risk["rule"] for risk in report["risks"]], ["sandbox_fallback"])
         self.assertEqual(report["inspection_gaps"], [])
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(entry["name"], entry["observations"]) for entry in report["catalog"]])
@@ -561,7 +574,7 @@ class ClaudeAdviceTests(ConfigCase):
         shared = project / ".claude/settings.json"
         shared.parent.mkdir(parents=True)
         config = json.dumps({"permissions": {"defaultMode": "bypassPermissions"},
-                             "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}})
+                             "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "failIfUnavailable": True}})
         shared.write_text(config)
 
         def reports(*selection):
