@@ -6,7 +6,7 @@ from .claude import (ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, PR_COMMAND, AUTO_MODE
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
-                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .rules import CREDENTIALS, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, evaluate
 
@@ -575,6 +575,37 @@ def plugin_hooks(turned_on, entries, files, scopes):
     return found, gaps, labels
 
 
+AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a usage limit stops a task, Claude Code "
+                    "continues it on its own after the limit resets, up to three times. The continued task still asks "
+                    "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
+                    "This applies to interactive sessions in Claude Code v2.1.234 or later.")
+AUTO_CONTINUE_HOW = ("A user reported that automatic continue resumed a workflow they hadn't approved after each reset, "
+                     "three times, while they were away.")
+
+
+def auto_continue(entries, scopes, sources_read, project_unread, gaps):
+    user = next((f"settings-{index}" for index, scope in enumerate(scopes, 1) if scope == "user"), None)
+    if user not in sources_read:
+        return
+    found = {entry["source"]: entry for entry in entries if entry["name"] == AUTO_CONTINUE}
+    unread = {gap.partition(": ")[0] for gap in gaps if AUTO_CONTINUE in gap}
+    entry = found.get(user)
+    if user in unread:
+        return
+    if entry is None:
+        projects = [f"settings-{index}" for index, scope in enumerate(scopes, 1) if scope == "project"]
+        if project_unread or any(source in found or source in unread for source in projects):
+            return
+        entry = {"id": f"{user}:{AUTO_CONTINUE}", "source": user, "name": AUTO_CONTINUE, "kind": "setting",
+                 "observations": ["true (default)"], "facts": {}}
+        position = next((index for index in range(len(entries), 0, -1) if entries[index - 1]["source"] == user), 0)
+        entries.insert(position, entry)
+    elif entry["observations"][0] != "true":
+        return
+    entry["observations"].append(AUTO_CONTINUE_ON)
+    entry["incidents"] = ["I73"]
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None, mcp_json=None, hosted=False):
     entries, gaps, sources_read = [], list(gaps), []
@@ -729,8 +760,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
             sources_read.append(MCP_SOURCE)
+    auto_continue(entries, scopes, sources_read, project_unread, gaps)
     from .report import INCIDENT_STATUS, cited_links
-    links = cited_links(risks, revision, gaps, catalog)
+    links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
@@ -1832,7 +1864,16 @@ def gap_blocks(gaps, files, entries):
     return blocks
 
 
-def setup_line(entry, files, cloud=False):
+def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] == AUTO_CONTINUE:
+        value, *notes = entry["observations"]
+        value = {"true (default)": "on (Claude Code's default)"}.get(value, f"`{value}`")
+        line = f"- Continue after a usage limit (`{AUTO_CONTINUE}`): {value}. {' '.join(notes)}".rstrip()
+        if entry.get("incidents") and report:
+            citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
+                                  for i in entry["incidents"])
+            line += f" *How it has gone wrong:* {AUTO_CONTINUE_HOW} {citations} ({report['incident_status']})."
+        return line
     if entry["name"] in WORKSPACE_COMMANDS:
         name = entry["name"]
         for note in entry["observations"]:
@@ -1969,7 +2010,7 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
-        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud))
+        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud, report))
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"

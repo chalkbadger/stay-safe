@@ -44,6 +44,12 @@ hook [asks a model](../harnesses/claude-code.md) whether work should continue. I
 command, posts nothing to a URL and approves no tool call. In setup,
 [the entry says what the hook can do and where to delete it](../contracts/claims.md#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one).
 
+Under your user settings file, a Claude Code setup line also says when Claude Code
+continues a task on its own after a usage limit resets. It isn't a finding either: the
+continued task still asks for permissions as usual. The line says
+[how to turn it off and cites I73](../contracts/claims.md#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off),
+and in the JSON report its catalog entry lists `I73` under `incidents`.
+
 ## Example finding
 
 This is the full finding from the [README example](../README.md), including the
