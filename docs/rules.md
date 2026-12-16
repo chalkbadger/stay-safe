@@ -44,6 +44,13 @@
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
 
+## auto_mode_sandbox_hosts
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, and `sandbox.network.strictAllowlist` with auto mode
+- Incidents: [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies); prompted by anthropics/claude-code#117473, a feature request, linked from the meanings row
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_sandbox_hosts+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_sandbox_hosts)
+
 ## unrestricted_filesystem
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `permissions`

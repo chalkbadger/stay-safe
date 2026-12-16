@@ -8,7 +8,7 @@ from .claude import (PUSH_COMMAND, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHH
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import PEERS, PROCESSES, PUSHES, evaluate
+from .rules import HOSTS, PEERS, PROCESSES, PUSHES, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -141,6 +141,8 @@ WHY = {
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
+    HOSTS.id: "Instructions in a web page or an issue can have a command name their own host. If the classifier "
+              "approves it, your domain list doesn't stop the connection.",
     PUSHES.id: "A push publishes commits where others can pull, review or deploy them before you've seen them.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
                                 "run code you didn't want.",
@@ -579,7 +581,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -1173,6 +1175,25 @@ def push_risks(entry, sources, competing_rules):
              "explanation": PUSHES.explanation, "advice": advice}]
 
 
+def host_risks(entry, sources, entries, gaps, scopes, files):
+    if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+        return []
+    for source in sources:
+        strict = entries.get(f"{source}:sandbox.network.strictAllowlist")
+        if strict and scopes.get(source) != "project" and strict["observations"][0] == "true":
+            return []
+    user = next((source for source in sources if scopes.get(source) == "user"), None)
+    location = (f"`{files[user]}`" if files and user else
+                "your user settings (usually `~/.claude/settings.json`)")
+    advice = (f"To keep sandboxed commands to your allowed domains, set `sandbox.network.strictAllowlist` to `true` "
+              f"in {location}; Claude Code doesn't read it from project settings. Your organization can set "
+              "`sandbox.network.allowManagedDomainsOnly` in managed settings instead. `strictAllowlist` also changes "
+              "which allowed-domain lists apply: "
+              "https://code.claude.com/docs/en/settings-reference#sandbox-network-strictallowlist")
+    return [{"rule": HOSTS.id, "entry": entry, "incidents": list(HOSTS.incidents),
+             "explanation": HOSTS.explanation, "advice": advice}]
+
+
 def peer_risks(entry, sources, entries, scopes, files):
     bash_blocked = whole_bash_deny(sources, entries)
     for source in sources:
@@ -1222,7 +1243,8 @@ def selected_default_risks(entries, gaps, competing_rules):
             continue
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
-        pushes = push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
+        pushes = (push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
+                  + host_risks(anchor, (source,), entries, gaps, {}, None))
         if pushes and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
@@ -1294,6 +1316,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         if mode != "bypassPermissions":
             risks += push_risks(entry["id"], sources, competing_rules)
             risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
+            risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
     return risks
 
 
@@ -1530,6 +1553,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
+    elif rule == HOSTS.id:
+        change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
+        check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
+                 "`allowManagedDomainsOnly`, and stay-safe can't see them.")
     elif rule in (PROCESSES.id, PUSHES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."

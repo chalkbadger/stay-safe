@@ -40,7 +40,7 @@ class SandboxHosts(ConfigCase):
     def assert_note(self, risk):
         for words in ("auto mode", "classifier", "sandboxed command", "hosts", "allowed domains"):
             self.assertIn(words, risk["explanation"])
-        for words in ("`sandbox.network.strictAllowlist`", "`true`", "`allowManagedDomainsOnly`", "managed settings",
+        for words in ("`sandbox.network.strictAllowlist`", "`true`", "`sandbox.network.allowManagedDomainsOnly`", "managed settings",
                       "project settings", REFERENCE):
             self.assertIn(words, risk["advice"])
         self.assertEqual(risk["incidents"], [INCIDENT])
