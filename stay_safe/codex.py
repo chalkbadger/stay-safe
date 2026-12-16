@@ -71,6 +71,11 @@ WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved pat
 WORKSPACE_HOME = ("The selected workspace's .codex is the user Codex home. Session write access was not checked. "
                   "Matching writable_roots entries: ")
 WORKSPACE_HOME_UNKNOWN = "The project settings directory could not be distinguished from the user Codex home."
+WINDOWS_READ_LIMITS_ISSUE = "https://github.com/openai/codex/issues/61669"
+WINDOWS_READ_LIMITS_REPLY = WINDOWS_READ_LIMITS_ISSUE + "#issuecomment-7776971549"
+WINDOWS_READ_LIMITS = ("Users report that the elevated Windows sandbox lets Codex read files that a permission profile's "
+                       f"\"deny\" filesystem entries should block ({WINDOWS_READ_LIMITS_ISSUE}; reported, not verified; "
+                       f"our reply: {WINDOWS_READ_LIMITS_REPLY}). Stay-safe did not check whether these read limits hold.")
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
@@ -96,6 +101,14 @@ def codex_home_override():
 def app_bundle_program(command):
     return (command.startswith("/Applications/Codex.app/Contents/") and not command.endswith("/")
             and ".." not in command.split("/") and not command.endswith("/."))
+
+
+def denies(value):
+    if isinstance(value, dict):
+        return any(denies(item) for item in value.values())
+    if isinstance(value, list):
+        return any(denies(item) for item in value)
+    return value in ("deny", "none")
 
 
 def config_name(parts):
@@ -325,6 +338,22 @@ class Reader:
                     self.add(["sandbox_workspace_write", "network_access"], "permission",
                              [str(value).lower(), "workspace-write option" if active else "inactive or selection unknown"],
                              {"network_access": active and value})
+
+    def windows_read_limits(self, data):
+        windows, permissions, features = data.get("windows"), data.get("permissions"), data.get("features")
+        if isinstance(windows, dict) and "sandbox" in windows:
+            elevated = windows["sandbox"] == "elevated"
+        else:
+            elevated = isinstance(features, dict) and features.get("elevated_windows_sandbox") is True
+        if not (elevated and isinstance(permissions, dict)
+                and any(isinstance(profile, dict) and denies(profile.get("filesystem"))
+                        for profile in permissions.values())):
+            return False
+        self.gap(WINDOWS_READ_LIMITS, "windows", "permissions")
+        if isinstance(windows, dict):
+            self.settings = ("windows",)
+            self.unknown(windows, {"sandbox"}, "windows")
+        return isinstance(windows, dict)
 
     def shell_environment(self, data):
         label = "shell_environment_policy"
@@ -654,6 +683,7 @@ class Reader:
         self.settings = ("approval_policy",)
         self.approval(data)
         self.sandbox(data)
+        windows = self.windows_read_limits(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
         self.settings = ("shell_environment_policy",)
@@ -735,7 +765,7 @@ class Reader:
             else:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         self.settings = ()
-        self.unknown(data, TOP_LEVEL, "Configuration")
+        self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
         if approval and full:
             self.full_access(approval, apps_enabled is True and not apps_server_off)
         if not (self.gaps or self.folder_gaps):

@@ -106,6 +106,16 @@
     ]
   },
   {
+    "setting": "permissions",
+    "value": "deny entry with elevated Windows sandbox",
+    "config": "approval_policy=\"on-request\"\ndefault_permissions=\"locked\"\n[permissions.locked.filesystem]\n\":root\"=\"deny\"\n[windows]\nsandbox=\"elevated\"",
+    "entry": "permissions",
+    "gaps": [
+      "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.",
+      "Users report that the elevated Windows sandbox lets Codex read files that a permission profile's \"deny\" filesystem entries should block (https://github.com/openai/codex/issues/61669; reported, not verified; our reply: https://github.com/openai/codex/issues/61669#issuecomment-7776971549). Stay-safe did not check whether these read limits hold."
+    ]
+  },
+  {
     "setting": "sandbox_workspace_write.network_access",
     "value": "true",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"workspace-write\"\n[sandbox_workspace_write]\nnetwork_access=true",
