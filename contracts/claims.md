@@ -43,7 +43,8 @@
 [23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
 [24](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command\
 [25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains\
-[26](#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off). See when Claude Code continues a task after a usage limit
+[26](#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off). See when Claude Code continues a task after a usage limit\
+[27](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking
 
 ### Decide what to do next
 
@@ -853,6 +854,21 @@ Tests: [tests/continue_after_usage_limit/](../tests/continue_after_usage_limit/)
 - When my user settings file leaves it out and the project's `.claude/settings.json` sets it, to either value, I see no such line. `test_auto_continue.py::test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out`
 - The line is never counted as a finding. `test_auto_continue.py::test_the_line_is_never_counted_as_a_finding`
 - When my user settings file, or my project's `.claude/settings.json` while the user file leaves the key out, sets it to something other than `true` or `false`, I see the key under Not checked and no such line. `test_auto_continue.py::test_a_value_other_than_true_or_false_stays_not_checked_and_shows_no_line`
+
+## [see_which_mcp_tools_run_without_asking] When my Claude Code settings allow MCP tools, I see which servers and tools Claude Code can use without asking.
+Issue: https://github.com/chalkbadger/stay-safe/issues/727
+Tests: [tests/see_which_mcp_tools_run_without_asking/](../tests/see_which_mcp_tools_run_without_asking/)
+
+- When `permissions.allow` has `mcp__<server>__*` or `mcp__<server>`, I see a finding that Claude Code can use every tool on that server without asking, citing I7, I8 and I15, with advice to move tools that can write or delete data to `permissions.ask`. `test_mcp_allow_rules.py::test_whole_server_rules_say_every_tool_on_the_server`
+- When it has `mcp__<server>__<tool>`, I see a finding naming that one tool and its server. `test_mcp_allow_rules.py::test_a_single_tool_rule_names_its_tool`
+- When a server or tool name fails the rule for `.mcp.json` server names, I see the finding with that name withheld in every format, and a deny or ask rule beside it is named only by its position. `test_mcp_allow_rules.py::test_a_name_outside_the_shareable_rule_is_withheld` `test_mcp_allow_rules.py::test_a_withheld_allowance_withholds_the_competing_rule_text_too`
+- When a server's name contains `__`, `mcp__<server>__*` gets the same finding, and a deny rule such as `mcp__reports` that Claude Code applies to that server is named beside it. `test_mcp_allow_rules.py::test_a_server_name_containing_double_underscores_is_read_in_the_wildcard_form`
+- When the same file has a deny or ask rule for the same server or tool, I see that rule named beside the allowance, and whether it blocks or asks before all of the allowed tools or some of them. `test_mcp_allow_rules.py::test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance`
+- Deny and ask rules for another server, including one whose name starts the allowed server's name (`mcp__git` beside `mcp__github`), another tool or in another selected file are not named. `test_mcp_allow_rules.py::test_rules_for_another_server_tool_or_file_are_not_named`
+- When the same file has an MCP deny or ask rule in another form, such as `mcp__*`, I see that stay-safe didn't check whether it matches. `test_mcp_allow_rules.py::test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked`
+- When the allow list has only these MCP rules, the "outside reader coverage" gap doesn't appear; other tools and other `mcp__` forms, such as `mcp__*` or a partial wildcard, still produce it. `test_mcp_allow_rules.py::test_the_coverage_gap_goes_only_when_every_allow_rule_is_read`
+- In the summary, these findings are listed under a heading that names connected tools. `test_mcp_allow_rules.py::test_the_summary_heading_says_connected_tools`
+- When I narrow whole-server rules to single read-only tools and scan again, I see only those single-tool rules, each naming its tool. `test_mcp_allow_rules.py::test_my_story_narrowing_to_read_only_tools_lists_each_tool`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

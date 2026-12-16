@@ -597,6 +597,8 @@ UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
+EVERY_TOOL = "every tool on this server"
+ONE_TOOL = "one tool (name withheld)"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
 POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
@@ -609,6 +611,29 @@ UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON obj
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
 SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON object."
 JSON_STOPPED = "The JSON parser stopped at line"
+
+
+MCP_PART = r"[^\s*()_](?:[^\s*()]*[^\s*()_])?"
+MCP_RULES = (re.compile(rf"mcp__({MCP_PART})__\*"), re.compile(rf"mcp__({MCP_PART})"),
+             re.compile(rf"mcp__({MCP_PART})__({MCP_PART})"))
+
+
+def mcp_rule(rule):
+    for form, pattern in enumerate(MCP_RULES):
+        found = pattern.fullmatch(rule)
+        if found and (form == 0 or rule[5:].count("__") == form - 1):
+            return found[1], found[2] if form == 2 else None
+    return None
+
+
+def mcp_reach(competing, allowed):
+    server, tool = competing
+    whole = server if tool is None else f"{server}__{tool}"
+    if allowed[0] == whole or allowed[0].startswith(whole + "__"):
+        return "all"
+    if allowed[0] == server and tool is not None:
+        return "all" if allowed[1] == tool else "some" if allowed[1] is None else None
+    return None
 
 
 def covered_commands(specifier):
@@ -835,6 +860,7 @@ class SettingsReader(Reader):
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
+        self.mcp_competing = []
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -852,6 +878,9 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
+                    if found[2] is None and (tool.startswith("mcp__") or
+                                             "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
+                        self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
                         covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
@@ -950,8 +979,32 @@ class SettingsReader(Reader):
             scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
                      ["broad: every command"] if spec in (None, "*") else [])
             self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})
+        elif found[2] is None and (allowed := mcp_rule(found[1])):
+            self.mcp_allow(keys, number, allowed)
         else:
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
+
+    def mcp_allow(self, keys, number, allowed):
+        server, tool = allowed
+        named = public_name(server) and (tool is None or public_name(tool))
+        observations = [f"server: {server}" if named else "server: name withheld",
+                        EVERY_TOOL if tool is None else f"tool: {tool}" if named else ONE_TOOL]
+        competing = []
+        for key, position, text, rule in self.mcp_competing:
+            reach = "unchecked" if rule is None else mcp_reach(rule, allowed)
+            if reach is None:
+                continue
+            shown = named and rule is not None and all(public_name(part) for part in rule if part is not None)
+            label = f"{key} rule {position}" + (f" (`{text}`)" if shown else "")
+            observations.append(f"{label} not checked" if reach == "unchecked" else
+                                f"blocked by {label}" if (key, reach) == ("deny", "all") else
+                                f"{label} asks first" if reach == "all" else
+                                f"{label} blocks some of these tools" if key == "deny" else
+                                f"{label} asks before some of these tools")
+            competing.append((key, position, f" (`{text}`)" if shown else "", reach))
+        self.add(keys, "allow rule", observations, {"approved_mcp_tools": True, "mcp_allow": {
+            "number": number, "server": server if named else None, "tool": tool if named else None,
+            "every": tool is None, "competing": competing}})
 
     def plugins(self, data):
         self.marketplaces = marketplace_origins(data)
