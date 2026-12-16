@@ -137,15 +137,18 @@ prefix_rule(pattern=["curl"], decision="allow")
                 self.assertEqual(report['inspection_gaps'], [UNSUPPORTED])
 
     def test_broken_and_multiline_input_keeps_other_lines_without_echoing_it(self):
-        for broken in ['private-secret = "unterminated', 'prefix_rule(', '\0private-secret',
-                       'prefix_rule(\n    pattern=["private-secret"], decision="allow"\n)']:
+        unbalanced = ('rules-1: Rules file selected.rules has an unbalanced bracket or quote starting on line 2; '
+                      'Codex may ignore every rules file.')
+        for broken, gaps in [('private-secret = "unterminated', [UNSUPPORTED, unbalanced]),
+                             ('prefix_rule(', [UNSUPPORTED, unbalanced]), ('\0private-secret', [UNSUPPORTED]),
+                             ('prefix_rule(\n    pattern=["private-secret"], decision="allow"\n)', [UNSUPPORTED])]:
             with self.subTest(broken=broken):
                 path = self.rules(ALLOW + broken + '\n' + ALLOW)
                 report = self.run_report(['--rules', str(path)], status=2)
                 ids = ['rules-1:prefix_rule.1', f'rules-1:prefix_rule.{len(broken.splitlines()) + 2}']
                 self.assertEqual([e['id'] for e in report['catalog']], ids)
                 self.assertEqual([r['entry'] for r in report['risks']], ids)
-                self.assertEqual(report['inspection_gaps'], [UNSUPPORTED])
+                self.assertEqual(report['inspection_gaps'], gaps)
                 self.assertNotIn('private-secret', json.dumps(report))
                 markdown = self.run_report(['--rules', str(path)], status=2, format_name='markdown')
                 self.assertNotIn('private-secret', markdown)

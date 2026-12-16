@@ -4,7 +4,8 @@ from tests.support import ConfigCase
 
 class SnapshotTests(ReportRuns, ConfigCase):
     def test_two_files_are_separate_snapshots_without_tested_effective_permissions(self):
-        lines = {"json": ["Selected files are independent snapshots; other rules files are not read or merged.",
+        lines = {"json": [("Selected files are independent snapshots and are not merged. Other rules files in the Codex "
+                           "folder are checked only for unbalanced brackets and quotes; their rules are not read."),
                           "Connection reachability, authentication, active tools and effective permissions are not tested."],
                  "markdown": ["These files are read as separate snapshots, not combined: Codex may apply several of "
                               "them together, so a setting in one can change what another allows.",

@@ -48,7 +48,8 @@ class Processes(ConfigCase):
             with self.subTest(rules=rules):
                 report = self.selected({"permissions": {"defaultMode": "auto", **rules}})
                 blocked = rules.get("deny") in (["Bash"], ["Bash(*)"])
-                self.assertEqual([r["rule"] for r in report["risks"]], [] if blocked else ["unsandboxed_reads"])
+                pushes = [] if rules.get("ask") in (["Bash"], ["Bash(*)"]) else ["auto_mode_pushes"]
+                self.assertEqual([r["rule"] for r in report["risks"]], [] if blocked else ["unsandboxed_reads", *pushes])
                 self.assertTrue(any("classifier" in gap for gap in report["inspection_gaps"]))
 
     def test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice(self):
@@ -64,7 +65,7 @@ class Processes(ConfigCase):
         self.assertNotIn(BOTH[0], risks[0]["advice"])
         self.config(json.dumps(project), ".claude/settings.json")
         run = run_home(home, *args, cwd=self.root)
-        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["unsandboxed_reads"])
+        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["unsandboxed_reads", "auto_mode_pushes"])
         report = self.selected(user, project)
         edits = {r["entry"]: r["advice"] for r in report["risks"] if r["rule"] == RULE}
         self.assertEqual(set(edits), {"settings-1:sandbox.enabled", "settings-2:sandbox.enabled"})
