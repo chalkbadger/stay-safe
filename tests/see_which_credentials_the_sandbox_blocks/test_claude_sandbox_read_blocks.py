@@ -78,12 +78,16 @@ class SandboxReadBlocks(ConfigCase):
 
     def test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted(self):
         deny = ["~/.ssh", "~/.aws", "~/**/.env"]
-        for allow in (["~/.ssh/known_hosts"], ["/home/someone/.ssh"], ["~/.ssh/*.pub"]):
+        for allow in (["~/.ssh/known_hosts"], ["~/.ssh/*.pub"]):
             with self.subTest(allow=allow):
                 opening = self.opening(self.run_scan(sandbox({"denyRead": deny, "allowRead": allow})))
-                self.assertNotIn(ALL, opening)
-                self.assertIn("blocks sandboxed commands from reading `~/.aws`", opening)
-                self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh`", opening)
+                self.assertIn(partial("`~/.aws`", "`~/.ssh` or `.env` files in your home folder"), opening)
+                self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh` and `.env` files in your "
+                              "home folder.", opening)
+        opening = self.opening(self.run_scan(sandbox({"denyRead": deny, "allowRead": ["/home/someone/.ssh"]})))
+        self.assertIn(NONE, opening)
+        self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh`, `~/.aws` and `.env` files in your "
+                      "home folder.", opening)
         for allow in (["~/projects"], ["./keys"]):
             with self.subTest(allow=allow):
                 opening = self.opening(self.run_scan(sandbox({"denyRead": ["~", "**/.env", "./.env"],

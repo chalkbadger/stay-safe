@@ -651,6 +651,7 @@ DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting 
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
+READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
 
@@ -710,6 +711,7 @@ class SettingsReader(Reader):
     def read(self, data):
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
+        self.sandbox_reads(data)
         if "disableAutoMode" in data or isinstance(data.get("permissions"), dict) and "disableAutoMode" in data["permissions"]:
             self.gap(DISABLE_AUTO_GAP)
         self.programs(data)
@@ -1144,6 +1146,48 @@ class SettingsReader(Reader):
                 self.add(["sandbox", key], "setting", [str(auto).lower()])
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
+
+
+    def sandbox_reads(self, data):
+        table = data.get("sandbox")
+        table = table if isinstance(table, dict) else {}
+        filesystem = table.get("filesystem")
+        filesystem = filesystem if isinstance(filesystem, dict) else {}
+        permissions = data.get("permissions")
+        permissions = permissions if isinstance(permissions, dict) else {}
+        deny = permissions.get("deny")
+        facts = {"deny": [read_path(item, self.scope) for item in read_list(filesystem.get("denyRead"))],
+                 "allow": [read_path(item, self.scope) for item in read_list(filesystem.get("allowRead"))],
+                 "disabled": filesystem.get("disabled", False),
+                 "credentials": "credentials" in table,
+                 "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
+                                                              for rule in deny),
+                 "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False}
+        if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads")):
+            self.add(["sandbox_reads"], "sandbox reads", [], facts)
+
+
+def read_list(value):
+    return value if isinstance(value, list) else []
+
+
+def read_path(item, scope):
+    if not isinstance(item, str):
+        return None
+    path = item.strip()
+    if path in ("/", "//"):
+        return "/"
+    if path == "~" or path.startswith("~/"):
+        rest = path[1:]
+    elif path.startswith("/"):
+        return None
+    elif scope == "user":
+        rest = "/.claude/" + path.removeprefix("./")
+    else:
+        return None
+    rest = rest.rstrip("/")
+    rest = rest.removesuffix("/**").rstrip("/")
+    return "~" + rest
 
 
 def nonempty(value):
