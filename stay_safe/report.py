@@ -1334,7 +1334,7 @@ def made_by(provenance):
 
 
 GROUPS = (
-    ("A known worm's startup hook", ("is a known worm's startup hook", "are known worms' startup hooks"),
+    ("A known worm's startup command", ("is a known worm's startup command", "are known worms' startup commands"),
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),

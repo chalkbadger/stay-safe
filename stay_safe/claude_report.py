@@ -203,7 +203,7 @@ PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, 
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
                   "Claude Code version, user settings, managed settings and any --settings, --permission-mode "
                   "or --dangerously-skip-permissions flags used to start the session.")
-GROUP_LABELS = ("Known worm hooks", "Shell commands and permission mode", "Network access", "Programs Claude Code starts")
+GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts")
 NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
         "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "

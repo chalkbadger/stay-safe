@@ -71,8 +71,22 @@ if os.environ.get("DENY_LOADER") == "1":
 
     os.open = deny
 sys.addaudithook(guard)
+if os.environ.get("SHIPPED_INDICATOR"):
+    import hashlib
+    import types
+
+    class StandIn:
+        def __init__(self, data):
+            self.real = hashlib.sha256(data).hexdigest()
+
+        def hexdigest(self):
+            return os.environ["SHIPPED_INDICATOR"] if self.real == digest else self.real
+
+    indicator = patch.object(claude, "hashlib", types.SimpleNamespace(sha256=StandIn))
+else:
+    indicator = patch.object(claude, "MINI_SHAI_HULUD_LOADERS", frozenset([digest]), create=True)
 try:
-    with patch.object(claude, "MINI_SHAI_HULUD_LOADERS", frozenset([digest]), create=True):
+    with indicator:
         record["status"] = main(sys.argv[3:])
 except SystemExit as error:
     record["status"] = error.code
@@ -151,9 +165,15 @@ class WormHookTests(ConfigCase):
         for output in (shown.stdout, json.dumps(report)):
             self.assertNotIn("harmless stand-in", output)
 
-    def test_stay_safe_compares_the_loader_with_the_published_sha256(self):
-        import stay_safe.claude as claude
-        self.assertEqual(getattr(claude, "MINI_SHAI_HULUD_LOADERS", None), frozenset([PUBLISHED]))
+    def test_a_loader_with_the_published_sha256_is_named_and_another_is_not(self):
+        env = {"SHIPPED_INDICATOR": PUBLISHED}
+        for loader, expected in ((LOADER, I19_MATCH), (OTHER, I19_UNRECOGNIZED.format("it differs from the known copy"))):
+            with self.subTest(expected[-40:]):
+                home, folder = self.project(startup(I19_COMMAND), loader, name=f"published-{len(loader)}")
+                report, _ = self.report(home, folder, env=env)
+                self.assertTrue(self.worm_risk(report)["explanation"].startswith(expected))
+                shown, _ = self.scan(home, folder, env=env)
+                self.assertIn(expected, shown.stdout)
 
     def test_an_unrecognized_loader_gives_its_reason_and_no_match(self):
         def different(folder):
@@ -213,6 +233,7 @@ class WormHookTests(ConfigCase):
         self.assertFalse([path for path in record["opened"] if ".github" in path or "setup" in path], record["opened"])
         shown, _ = self.scan(home, folder)
         self.assertIn(KEEP_OFF.format(".github/setup.js"), shown.stdout)
+        self.assertIn("**Known worm commands**\n\n1. [" + I69_MATCH, shown.stdout)
         self.assertIn("`git log -p -- .claude/ .github/setup.js`", shown.stdout)
 
     def test_no_worm_warning_without_the_exact_project_startup_command(self):
