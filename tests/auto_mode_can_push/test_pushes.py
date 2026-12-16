@@ -60,7 +60,7 @@ class Pushes(ConfigCase):
         self.assert_warning(risk)
         risk, = self.pushes(self.selected({}))
         self.assert_warning(risk)
-        self.assertEqual(risk["entry"], "settings-1:sandbox.enabled")
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         for settings in ({"sandbox": "x"}, {"sandbox": {"enabled": "yes"}}):
             with self.subTest(settings=settings):
                 report = self.selected(settings)
@@ -68,6 +68,25 @@ class Pushes(ConfigCase):
                 self.assert_warning(risk)
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
+
+    def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):
+        line = "setting `settings-1:permissions.defaultMode` = `absent`"
+        for settings in ({}, {"sandbox": {"enabled": True}}):
+            with self.subTest(settings=settings):
+                report = self.selected(settings)
+                risk, = self.pushes(report)
+                self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+                shown, = [risk for risk in json.loads(render(report, "json"))["risks"] if risk["rule"] == RULE]
+                self.assertEqual((shown["entry"], shown["configured_evidence"]),
+                                 ("settings-1:permissions.defaultMode", ["absent"]))
+                block, = [block for block in render(report, "markdown").split("\n\n")
+                          if f"`{RULE}`" in block and "· setting" in block]
+                self.assertIn(line, block)
+        report = self.selected({})
+        self.assertEqual({risk["rule"]: risk["entry"] for risk in report["risks"]
+                          if risk["rule"] in ("unsandboxed_reads", "unsandboxed_processes")},
+                         {"unsandboxed_reads": "settings-1:sandbox.enabled",
+                          "unsandboxed_processes": "settings-1:sandbox.enabled"})
 
     def test_the_sandbox_does_not_hide_the_warning(self):
         for settings in ({**AUTO, **STRICT}, STRICT):
