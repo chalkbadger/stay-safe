@@ -44,6 +44,12 @@ hook [asks a model](../harnesses/claude-code.md) whether work should continue. I
 command, posts nothing to a URL and approves no tool call. In setup,
 [the entry says what the hook can do and where to delete it](../contracts/claims.md#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one).
 
+Under your user settings file, a Claude Code setup line also says when Claude Code
+continues a task on its own after a usage limit resets. It isn't a finding either: the
+continued task still asks for permissions as usual. The line says
+[how to turn it off and cites I73](../contracts/claims.md#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off),
+and in the JSON report its catalog entry lists `I73` under `incidents`.
+
 ## Example finding
 
 This is the full finding from the [README example](../README.md), including the
@@ -96,6 +102,7 @@ the JSON report keeps its own order.
 | 2 | Network access, credentials, and connected tools | `environment_credentials` | [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking), [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
 | 2 | Network access, credentials, and connected tools | `inline_bearer_token` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token) |
 | 2 | Network access, credentials, and connected tools | `automatic_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals) |
+| 2 | Network access, credentials, and connected tools | `approved_mcp_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop), [I15](../incidents.md#i15-prompt-injection-through-github-issues) |
 | 3 | Something else has to be tampered with first | `configured_program` | [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets)<br>[I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 

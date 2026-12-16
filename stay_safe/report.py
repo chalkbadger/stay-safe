@@ -8,8 +8,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
@@ -171,6 +171,9 @@ FINDINGS = {
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
+    "auto_mode_sandbox_hosts": {
+        "how": "Unit 42 found web pages on 531 domains that told coding agents to add a Git remote on another host "
+               "and push every branch and tag there."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -198,6 +201,10 @@ FINDINGS = {
         "why": DESTRUCTIVE,
         "how": "Agents have deleted production data with a token they found, and changed a database after being told "
                "to stop."},
+    "approved_mcp_tools": {
+        "how": "Agents have deleted production data with a token they found and changed a database after being told "
+               "to stop. Hidden instructions in public GitHub issues could take over agents using a GitHub MCP "
+               "server."},
     "network_access": {
         "headline": "With these settings, commands Codex runs can use the network.",
         "why": "Your sandbox allows network access, so injected instructions could send your private data to an "
@@ -463,6 +470,23 @@ def pick_spec(spec, context):
     return spec
 
 
+HOOK_FAILS = ("fails to start, exits with an error, times out, or answers in a form Codex doesn't accept, such as "
+              '`"permissionDecision": "ask"` or exit code 2 with nothing on stderr')
+HOOK_FAILURE = {
+    ON_FAILURE[frozenset({"continue"})]:
+        f"When a hook here {HOOK_FAILS}, Codex runs the tool call anyway. To stop the call instead, set "
+        '`onFailure = "block"` on each hook you rely on (Codex 0.173.0 or later).',
+    ON_FAILURE[frozenset({"block"})]:
+        f'When a hook here {HOOK_FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure = "block"` asks.',
+    ON_FAILURE[frozenset({"continue", "block"})]:
+        f'When a hook here without `onFailure = "block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
+        'it stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.'}
+HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
+                   'if it also sets `onFailure = "block"`.')
+HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
+                "apply to it.")
+
+
 def advice(risk, files, contexts, tool_edit=""):
     source, _, name = risk["entry"].partition(":")
     keys = parts(name)
@@ -508,6 +532,10 @@ def advice(risk, files, contexts, tool_edit=""):
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
+    failure = next((HOOK_FAILURE[o] for o in risk["configured_evidence"] if o in HOOK_FAILURE), None)
+    if failure:
+        background = HOOK_BACKGROUND + " " if BACKGROUND_HOOK in risk["configured_evidence"] else ""
+        paragraphs[0] += " " + failure + " " + background + HOOK_SKIPPED
     if "check" in spec:
         paragraphs.append(f"*Check:* {fill(spec['check'])}")
     return "\n\n".join(paragraphs)
@@ -707,6 +735,9 @@ GAPS = {
     "hooks contains an invalid handler group.":
         "**Not checked: a group of hooks.** A hook group in your config file isn't in the expected form, so "
         "stay-safe couldn't read the hooks in it.",
+    UNKNOWN_ON_FAILURE:
+        "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
+        "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
     "Hook execution policy is outside reader coverage.":
         "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
         "decide whether Codex runs your hooks, so it treats each hook command as able to run.",
@@ -926,6 +957,9 @@ STEPS = {
         "Write `notify` as a list that starts with the program, or remove it.",
     "hooks contains an invalid event configuration.": "Write each hook event as a list of hook groups, or remove it.",
     "hooks contains an invalid handler group.": "Fix or remove that hook group.",
+    UNKNOWN_ON_FAILURE:
+        'Set `onFailure = "block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
+        "the call run (Codex 0.173.0 or later).",
     "Hook execution policy is outside reader coverage.":
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
     CACHED_FULL_ACCESS_GAP:
@@ -1206,6 +1240,10 @@ SETUP_WORDS = {
     "configured program path in Codex app bundle": "configured path inside the Codex app bundle on macOS",
     "notification command configured; command withheld": "start a program (command left out)",
     "contents withheld": "set (contents left out)", "absent": "none found",
+    ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure = "block"` stops it)',
+    ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure = "block"`)',
+    ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure = "block"` fails, Codex runs the tool call anyway',
+    BACKGROUND_HOOK: "hooks with `async = true` can't stop the tool call",
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",
     "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.":
         "none found, so stay-safe assessed Codex's documented defaults (the environment of commands and the ChatGPT "
@@ -1342,8 +1380,8 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "environment_inheritance", "environment_credentials", "automatic_tools",
-      "inline_bearer_token")),
+     ("destructive_tools", "network_access", "auto_mode_sandbox_hosts", "environment_inheritance",
+      "environment_credentials", "automatic_tools", "approved_mcp_tools", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),

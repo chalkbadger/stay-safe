@@ -42,7 +42,10 @@
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
 [23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
 [24](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command\
-[25](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
+[25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains\
+[26](#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off). See when Claude Code continues a task after a usage limit\
+[27](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking\
+[28](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
 
 ### Decide what to do next
 
@@ -830,6 +833,44 @@ Tests: [tests/settings_pass_credentials_to_commands/](../tests/settings_pass_cre
 - With the scrub on, the finding leaves out `ANTHROPIC_API_KEY`, which Claude Code's docs list as removed, and I see no finding when it is the only match; `OPENAI_API_KEY` and `DATABASE_URL` stay, removed only when the scrub recognizes them. `test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_left_out`
 - When I move the key out of `env` and scan again, the warning is gone. `test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning`
 
+## [auto_mode_can_reach_other_hosts] I see when auto mode can let a sandboxed command reach hosts outside my allowed domains, and which setting stops it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/708
+Tests: [tests/auto_mode_can_reach_other_hosts/](../tests/auto_mode_can_reach_other_hosts/)
+
+- When my file selects auto mode with the sandbox on, I see in all five output formats that the classifier can let a sandboxed command reach hosts outside my allowed domains. Every format except SARIF also names `sandbox.network.strictAllowlist` and links Claude Code's settings reference; SARIF links the rule's documentation. `test_sandbox_hosts.py::test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats`
+- When my file sets no mode and turns the sandbox on, I see the note, because auto can be the built-in mode. `test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note`
+- When my file sets `strictAllowlist: true`, selects `default` mode or turns the sandbox off, I don't see the note; `false`, `null` or any other value keeps it. `test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note`
+- When my selected file sets `strictAllowlist: true`, its setup line says it counts only when this file is my user settings or passed with `--settings`. `test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag`
+- When my file has `allowedDomains` or another `sandbox.network` field besides `strictAllowlist`, I see "Not checked: other `sandbox` settings", and the domains stay out of the report. `test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked`
+- During discovery, `strictAllowlist: true` in my project's `.claude/settings.json` doesn't remove the note, because Claude Code reads it only from user settings. `test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings`
+- When I add `strictAllowlist: true` to my user settings, the note goes away. `test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note`
+
+## [continue_after_usage_limit] I see when Claude Code continues a task on its own after a usage limit, and how to turn it off.
+Issue: https://github.com/chalkbadger/stay-safe/issues/731
+Tests: [tests/continue_after_usage_limit/](../tests/continue_after_usage_limit/)
+
+- When my user settings file leaves out `autoContinueAtUsageLimit` and the project's `.claude/settings.json` doesn't set it, I see the setup line under my user settings file, citing I73, in Markdown and JSON. `test_auto_continue.py::test_a_user_file_that_leaves_the_key_out_shows_the_line_when_the_project_does_not_set_it`
+- When my user settings file sets it to `true`, I see the same line, also when the project's `.claude/settings.json` sets the key. `test_auto_continue.py::test_a_user_file_that_sets_true_shows_the_line_even_when_the_project_sets_the_key`
+- When my user settings file sets it to `false`, I see no such line. `test_auto_continue.py::test_a_user_file_that_sets_false_shows_no_line`
+- When my user settings file leaves it out and the project's `.claude/settings.json` sets it, to either value, I see no such line. `test_auto_continue.py::test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out`
+- The line is never counted as a finding. `test_auto_continue.py::test_the_line_is_never_counted_as_a_finding`
+- When my user settings file, or my project's `.claude/settings.json` while the user file leaves the key out, sets it to something other than `true` or `false`, I see the key under Not checked and no such line. `test_auto_continue.py::test_a_value_other_than_true_or_false_stays_not_checked_and_shows_no_line`
+
+## [see_which_mcp_tools_run_without_asking] When my Claude Code settings allow MCP tools, I see which servers and tools Claude Code can use without asking.
+Issue: https://github.com/chalkbadger/stay-safe/issues/727
+Tests: [tests/see_which_mcp_tools_run_without_asking/](../tests/see_which_mcp_tools_run_without_asking/)
+
+- When `permissions.allow` has `mcp__<server>__*` or `mcp__<server>`, I see a finding that Claude Code can use every tool on that server without asking, citing I7, I8 and I15, with advice to move tools that can write or delete data to `permissions.ask`. `test_mcp_allow_rules.py::test_whole_server_rules_say_every_tool_on_the_server`
+- When it has `mcp__<server>__<tool>`, I see a finding naming that one tool and its server. `test_mcp_allow_rules.py::test_a_single_tool_rule_names_its_tool`
+- When a server or tool name fails the rule for `.mcp.json` server names, I see the finding with that name withheld in every format, and a deny or ask rule beside it is named only by its position. `test_mcp_allow_rules.py::test_a_name_outside_the_shareable_rule_is_withheld` `test_mcp_allow_rules.py::test_a_withheld_allowance_withholds_the_competing_rule_text_too`
+- When a server's name contains `__`, `mcp__<server>__*` gets the same finding, and a deny rule such as `mcp__reports` that Claude Code applies to that server is named beside it. `test_mcp_allow_rules.py::test_a_server_name_containing_double_underscores_is_read_in_the_wildcard_form`
+- When the same file has a deny or ask rule for the same server or tool, I see that rule named beside the allowance, and whether it blocks or asks before all of the allowed tools or some of them. `test_mcp_allow_rules.py::test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance`
+- Deny and ask rules for another server, including one whose name starts the allowed server's name (`mcp__git` beside `mcp__github`), another tool or in another selected file are not named. `test_mcp_allow_rules.py::test_rules_for_another_server_tool_or_file_are_not_named`
+- When the same file has an MCP deny or ask rule in another form, such as `mcp__*`, I see that stay-safe didn't check whether it matches. `test_mcp_allow_rules.py::test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked`
+- When the allow list has only these MCP rules, the "outside reader coverage" gap doesn't appear; other tools and other `mcp__` forms, such as `mcp__*` or a partial wildcard, still produce it. `test_mcp_allow_rules.py::test_the_coverage_gap_goes_only_when_every_allow_rule_is_read`
+- In the summary, these findings are listed under a heading that names connected tools. `test_mcp_allow_rules.py::test_the_summary_heading_says_connected_tools`
+- When I narrow whole-server rules to single read-only tools and scan again, I see only those single-tool rules, each naming its tool. `test_mcp_allow_rules.py::test_my_story_narrowing_to_read_only_tools_lists_each_tool`
+
 ## [see_when_hook_output_reaches_claude] When Claude Code adds a command hook's output to Claude's context, I see that the hook can tell Claude to install or run something.
 Issue: https://github.com/chalkbadger/stay-safe/issues/625
 Tests: [tests/see_when_hook_output_reaches_claude/](../tests/see_when_hook_output_reaches_claude/)
@@ -883,6 +924,18 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
 - When I run the manual command in the local usage guide, I see variable names even when their values span several lines. `test_what_to_do.py::test_environment_check_lists_variable_names_without_values`
 - When I read the environment warning, I see how to check a command in the Codex session I want to inspect. `test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session`
+
+### Codex: Hooks that fail
+
+- When a Codex `PreToolUse` command hook sets no `onFailure` or sets `"continue"`, the hook's finding says that when the hook fails to start, errors, times out or answers in a form Codex doesn't accept, Codex runs the tool call anyway. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding suggests `onFailure = "block"` for Codex 0.173.0 or later. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- That finding says a hook Codex skips, such as an untrusted project hook, doesn't run at all. `test_codex_hook_failure.py::test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run`
+- When I add `onFailure = "block"` to that hook, the next scan says a failed check stops the call, and the hook keeps its finding. `test_codex_hook_failure.py::test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call`
+- When some of my `PreToolUse` hooks set `onFailure = "block"` and others don't, in one group or in separate groups, I see that the others let the call run. `test_codex_hook_failure.py::test_hooks_with_and_without_block_say_which_ones_let_the_call_run`
+- When a background (`async = true`) command hook sits beside hooks that set `onFailure = "block"`, the report never says a failed check stops the call; it says the background hook can't stop the call. `test_codex_hook_failure.py::test_a_background_hook_beside_blocking_hooks_never_says_a_failed_check_stops_the_call`
+- An MCP tool hook on `PreToolUse` gets the same failure behavior in Your setup. `test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup`
+- When a `PreToolUse` hook's `onFailure` is anything other than `"continue"` or `"block"`, I see it under Not checked, and the report gives no failure text for my `PreToolUse` hooks. `test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked`
+- Background command hooks on their own, hooks on other events, prompt and agent handlers, empty commands, and MCP tool hooks with an empty `server` or `tool` get no failure text. `test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text`
 
 ### Claude Code: Permissions
 
