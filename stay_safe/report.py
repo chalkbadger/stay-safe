@@ -153,7 +153,8 @@ FINDINGS = {
                "and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance."},
     "unsandboxed_reads": {
         "how": "A user reported that a file-edit hook kept Claude from editing a data file, but Claude occasionally "
-               "wrote the file anyway by running Python through Bash."},
+               "wrote the file anyway by running Python through Bash. Another user reported that Claude "
+               "deleted their real home directory while cleaning up after a test."},
     "unsandboxed_processes": {
         "how": "A user reported that a Claude Code subagent trying to stop a test run closed their Linux desktop "
                "session and interrupted a two-hour disk check."},

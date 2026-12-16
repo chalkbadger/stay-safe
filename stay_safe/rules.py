@@ -22,6 +22,12 @@ PROCESSES = Rule("unsandboxed_processes",
                  ("I76",))
 
 
+READS = Rule("unsandboxed_reads",
+             "Commands can run without asking you outside the Bash sandbox, where they can read, change or delete "
+             "any file your account can.",
+             ("I34", "I35", "I55", "I57", "I59"))
+
+
 PUSHES = Rule("auto_mode_pushes",
               "In auto mode, Claude can push to any branch of the repository you're working in, including the "
               "default branch, without asking you.",
@@ -41,9 +47,7 @@ RULES = (
     Rule("commands_without_prompts",
          "Permitted commands run without asking; injected or mistaken instructions could execute code. The configured sandbox still applies.",
          ("I2", "I3", "I24")),
-    Rule("unsandboxed_reads",
-         "Commands can run without asking you outside the Bash sandbox, where they can read any file your account can.",
-         ("I59",)),
+    READS,
     PROCESSES,
     PUSHES,
     PEERS,
