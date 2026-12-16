@@ -1,0 +1,118 @@
+import json
+
+from tests.support import ConfigCase, ReportRuns, finding_items, gap_items, section
+
+SOURCES = ("https://github.com/openai/codex/issues/68177", "https://github.com/openai/codex/issues/68352",
+           "https://github.com/openai/codex/issues/68301", "https://github.com/openai/codex/issues/68411",
+           "https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/events/pre_tool_use.rs#L216-L322")
+FAILS = ("fails to start, exits with an error, times out, or answers in a form Codex doesn't accept, such as "
+         '`"permissionDecision": "ask"` or exit code 2 with nothing on stderr')
+RUNS = (f"When a hook here {FAILS}, Codex runs the tool call anyway. To stop the call instead, set "
+        '`onFailure = "block"` on each hook you rely on (Codex 0.173.0 or later).')
+STOPS = f'When a hook here {FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure = "block"` asks.'
+MIXED = (f'When a hook here without `onFailure = "block"` {FAILS}, Codex runs the tool call anyway; hooks with it '
+         'stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.')
+SKIPPED = "A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't apply to it."
+SETUP_RUNS = 'when a hook fails, Codex runs the tool call anyway (`onFailure = "block"` stops it)'
+SETUP_STOPS = 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure = "block"`)'
+SETUP_MIXED = 'when a hook without `onFailure = "block"` fails, Codex runs the tool call anyway'
+UNKNOWN_TITLE = "**Not checked: a `PreToolUse` hook's `onFailure` value.**"
+BASE = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
+
+
+def hooks(*handlers, event="PreToolUse"):
+    body = "".join(f"\n[[hooks.{event}.hooks]]\n{handler}\n" for handler in handlers)
+    return BASE + f'\n[[hooks.{event}]]\nmatcher = "*"\n' + body
+
+
+COMMAND = 'type = "command"\ncommand = "private-guard --check"'
+MCP = 'type = "mcp_tool"\nserver = "private-server"\ntool = "check"'
+
+
+class CodexHookFailureTests(ConfigCase, ReportRuns):
+    def scan(self, text):
+        path = self.config(text)
+        markdown = self.run_cli("--agent", "codex", "--config", str(path))
+        data = self.run_cli("--agent", "codex", "--config", str(path), "--format", "json")
+        self.assertNotIn("private-", markdown.stdout + data.stdout)
+        return markdown.stdout, json.loads(data.stdout)
+
+    def hook_finding(self, markdown, event="PreToolUse"):
+        found = [item for item in finding_items(markdown) if f"Your `{event}` hooks can start a program" in item]
+        self.assertEqual(len(found), 1, markdown)
+        return found[0].split("*What to do:* ", 1)[1].split("\n\n", 1)[0]
+
+    def setup_line(self, markdown, event="PreToolUse"):
+        lines = [line for line in section(markdown, "Your setup").splitlines() if line.startswith(f"- `{event}` hooks:")]
+        self.assertEqual(len(lines), 1, markdown)
+        return lines[0]
+
+    def test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run(self):
+        for name, handler in (("unset", COMMAND), ("continue", COMMAND + '\nonFailure = "continue"'),
+                              ("timeout set", COMMAND + "\ntimeout = 30")):
+            with self.subTest(name):
+                markdown, report = self.scan(hooks(handler))
+                advice = self.hook_finding(markdown)
+                self.assertTrue(advice.endswith(" " + RUNS + " " + SKIPPED), advice)
+                self.assertIn(SETUP_RUNS, self.setup_line(markdown))
+                self.assertNotIn(STOPS, markdown)
+                entry = next(e for e in report["catalog"] if e["name"] == "hooks.PreToolUse")
+                self.assertEqual(entry["observations"], ["contents withheld", "on failure: the tool call runs"])
+                self.assertFalse([item for item in gap_items(markdown) if item.startswith(UNKNOWN_TITLE)])
+
+    def test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call(self):
+        before, _ = self.scan(hooks(COMMAND))
+        self.assertIn(RUNS, self.hook_finding(before))
+        after, report = self.scan(hooks(COMMAND + '\nonFailure = "block"'))
+        advice = self.hook_finding(after)
+        self.assertTrue(advice.endswith(" " + STOPS + " " + SKIPPED), advice)
+        self.assertNotIn(RUNS, after)
+        self.assertIn(SETUP_STOPS, self.setup_line(after))
+        entry = next(e for e in report["catalog"] if e["name"] == "hooks.PreToolUse")
+        self.assertEqual(entry["observations"], ["contents withheld", "on failure: the tool call stops"])
+        self.assertEqual([r["rule"] for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"],
+                         ["configured_program"])
+
+    def test_hooks_with_and_without_block_say_which_ones_let_the_call_run(self):
+        markdown, report = self.scan(hooks(COMMAND + '\nonFailure = "block"', MCP))
+        advice = self.hook_finding(markdown)
+        self.assertTrue(advice.endswith(" " + MIXED + " " + SKIPPED), advice)
+        self.assertIn(SETUP_MIXED, self.setup_line(markdown))
+        entry = next(e for e in report["catalog"] if e["name"] == "hooks.PreToolUse")
+        self.assertEqual(entry["observations"], ["contents withheld", "on failure: the tool call runs for some hooks"])
+
+    def test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup(self):
+        for name, handler, words in (("unset", MCP, SETUP_RUNS), ("block", MCP + '\nonFailure = "block"', SETUP_STOPS)):
+            with self.subTest(name):
+                markdown, report = self.scan(hooks(handler))
+                self.assertIn(words, self.setup_line(markdown))
+                self.assertEqual([r for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"], [])
+
+    def test_an_unknown_onfailure_value_is_not_checked(self):
+        for name, value in (("other word", '"deny"'), ("other case", '"Block"'), ("not a string", "true")):
+            with self.subTest(name):
+                markdown, report = self.scan(hooks(COMMAND + f"\nonFailure = {value}"))
+                found = [item for item in gap_items(markdown) if item.startswith(UNKNOWN_TITLE)]
+                self.assertEqual(len(found), 1, gap_items(markdown))
+                self.assertIn('`onFailure = "block"`', found[0])
+                self.assertNotIn(RUNS, markdown)
+                self.assertNotIn(STOPS, markdown)
+                self.assertNotIn("Codex runs the tool call anyway", self.setup_line(markdown))
+                self.assertEqual(sum("onFailure" in gap for gap in report["inspection_gaps"]), 1)
+                self.assertEqual([r["rule"] for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"],
+                                 ["configured_program"])
+
+    def test_hooks_that_cannot_stop_a_call_get_no_failure_text(self):
+        cases = (("background command", hooks(COMMAND + "\nasync = true"), "PreToolUse"),
+                 ("background command with block", hooks(COMMAND + '\nasync = true\nonFailure = "block"'), "PreToolUse"),
+                 ("another event", hooks(COMMAND, event="PostToolUse"), "PostToolUse"),
+                 ("another event with block", hooks(COMMAND + '\nonFailure = "block"', event="PostToolUse"), "PostToolUse"),
+                 ("prompt and agent handlers", hooks('type = "prompt"', 'type = "agent"'), "PreToolUse"),
+                 ("empty command", hooks('type = "command"\ncommand = ""'), "PreToolUse"))
+        for name, text, event in cases:
+            with self.subTest(name):
+                markdown, report = self.scan(text)
+                for phrase in (FAILS, SKIPPED, "tool call anyway", "stops the tool call", "onFailure"):
+                    self.assertNotIn(phrase, markdown)
+                entry = next(e for e in report["catalog"] if e["name"] == f"hooks.{event}")
+                self.assertEqual(entry["observations"], ["contents withheld"])
