@@ -171,6 +171,9 @@ FINDINGS = {
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
+    "auto_mode_sandbox_hosts": {
+        "how": "Unit 42 found web pages on 531 domains that told coding agents to add a Git remote on another host "
+               "and push every branch and tag there."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -1346,9 +1349,8 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "environment_inheritance", "environment_credentials", "automatic_tools",
-      "approved_mcp_tools",
-      "inline_bearer_token")),
+     ("destructive_tools", "network_access", "auto_mode_sandbox_hosts", "environment_inheritance",
+      "environment_credentials", "automatic_tools", "approved_mcp_tools", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
