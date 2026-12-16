@@ -42,7 +42,8 @@
 [22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
 [23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed\
 [24](#settings_pass_credentials_to_commands-when-my-claude-code-settings-put-a-credential-in-env-i-see-that-every-command-claude-runs-gets-it-and-its-value-stays-private). Check whether your Claude Code settings pass credentials to every command\
-[25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains
+[25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains\
+[26](#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off). See when Claude Code continues a task after a usage limit
 
 ### Decide what to do next
 
@@ -841,6 +842,17 @@ Tests: [tests/auto_mode_can_reach_other_hosts/](../tests/auto_mode_can_reach_oth
 - When my file has `allowedDomains` or another `sandbox.network` field besides `strictAllowlist`, I see "Not checked: other `sandbox` settings", and the domains stay out of the report. `test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked`
 - During discovery, `strictAllowlist: true` in my project's `.claude/settings.json` doesn't remove the note, because Claude Code reads it only from user settings. `test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings`
 - When I add `strictAllowlist: true` to my user settings, the note goes away. `test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note`
+
+## [continue_after_usage_limit] I see when Claude Code continues a task on its own after a usage limit, and how to turn it off.
+Issue: https://github.com/chalkbadger/stay-safe/issues/731
+Tests: [tests/continue_after_usage_limit/](../tests/continue_after_usage_limit/)
+
+- When my user settings file leaves out `autoContinueAtUsageLimit` and the project's `.claude/settings.json` doesn't set it, I see the setup line under my user settings file, citing I73, in Markdown and JSON. `test_auto_continue.py::test_a_user_file_that_leaves_the_key_out_shows_the_line_when_the_project_does_not_set_it`
+- When my user settings file sets it to `true`, I see the same line, also when the project's `.claude/settings.json` sets the key. `test_auto_continue.py::test_a_user_file_that_sets_true_shows_the_line_even_when_the_project_sets_the_key`
+- When my user settings file sets it to `false`, I see no such line. `test_auto_continue.py::test_a_user_file_that_sets_false_shows_no_line`
+- When my user settings file leaves it out and the project's `.claude/settings.json` sets it, to either value, I see no such line. `test_auto_continue.py::test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out`
+- The line is never counted as a finding. `test_auto_continue.py::test_the_line_is_never_counted_as_a_finding`
+- When my user settings file, or my project's `.claude/settings.json` while the user file leaves the key out, sets it to something other than `true` or `false`, I see the key under Not checked and no such line. `test_auto_continue.py::test_a_value_other_than_true_or_false_stays_not_checked_and_shows_no_line`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

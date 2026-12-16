@@ -21,7 +21,7 @@ PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle"
 NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
          "deniedMcpServers", "disableAllHooks", "disableAutoMode", "disabledMcpjsonServers",
          "enableAllProjectMcpServers", "enabledMcpjsonServers", "enabledPlugins", "env", "extraKnownMarketplaces",
-         "hooks", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
+         "hooks", "autoContinueAtUsageLimit", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
          "skipDangerousModePermissionPrompt", "sshConfigs", "sshHostCommands", "statusLine", "worktree"}
 HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
                "agent": ("prompt",)}
@@ -698,6 +698,9 @@ TRUST_LABEL = re.compile(r"\s*(trusted repo|source control)(?![a-z0-9])", re.IGN
 TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever you work. Name there only repos and "
                     "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
+AUTO_CONTINUE = "autoContinueAtUsageLimit"
+AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
+                         "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
                      "it in `.claude/settings.json`")
 STRICT_PROJECT = "Claude Code doesn't read strictAllowlist from project settings"
@@ -722,10 +725,12 @@ class SettingsReader(Reader):
         self.plugins(data)
         self.mcp_approvals(data)
         self.peer_messages(data)
+        self.auto_continue(data)
         env_read = self.environment(data)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set()))
+                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set())
+                  - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set()))
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -737,6 +742,13 @@ class SettingsReader(Reader):
             listed = ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + names[-1]
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
+
+    def auto_continue(self, data):
+        value = data.get(AUTO_CONTINUE)
+        if not isinstance(value, bool):
+            return
+        notes = [AUTO_CONTINUE_PROJECT] if self.scope == "project" else []
+        self.add([AUTO_CONTINUE], "setting", [str(value).lower(), *notes], {})
 
     def environment(self, data):
         table = data.get("env")
