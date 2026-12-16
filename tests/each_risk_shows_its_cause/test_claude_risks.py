@@ -22,7 +22,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             ("saved_approval", "settings-1:permissions.allow.1", ["I26", "I30"], ["tool: Bash", "broad: every command"]),
             ("saved_approval", "settings-1:permissions.allow.2", ["I26", "I30"], ["tool: Bash", "program: git"]),
             ("network_access", "settings-1:permissions.allow.3", ["I15", "I21"], ["tool: WebFetch", "every address"]),
-            ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I59"], ["bypassPermissions"]),
+            ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I34", "I35", "I55", "I57", "I59"], ["bypassPermissions"]),
         ])
         self.assertTrue(all(risk["interpretation_source"] is None or
                             risk["interpretation_source"].endswith("/harnesses/claude-code.md") for risk in report["risks"]))
