@@ -59,6 +59,12 @@ PEERS = Rule("auto_mode_peer_messages",
              ("I14",))
 
 
+HOSTS = Rule("auto_mode_sandbox_hosts",
+             "In auto mode, the classifier can let a sandboxed command reach hosts that aren't in your sandbox's "
+             "allowed domains.",
+             ("I70",))
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -71,6 +77,7 @@ RULES = (
     PUSHES,
     INSTRUCTED_PUSHES,
     PEERS,
+    HOSTS,
     CREDENTIALS,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
@@ -86,6 +93,10 @@ RULES = (
     Rule("destructive_tools",
          "Destructive connector operations are enabled; a mistaken operation could change or delete connected data.",
          ("I7", "I8")),
+    Rule("approved_mcp_tools",
+         "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
+         "call them.",
+         ("I7", "I8", "I15")),
     Rule("inline_bearer_token",
          "Sharing this file would share the configured bearer token. Anyone who gets a working token can use the access it grants.",
          ("I7",)),
