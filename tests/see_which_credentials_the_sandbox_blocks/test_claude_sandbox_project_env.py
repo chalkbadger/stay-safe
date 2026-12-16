@@ -49,7 +49,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         for folder in (self.home, self.inside, self.outside):
             (folder / ".claude").mkdir(parents=True)
 
-    def run_scan(self, user, project_settings=None, folder=None, *args):
+    def run_scan(self, user, project_settings=None, folder=None, *args, **env):
         folder = folder or self.inside
         for place, value in ((self.home, user), (folder, project_settings)):
             path = place / ".claude" / "settings.json"
@@ -57,7 +57,7 @@ class ProjectEnvReadBlocks(ConfigCase):
                 path.unlink(missing_ok=True)
             else:
                 path.write_text(json.dumps(value), encoding="utf-8")
-        run = run_home(self.home, "--agent", "claude", *args, cwd=folder)
+        run = run_home(self.home, "--agent", "claude", *args, cwd=folder, **env)
         self.assertIn(run.returncode, (0, 2), run.stderr)
         self.assertNotIn(MARKER, run.stdout)
         return run.stdout.split("stay-safe read", 1)[0]
@@ -82,6 +82,21 @@ class ProjectEnvReadBlocks(ConfigCase):
         opening = self.run_scan(sandbox({"denyRead": HOME_DENY}), project({}), self.outside)
         self.assertIn(HOME_ONLY, opening)
         self.assertIn(ADD_PROJECT, opening)
+        opening = self.run_scan(sandbox({"denyRead": ["~/**/.env"]}), project({}))
+        self.assertIn(START + "and `sandbox.filesystem.denyRead` blocks sandboxed commands from reading `.env` files "
+                      "in your home folder and `.env` files in this project, but not `~/.ssh` or `~/.aws`.", opening)
+        for deny in (["~/"], ["/"]):
+            with self.subTest(deny=deny):
+                self.assertIn(ALL, self.run_scan(sandbox({"denyRead": deny}), project({})))
+
+    def test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project(self):
+        settings = {**sandbox({"denyRead": ["**/.env", "~/**/.env"], "allowRead": ["~/other"]})}
+        opening = self.run_scan(None, settings, None, HOME="")
+        self.assertNotIn(PROJECT, blocked(opening))
+        self.assertRegex(opening, REOPENED)
+        opening = self.run_scan(None, sandbox({"denyRead": ["~/**/.env"]}), None, HOME="")
+        self.assertNotIn(PROJECT, blocked(opening))
+        self.assertIn("`**/.env` to it in the project's `.claude/settings.json`", opening)
 
     def test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted(self):
         for user_allow, project_allow in (([], ["./src"]), ([], ["."]),
@@ -125,3 +140,23 @@ class ProjectEnvReadBlocks(ConfigCase):
         opening = self.run_scan(None, project({"denyRead": ["**/.env"]}), None, "--config", str(selected))
         self.assertIn("`settings-1` turns the Bash sandbox on", opening)
         self.assertNotIn(PROJECT, opening)
+
+    def test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version(self):
+        note = ("On macOS before Claude Code v2.1.236, a wider `allowRead` entry re-opened what a wildcard `denyRead` "
+                "entry matched, so on those versions sandboxed commands can still read ")
+        for allow in (["~/"], ["/"], [f"~/{MARKER}"]):
+            with self.subTest(allow=allow):
+                opening = self.run_scan(sandbox({"allowRead": allow}), project({"denyRead": ["**/.env"]}))
+                self.assertIn(PROJECT, blocked(opening))
+                self.assertIn(note + PROJECT + ".", opening)
+        opening = self.run_scan(sandbox({"denyRead": ["~/**/.env"], "allowRead": ["/"]}), project({}), self.outside)
+        self.assertIn(note + "`.env` files in your home folder.", opening)
+        for allow in ([], ["~/other"]):
+            with self.subTest(allow=allow):
+                opening = self.run_scan(sandbox({"denyRead": ["~/.ssh"], "allowRead": allow}),
+                                        project({"denyRead": ["**/.env"]}))
+                self.assertIn(PROJECT, blocked(opening))
+                self.assertNotIn("v2.1.236", opening)
+        opening = self.run_scan(sandbox({"denyRead": HOME_DENY}), project({"denyRead": ["**/.env"]}))
+        self.assertIn(ALL, opening)
+        self.assertNotIn("v2.1.236", opening)

@@ -1440,15 +1440,20 @@ def project_kind(facts, denies, placed, unplaced, place):
     covering += [(deny, slash) for deny, slash in denies
                  if deny == "/" or (deny in ("~", "~/**/.env") and place not in ("outside", "?"))]
     if not covering:
-        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False
+        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False, False
     inside = any(fact["project"] and "?a relative path" in fact["allow"] for fact in facts)
-    kept = [slash for extent, slash in covering
+    kept = [(slash, extent in ("project", "~/**/.env") and any(covers_project(allow, place) for allow in placed))
+            for extent, slash in covering
             if not inside and not any(reopens_project(allow, extent, place) for allow in placed)]
     if not kept:
-        return "reopened", False
+        return "reopened", False, False
     if [label for label in unplaced if label != "a relative path"]:
-        return "allow", False
-    return "blocked", all(kept)
+        return "allow", False, False
+    return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
+
+
+def covers_project(allow, place):
+    return allow == "/" or (place not in ("outside", "?") and fixed_folder(allow) == allow and within(place, allow))
 
 
 def them(items):
@@ -1458,13 +1463,14 @@ def them(items):
 def read_kind(kind, denies, placed, unplaced):
     covering = [(deny, slash) for deny, slash in denies if deny_covers(deny, kind)]
     if not covering:
-        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False
-    kept = [slash for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
+        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False, False
+    kept = [(slash, deny == "~/**/.env" and any(allow in ("/", "~") for allow in placed))
+            for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
     if not kept:
-        return "reopened", False
+        return "reopened", False, False
     if unplaced:
-        return "allow", False
-    return "blocked", all(kept)
+        return "allow", False, False
+    return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
 
 
 def read_block_sentence(subject, facts, place=None):
@@ -1521,10 +1527,15 @@ def read_block_sentence(subject, facts, place=None):
         if additions:
             every = all(status[kind][0] == "missing" for kind, _, _ in kinds)
             text += f" To block them{'' if every else ' too'}, add {', and '.join(additions)}."
-        slashed = [label for kind, label, _ in kinds if status[kind] == ("blocked", True)]
+        slashed = [label for kind, label, _ in kinds if status[kind][:2] == ("blocked", True)]
         if slashed:
             text += (" `denyRead` entries ending in `/` block reads only from Claude Code v2.1.224, so on earlier "
                      f"versions sandboxed commands can still read {series(slashed, ' and ')}.")
+        widened = [label for kind, label, _ in kinds if status[kind][0] == "blocked" and status[kind][2]]
+        if widened:
+            text += (" On macOS before Claude Code v2.1.236, a wider `allowRead` entry re-opened what a wildcard "
+                     f"`denyRead` entry matched, so on those versions sandboxed commands can still read "
+                     f"{series(widened, ' and ')}.")
         unchecked = [name for key, name in (("read_deny", "`Read` deny rules"), ("credentials", "`sandbox.credentials`"))
                      if any(fact[key] for fact in facts)]
         if (open_kinds or unsure) and unchecked:
