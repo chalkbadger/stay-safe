@@ -9,7 +9,8 @@ It does not test live connections or what Codex will actually allow. The
 
 ## How review works
 
-Read the [claims and their tests](../contracts/claims.md#contents) or look up an
+Read the [claims and their tests](../contracts/claims.md#contents), with newer claims
+in [their own files](../contracts/), or look up an
 [incident cited by a warning](../incidents.md). If a warning is wrong or the scanner
 missed a risk, [challenge the finding](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml)
 with the report revision and a small example using made-up settings.

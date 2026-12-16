@@ -25,6 +25,14 @@ for scope readiness, claims, and evidence, and
 [development and review](#development-and-review) for the check commands and
 published-revision verification record.
 
+Put each new claim in its own file, `contracts/<claim_id>.md`, with a `# ` title
+above the claim, as in [`contracts/independent_claims.md`](contracts/independent_claims.md).
+Leave `contracts/claims.md` and its Contents for the claims already there.
+Parallel pull requests then add claims without a merge conflict.
+`python3 scripts/check_claim_files.py` names a claim in the wrong place.
+When your branch added a claim to `contracts/claims.md`, merge main, then move that
+claim's section into its own file and remove its Contents entry.
+
 Keep the README focused on the questions stay-safe answers, one example, and how
 to run it. Change it when a first-time reader would otherwise misunderstand the
 tool or take the wrong next step. Put advice about a finding in the report,
