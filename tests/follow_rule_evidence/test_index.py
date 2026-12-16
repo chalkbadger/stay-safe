@@ -18,6 +18,9 @@ NOTES = {
         (CODEX + 'core/src/exec_policy.rs', 'L897-L925'),
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
     'saved_approval': {'rules': [], 'incidents': [], 'external': [('/chalkbadger/stay-safe/issues/690', '')]},
+    'unrestricted_filesystem': {'rules': [], 'incidents': [], 'external': [
+        ('/openai/codex/issues/61669', ''),
+        ('/openai/codex/issues/61669', 'issuecomment-7776971549')]},
     'configured_program': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/116910', ''),
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561')]},

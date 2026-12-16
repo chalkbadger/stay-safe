@@ -17,6 +17,9 @@ enabled = true
 theme = "dark"
 """
 BASE = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+WINDOWS_READ_LIMIT = '[permissions.x.filesystem]\n":root" = "deny"\n[windows]\nsandbox = "elevated"\n'
+UNKNOWN_SETTINGS = "config-1: Configuration contains fields outside reader coverage; their values were withheld."
+UNKNOWN_WINDOWS = "config-1: windows contains fields outside reader coverage; their values were withheld."
 NOT_CHECKED = [
     ("projects", BASE + '[projects."/tmp/p"]\ntrust_level = "trusted"\n', 2, 1, 0),
     ("profile selecting profiles", BASE + 'profile = "a"\n[profiles.a]\nmodel = "x"\n', 2, 2, 0),
@@ -25,6 +28,7 @@ NOT_CHECKED = [
     ("profiles alone", BASE + '[profiles.a]\nmodel = "x"\n', 2, 1, 0),
     ("default_permissions with sandbox_mode", BASE + 'default_permissions = "x"\n[permissions.x]\na = 1\n', 1, 3, 0),
     ("permissions alone", BASE + "[permissions.x]\na = 1\n", 2, 1, 0),
+    ("windows with a read limit", BASE + WINDOWS_READ_LIMIT, 2, 2, 0),
     ("approval_policy", 'approval_policy = "untrusted"\nsandbox_mode = "read-only"\n', 1, 1, 0),
     ("sandbox_mode", 'approval_policy = "on-request"\nsandbox_mode = "bogus"\n', 1, 1, 0),
     ("sandbox_workspace_write", BASE + "[sandbox_workspace_write]\nextra = 1\n", 2, 1, 0),
@@ -146,3 +150,20 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                 self.assertNotIn(PRIVATE_VALUE, output)
                 if name != "json":
                     self.assertIn(expected.replace("`", "") if name == "plain" else expected, output)
+
+    def test_windows_counts_as_not_checked_only_when_the_windows_read_limit_item_names_it(self):
+        cases = [("elevated with a read limit", WINDOWS_READ_LIMIT, (2, 2, 0), False, False),
+                 ("elevated with another windows field", WINDOWS_READ_LIMIT + "allow_mxc = false\n",
+                  (2, 2, 0), False, True),
+                 ("unelevated", WINDOWS_READ_LIMIT.replace('"elevated"', '"unelevated"'), (2, 1, 1), True, False),
+                 ("elevated without a read limit", WINDOWS_READ_LIMIT.replace('"deny"', '"read"'), (2, 1, 1),
+                  True, False)]
+        for case, extra, (interpreted, not_checked, not_recognized), unknown, windows_fields in cases:
+            with self.subTest(case=case):
+                report, text = self.scan(BASE + extra)
+                self.assertEqual(report["top_level_settings"], {"config-1": {
+                    "interpreted": interpreted, "not_checked": not_checked, "not_recognized": not_recognized}})
+                self.assertIn(counts("config-1", 4, interpreted, not_checked, not_recognized),
+                              introduction(text).split("\n\n"))
+                self.assertEqual(UNKNOWN_SETTINGS in report["inspection_gaps"], unknown)
+                self.assertEqual(UNKNOWN_WINDOWS in report["inspection_gaps"], windows_fields)

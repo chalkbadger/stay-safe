@@ -252,7 +252,7 @@ class UnsandboxedReads(ConfigCase):
         process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
                    "programs, even ending your desktop session.")
         push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
-                "default branch, without asking you.")
+                "default branch, and open pull requests there without asking you.")
         unknown_mode = "This scan cannot establish your session’s starting mode from the selected file."
         for snapshots, source in (((settings, protected), "settings-1"), ((protected, settings), "settings-2")):
             entry = f"{source}:sandbox.enabled"
