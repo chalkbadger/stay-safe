@@ -154,13 +154,16 @@ FINDINGS = {
                "and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance."},
     "unsandboxed_reads": {
         "how": "A user reported that a file-edit hook kept Claude from editing a data file, but Claude occasionally "
-               "wrote the file anyway by running Python through Bash."},
+               "wrote the file anyway by running Python through Bash. Another user reported that Claude "
+               "deleted their real home directory while cleaning up after a test."},
     "unsandboxed_processes": {
         "how": "A user reported that a Claude Code subagent trying to stop a test run closed their Linux desktop "
                "session and interrupted a two-hour disk check."},
     "auto_mode_pushes": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
-               "replaced an approved pull request's branch with main and closed the pull request."},
+               "replaced an approved pull request's branch with main and closed the pull request. Another reported "
+               "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
+               "starting a deploy."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},

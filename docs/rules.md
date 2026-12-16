@@ -18,8 +18,10 @@
 
 ## unsandboxed_reads
 
+The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.
+
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
-- Incidents: [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
+- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows, where the sandbox advice needs WSL2 (issue 729)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
 
@@ -32,8 +34,8 @@
 
 ## auto_mode_pushes
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push`
-- Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch); prompted by anthropics/claude-code#117131, reported, not verified, and our reply there; both linked from the meanings row
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push` and `gh pr create`
+- Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy); prompted by anthropics/claude-code#117131, reported, not verified, and our reply there; both linked from the meanings row
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 

@@ -9,7 +9,11 @@ OUR_REPLY = "https://github.com/anthropics/claude-code/issues/117131#issuecommen
 RULE = "auto_mode_pushes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
 ASK = "`Bash(git push *)`"
-COVERING = ("Bash", "Bash(*)", "Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
+PR_ASK = "`Bash(gh pr create *)`"
+COVERING = ("Bash", "Bash(*)")
+PUSH_COVERING = ("Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
+PR_COVERING = ("Bash(gh pr create *)", "Bash(gh pr create:*)", "Bash(gh pr *)", "Bash(gh pr:*)", "Bash(gh *)",
+               "Bash(gh:*)")
 STRICT = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False}}
 
 
@@ -23,9 +27,10 @@ class Pushes(ConfigCase):
     def assert_warning(self, risk):
         for words in ("auto mode", "push", "default branch", "without asking"):
             self.assertIn(words, risk["explanation"])
-        for words in (ASK, "`permissions.ask`", "as written", "script"):
+        for words in (ASK, PR_ASK, "`permissions.ask`", "as written", "script", "pull request"):
             self.assertIn(words, risk["advice"])
-        self.assertEqual(risk["incidents"], ["I67"])
+        self.assertIn("open pull requests", risk["explanation"])
+        self.assertEqual(risk["incidents"], ["I67", "I64"])
 
     def test_selected_auto_mode_warns_in_all_five_formats(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)"]}})
@@ -41,6 +46,7 @@ class Pushes(ConfigCase):
                     self.assertIn(f"docs/rules.md#{RULE}", text)
                 else:
                     self.assertIn("Bash(git push *)", text)
+                    self.assertIn("Bash(gh pr create *)", text)
                     self.assertIn("match the command as written, so a push written another way", text)
 
     def test_discovered_auto_mode_shows_the_push_finding(self):
@@ -49,8 +55,8 @@ class Pushes(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
-        for words in ("default branch", "without asking", "Bash(git push *)", "permissions.ask", "as written",
-                      "I67", "settings-1:permissions.defaultMode"):
+        for words in ("default branch", "without asking", "Bash(git push *)", "Bash(gh pr create *)", "permissions.ask",
+                      "as written", "I67", "I64", "settings-1:permissions.defaultMode"):
             self.assertIn(words, block)
 
     def test_built_in_auto_mode_warns(self):
@@ -100,16 +106,40 @@ class Pushes(ConfigCase):
 
     def test_a_covering_ask_or_deny_rule_clears_the_warning(self):
         for key in ("ask", "deny"):
-            for rule in COVERING:
-                for settings in ({"permissions": {"defaultMode": "auto", key: [rule]}},
-                                 {"permissions": {key: [rule]}}):
-                    with self.subTest(key=key, rule=rule, settings=settings):
+            rules = ([[rule] for rule in COVERING] + [[push, PR_COVERING[0]] for push in PUSH_COVERING]
+                     + [[PUSH_COVERING[0], pr] for pr in PR_COVERING])
+            for covering in rules:
+                for settings in ({"permissions": {"defaultMode": "auto", key: covering}},
+                                 {"permissions": {key: covering}}):
+                    with self.subTest(key=key, rules=covering, settings=settings):
                         self.assertEqual(self.pushes(self.selected(settings)), [])
+        report = self.selected({"permissions": {"defaultMode": "auto", "ask": ["Bash(git push *)"],
+                                                "deny": ["Bash(gh pr create *)"]}})
+        self.assertEqual(self.pushes(report), [])
+
+    def test_one_covered_command_leaves_advice_for_the_other(self):
+        for key in ("ask", "deny"):
+            for rule in PUSH_COVERING:
+                with self.subTest(key=key, rule=rule):
+                    risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
+                    self.assertIn(PR_ASK, risk["advice"])
+                    self.assertNotIn(ASK, risk["advice"])
+                    self.assertIn("open pull requests", risk["explanation"])
+                    self.assertNotIn("default branch", risk["explanation"])
+                    self.assertEqual(risk["incidents"], ["I67", "I64"])
+            for rule in PR_COVERING:
+                with self.subTest(key=key, rule=rule):
+                    risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
+                    self.assertIn(ASK, risk["advice"])
+                    self.assertNotIn(PR_ASK, risk["advice"])
+                    self.assertIn("default branch", risk["explanation"])
+                    self.assertNotIn("pull request", risk["explanation"])
 
     def test_discovery_combines_push_rules_across_files(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         (self.root / ".claude").mkdir()
-        self.config(json.dumps({"permissions": {"ask": ["Bash(git push *)"]}}), ".claude/settings.json")
+        self.config(json.dumps({"permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)"]}}),
+                    ".claude/settings.json")
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertEqual(self.pushes(json.loads(run.stdout)), [])
 
@@ -124,8 +154,10 @@ class Pushes(ConfigCase):
 
     def test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private(self):
         report = self.selected({"permissions": {
-            "defaultMode": "auto", "ask": ["Bash(git push private-remote main)", "Bash(git -C private-dir push *)"],
-            "deny": ["Bash(gitx *)", "Bash(git pushx *)", "Bash(git pu *)", "Bash(gi:*)"]}})
+            "defaultMode": "auto", "ask": ["Bash(git push private-remote main)", "Bash(git -C private-dir push *)",
+                                           "Bash(gh pr create --base private-branch)"],
+            "deny": ["Bash(gitx *)", "Bash(git pushx *)", "Bash(git pu *)", "Bash(gi:*)", "Bash(gh pr cr *)",
+                     "Bash(gh -R private-org/repo pr create *)"]}})
         risk, = self.pushes(report)
         self.assert_warning(risk)
         for output in ("markdown", "plain", "html", "json", "sarif"):
@@ -133,3 +165,5 @@ class Pushes(ConfigCase):
                 text = render(report, output)
                 self.assertNotIn("private-remote", text)
                 self.assertNotIn("private-dir", text)
+                self.assertNotIn("private-branch", text)
+                self.assertNotIn("private-org", text)
