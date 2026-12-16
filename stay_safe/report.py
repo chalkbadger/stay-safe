@@ -159,7 +159,9 @@ FINDINGS = {
                "session and interrupted a two-hour disk check."},
     "auto_mode_pushes": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
-               "replaced an approved pull request's branch with main and closed the pull request."},
+               "replaced an approved pull request's branch with main and closed the pull request. Another reported "
+               "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
+               "starting a deploy."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
