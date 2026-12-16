@@ -156,6 +156,7 @@ The `auto` default is defined by [AppToolApproval][tool-default].
 | `shell_environment_policy` | `additional fields` | The catalog records the starting policy. Additional fields can change which variables reach commands. With both supported fields omitted, the defaults apply. Catalog: `inherit: all (default)`, `ignore_default_excludes: true (default)`, `final environment not checked`. Rules: `environment_inheritance`. Gap: yes. | [shell-environment] | open |
 | `features.apps` | `omitted` | Codex's apps feature is on by default ([default][apps-feature]). A non-isolated session can add the implicit `codex_apps` connection. Host-owned Apps also requires a suitable ChatGPT sign-in ([connection][apps-connection], [sign-in][apps-sign-in]). The reader checks neither session isolation nor sign-in. An app the file does not name takes `apps._default`, then Codex's defaults ([enabled][app-enabled], [order][app-tool-policy]), so this entry says whether such apps are off and where their `destructive_enabled` comes from; Codex's own default gives no finding. A missing value takes Codex's default; an invalid `apps`, `apps._default` or `enabled` makes the entry say `settings unknown`, as does an invalid `open_world_enabled` on an enabled template. An invalid `destructive_enabled` says `destructive tools unknown`. Catalog: `ChatGPT Apps`, `exists only if Codex is signed in with ChatGPT, which is not checked`, `features.apps = false turns it off`, `apps not named in this file: destructive tools enabled by Codex default`. Rules: none. Gap: no. | [apps-feature] | documented in source |
 | `features.apps` | `false` | Reported apps and tools show as off and produce no findings, unless the legacy `connectors` flag can turn Apps back on ([alias][apps-alias], [application order][apps-feature-order]). Catalog: `disabled by features.apps = false`, `tool approval: auto (default)`. Rules: none. Gap: no. | [apps-connection] | documented in source |
+| `rules/*.rules` | `unbalanced bracket or quote` | Codex parses every rules file in its `rules` folders into one policy. When any file fails to parse, it logs a warning and falls back to an empty policy, or to only the managed requirements' rules, on openai/codex main `4c7187e` ([fallback][rules-parse-fallback]). Rules that forbid a command or ask first, in any rules file, may then not apply: [openai/codex#67761](https://github.com/openai/codex/issues/67761) item 2 ([our reply](https://github.com/openai/codex/issues/67761#issuecomment-7753373255)) reports `codex app-server` running a forbidden `touch` beside a file with an unclosed `prefix_rule(` (0.170.0; reported, not verified). The reader flags only brackets and quotes that certainly don't balance, outside comments and strings, and names the file and the line where the problem starts; files that balance but still fail Codex's parser are not checked. Catalog: none. Rules: none. Gap: yes. | [rules-parse-fallback] | documented in source |
 
 ## Tool approval by version
 
@@ -273,8 +274,8 @@ and [runtime sandbox handling][saved-runtime] establish the declared meaning.
 A run with no file arguments finds the Codex home as Codex does ([home][codex-home]): `$CODEX_HOME`, or
 `~/.codex` when it is unset or empty. A set `CODEX_HOME` must be an existing folder, or Codex refuses to start.
 Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the default rules
-file (see [Saved approval records](#saved-approval-records)), the reader does not read their contents; each one
-it finds is an inspection gap.
+file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
+the reader does not read their contents; each one it finds is an inspection gap.
 
 - `hooks.json`: Codex loads hooks from `hooks.json` in each layer's config folder ([load][hooks-json],
   [folder][config-folder]): the folder holding the Codex home's `config.toml` for the User layer, and
@@ -285,6 +286,9 @@ it finds is an inspection gap.
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
   regular file whose extension is exactly `rules`. A missing folder gives none; any other listing error
   fails ([collect][collect-policy-files]).
+  The reader checks each other regular `.rules` file in the Codex home's `rules` folder only for brackets
+  and quotes that don't balance (no links, up to 1 MiB, UTF-8), naming the file only when its name can be
+  shown; it does not read their rules. See the `rules/*.rules` row in the meanings table.
 - `plugins/cache`: the plugin cache ([cache][plugin-cache], [store][plugin-store]). A plugin installs to
   `<marketplace>/<plugin>/<version>` ([install][plugin-install]); its active version is a folder inside
   `<marketplace>/<plugin>`, and with none no plugin loads ([active][plugin-active]).
@@ -461,6 +465,7 @@ observations, not source readings. The environment Check lists variable names wi
 [rust-toolchain]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/rust-toolchain.toml#L2
 [policy-files]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L749-L773
 [collect-policy-files]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L1238-L1288
+[rules-parse-fallback]: https://github.com/openai/codex/blob/4c7187ed9a402e1fa20b8833552154d6c04d877c/codex-rs/core/src/exec_policy.rs#L732-L746
 [plugin-cache]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugin-common/src/installed.rs#L11
 [plugin-store]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugins/src/store.rs#L87-L88
 [plugin-install]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core-plugins/src/store.rs#L112-L120
