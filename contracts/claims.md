@@ -31,14 +31,16 @@
 [11](#use_only_this_projects_plugin_install-when-i-scan-a-project-i-see-stay-safe-use-only-the-plugin-install-that-applies-to-it). Check which plugin install stay-safe uses for a project\
 [12](#read_only_the_cached_plugin_copy-when-my-settings-turn-on-a-plugin-i-see-stay-safe-accept-only-an-install-folder-inside-the-claude-code-plugins-cache). Check which plugin install folder stay-safe accepts\
 [13](#see_the_hooks_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-hooks-its-cached-hooks-file-adds). See the hooks a plugin adds\
-[14](#unprompted_commands_can_read_credentials-when-claude-code-can-run-shell-commands-without-asking-me-and-the-sandbox-doesnt-contain-them-i-see-that-those-commands-can-read-my-credential-files-and-which-sandbox-settings-stop-that). See what Claude Code commands can read without asking\
+[14](#unprompted_commands_can_read_credentials-when-claude-code-can-run-shell-commands-without-asking-me-and-the-sandbox-doesnt-contain-them-i-see-that-those-commands-can-read-my-credential-files-and-delete-or-change-files-anywhere-my-account-can-and-which-sandbox-settings-stop-that). See what Claude Code commands can read or change without asking\
 [15](#see_which_project_mcp_servers_start-when-my-project-has-mcpjson-i-see-which-mcp-servers-it-sets-up-and-whether-claude-code-asks-before-starting-them). See which MCP servers a project starts and whether Claude Code asks first\
 [16](#see_the_mcp_servers_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-mcp-servers-its-cached-mcpjson-adds). See the MCP servers a plugin adds\
 [17](#see_the_monitors_a_plugin_starts-when-my-settings-turn-on-a-plugin-i-see-the-monitors-its-cached-monitors-file-starts). See the monitors a plugin starts\
 [18](#see_the_programs_a_plugin_adds-when-my-settings-turn-on-a-plugin-i-see-the-names-in-the-bin-folder-it-adds-to-the-shell-path). See the names a plugin adds to the shell PATH\
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
-[21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking
+[21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-or-open-pull-requests-without-asking-and-which-ask-rules-bring-the-prompt-back). Check whether Claude Code could push or open pull requests without asking\
+[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
+[23](#see_what_auto_mode_setup_changed-i-see-where-my-automode-settings-drop-claude-codes-built-in-entries-trust-one-projects-repos-in-every-project-or-have-no-effect). See what your auto mode setup changed
 
 ### Decide what to do next
 
@@ -300,6 +302,7 @@ Tests: [tests/each_risk_shows_its_cause/](../tests/each_risk_shows_its_cause/)
 
 - I see the expected warnings tied to their settings and reported incidents. `test_report.py::test_cli_risks_have_expected_entries_incidents_and_status_in_both_formats`
 - I lose an incident citation and see the gap while the findings remain. `test_report.py::test_cli_reports_missing_incident_citation_and_preserves_safe_data`
+- In `--format json`, I see `credential_warning` on a saved approval that may hold a credential, `whole_command_note` on one that stores a whole shell command, and `scope_note` on the environment finding when `shell_environment_policy` has fields stay-safe doesn't read, each repeating a sentence of that finding's explanation, as the report guide lists them. `test_json_fields.py::test_each_optional_codex_field_appears_in_json_on_the_finding_it_is_for`
 
 ### Codex: Sandbox and approval
 
@@ -414,7 +417,8 @@ Tests: [tests/count_top_level_settings/](../tests/count_top_level_settings/)
 - When I scan an empty file, I see zero counts and no claim that the report covers the whole file. `test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage`
 - When I select two files, I see each file's counts under its own label. `test_counts.py::test_each_selected_file_gets_its_own_counts`
 - When I give a server table a setting that stops Codex loading my file and no Not checked item names that table, I see it counted as interpreted. `test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it`
-- When I configure a top-level setting that a Not checked item names, such as `projects`, `profile`, `profiles`, `permissions`, `otel`, `hooks` or `mcp_servers`, I see it counted under Not checked and not as interpreted or not recognized. `test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked`
+- When I configure a top-level setting that a Not checked item names, such as `projects`, `profile`, `profiles`, `permissions`, `windows`, `otel`, `hooks` or `mcp_servers`, I see it counted under Not checked and not as interpreted or not recognized. `test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked`
+- When the Windows read-limit item names my `[windows]` table, I see `windows` counted under Not checked, with any other `windows` field listed there too. When the item doesn't appear, I see `windows` counted as not recognized. `test_counts.py::test_windows_counts_as_not_checked_only_when_the_windows_read_limit_item_names_it`
 - When I choose Markdown, plain or JSON output, I see the same counts, and JSON gives them as numbers. `test_counts.py::test_markdown_plain_and_json_show_the_same_counts`
 - When I add an unknown top-level setting with a private name and value, I see it counted without its name or value in Markdown, plain or JSON output. `test_counts.py::test_counting_an_unknown_setting_withholds_its_name_and_value`
 
@@ -512,7 +516,8 @@ Tests: [tests/check_saved_credentials/](../tests/check_saved_credentials/)
 - When I save a `git grep` or `grep` search pattern, or a `curl` user agent, that is an option name such as `--password` or `-u`, I see no credential warning for that line. `test_saved_credentials.py::test_an_option_name_given_as_another_options_value_is_not_a_password`
 - When I change the saved password to a variable reference, I still see the ordinary approval with no credential warning or assurance that the file is secret-free. `test_saved_credentials.py::test_unrecognized_values_leave_the_ordinary_saved_approval_visible`
 - When I scan a saved approval that stores a whole shell command in a complete or incomplete rules file, such as `["/bin/bash", "-lc", "<command>"]`, I see that any token or password typed in it is in the file in plain text, and a step to delete that line and rotate the secret; a prefix approval such as `["git", "status"]` gets neither, and the command's words stay out of every report. `test_saved_credentials.py::test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them`
-- When my saved approval is exactly `bash`, `sh` or `zsh` (with or without a path), then `-c` or `-lc`, then one command string, I see the whole-command note; other shells, flags or word counts get no note, and a whole command holding a recognized credential gets only the credential warning. `test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command`
+- When my saved approval is exactly `bash`, `sh` or `zsh` (with or without a path), then `-c` or `-lc`, then one non-blank command string, I see the whole-command note; other shells, flags or word counts get no note, and a whole command holding a recognized credential gets only the credential warning. `test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command`
+- When my saved whole shell command's string is empty or only spaces, such as `["bash", "-c", ""]`, I see the ordinary saved approval with no whole-command note or step to delete the line and rotate a secret, in Markdown or JSON. `test_saved_credentials.py::test_an_empty_or_spaces_only_command_string_gets_no_whole_command_note`
 
 ## [deny_rules_say_what_they_block] When a Claude Code deny rule covers an allowed tool, I see what it blocks and which rule to keep.
 Issue: https://github.com/chalkbadger/stay-safe/issues/387
@@ -655,7 +660,7 @@ Tests: [tests/see_the_hooks_a_plugin_adds/](../tests/see_the_hooks_a_plugin_adds
 - When I look up the plugin files stay-safe opens, I see the same files in the meanings table and in the usage guide's list. `test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match`
 - When I scan a setup with plugins, stay-safe opens only my settings files, the install record and the plugin's hooks file, manifest, `.mcp.json` and `monitors/monitors.json`, lists the names in the plugin's `bin/` folder without opening any file in it, reads nothing through a symlinked install folder, and starts no process. `test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process`
 
-## [unprompted_commands_can_read_credentials] When Claude Code can run shell commands without asking me and the sandbox doesn't contain them, I see that those commands can read my credential files and which sandbox settings stop that.
+## [unprompted_commands_can_read_credentials] When Claude Code can run shell commands without asking me and the sandbox doesn't contain them, I see that those commands can read my credential files and delete or change files anywhere my account can, and which sandbox settings stop that.
 Issue: https://github.com/chalkbadger/stay-safe/issues/621
 Tests: [tests/unprompted_commands_can_read_credentials/](../tests/unprompted_commands_can_read_credentials/)
 
@@ -669,6 +674,8 @@ Tests: [tests/unprompted_commands_can_read_credentials/](../tests/unprompted_com
 - When I scan that file, I see under Not checked that the starting mode could not be established, and the scan exits 2. `test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk`
 - When I select two files, I see the credential-read finding attributed to the settings file that warrants it. `test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence`
 - In each output format I use, I see that the finding for an omitted starting mode describes the risk in auto mode. `test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence`
+- With the sandbox off, or a command retried outside it, I see in Markdown, JSON and SARIF that those commands can also delete or change any file my account can, including my home directory, and the finding cites I34, I35, I55 and I57 beside I59. `test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can`
+- The rule's docs say it covers writes too, list those incidents, and link the Claude Code docs that say where the sandbox limits writes. `test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes`
 - My deny rules stay withheld in every format. `test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text`, `test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence`
 
 ## [see_which_project_mcp_servers_start] When my project has `.mcp.json`, I see which MCP servers it sets up and whether Claude Code asks before starting them.
@@ -752,23 +759,62 @@ Tests: [tests/see_when_a_rules_file_cannot_parse/](../tests/see_when_a_rules_fil
 - When the broken file's name could be private, such as `.private-team.rules`, I see the item with its line but without its name. `test_unbalanced_rules.py::test_a_neighbor_with_a_name_that_cannot_be_shown_is_reported_without_its_name`
 - When I select a broken rules file whose name could be private, such as `.acme-client.rules`, I see the item with its line but without its name in the Markdown, JSON and SARIF reports. `test_unbalanced_rules.py::test_a_selected_file_with_a_name_that_cannot_be_shown_is_reported_without_its_name`
 - When stay-safe finds two broken rules files beside `default.rules`, I see one item for each, naming each file and its own line. `test_unbalanced_rules.py::test_two_broken_neighbors_are_each_named_with_their_own_line`
+- When stay-safe finds three broken rules files with withheld names beside `default.rules`, all broken on line 1, I see one item that says `3 rules files whose names were withheld` and line 1, without any of their names. `test_unbalanced_rules.py::test_neighbors_with_withheld_names_broken_on_the_same_line_are_counted_in_one_item`
 - When a broken neighboring rules file is a link, larger than 1 MiB, not UTF-8 or a named pipe, I see only the existing other-rules-files item. `test_unbalanced_rules.py::test_a_neighbor_outside_the_file_limits_is_not_checked`
 - When brackets or quotes appear only inside comments or inside single, double, triple-quoted, raw or escaped strings, I see no unbalanced item. `test_unbalanced_rules.py::test_brackets_and_quotes_in_comments_and_strings_do_not_count`
 - When a bracket never closes, a closing bracket has no match or the wrong match, or a string never ends, I see the line where the problem starts: the outermost open bracket, the opener a closer fails to match, and lines inside multiline strings counted. `test_unbalanced_rules.py::test_the_line_where_an_unbalanced_bracket_or_quote_starts_is_named`
 - In the JSON report's scope, I read that other rules files in the Codex folder are checked only for unbalanced brackets and quotes. `test_unbalanced_rules.py::test_the_scope_says_other_rules_files_are_checked_only_for_balance`
 
-## [auto_mode_can_push] I see when auto mode lets Claude Code push to my repository without asking, and which ask rule brings the prompt back.
+## [auto_mode_can_push] I see when auto mode lets Claude Code push to my repository or open pull requests without asking, and which ask rules bring the prompt back.
 Issue: https://github.com/chalkbadger/stay-safe/issues/678
 Tests: [tests/auto_mode_can_push/](../tests/auto_mode_can_push/)
 
-- When my file selects auto mode and no rule covers `git push`, I see in all five output formats that Claude can push to any branch, including the default branch, without asking. Every format except SARIF also shows the `Bash(git push *)` ask rule to add and that it matches the command as written; SARIF links the rule's documentation. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
+- When my file selects auto mode and no rule covers `git push` or `gh pr create`, I see in all five output formats that Claude can push to any branch, including the default branch, and open pull requests without asking. Every format except SARIF also shows the `Bash(git push *)` and `Bash(gh pr create *)` ask rules to add and that they match the command as written; SARIF links the rule's documentation. `test_pushes.py::test_selected_auto_mode_warns_in_all_five_formats`
 - I see the push warning beside my other findings when stay-safe discovers my settings. `test_pushes.py::test_discovered_auto_mode_shows_the_push_finding`
 - When auto mode is the built-in mode, I see the same warning. `test_pushes.py::test_built_in_auto_mode_warns`
+- When my file sets no mode, the warning's setting names `permissions.defaultMode`, even with the sandbox on, and the credential-read and stop-programs findings still name `sandbox.enabled`. `test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox`
 - With the sandbox on in auto mode, I still see it. `test_pushes.py::test_the_sandbox_does_not_hide_the_warning`
-- When an ask or deny rule covers all of Bash, `git` or `git push`, I don't see it. `test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning`
+- The warning cites I67 and I64. `test_pushes.py::test_discovered_auto_mode_shows_the_push_finding`
+- When ask or deny rules cover all of Bash, or both `git push` (through `git` or `git push`) and `gh pr create` (through `gh`, `gh pr` or `gh pr create`), I don't see it. `test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning`
+- When a rule covers only one of the two commands, the warning names only the other command and the ask rule for it. `test_pushes.py::test_one_covered_command_leaves_advice_for_the_other`
 - During discovery, a covering rule in my project file clears the warning that my user file's auto mode raises. `test_pushes.py::test_discovery_combines_push_rules_across_files`
 - When a file sets `disableAutoMode` or selects another mode, I don't see it for that file. `test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning`
-- Narrower push rules and pushes written another way leave the warning, and my rule arguments stay private. `test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private`
+- Narrower push and pull request rules and commands written another way leave the warning, and my rule arguments stay private. `test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private`
+
+## [peer_messages_can_run_allow_rules] I see when a message from another of my sessions can run my Bash or PowerShell allow rules without the auto-mode classifier, and how to stop it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/699
+Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run_allow_rules/)
+
+- When auto mode can apply, a narrow Bash allow rule is in effect and `crossSessionInbound` is `accept` or unset, I see in all five output formats that a message from another of my sessions can start a turn that runs my allow-rule commands without the classifier. Every format except SARIF also suggests `autoMode.classifyAllShell` and says this applies to Claude Code v2.1.224 or later; SARIF links the rule's documentation. The finding names the rules and also suggests `crossSessionInbound: "refuse"`. `test_peer_messages.py::test_accept_or_unset_warns_in_all_five_formats`
+- `refuse`, `hold`, a value Claude Code doesn't recognize, or `autoMode.classifyAllShell: true` clears the warning. The report says an unrecognized value holds messages only from Claude Code v2.1.248, and that a selected file's `classifyAllShell: true` counts only when that file is my user settings or passed with `--settings`. `test_peer_messages.py::test_refuse_hold_unrecognized_or_classify_all_shell_clears_it`
+- When I select two files, each file's warning counts only that file's allow rules and `crossSessionInbound`. `test_peer_messages.py::test_each_selected_file_counts_only_its_own_rules_and_inbound_value`
+- During discovery, a `hold`, `refuse` or unrecognized value in my project file clears the warning, and `autoMode.classifyAllShell: true` there doesn't, because Claude Code reads it only from user settings. `test_peer_messages.py::test_discovery_reads_inbound_from_every_file_and_classify_all_shell_only_from_user_settings`
+- When I add `autoMode.classifyAllShell: true` to my user settings, the warning goes away. `test_peer_messages.py::test_my_story_adding_classify_all_shell_to_user_settings_clears_it`
+- Narrow Bash allow rules in my project file count too, and the warning names them by position and file. `test_peer_messages.py::test_project_allow_rules_count_and_are_named_by_file`
+- When my only Bash allow rules are `Bash` or `Bash(*)`, which auto mode drops, or a deny rule blocks all of Bash, I don't see it. `test_peer_messages.py::test_only_broad_bash_allow_rules_or_a_bash_deny_give_no_warning`
+- I see it when auto mode is the built-in mode, and not when a file sets `disableAutoMode` or selects another mode. `test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not`
+- When my file sets no mode, the warning's setting names `permissions.defaultMode`. `test_peer_messages.py::test_a_file_with_no_mode_names_the_mode`
+- My rule arguments, my other `autoMode` entries and an unrecognized `crossSessionInbound` value stay private. `test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private`
+- When auto mode can apply and I allow a narrow PowerShell rule such as `PowerShell(git push *)`, I see the warning, which names the rule and says PowerShell allow rules; `autoMode.classifyAllShell: true` in my user settings or `crossSessionInbound: "refuse"` clears it. `test_powershell_rules.py::test_narrow_powershell_rule_warns_and_user_classify_all_shell_or_refuse_clears_it`
+- When I allow both narrow Bash and narrow PowerShell rules, one warning names them together. `test_powershell_rules.py::test_bash_and_powershell_rules_are_named_together`
+- When my only PowerShell allow rules are `PowerShell` or `PowerShell(*)`, which auto mode drops, I don't see it. `test_powershell_rules.py::test_only_broad_powershell_rules_give_no_warning`
+- When stay-safe can't tell a PowerShell rule's scope, such as `PowerShell( * )`, the report says so for that rule, and the warning doesn't name it. `test_powershell_rules.py::test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about`
+- A deny rule that blocks all of Bash doesn't clear the warning for my PowerShell allow rules. `test_powershell_rules.py::test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules`
+- The report's not-checked note says stay-safe read my PowerShell allow rules only for this warning, and keeps their arguments private. `test_powershell_rules.py::test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning`
+
+## [see_what_auto_mode_setup_changed] I see where my `autoMode` settings drop Claude Code's built-in entries, trust one project's repos in every project, or have no effect.
+Issue: https://github.com/chalkbadger/stay-safe/issues/656
+Tests: [tests/see_what_auto_mode_setup_changed/](../tests/see_what_auto_mode_setup_changed/)
+
+- When I scan an accepted `/auto-mode-setup` draft as my user settings or a selected file, I see that my `environment` and `allow` lists without `"$defaults"` replace Claude Code's built-in lists and miss later updates, that the Trusted repo and Source control entries, named by position, apply in every project ("In your user settings" when discovered, "If this file is your user settings" when selected), and the push warning with both ask rules; adding `"$defaults"`, removing those entries and adding both ask rules clears all of it. `test_auto_mode_setup.py::test_the_setup_draft_in_user_settings_shows_each_item_and_the_fix_clears_them`
+- An `environment` list with `"$defaults"` and only other slots gives no list or trust item and nothing under Not checked. `test_auto_mode_setup.py::test_defaults_beside_another_slot_gives_no_list_or_trust_item`
+- A `soft_deny` or `hard_deny` list without `"$defaults"` says the built-in blocks are gone. `test_auto_mode_setup.py::test_deny_lists_without_defaults_say_the_built_in_blocks_are_gone`
+- When I pass a file with `--config`, each list note starts with "If this file is your user settings or passed with `--settings`", and the same lists in my discovered user settings state the effect without it. `test_auto_mode_setup.py::test_list_notes_state_the_effect_for_user_settings_and_qualify_it_for_a_selected_file`
+- Only entries that start with the Trusted repo or Source control slot label, in any letter case, count as trust entries, and each is named with its own label. `test_auto_mode_setup.py::test_slot_labels_match_only_at_the_start_of_user_level_environment_entries`
+- An `autoMode` block in my project settings shows that Claude Code ignores it there, so it has no effect, and nothing else about its lists or entries. `test_auto_mode_setup.py::test_auto_mode_only_in_project_settings_has_no_effect_and_nothing_else`
+- No entry's text, path or repo name appears in any output format. `test_auto_mode_setup.py::test_entry_text_stays_private_in_every_format`
+- A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
+- With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
@@ -858,8 +904,11 @@ Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 - After I read about a hook and its rules in my project, I see when Claude Code runs that hook. `test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules`
 - When my project file also has hooks for other events, I see that Claude Code runs every hook in that file and which hooks receive the tool inputs. `test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events`
 - I see that explanation only for a matching foreground pre-tool command hook. `test_pretool_command_permission.py::test_only_matching_foreground_pretool_commands_get_the_permission_explanation`
-- When a pre-tool command hook that can block calls, whose matcher can match `Write` or `NotebookEdit` (missing, empty, `*`, or a `|` list of tool names), has an `if` rule for `Edit`, I see in the Markdown, JSON and SARIF reports that Claude Code 2.1.346 was reported to skip such a hook for `Write`, and to check the path in its program; the `if` rule's path stays withheld. `test_edit_if_rule_may_skip_write.py::test_a_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report`
+- When a pre-tool command hook in a settings file I select can block calls, its matcher can match `Write` or `NotebookEdit` (missing, empty, `*`, or a `|` list of tool names), and it has an `if` rule for `Edit`, I see in the Markdown, JSON and SARIF reports that Claude Code 2.1.346 was reported to skip such a hook for `Write`, and to check the path in its program; the `if` rule's path stays withheld. `test_edit_if_rule_may_skip_write.py::test_a_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report`
 - When the matcher is `Edit` alone or a regular expression, the hook has no `if` rule, its `if` rule names another tool, or the hook is not on `PreToolUse`, I see no such note. `test_edit_if_rule_may_skip_write.py::test_a_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note`
+- When a pre-tool HTTP hook meets the same conditions, I see the same note once in the Markdown, JSON and SARIF reports, telling me to check the path in the service it calls; the `if` rule's path stays withheld. `test_edit_if_rule_may_skip_write.py::test_an_http_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report`
+- When a pre-tool HTTP hook doesn't meet those conditions, I see no such note. `test_edit_if_rule_may_skip_write.py::test_an_http_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note`
+- When a pre-tool HTTP hook has an `if` rule, its entry tells me it runs only for tool calls that match that rule. `test_edit_if_rule_may_skip_write.py::test_an_http_pre_tool_hook_with_an_if_rule_says_in_its_entry_that_it_runs_only_for_matching_calls`
 - When I rely on a pre-tool hook in my project's settings, I see how to keep it where this repository can't change it, then how to remove it. `test_keep_a_pretool_hook.py::test_a_project_hook_can_be_kept_and_moved_out_of_the_project`, `test_keep_a_pretool_hook.py::test_several_project_hooks_are_moved_together`, `test_keep_a_pretool_hook.py::test_beside_a_permission_request_hook_the_advice_counts_and_names_only_pretool_hooks`, `test_keep_a_pretool_hook.py::test_a_permission_request_hook_alone_gets_no_keep_advice`
 - When it's already in my user settings, I see that I can keep it. `test_keep_a_pretool_hook.py::test_a_user_hook_can_be_kept_without_being_moved`, `test_keep_a_pretool_hook.py::test_several_user_hooks_are_kept_where_they_are`
 - When stay-safe can't tell where the file lives, I see where to keep it and how to remove it. `test_keep_a_pretool_hook.py::test_a_selected_file_says_where_to_keep_the_hook_and_how_to_remove_it`, `test_keep_a_pretool_hook.py::test_several_hooks_in_selected_files_share_the_keep_advice_and_one_limit`
@@ -901,6 +950,11 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 - When I select a file whose settings stay-safe all supports, I get exit status 0 and nothing on stderr. `test_status.py::test_complete_reports_get_no_closing_line`
 - When I pass an invalid argument, I get no report and stay-safe exits 1. `test_status.py::test_invalid_arguments_print_no_report_and_exit_1`
 - When I check Claude permissions, I see that discovery checks user and project settings together and `--config` checks each file separately. `test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files`
+
+### Claude Code: Spending
+
+- Whatever Claude Code settings I scan, including a cloud scan, I see one item under "What the Claude Code report can't see" and in the JSON `scope` list that says no setting read limits spending, links where each way of paying sets a limit, and says stay-safe doesn't read `claude -p` flags. `test_spend_limits.py::test_every_claude_code_report_says_its_settings_cannot_limit_spending`
+- The report doesn't say whether my account has a spend limit. `test_spend_limits.py::test_the_report_does_not_say_whether_a_limit_is_set`
 
 ### Codex: What a check ruled out
 
@@ -968,6 +1022,12 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 
 - I see which AWS credential commands were left unchecked even when the provider is selected elsewhere. `test_status.py::test_aws_credentials_name_each_unchecked_command`
 - When I set a gateway credential command or a telemetry header helper, I see each one under "Not checked". `test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands`
+
+### Codex: Read limits on Windows
+
+- When a Codex config file I select sets `[windows] sandbox = "elevated"`, or leaves `[windows] sandbox` unset and sets the older `elevated_windows_sandbox = true` under `[features]`, and any permission profile in it has a `"deny"` filesystem entry (or its older spelling `"none"`), I see one Not checked item saying users report that Codex can still read files outside the folders a profile allows on that sandbox, with links to `openai/codex#61669` and our reply there, marked reported, not verified, and a dummy-file check I can run. The JSON and SARIF reports carry the same links. `test_windows_read_limits.py::test_the_forum_config_says_read_limits_are_reported_not_to_hold_on_the_elevated_windows_sandbox`
+- When that file has neither elevated setting, sets `[windows] sandbox = "unelevated"` (even beside the older setting), or has no `"deny"` or `"none"` filesystem entry in any profile, I see no such item. A `"deny"` outside `filesystem`, such as a network rule, doesn't count. `test_windows_read_limits.py::test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry`
+- When the item appears, I see the same findings and the same "your permission profiles" item as for that file without the `[windows]` setting. `test_windows_read_limits.py::test_the_forum_config_keeps_its_findings_and_permission_profiles_item`
 
 ## [explain_profile_settings] I can tell when a profile setting in my file would stop Codex from loading it and when that depends on how I start Codex.
 Issue: https://github.com/chalkbadger/stay-safe/issues/21
