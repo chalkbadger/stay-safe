@@ -900,6 +900,8 @@ class SettingsReader(Reader):
 
     def add_hooks(self, value, **plugin):
         records = self.handlers(value)
+        for record in records if plugin else []:
+            record["edit_if_may_skip_write"] = False
         for kind in KINDS:
             found = [record for record in records if record["kind"] == kind]
             if found:
@@ -1053,7 +1055,7 @@ class SettingsReader(Reader):
                         for field in bad:
                             if FIELD_TABLE[field].reason:
                                 problems.setdefault((event, group, field), []).append(position)
-                        record = handler_record(event, group, position, handler, bad, matcher_bad)
+                        record = handler_record(event, group, position, handler, bad, matcher_bad, entry.get("matcher"))
                         if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
                                 and entry.get("matcher", "") in ("", "*", "startup")
                                 and handler["command"] in ("true", "pwd")
@@ -1179,7 +1181,22 @@ def zero_ending(handler):
     return "; exit 0" if words[-3:] == [";", "exit", "0"] else None
 
 
-def handler_record(event, group, position, handler, bad, matcher_bad):
+TOOL_LIST = re.compile(r"[A-Za-z0-9_]+(?:\|[A-Za-z0-9_]+)*")
+EDIT_RULE = re.compile(r"Edit(?:\(.*\))?", re.S)
+
+
+def edit_if_may_skip_write(event, matcher, handler):
+    if event != "PreToolUse" or not isinstance(handler.get("if"), str):
+        return False
+    if matcher is None or matcher in ("", "*"):
+        sees_write = True
+    else:
+        sees_write = isinstance(matcher, str) and bool(TOOL_LIST.fullmatch(matcher)) and bool(
+            {"Write", "NotebookEdit"} & set(matcher.split("|")))
+    return sees_write and bool(EDIT_RULE.fullmatch(handler["if"].strip()))
+
+
+def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
     kind = handler["type"]
     if "if" not in handler:
         condition = "none"
@@ -1190,7 +1207,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad):
             "if_state": condition, "exec": "args" in handler,
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
-            "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None}
+            "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
+            "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler)}
 
 
 def supported(record):

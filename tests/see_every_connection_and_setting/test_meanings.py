@@ -37,8 +37,9 @@ class PublishedMeaningTests(ConfigCase):
             with self.subTest(setting=key[0], value=key[1]):
                 workspace = self.root.resolve() if case.get("workspace") else None
                 config = case["config"].replace("{workspace}", str(workspace)) if workspace else case["config"]
+                rules = self.config(case["rules"], "default.rules") if "rules" in case else None
                 with patch.dict(os.environ, {"CODEX_HOME": str(self.root.resolve() / "user-settings")}):
-                    report = inspect([self.config(config)], workspace=workspace,
+                    report = inspect([self.config(config)], rules_path=rules, workspace=workspace,
                                      check_header_credentials=case.get("check_header_credentials", False))
                 catalog = {e["name"]: e["observations"] for e in report["catalog"]}
 
@@ -55,4 +56,5 @@ class PublishedMeaningTests(ConfigCase):
                         assert_entry(row[0], row)
                 gaps = case.get("gaps", [])
                 self.assertEqual(bool(gaps), rows[key][2])
-                self.assertEqual(report["inspection_gaps"], ["config-1: " + text for text in gaps])
+                self.assertEqual(report["inspection_gaps"],
+                                 [text if text.startswith("rules-") else "config-1: " + text for text in gaps])

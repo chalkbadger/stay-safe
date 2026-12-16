@@ -187,7 +187,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 The report's "What this report can't see" section summarizes these limits. In full
 ("the catalog" is the JSON report's name for Your setup):
 
-- Selected files are independent snapshots; other rules files are not read or merged.
+- Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
 - Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context and current effect are not checked; other lines, including prompt and forbidden rules that may override a candidate, make the check incomplete.
 - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
 - Connection reachability, authentication, active tools and effective permissions are not tested.

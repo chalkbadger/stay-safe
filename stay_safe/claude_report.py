@@ -785,6 +785,15 @@ def zero_ending_advice(ending, value, plugin):
             f"call, the call goes ahead. To block the call in those cases, {action}.")
 
 
+SKIPS_WRITE = ("Claude Code 2.1.346 was reported to skip a hook like this when Claude writes a whole file with "
+               "`Write`. If this hook guards files, check the path in its program instead of in `if`. ")
+
+
+def skips_write(record):
+    guard = record["kind"] == "command" and decides(record) and record["if_state"] == "filters"
+    return SKIPS_WRITE if guard and record["edit_if_may_skip_write"] else ""
+
+
 def command_failure(value, exec_form):
     setting = '`"onFailure": "block"` stops the call instead.'
     if value == "block":
@@ -817,7 +826,7 @@ def hook_entry(record, label, short, path, plugin=False):
             detail = (zero_ending_advice(record["zero_ending"], record["on_failure"], plugin) if record["zero_ending"]
                       else command_failure(record["on_failure"], record["exec"]))
             if record["if_state"] == "filters":
-                detail = "It runs only for tool calls that match its `if` rule. " + detail
+                detail = "It runs only for tool calls that match its `if` rule. " + skips_write(record) + detail
         elif kind == "command" and record["if_state"] == "filters":
             detail += " It runs only for tool calls that match its `if` rule."
         if kind == "http" and event == "PreToolUse":
@@ -970,7 +979,8 @@ def hook_headline(rule, facts, cloud):
         if record["background"] and runs(record):
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
         if record["if_state"] == "filters":
-            lead += f" {subject(record)} runs only for tool calls that match its `if` rule."
+            lead += f" {subject(record)} runs only for tool calls that match its `if` rule. " + skips_write(record)
+            lead = lead.rstrip()
         if record["if_state"] == "never_runs":
             lead += f" {subject(record)} has an `if` rule on an event without tool calls, so it never runs."
     if facts["allowlist"] and invalid:
