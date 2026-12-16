@@ -65,6 +65,15 @@ SCOPE = [
     "command's ending `|| true`, `|| :` or `; exit 0`.",
     "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
     "can identify a project, a person or an employer, so review them before you share the report.",
+    "Nothing in the settings files stay-safe reads limits what Claude Code can spend, and stay-safe can't see "
+    "whether your account has a spend limit. You set one in claude.ai "
+    "[Settings > Usage](https://claude.ai/settings/usage) on a Pro, Max or Ultra plan, in your organization's "
+    "[admin settings](https://claude.ai/admin-settings/usage) on a Team or Enterprise plan, as a "
+    "[workspace spend limit](https://platform.claude.com/docs/en/build-with-claude/workspaces#workspace-limits) "
+    "in the Claude Console when you pay with an API key, and with your cloud provider's "
+    "[budget controls](https://code.claude.com/docs/en/costs#cloud-providers) on Amazon Bedrock, Google Cloud "
+    "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs, and stay-safe "
+    "doesn't read command-line flags.",
 ]
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
