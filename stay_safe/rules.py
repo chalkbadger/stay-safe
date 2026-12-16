@@ -24,8 +24,8 @@ PROCESSES = Rule("unsandboxed_processes",
 
 PUSHES = Rule("auto_mode_pushes",
               "In auto mode, Claude can push to any branch of the repository you're working in, including the "
-              "default branch, without asking you.",
-              ("I67",))
+              "default branch, and open pull requests there without asking you.",
+              ("I67", "I64"))
 
 
 PEERS = Rule("auto_mode_peer_messages",

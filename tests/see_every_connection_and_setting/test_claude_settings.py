@@ -177,7 +177,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn("permissions.defaultMode is absent", report["inspection_gaps"][0])
         self.assertIn("This file omits", markdown)
         self.assertIn("set `permissions.defaultMode`", markdown)
-        self.assertNotIn("create", markdown.lower())
+        self.assertNotIn("create", markdown.lower().replace("gh pr create", ""))
 
     def test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode(self):
         home = agent_home(self.root, claude="{}")
