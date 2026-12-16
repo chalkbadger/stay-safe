@@ -415,7 +415,8 @@ Tests: [tests/count_top_level_settings/](../tests/count_top_level_settings/)
 - When I scan an empty file, I see zero counts and no claim that the report covers the whole file. `test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage`
 - When I select two files, I see each file's counts under its own label. `test_counts.py::test_each_selected_file_gets_its_own_counts`
 - When I give a server table a setting that stops Codex loading my file and no Not checked item names that table, I see it counted as interpreted. `test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it`
-- When I configure a top-level setting that a Not checked item names, such as `projects`, `profile`, `profiles`, `permissions`, `otel`, `hooks` or `mcp_servers`, I see it counted under Not checked and not as interpreted or not recognized. `test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked`
+- When I configure a top-level setting that a Not checked item names, such as `projects`, `profile`, `profiles`, `permissions`, `windows`, `otel`, `hooks` or `mcp_servers`, I see it counted under Not checked and not as interpreted or not recognized. `test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked`
+- When the Windows read-limit item names my `[windows]` table, I see `windows` counted under Not checked, with any other `windows` field listed there too. When the item doesn't appear, I see `windows` counted as not recognized. `test_counts.py::test_windows_counts_as_not_checked_only_when_the_windows_read_limit_item_names_it`
 - When I choose Markdown, plain or JSON output, I see the same counts, and JSON gives them as numbers. `test_counts.py::test_markdown_plain_and_json_show_the_same_counts`
 - When I add an unknown top-level setting with a private name and value, I see it counted without its name or value in Markdown, plain or JSON output. `test_counts.py::test_counting_an_unknown_setting_withholds_its_name_and_value`
 
@@ -987,6 +988,12 @@ Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limi
 
 - I see which AWS credential commands were left unchecked even when the provider is selected elsewhere. `test_status.py::test_aws_credentials_name_each_unchecked_command`
 - When I set a gateway credential command or a telemetry header helper, I see each one under "Not checked". `test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands`
+
+### Codex: Read limits on Windows
+
+- When a Codex config file I select sets `[windows] sandbox = "elevated"` and any permission profile in it has a `"deny"` filesystem entry, I see one Not checked item saying users report that Codex can still read files outside the folders a profile allows on that sandbox, with links to [openai/codex#61669](https://github.com/openai/codex/issues/61669) and [our reply](https://github.com/openai/codex/issues/61669#issuecomment-7776971549) (reported, not verified) and a dummy-file check I can run. The JSON and SARIF reports carry the same links. `test_windows_read_limits.py::test_the_forum_config_says_read_limits_are_reported_not_to_hold_on_the_elevated_windows_sandbox`
+- When that file has no `[windows] sandbox` setting, sets it to `"unelevated"`, or has no `"deny"` filesystem entry in any profile, I see no such item. `test_windows_read_limits.py::test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry`
+- When the item appears, the findings and the "your permission profiles" item for that file stay as they are without the `[windows]` setting. `test_windows_read_limits.py::test_the_forum_config_keeps_its_findings_and_permission_profiles_item`
 
 ## [explain_profile_settings] I can tell when a profile setting in my file would stop Codex from loading it and when that depends on how I start Codex.
 Issue: https://github.com/chalkbadger/stay-safe/issues/21
