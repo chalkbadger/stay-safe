@@ -48,6 +48,7 @@
 [28](#sandbox_opens_docker_socket-i-see-when-my-sandbox-settings-let-sandboxed-commands-reach-the-docker-socket-and-which-setting-to-change). Check whether sandboxed commands can reach the Docker socket\
 [29](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
 [30](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
+[31](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
 
 ### Decide what to do next
 
@@ -917,6 +918,16 @@ Tests: [tests/see_when_the_sandbox_may_not_run/](../tests/see_when_the_sandbox_m
 - During discovery, the warning follows the values my user and project settings leave in effect together, and names the file that turns the sandbox on. `test_sandbox_fallback.py::test_discovery_combines_user_and_project_settings`
 - My setup lists whether Claude Code stops when the sandbox can't start. `test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start`
 - I can follow the rule back to the reports that prompted it: the rule's entry and the `sandbox.failIfUnavailable` meanings row cite `anthropics/claude-code#117158` and `#117221` and incident I11. `test_sandbox_fallback.py::test_the_rule_cites_the_reports_that_prompted_it`
+
+## [see_when_hook_output_reaches_claude] When Claude Code adds a command hook's output to Claude's context, I see that the hook can tell Claude to install or run something.
+Issue: https://github.com/chalkbadger/stay-safe/issues/625
+Tests: [tests/see_when_hook_output_reaches_claude/](../tests/see_when_hook_output_reaches_claude/)
+
+- When my settings file or a plugin's cached hooks file has a command hook on `UserPromptSubmit`, `UserPromptExpansion`, `SessionStart` or `PostModelSwitch`, its finding says that when the hook exits with code 0, what it prints as plain text is added to Claude's context, so it can tell Claude to install or run something, and Claude may follow it without asking me, depending on my permission settings. `test_hook_output.py::test_a_command_hook_whose_plain_output_claude_reads_gets_the_sentence_in_settings_and_plugins`
+- When one file has a `SessionStart` hook, a `UserPromptSubmit` hook and a `PreToolUse` hook, I see that sentence twice, each naming its hook's event, matcher group and position. `test_hook_output.py::test_each_of_several_such_hooks_is_named_in_its_sentence`
+- When a command hook is on `PreToolUse`, `PostToolUse`, `Stop`, `Notification` or `PreCompact`, runs in the background on `SessionStart`, has an invalid `timeout` on `SessionStart`, or has an `if` rule on `SessionStart` so it never runs, or when an HTTP hook is on `UserPromptSubmit`, no hook finding has that sentence. `test_hook_output.py::test_a_hook_whose_plain_output_claude_doesnt_add_gets_no_sentence`
+- When my project's `SessionStart` hook is plain `true` or `pwd`, which the report already describes, its finding leaves that sentence out. `test_hook_output.py::test_a_project_startup_hook_that_stay_safe_reads_as_true_or_pwd_gets_no_sentence`
+- When a `SessionStart` hook would print an install command with a web address, I see the sentence in the terminal report, Markdown, JSON and SARIF, and none of them shows the command, the address or the program's name. `test_hook_output.py::test_every_format_shows_the_sentence_and_withholds_the_command_and_address`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
