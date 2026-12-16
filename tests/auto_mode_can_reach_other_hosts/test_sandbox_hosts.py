@@ -45,7 +45,7 @@ class SandboxHosts(ConfigCase):
             self.assertIn(words, risk["advice"])
         self.assertEqual(risk["incidents"], [INCIDENT])
 
-    def test_only_auto_mode_with_the_sandbox_on_and_no_strict_allowlist_gets_the_note(self):
+    def test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats(self):
         report = self.selected(SETTINGS)
         risk, = self.hosts(report)
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
@@ -58,14 +58,42 @@ class SandboxHosts(ConfigCase):
                 else:
                     self.assertIn("sandbox.network.strictAllowlist", text)
                     self.assertIn(REFERENCE, text)
-        risk, = self.hosts(self.selected(with_strict(SETTINGS, False)))
+
+    def test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note(self):
+        risk, = self.hosts(self.selected({"sandbox": {"enabled": True}}))
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         self.assert_note(risk)
+
+    def test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note(self):
+        for value in (False, None, "true", 1):
+            with self.subTest(value=value):
+                risk, = self.hosts(self.selected(with_strict(SETTINGS, value)))
+                self.assert_note(risk)
         off = {**SETTINGS, "sandbox": {**SETTINGS["sandbox"], "enabled": False}}
-        strict = render(self.selected(with_strict(SETTINGS)), "markdown")
-        self.assertIn("counts only when this file is your user settings or passed with `--settings`", strict)
         for settings in (with_strict(SETTINGS), {**SETTINGS, "permissions": {"defaultMode": "default"}}, off):
             with self.subTest(settings=settings):
                 self.assertEqual(self.hosts(self.selected(settings)), [])
+
+    def test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag(self):
+        report = self.selected(with_strict(SETTINGS))
+        self.assertEqual(self.hosts(report), [])
+        self.assertIn("`sandbox.network.strictAllowlist`: on, counts only when this file is your user settings or "
+                      "passed with `--settings`", render(report, "markdown"))
+
+    def test_other_sandbox_network_fields_stay_not_checked(self):
+        for network in ({"allowedDomains": ["private-host.test"]},
+                        {"deniedDomains": ["blocked-host.test"], "strictAllowlist": True},
+                        {"allowedDomains": ["private-host.test"], "strictAllowlist": False}):
+            with self.subTest(network=network):
+                settings = {**SETTINGS, "sandbox": {**SETTINGS["sandbox"], "network": network}}
+                text = render(self.selected(settings), "markdown")
+                self.assertIn("**Not checked: other `sandbox` settings,** such as commands excluded from the sandbox "
+                              "or allowed domains.", text)
+                self.assertNotIn("private-host.test", text)
+                self.assertNotIn("blocked-host.test", text)
+        clean = render(self.selected(with_strict({**SETTINGS, "sandbox": {**SETTINGS["sandbox"], "network": {}}})),
+                       "markdown")
+        self.assertNotIn("Not checked: other `sandbox` settings", clean)
 
     def test_discovery_reads_strict_allowlist_only_from_user_settings(self):
         risk, = self.discovered(SETTINGS, project={"sandbox": {"network": {"strictAllowlist": True}}})
