@@ -700,6 +700,7 @@ TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
                      "it in `.claude/settings.json`")
+STRICT_PROJECT = "Claude Code doesn't read strictAllowlist from project settings"
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
@@ -1145,7 +1146,16 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("sandbox must be a table.")
             return
-        self.unknown(value, SANDBOX, "sandbox")
+        network = value.get("network", {})
+        strict = network.get("strictAllowlist") if isinstance(network, dict) else None
+        others = set(value) - SANDBOX - {"network"} or not isinstance(network, dict) or set(network) - {
+            "strictAllowlist"} or strict is not None and not isinstance(strict, bool)
+        if others:
+            self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
+        if isinstance(strict, bool):
+            notes = ([STRICT_PROJECT] if self.scope == "project" else
+                     [CLASSIFY_SELECTED] if self.scope is None and strict else [])
+            self.add(["sandbox", "network", "strictAllowlist"], "setting", [str(strict).lower(), *notes])
         enabled = self.boolean(value, "enabled", False, "sandbox.enabled")
         if enabled is not None and ("enabled" in value or self.scope != "project"):
             label = str(enabled).lower() if "enabled" in value else "false (default)"

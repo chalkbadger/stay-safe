@@ -5,6 +5,7 @@ from tests.support import ROOT, ConfigCase, run_home, section, without_rule_link
 RULE = "unsandboxed_reads"
 PROCESSES = "unsandboxed_processes"
 PUSHES = "auto_mode_pushes"
+HOSTS = "auto_mode_sandbox_hosts"
 AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "settings-1:permissions.defaultMode"),
               (PUSHES, "settings-1:permissions.defaultMode")]
 BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled"),
@@ -86,7 +87,8 @@ class UnsandboxedReads(ConfigCase):
         for user, project in (({**AUTO, "sandbox": FULL}, None),
                               ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
-                self.assertEqual(self.risks(user, project), [(PUSHES, "settings-1:permissions.defaultMode")])
+                self.assertEqual(self.risks(user, project), [(PUSHES, "settings-1:permissions.defaultMode"),
+                                                             (HOSTS, "settings-1:permissions.defaultMode")])
         setup = section(self.scan({**AUTO, "sandbox": FULL}).stdout, "Claude Code setup")
         self.assertIn("- Retry commands outside the sandbox: off", setup)
 
@@ -98,10 +100,10 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("From Claude Code 2.1.285, your `false` holds over the project's `true`.",
                       block.split("*Check:*", 1)[1])
         self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
-                         AUTO_RISKS)
+                         AUTO_RISKS + [(HOSTS, "settings-1:permissions.defaultMode")])
         self.assertEqual(self.risks({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": True}},
                                     {"sandbox": {"allowUnsandboxedCommands": False}}),
-                         [(PUSHES, "settings-1:permissions.defaultMode")])
+                         [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode")])
 
     def test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding(self):
         for user in ({"permissions": {"disableAutoMode": "disable"}}, {"disableAutoMode": "disable"},
@@ -141,7 +143,8 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.", block)
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code not checked"))
         self.assertEqual(self.risks({}), BUILT_IN_RISKS)
-        self.assertEqual(self.risks({"sandbox": FULL}), [(PUSHES, "settings-1:sandbox.enabled")])
+        self.assertEqual(self.risks({"sandbox": FULL}),
+                         [(PUSHES, "settings-1:sandbox.enabled"), (HOSTS, "settings-1:sandbox.enabled")])
 
     def test_a_project_auto_or_a_missing_user_file_gives_the_built_in_mode_finding(self):
         for user, project, note in (
@@ -180,7 +183,7 @@ class UnsandboxedReads(ConfigCase):
         for user, project, expected in (
                 (AUTO, {"sandbox": {"enabled": None}}, [(PUSHES, "settings-1:permissions.defaultMode")]),
                 (AUTO, {"sandbox": {"enabled": True, "allowUnsandboxedCommands": "no"}},
-                 [(PUSHES, "settings-1:permissions.defaultMode")]),
+                 [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode")]),
                 ({**AUTO, "sandbox": 5}, None, [(PUSHES, "settings-1:permissions.defaultMode")]),
                 (AUTO, "{broken", []),
                 ({"permissions": {"defaultMode": "yolo"}}, None, []),
@@ -200,16 +203,16 @@ class UnsandboxedReads(ConfigCase):
 
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
-            ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}"),
+            ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}", 3),
             ({"sandbox": {"enabled": True}},
              "In auto mode, Bash commands retried outside the sandbox can read your credential files. "
-             f"{RETRIED_WRITES}"),
+             f"{RETRIED_WRITES}", 4),
         )
-        for settings, headline in cases:
+        for settings, headline, count in cases:
             with self.subTest(settings=settings):
                 run = self.selected(settings)
                 self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("3 findings,", run.stdout)
+                self.assertIn(f"{count} findings,", run.stdout)
                 block = self.finding(run)
                 self.assertIn(f"**{headline}**", block)
                 for advice in ("`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
