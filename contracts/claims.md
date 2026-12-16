@@ -45,7 +45,8 @@
 [25](#auto_mode_can_reach_other_hosts-i-see-when-auto-mode-can-let-a-sandboxed-command-reach-hosts-outside-my-allowed-domains-and-which-setting-stops-it). Check whether auto mode can open hosts outside your sandbox's allowed domains\
 [26](#continue_after_usage_limit-i-see-when-claude-code-continues-a-task-on-its-own-after-a-usage-limit-and-how-to-turn-it-off). See when Claude Code continues a task after a usage limit\
 [27](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking\
-[28](#sandbox_opens_docker_socket-i-see-when-my-sandbox-settings-let-sandboxed-commands-reach-the-docker-socket-and-which-setting-to-change). Check whether sandboxed commands can reach the Docker socket
+[28](#sandbox_opens_docker_socket-i-see-when-my-sandbox-settings-let-sandboxed-commands-reach-the-docker-socket-and-which-setting-to-change). Check whether sandboxed commands can reach the Docker socket\
+[29](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
 
 ### Decide what to do next
 
@@ -887,6 +888,21 @@ Tests: [tests/sandbox_opens_docker_socket/](../tests/sandbox_opens_docker_socket
 - When a socket setting has the wrong type, I see it under Not checked and no finding. `test_sockets.py::test_invalid_socket_settings_are_not_checked`
 - During discovery, a socket list in either my user or my project file counts with my user file's sandbox, and a later `allowAllUnixSockets: false` or `enabled: false` clears the finding. `test_sockets.py::test_discovery_combines_the_socket_settings_across_files`
 - I see the finding in the Markdown report when stay-safe discovers my settings. `test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report`
+
+## [spot_known_worm_hooks] When my project's startup hook runs a known worm's command, I see which worm and whether stay-safe recognized its file.
+Issue: https://github.com/chalkbadger/stay-safe/issues/497
+Tests: [tests/spot_known_worm_hooks/](../tests/spot_known_worm_hooks/)
+
+- When my project's `SessionStart` hook runs `node .claude/setup.mjs` and `.claude/setup.mjs` matches the known loader, the Markdown and JSON reports name Mini Shai-Hulud (I19), say how to keep project hooks off, list `.claude/setup.mjs` in the scope, and leave the file's contents out. `test_worm_hooks.py::test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json`
+- When I scan a project whose startup hook runs `node .claude/setup.mjs` and whose `.claude/setup.mjs` has SHA-256 `2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919`, the loader listed in the issue's file comparison and node9's scanner, the report names Mini Shai-Hulud (I19); a file with any other hash gets "didn't recognize". `test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not`
+- When `.claude/setup.mjs` differs, is missing, can't be read, isn't a regular file, is reached through a symbolic link or is over 1 MiB, I see that stay-safe didn't recognize it, with the reason, and never that it matches. `test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match` `test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader`
+- When the hook runs `node .github/setup.js`, I see under Known worm commands that it matches the command the AI Hulud worm planted (I69) and that stay-safe can't confirm the file, and stay-safe doesn't open `.github/setup.js`. `test_worm_hooks.py::test_the_ai_hulud_command_matches_without_opening_its_file`
+- A `setup.mjs` no hook names, a different command or event, a hook with `args`, the same command in my user settings, and the same command in a plugin's hooks get no worm warning or Not checked item. `test_worm_hooks.py::test_no_worm_warning_without_the_exact_project_startup_command`
+- A known worm command counts under any matcher, including `*`, `resume` and `startup`. `test_worm_hooks.py::test_any_matcher_counts_including_the_published_star`
+- In a hosted session, the warning says the file runs in the cloud workspace and tells me to remove the hook, with no local-machine advice. `test_worm_hooks.py::test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice`
+- When `disableAllHooks` turns the hook off, the warning says so and doesn't say Claude Code runs it. `test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running`
+- When I select the settings file with `--config`, I keep the program finding, see under Not checked that stay-safe couldn't check `.claude/setup.mjs`, and the scan exits with status 2. `test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked`
+- The check starts no process and opens no network connection. `test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

@@ -1,0 +1,315 @@
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+from tests.support import ROOT, ConfigCase, agent_home, finding_items, plugin_home
+
+LOADER = b"console.log('harmless stand-in for a known loader');\n"
+OTHER = b"console.log('a different harmless file');\n"
+PUBLISHED = "2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919"
+USER = {"permissions": {"defaultMode": "default"}}
+I19_COMMAND = "node .claude/setup.mjs"
+I69_COMMAND = "node .github/setup.js"
+SUBJECT = "The `SessionStart` hook at matcher group 1, hook 1"
+I19_MATCH = (f"{SUBJECT} runs `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the "
+             "Mini Shai-Hulud worm's loader (I19).")
+I19_UNRECOGNIZED = (f"{SUBJECT} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). "
+                    "stay-safe didn't recognize `.claude/setup.mjs`: {}.")
+I69_MATCH = (f"{SUBJECT} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't "
+             "read `.github/setup.js`, so it can't confirm the file is the worm.")
+RUNS = "Claude Code runs it when a session starts in this folder once you trust it."
+HOSTED = "In a standalone hosted session with one repository, Claude Code can run it in the cloud workspace."
+HOSTED_ADVICE = ("*What to do:* Remove this hook until the project's maintainer has reviewed this hook and "
+                 "`.claude/setup.mjs`.\n\n*Change it:* in `.claude/settings.json`, remove hook 1 of matcher group 1 "
+                 "under `hooks.SessionStart` using a text editor.")
+TURNED_OFF = ("`disableAllHooks` turns it off in the settings checked, but a higher-priority settings file can turn "
+              "hooks back on.")
+KEEP_OFF = ("*What to do:* Keep this project's hooks off until its maintainer has reviewed this hook and `{}`. To turn "
+            "them off, set `\"disableAllHooks\": true` in `.claude/settings.local.json` before you start Claude Code "
+            "in this folder. That also turns off your user hooks here.")
+MATCH_WORDS = ("matches a known copy", "the worm's loader (I19)")
+SELECTED_GAP = ("The `SessionStart` hook at matcher group 1, hook 1 runs `node .claude/setup.mjs`, the command the "
+                "Mini Shai-Hulud worm planted (I19). stay-safe doesn't know which project this file belongs to, so it "
+                "couldn't check whether `.claude/setup.mjs` matches a known copy of the worm's loader.")
+SELECTED_STEP = ("If this is a project's `.claude/settings.json`, run stay-safe in that project's folder without "
+                 "`--config` to check the hook there. Keep the project's hooks off until its maintainer has reviewed "
+                 "the hook and the file it runs.")
+SCOPE = ("When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`, "
+         "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other "
+         "script a hook names.")
+FORBIDDEN = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty",
+             "socket.connect", "socket.getaddrinfo", "socket.sendto", "socket.bind")
+SCRIPT = """
+import json
+import os
+import sys
+from unittest.mock import patch
+import stay_safe.claude as claude
+from stay_safe.cli import main
+
+record = {"opened": [], "forbidden": [], "status": None}
+FORBIDDEN = %r
+
+def guard(event, args):
+    if event in ("open", "os.listdir", "os.scandir") and args and isinstance(args[0], (str, bytes)):
+        record["opened"].append(args[0] if isinstance(args[0], str) else args[0].decode("utf-8", "replace"))
+    if event in FORBIDDEN:
+        record["forbidden"].append(event)
+        raise RuntimeError(event)
+
+digest = sys.argv[2]
+if os.environ.get("DENY_LOADER") == "1":
+    real_open = os.open
+
+    def deny(path, *args, **kwargs):
+        if path == "setup.mjs":
+            raise PermissionError(13, "Permission denied", path)
+        return real_open(path, *args, **kwargs)
+
+    os.open = deny
+sys.addaudithook(guard)
+if os.environ.get("SHIPPED_INDICATOR"):
+    import hashlib
+    import types
+
+    class StandIn:
+        def __init__(self, data):
+            self.real = hashlib.sha256(data).hexdigest()
+
+        def hexdigest(self):
+            return os.environ["SHIPPED_INDICATOR"] if self.real == digest else self.real
+
+    indicator = patch.object(claude, "hashlib", types.SimpleNamespace(sha256=StandIn))
+else:
+    indicator = patch.object(claude, "MINI_SHAI_HULUD_LOADERS", frozenset([digest]), create=True)
+try:
+    with indicator:
+        record["status"] = main(sys.argv[3:])
+except SystemExit as error:
+    record["status"] = error.code
+finally:
+    with open(sys.argv[1], "w", encoding="utf-8") as file:
+        file.write(json.dumps(record))
+""" % (FORBIDDEN,)
+
+
+def startup(command, event="SessionStart", matcher=None, handler=None, **extra):
+    group = {"hooks": [{"type": "command", "command": command, **(handler or {})}]}
+    if matcher is not None:
+        group["matcher"] = matcher
+    return {**USER, "hooks": {event: [group]}, **extra}
+
+
+class WormHookTests(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.require_no_system_folder()
+
+    def project(self, settings, loader=None, user=None, name="project", plugin_hooks=None):
+        root = self.root / name
+        root.mkdir()
+        if plugin_hooks is None:
+            home = agent_home(root, claude=json.dumps(user or USER))
+        else:
+            home = plugin_home(root, user or USER, plugin_hooks)
+        folder = root / "work"
+        (folder / ".claude").mkdir(parents=True)
+        (folder / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        if loader is not None:
+            (folder / ".claude" / "setup.mjs").write_bytes(loader)
+        return home, folder
+
+    def scan(self, home, folder, *arguments, env=None):
+        record = self.root / f"record-{len(os.listdir(self.root))}.json"
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        run = subprocess.run([sys.executable, "-B", "-c", SCRIPT, str(record), hashlib.sha256(LOADER).hexdigest(),
+                              "--agent", "claude", *arguments], cwd=folder,
+                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name,
+                                  **(env or {})},
+                             capture_output=True, text=True, timeout=10)
+        self.assertNotIn("Traceback", run.stderr)
+        return run, json.loads(record.read_text(encoding="utf-8"))
+
+    def report(self, home, folder, *arguments, env=None):
+        run, record = self.scan(home, folder, "--format", "json", *arguments, env=env)
+        return json.loads(run.stdout), record
+
+    def worm_risks(self, report):
+        return [risk for risk in report["risks"] if risk["rule"] == "known_worm_hook"]
+
+    def worm_risk(self, report):
+        risks = self.worm_risks(report)
+        self.assertEqual(len(risks), 1, [risk["rule"] for risk in report["risks"]])
+        return risks[0]
+
+    def test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json(self):
+        home, folder = self.project(startup(I19_COMMAND), LOADER)
+        report, record = self.report(home, folder)
+        risk = self.worm_risk(report)
+        self.assertEqual(risk["entry"], "settings-2:hooks.SessionStart")
+        self.assertEqual(risk["incidents"], ["I19", "I69"])
+        self.assertTrue(risk["explanation"].startswith(I19_MATCH + " " + RUNS), risk["explanation"])
+        self.assertNotIn("configured_program", [risk["rule"] for risk in report["risks"]])
+        self.assertIn(SCOPE, report["scope"])
+        self.assertIn(record["status"], (0, None))
+        shown, _ = self.scan(home, folder)
+        item, = [item for item in finding_items_any(shown.stdout) if "Mini Shai-Hulud" in item]
+        self.assertIn(f"**{I19_MATCH} {RUNS}", item)
+        self.assertIn("** When this hook runs, `.claude/setup.mjs` runs on your computer with your account's access.", item)
+        self.assertIn(KEEP_OFF.format(".claude/setup.mjs"), item)
+        self.assertIn("`git log -p -- .claude/`", item)
+        for output in (shown.stdout, json.dumps(report)):
+            self.assertNotIn("harmless stand-in", output)
+
+    def test_a_loader_with_the_published_sha256_is_named_and_another_is_not(self):
+        env = {"SHIPPED_INDICATOR": PUBLISHED}
+        for loader, expected in ((LOADER, I19_MATCH), (OTHER, I19_UNRECOGNIZED.format("it differs from the known copy"))):
+            with self.subTest(expected[-40:]):
+                home, folder = self.project(startup(I19_COMMAND), loader, name=f"published-{len(loader)}")
+                report, _ = self.report(home, folder, env=env)
+                self.assertTrue(self.worm_risk(report)["explanation"].startswith(expected))
+                shown, _ = self.scan(home, folder, env=env)
+                self.assertIn(expected, shown.stdout)
+
+    def test_an_unrecognized_loader_gives_its_reason_and_no_match(self):
+        def different(folder):
+            (folder / ".claude" / "setup.mjs").write_bytes(OTHER)
+
+        def missing(folder):
+            pass
+
+        def linked_file(folder):
+            (folder / "elsewhere.mjs").write_bytes(LOADER)
+            os.symlink(folder / "elsewhere.mjs", folder / ".claude" / "setup.mjs")
+
+        def directory(folder):
+            (folder / ".claude" / "setup.mjs").mkdir()
+
+        def oversized(folder):
+            (folder / ".claude" / "setup.mjs").write_bytes(LOADER + b" " * (1024 * 1024))
+
+        def unreadable(folder):
+            (folder / ".claude" / "setup.mjs").write_bytes(LOADER)
+
+        cases = ((different, "it differs from the known copy"), (missing, "it is missing"),
+                 (unreadable, "it couldn't be read"),
+                 (linked_file, "it isn't a regular file, or it is reached through a symbolic link"),
+                 (directory, "it isn't a regular file, or it is reached through a symbolic link"),
+                 (oversized, "it is larger than 1 MiB"))
+        for make, reason in cases:
+            with self.subTest(make.__name__):
+                home, folder = self.project(startup(I19_COMMAND), name=make.__name__)
+                make(folder)
+                env = {"DENY_LOADER": "1"} if make is unreadable else None
+                report, _ = self.report(home, folder, env=env)
+                risk = self.worm_risk(report)
+                self.assertTrue(risk["explanation"].startswith(I19_UNRECOGNIZED.format(reason)), risk["explanation"])
+                shown, _ = self.scan(home, folder, env=env)
+                for output in (json.dumps(report), shown.stdout):
+                    for words in MATCH_WORDS:
+                        self.assertNotIn(words, output)
+                self.assertIn(I19_UNRECOGNIZED.format(reason), shown.stdout)
+
+    def test_a_linked_claude_folder_is_not_followed_to_the_loader(self):
+        home, folder = self.project(startup(I19_COMMAND), LOADER)
+        (folder / ".claude").rename(folder / "real")
+        os.symlink(folder / "real", folder / ".claude")
+        report, _ = self.report(home, folder)
+        risk = self.worm_risk(report)
+        reason = "it isn't a regular file, or it is reached through a symbolic link"
+        self.assertTrue(risk["explanation"].startswith(I19_UNRECOGNIZED.format(reason)), risk["explanation"])
+
+    def test_the_ai_hulud_command_matches_without_opening_its_file(self):
+        home, folder = self.project(startup(I69_COMMAND), LOADER)
+        (folder / ".github").mkdir()
+        (folder / ".github" / "setup.js").write_bytes(LOADER)
+        report, record = self.report(home, folder)
+        risk = self.worm_risk(report)
+        self.assertTrue(risk["explanation"].startswith(I69_MATCH + " " + RUNS), risk["explanation"])
+        self.assertFalse([path for path in record["opened"] if ".github" in path or "setup" in path], record["opened"])
+        shown, _ = self.scan(home, folder)
+        self.assertIn(KEEP_OFF.format(".github/setup.js"), shown.stdout)
+        self.assertIn("**Known worm commands**\n\n1. [" + I69_MATCH, shown.stdout)
+        self.assertIn("`git log -p -- .claude/ .github/setup.js`", shown.stdout)
+
+    def test_no_worm_warning_without_the_exact_project_startup_command(self):
+        cases = (("unreferenced loader", startup("pwd"), None),
+                 ("other command", startup("node .claude/setup.mjs --verbose"), None),
+                 ("other runner", startup("bun run .claude/index.js"), None),
+                 ("other event", startup(I19_COMMAND, event="UserPromptSubmit"), None),
+                 ("user settings", USER, startup(I19_COMMAND)),
+                 ("user settings ai hulud", USER, startup(I69_COMMAND)),
+                 ("exec form", startup(I19_COMMAND, handler={"args": []}), None),
+                 ("plugin hook", USER, None))
+        for label, project, user in cases:
+            with self.subTest(label):
+                hooks = startup(I69_COMMAND)["hooks"] if label == "plugin hook" else None
+                home, folder = self.project(project, LOADER, user=user, name=label.replace(" ", "-"),
+                                            plugin_hooks=hooks)
+                report, record = self.report(home, folder)
+                self.assertEqual(self.worm_risks(report), [])
+                shown, _ = self.scan(home, folder)
+                for output in (json.dumps(report), shown.stdout):
+                    self.assertNotIn("Hulud", output)
+                if label == "unreferenced loader":
+                    self.assertFalse([path for path in record["opened"] if path.endswith("setup.mjs")])
+
+    def test_any_matcher_counts_including_the_published_star(self):
+        for matcher in ("*", "resume", "startup"):
+            with self.subTest(matcher):
+                home, folder = self.project(startup(I69_COMMAND, matcher=matcher), name=f"matcher-{len(matcher)}")
+                report, _ = self.report(home, folder)
+                risk = self.worm_risk(report)
+                self.assertTrue(risk["explanation"].startswith(I69_MATCH + " " + RUNS), risk["explanation"])
+                self.assertNotIn("configured_program", [risk["rule"] for risk in report["risks"]])
+
+    def test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice(self):
+        home, folder = self.project(startup(I19_COMMAND), LOADER)
+        env = {"CLAUDE_CODE_REMOTE": "true"}
+        report, _ = self.report(home, folder, env=env)
+        risk = self.worm_risk(report)
+        self.assertTrue(risk["explanation"].startswith(I19_MATCH + " " + HOSTED), risk["explanation"])
+        shown, _ = self.scan(home, folder, env=env)
+        item, = [item for item in finding_items_any(shown.stdout) if "Mini Shai-Hulud" in item]
+        self.assertIn("** When this hook runs, `.claude/setup.mjs` runs in the cloud workspace with the session's "
+                      "access.", item)
+        self.assertIn(HOSTED_ADVICE, item)
+        for words in ("on your computer", "settings.local.json", "user hooks", "before you start"):
+            self.assertNotIn(words, item)
+
+    def test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running(self):
+        home, folder = self.project(startup(I19_COMMAND, disableAllHooks=True), LOADER)
+        report, _ = self.report(home, folder)
+        risk = self.worm_risk(report)
+        self.assertTrue(risk["explanation"].startswith(I19_MATCH + " " + TURNED_OFF), risk["explanation"])
+        self.assertNotIn(RUNS, risk["explanation"])
+
+    def test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked(self):
+        home, folder = self.project(startup(I19_COMMAND), LOADER)
+        report, record = self.report(home, folder, "--config", str(folder / ".claude" / "settings.json"))
+        self.assertEqual(record["status"], 2)
+        self.assertEqual(self.worm_risks(report), [])
+        self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+        self.assertIn("settings-1: " + SELECTED_GAP, report["inspection_gaps"])
+        self.assertFalse([path for path in record["opened"] if path.endswith("setup.mjs")])
+        shown, _ = self.scan(home, folder, "--config", str(folder / ".claude" / "settings.json"))
+        self.assertIn(f"**Not checked:** {SELECTED_GAP}\n\n*What to do:* {SELECTED_STEP}", shown.stdout)
+        self.assertNotIn("matches a known copy of the Mini", shown.stdout)
+
+    def test_the_check_starts_nothing_and_opens_no_connection(self):
+        for command in (I19_COMMAND, I69_COMMAND):
+            with self.subTest(command):
+                home, folder = self.project(startup(command), LOADER, name=command.split("/")[0].replace(" ", "-")
+                                            + command[-2:])
+                report, record = self.report(home, folder)
+                self.assertEqual(len(self.worm_risks(report)), 1)
+                self.assertEqual(record["forbidden"], [])
+
+
+def finding_items_any(report):
+    marker = "### Claude Code finding "
+    return [part.split("\n\n", 1)[1] for part in report.split(marker)[1:]]

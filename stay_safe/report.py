@@ -195,6 +195,9 @@ FINDINGS = {
         "how": "Flaws in other agents let repository settings run commands on collaborators' machines, and a worm "
                "wrote itself into an agent's settings so its code ran at every start. Google reported that intruders "
                "changed project settings so Claude Code would download a backdoor at startup."},
+    "known_worm_hook": {
+        "how": "Worms committed startup hooks to Claude Code project settings in public repositories, so their loader "
+               "would run when someone started Claude Code in the project."},
     "automatic_tools": {
         "how": "Hidden instructions in public GitHub issues could take over agents using a GitHub MCP server, and "
                "injected text got another agent to turn off its own approvals."},
@@ -1376,6 +1379,8 @@ def made_by(provenance):
 
 
 GROUPS = (
+    ("A known worm's startup command", ("is a known worm's startup command", "are known worms' startup commands"),
+     ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",

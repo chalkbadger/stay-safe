@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (LOADER_STATES, WORM_FILES, ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
@@ -57,12 +57,16 @@ SCOPE = [
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
+    "When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`, "
+    "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
+    "names.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured and which deny rules block a whole tool. For commands that stop programs, push or open pull requests, "
     "stay-safe recognizes rules for all shell commands and specific command prefixes. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
-    "stay-safe's program list, the standard project startup commands `true` and `pwd`, and a pre-tool hook "
-    "command's ending `|| true`, `|| :` or `; exit 0`.",
+    "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
+    "`node .claude/setup.mjs` and `node .github/setup.js`, and a pre-tool hook command's ending `|| true`, `|| :` "
+    "or `; exit 0`.",
     "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
     "can identify a project, a person or an employer, so review them before you share the report.",
     "Nothing in the settings files stay-safe reads limits what Claude Code can spend, and stay-safe can't see "
@@ -216,7 +220,7 @@ PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, 
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
                   "Claude Code version, user settings, managed settings and any --settings, --permission-mode "
                   "or --dangerously-skip-permissions flags used to start the session.")
-GROUP_LABELS = ("Shell commands and permission mode", "Network access", "Programs Claude Code starts")
+GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Network access", "Programs Claude Code starts")
 NOTE = ("*Before you change anything:* Claude Code combines settings from several files, and a `--permission-mode` "
         "flag or managed settings can override yours. If you change a setting, run stay-safe again.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
@@ -695,6 +699,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif entry["kind"] == "MCP server":
             risk["explanation"] = " ".join(mcp_headline(entry["facts"]))
             risk["advice"] = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
+        elif risk["rule"] == "known_worm_hook":
+            risk["explanation"] = worm_headline(entry, cloud)
         elif entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if "from_plugin" in entry["facts"]:
@@ -1107,6 +1113,70 @@ def hook_headline(rule, facts, cloud):
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
     return lead + hook_trust(running, facts, cloud)
+
+
+WORM_MATCH = ("{} runs `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
+              "worm's loader (I19).")
+WORM_UNRECOGNIZED = ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
+                     "didn't recognize `.claude/setup.mjs`: it {}.")
+WORM_COMMAND = ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't read "
+                "`.github/setup.js`, so it can't confirm the file is the worm.")
+WORM_OFF = ("`disableAllHooks` turns {} off in the settings checked, but a higher-priority settings file can turn hooks "
+            "back on.")
+
+
+SELECTED_WORM_GAP = re.compile(r"worm planted \(I(?:19|69)\)\. stay-safe doesn't know which project this file belongs to")
+SELECTED_WORM_STEP = ("If this is a project's `.claude/settings.json`, run stay-safe in that project's folder without "
+                      "`--config` to check the hook there. Keep the project's hooks off until its maintainer has "
+                      "reviewed the hook and the file it runs.")
+
+
+def worm_headline(entry, cloud):
+    records = entry["facts"]["handlers"]
+    sentences = []
+    for record in records:
+        if record["worm"] == "I69":
+            sentences.append(WORM_COMMAND.format(subject(record)))
+        elif record["loader"] == "match":
+            sentences.append(WORM_MATCH.format(subject(record)))
+        else:
+            sentences.append(WORM_UNRECOGNIZED.format(subject(record), LOADER_STATES[record["loader"]]))
+    pronoun = "it" if len(records) == 1 else "them"
+    if any(note.startswith("turned off by disableAllHooks") for note in entry["observations"]):
+        sentences.append(WORM_OFF.format(pronoun))
+    elif cloud:
+        sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
+                         "cloud workspace.")
+    elif all(runs(record) and not record["invalid"] for record in records):
+        sentences.append(f"Claude Code runs {pronoun} when a session starts in this folder once you trust it."
+                         + TRUST.format(pronoun))
+    else:
+        sentences.append("Other fields of the hook may stop Claude Code from running it; see the setting below.")
+    return " ".join(sentences)
+
+
+def worm_finding(risk, path, details, cloud):
+    records = details["handlers"]
+    files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
+    named = series([f"`{file}`" for file in files], " and ")
+    hooks = "this hook" if len(records) == 1 else "these hooks"
+    title = risk["explanation"]
+    verb = "runs" if len(files) == 1 else "run"
+    where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
+    lead = f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
+    places = series([where(record) for record in records], " and ")
+    if cloud:
+        what = (f"*What to do:* Remove {hooks} until the project's maintainer has reviewed {hooks} and {named}.\n\n"
+                f"*Change it:* in {path}, remove {places} using a text editor.")
+    else:
+        what = (f"*What to do:* Keep this project's hooks off until its maintainer has reviewed {hooks} and {named}. "
+                "To turn them off, set `\"disableAllHooks\": true` in `.claude/settings.local.json` before you start "
+                "Claude Code in this folder. That also turns off your user hooks here.")
+    extra = "".join(f" {file}" for file in files if not file.startswith(".claude/"))
+    check = (f"*Check:* Ask the maintainer whether they added {places} in {path}. In a git repository, "
+             f"`git log -p -- .claude/{extra}` shows who changed the settings and {named}.")
+    from .report import FINDINGS
+    return title, lead, FINDINGS["known_worm_hook"]["how"], f"{what}\n\n{check}"
 
 
 def connection_positions(positions):
@@ -1647,6 +1717,8 @@ def hook_advice(rule, details, path):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
+    if rule == "known_worm_hook":
+        return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + READ_WHY)
     if rule == "network_access" and details is not None:
         title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
@@ -1859,6 +1931,8 @@ def gap(text, files, entries, gaps):
             any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
+    if lead_step is None and SELECTED_WORM_GAP.search(message):
+        lead_step = (f"**Not checked:** {message}", SELECTED_WORM_STEP)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
         names = message.removeprefix("Settings outside reader coverage were not evaluated: ").removesuffix(".")
         lead_step = (f"**Not checked: other settings.** stay-safe doesn't yet read these settings: {names}.",
@@ -2033,8 +2107,8 @@ def markdown(report, files=None):
             group = PLACE[risk["rule"]][0]
             if number > 1:
                 lines.append("")
-            label = "Configured programs" if group == 2 and invalid_program else GROUP_LABELS[group]
-            if group == 1 and any(other["rule"] == "approved_mcp_tools" for other in risks):
+            label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
+            if group == 2 and any(other["rule"] == "approved_mcp_tools" for other in risks):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")
             lines += [f"**{label}**", ""]
