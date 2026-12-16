@@ -870,6 +870,8 @@ class SettingsReader(Reader):
         elif found[1] == "PowerShell":
             self.gap(POWERSHELL_READ)
             spec = found[2]
+            if uncertain_bash_pattern(spec):
+                self.gap(f"Could not determine the PowerShell pattern's scope in rule {number} of permissions.allow.")
             scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
                      ["broad: every command"] if spec in (None, "*") else [])
             self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})

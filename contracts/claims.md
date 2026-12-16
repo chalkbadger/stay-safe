@@ -787,6 +787,7 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - When auto mode can apply and I allow a narrow PowerShell rule such as `PowerShell(git push *)`, I see the warning, which names the rule and says PowerShell allow rules; `autoMode.classifyAllShell: true` in my user settings or `crossSessionInbound: "refuse"` clears it. `test_powershell_rules.py::test_narrow_powershell_rule_warns_and_user_classify_all_shell_or_refuse_clears_it`
 - When I allow both narrow Bash and narrow PowerShell rules, one warning names them together. `test_powershell_rules.py::test_bash_and_powershell_rules_are_named_together`
 - When my only PowerShell allow rules are `PowerShell` or `PowerShell(*)`, which auto mode drops, I don't see it. `test_powershell_rules.py::test_only_broad_powershell_rules_give_no_warning`
+- When stay-safe can't tell a PowerShell rule's scope, such as `PowerShell( * )`, the report says so for that rule, and the warning doesn't name it. `test_powershell_rules.py::test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about`
 - A deny rule that blocks all of Bash doesn't clear the warning for my PowerShell allow rules. `test_powershell_rules.py::test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules`
 - The report's not-checked note says stay-safe read my PowerShell allow rules only for this warning, and keeps their arguments private. `test_powershell_rules.py::test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning`
 

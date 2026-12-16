@@ -13,6 +13,8 @@ CLASSIFY = {"autoMode": {"classifyAllShell": True}}
 PUSH = {"permissions": {"defaultMode": "auto", "allow": ["PowerShell(git push *)"]}}
 ACCEPT = {"crossSessionInbound": "accept"}
 NOTE = "settings-1: permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
+ONLY_POWERSHELL = "commands matching your PowerShell allow rules"
+UNCERTAIN = "settings-1: Could not determine the PowerShell pattern's scope in rule {} of permissions.allow."
 OTHER_TOOLS = "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
 
 
@@ -40,13 +42,13 @@ class PowerShellRules(ConfigCase):
         report = self.selected({**PUSH, **ACCEPT})
         risk, = self.peers(report)
         self.assert_warning(risk)
-        self.assertIn("PowerShell allow rules", risk["explanation"])
+        self.assertIn(ONLY_POWERSHELL, risk["explanation"])
         self.assertIn("rule 1 of `permissions.allow` in this file", risk["advice"])
         for output in ("markdown", "plain", "html", "json"):
             with self.subTest(output=output):
-                self.assertIn("PowerShell allow rules", render(report, output))
+                self.assertIn(ONLY_POWERSHELL, render(report, output))
         risk, = self.discovered({**PUSH, **ACCEPT})
-        self.assertIn("PowerShell allow rules", risk["explanation"])
+        self.assertIn(ONLY_POWERSHELL, risk["explanation"])
         self.root = self.root / "after"
         self.root.mkdir()
         self.assertEqual(self.discovered({**PUSH, **ACCEPT, **CLASSIFY}), [])
@@ -65,6 +67,17 @@ class PowerShellRules(ConfigCase):
         self.assert_warning(risk, rules="rule 2 of")
         self.assertNotIn("rule 1", risk["advice"])
 
+    def test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about(self):
+        report = self.auto(["PowerShell( * )", "PowerShell()"])
+        self.assertEqual(self.peers(report), [])
+        self.assertCountEqual([gap for gap in report["inspection_gaps"] if "PowerShell" in gap],
+                              [NOTE, UNCERTAIN.format(1), UNCERTAIN.format(2)])
+        self.assertIn("Could not determine the PowerShell pattern's scope in rule 2 of permissions.allow.",
+                      render(report, "markdown"))
+        risk, = self.peers(self.auto(["PowerShell()", "PowerShell(Get-ChildItem)"]))
+        self.assert_warning(risk, rules="rule 2 of")
+        self.assertNotIn("rule 1", risk["advice"])
+
     def test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules(self):
         for deny in (["Bash"], ["Bash(*)"]):
             with self.subTest(deny=deny):
@@ -73,8 +86,7 @@ class PowerShellRules(ConfigCase):
                 risk, = self.peers(self.auto(["Bash(git push:*)", "PowerShell(git push *)"], deny=deny))
                 self.assert_warning(risk, rules="rule 2 of")
                 self.assertNotIn("rule 1", risk["advice"])
-                self.assertNotIn("Bash and PowerShell", risk["explanation"])
-                self.assertIn("PowerShell allow rules", risk["explanation"])
+                self.assertIn(ONLY_POWERSHELL, risk["explanation"])
 
     def test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning(self):
         for allow, gaps in ((["PowerShell(private-marker *)"], [NOTE]),
