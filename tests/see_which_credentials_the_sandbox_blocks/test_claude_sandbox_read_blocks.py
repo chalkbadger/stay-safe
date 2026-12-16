@@ -11,6 +11,11 @@ DISABLED = ("These settings turn the Bash sandbox on, but `sandbox.filesystem.di
             "sandboxed commands can read `~/.ssh`, `~/.aws` and `.env` files in your home folder.")
 NOT_COUNTED = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
                "a user reported that on macOS it didn't stop a sandboxed program from reading outside the project.")
+UNCONFIRMED = ("These settings turn the Bash sandbox on, but stay-safe couldn't confirm that "
+               "`sandbox.filesystem.denyRead` blocks sandboxed commands from reading `~/.ssh`, `~/.aws` or `.env` "
+               "files in your home folder.")
+SLASH = ("`denyRead` entries ending in `/` block reads only from Claude Code v2.1.224, so on earlier versions "
+         "sandboxed commands can still read")
 MARKER = "/opt/private-marker-folder"
 
 
@@ -58,7 +63,7 @@ class SandboxReadBlocks(ConfigCase):
         self.assertNotIn(MARKER, json_run.stdout)
 
     def test_home_or_each_location_counts_as_covering_all_three(self):
-        for deny in (["~/.ssh", "~/.aws/", "~/**/.env"], ["~"], ["~/"], ["~/.ssh/**", "~/.aws/**", "~/**/.env"]):
+        for deny in (["~/.ssh", "~/.aws/", "~/**/.env"], ["~/"], ["~/.ssh/**", "~/.aws/**", "~/**/.env"]):
             with self.subTest(deny=deny):
                 self.assertIn(ALL, self.opening(self.run_scan(sandbox({"denyRead": deny}))))
 
@@ -85,12 +90,13 @@ class SandboxReadBlocks(ConfigCase):
                 self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh` and `.env` files in your "
                               "home folder.", opening)
         opening = self.opening(self.run_scan(sandbox({"denyRead": deny, "allowRead": ["/home/someone/.ssh"]})))
-        self.assertIn(NONE, opening)
-        self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh`, `~/.aws` and `.env` files in your "
-                      "home folder.", opening)
+        self.assertIn(UNCONFIRMED, opening)
+        self.assertIn("`sandbox.filesystem.allowRead` has an absolute path, which stay-safe can't place, so it may "
+                      "re-open them.", opening)
+        self.assertNotIn("doesn't block", opening)
         for allow in (["~/projects"], ["./keys"]):
             with self.subTest(allow=allow):
-                opening = self.opening(self.run_scan(sandbox({"denyRead": ["~", "**/.env", "./.env"],
+                opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/", "**/.env", "./.env"],
                                                               "allowRead": allow})))
                 self.assertIn(partial("`~/.ssh` and `~/.aws`", "`.env` files in your home folder"), opening)
                 self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `.env` files in your home folder",
@@ -113,13 +119,24 @@ class SandboxReadBlocks(ConfigCase):
         opening = self.opening(run)
         self.assertIn(DISABLED, opening)
         self.assertNotIn("blocks sandboxed commands from reading", opening)
-        run = self.run_scan(sandbox({"denyRead": ["~"]}), {"sandbox": {"filesystem": {"disabled": "yes"}}})
+        run = self.run_scan(sandbox({"disabled": "yes"}), {"sandbox": {"filesystem": {"denyRead": ["~/"]}}})
         opening = self.opening(run)
         self.assertNotIn("blocks sandboxed commands from reading", opening)
         self.assertIn("`sandbox.filesystem.disabled` isn't `false`", opening)
+        run = self.run_scan(sandbox({"disabled": True}), {"sandbox": {"filesystem": {"denyRead": ["~/"]}}})
+        self.assertIn(DISABLED, self.opening(run))
+
+    def test_a_project_filesystem_disabled_has_no_effect(self):
+        run = self.run_scan(sandbox({"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"]}),
+                            {"sandbox": {"filesystem": {"disabled": True}}})
+        opening = self.opening(run)
+        self.assertIn(ALL, opening)
+        self.assertIn("`sandbox.filesystem.disabled` has no effect in project settings, so stay-safe ignored it there.",
+                      opening)
+        self.assertNotIn(DISABLED, opening)
 
     def test_the_outside_reads_block_is_never_counted_and_says_so(self):
-        for filesystem in (None, {"denyRead": ["~"]}):
+        for filesystem in (None, {"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"]}):
             with self.subTest(filesystem=filesystem):
                 settings = {**sandbox(filesystem), "permissions": {"blockReadsOutsideWorkingDirectories": True}}
                 opening = self.opening(self.run_scan(settings))
@@ -132,7 +149,8 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn(NONE, opening)
         self.assertIn("stay-safe didn't check whether your `Read` deny rules or `sandbox.credentials` block them too.",
                       opening)
-        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~"]}, credentials={"files": []})))
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"]},
+                                                     credentials={"files": []})))
         self.assertIn(ALL, opening)
         self.assertNotIn("didn't check whether", opening)
 
@@ -147,7 +165,7 @@ class SandboxReadBlocks(ConfigCase):
     def test_selected_files_each_get_their_own_line(self):
         first = self.config(json.dumps(sandbox({"denyRead": ["~/.ssh"]})), "first.json")
         second = self.config(json.dumps({"sandbox": {"enabled": False}}), "second.json")
-        third = self.config(json.dumps(sandbox({"denyRead": ["~"]})), "third.json")
+        third = self.config(json.dumps(sandbox({"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"]})), "third.json")
         run = self.run_scan(None, None, "--config", str(first), "--config", str(second), "--config", str(third))
         opening = self.opening(run)
         self.assertIn("`settings-1` turns the Bash sandbox on, and `sandbox.filesystem.denyRead` blocks sandboxed "
@@ -155,3 +173,30 @@ class SandboxReadBlocks(ConfigCase):
         self.assertNotIn("`settings-2` turns", opening)
         self.assertIn("`settings-3` turns the Bash sandbox on, and `sandbox.filesystem.denyRead` blocks sandboxed "
                       "commands from reading `~/.ssh`, `~/.aws` and `.env` files in your home folder.", opening)
+
+    def test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed(self):
+        run = self.run_scan(sandbox(), {"sandbox": {"filesystem": {"denyRead": ["~/"], "allowRead": ["."]}}})
+        opening = self.opening(run)
+        self.assertIn(UNCONFIRMED, opening)
+        self.assertIn("`sandbox.filesystem.allowRead` has a relative path, which stay-safe can't place, so it may "
+                      "re-open them.", opening)
+        self.assertNotIn("doesn't block", opening)
+
+    def test_a_bare_tilde_is_not_counted_as_the_home_folder(self):
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~"]})))
+        self.assertIn(UNCONFIRMED, opening)
+        self.assertIn("A `denyRead` entry of `~` alone has no documented meaning. Write `~/` for your home folder.",
+                      opening)
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~", "~/.ssh"]})))
+        self.assertIn("blocks sandboxed commands from reading `~/.ssh`. stay-safe couldn't confirm that it blocks "
+                      "`~/.aws` or `.env` files in your home folder.", opening)
+
+    def test_entries_ending_in_a_slash_name_the_version_that_honors_them(self):
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh/", "~/.aws", "~/**/.env"]})))
+        self.assertIn(ALL, opening)
+        self.assertIn(SLASH + " `~/.ssh`.", opening)
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/"]})))
+        self.assertIn(SLASH + " `~/.ssh`, `~/.aws` and `.env` files in your home folder.", opening)
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh/", "~/.ssh", "~/.aws", "~/**/.env"]})))
+        self.assertIn(ALL, opening)
+        self.assertNotIn("v2.1.224", opening)

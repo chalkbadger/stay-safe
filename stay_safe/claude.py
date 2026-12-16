@@ -1249,8 +1249,9 @@ class SettingsReader(Reader):
         permissions = permissions if isinstance(permissions, dict) else {}
         deny = permissions.get("deny")
         facts = {"deny": [read_path(item, self.scope) for item in read_list(filesystem.get("denyRead"))],
-                 "allow": [read_path(item, self.scope) for item in read_list(filesystem.get("allowRead"))],
+                 "allow": [read_path(item, self.scope)[0] for item in read_list(filesystem.get("allowRead"))],
                  "disabled": filesystem.get("disabled", False),
+                 "project": self.scope == "project",
                  "credentials": "credentials" in table,
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),
@@ -1265,21 +1266,23 @@ def read_list(value):
 
 def read_path(item, scope):
     if not isinstance(item, str):
-        return None
+        return "?an entry that isn't text", False
     path = item.strip()
     if path in ("/", "//"):
-        return "/"
-    if path == "~" or path.startswith("~/"):
+        return "/", False
+    if path == "~":
+        return "?a bare `~`", False
+    if path.startswith("~/"):
         rest = path[1:]
     elif path.startswith("/"):
-        return None
+        return "?an absolute path", False
     elif scope == "user":
         rest = "/.claude/" + path.removeprefix("./")
     else:
-        return None
-    rest = rest.rstrip("/")
-    rest = rest.removesuffix("/**").rstrip("/")
-    return "~" + rest
+        return "?a relative path", False
+    slash = rest.endswith("/")
+    rest = rest.rstrip("/").removesuffix("/**").rstrip("/")
+    return "~" + rest, slash
 
 
 def nonempty(value):
