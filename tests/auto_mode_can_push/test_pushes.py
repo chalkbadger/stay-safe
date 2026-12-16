@@ -76,9 +76,9 @@ class Pushes(ConfigCase):
                 report = self.selected(settings)
                 risk, = self.pushes(report)
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
-                entry, = [entry for entry in json.loads(render(report, "json"))["entries"]
-                          if entry["id"] == risk["entry"]]
-                self.assertEqual((entry["name"], entry["observations"]), ("permissions.defaultMode", ["absent"]))
+                shown, = [risk for risk in json.loads(render(report, "json"))["risks"] if risk["rule"] == RULE]
+                self.assertEqual((shown["entry"], shown["configured_evidence"]),
+                                 ("settings-1:permissions.defaultMode", ["absent"]))
                 block, = [block for block in render(report, "markdown").split("\n\n")
                           if f"`{RULE}`" in block and "· setting" in block]
                 self.assertIn(line, block)
