@@ -69,8 +69,8 @@ class SandboxReadBlocks(ConfigCase):
 
     def test_lists_merge_across_the_user_and_project_files(self):
         run = self.run_scan(sandbox({"denyRead": ["~/.ssh"]}), {"sandbox": {"filesystem": {"denyRead": ["~/.aws"]}}})
-        self.assertIn(partial("`~/.ssh` and `~/.aws`", "`.env` files in your home folder"),
-                      self.opening(run))
+        self.assertIn(partial("`~/.ssh` and `~/.aws`", "`.env` files in your home folder or `.env` files in this "
+                                                       "project"), self.opening(run))
 
     def test_no_deny_entries_report_none_and_say_what_to_add(self):
         for filesystem in (None, {"denyRead": []}, {"denyRead": [MARKER, "/**/.env", "~/.aws/credentials"]}):
@@ -124,13 +124,15 @@ class SandboxReadBlocks(ConfigCase):
         self.assertNotIn("blocks sandboxed commands from reading", opening)
         self.assertIn("`sandbox.filesystem.disabled` isn't `false`", opening)
         run = self.run_scan(sandbox({"disabled": True}), {"sandbox": {"filesystem": {"denyRead": ["~/"]}}})
-        self.assertIn(DISABLED, self.opening(run))
+        self.assertIn(DISABLED.removesuffix(" and `.env` files in your home folder.")
+                      + ", `.env` files in your home folder and `.env` files in this project.", self.opening(run))
 
     def test_a_project_filesystem_disabled_has_no_effect(self):
         run = self.run_scan(sandbox({"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"]}),
-                            {"sandbox": {"filesystem": {"disabled": True}}})
+                            {"sandbox": {"filesystem": {"disabled": True, "denyRead": ["**/.env"]}}})
         opening = self.opening(run)
-        self.assertIn(ALL, opening)
+        self.assertIn(ALL.removesuffix(" and `.env` files in your home folder.")
+                      + ", `.env` files in your home folder and `.env` files in this project.", opening)
         self.assertIn("`sandbox.filesystem.disabled` has no effect in project settings, so stay-safe ignored it there.",
                       opening)
         self.assertNotIn(DISABLED, opening)
@@ -177,10 +179,11 @@ class SandboxReadBlocks(ConfigCase):
     def test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed(self):
         run = self.run_scan(sandbox(), {"sandbox": {"filesystem": {"denyRead": ["~/"], "allowRead": ["."]}}})
         opening = self.opening(run)
-        self.assertIn(UNCONFIRMED, opening)
+        self.assertIn("stay-safe couldn't confirm that it blocks `~/.ssh`, `~/.aws` or `.env` files in your home "
+                      "folder.", opening)
         self.assertIn("`sandbox.filesystem.allowRead` has a relative path, which stay-safe can't place, so it may "
                       "re-open them.", opening)
-        self.assertNotIn("doesn't block", opening)
+        self.assertNotIn("doesn't block sandboxed commands from reading `~/.ssh`", opening)
 
     def test_a_bare_tilde_is_not_counted_as_the_home_folder(self):
         opening = self.opening(self.run_scan(sandbox({"denyRead": ["~"]})))

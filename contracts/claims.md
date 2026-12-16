@@ -50,7 +50,7 @@
 [30](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
 [31](#see_when_hook_output_reaches_claude-when-claude-code-adds-a-command-hooks-output-to-claudes-context-i-see-that-the-hook-can-tell-claude-to-install-or-run-something). See which hooks can tell Claude what to install or run
 [32](#push_instructions_need_a_rule-when-my-projects-instruction-files-tell-claude-not-to-push-i-see-that-stay-safe-found-no-setting-that-enforces-it-and-which-ask-rule-would). Check whether a push instruction is enforced
-[33](#see_which_credentials_the_sandbox_blocks-when-the-claude-code-sandbox-is-on-i-see-whether-it-keeps-commands-from-reading-ssh-aws-and-env-files-in-my-home-folder-without-the-report-showing-my-paths). See which credential locations the Claude Code sandbox blocks
+[33](#see_which_credentials_the_sandbox_blocks-when-the-claude-code-sandbox-is-on-i-see-whether-it-keeps-commands-from-reading-ssh-aws-and-env-files-in-my-home-folder-and-when-i-run-stay-safe-in-my-project-env-files-in-this-project-without-the-report-showing-my-paths). See which credential locations the Claude Code sandbox blocks
 
 ### Decide what to do next
 
@@ -947,7 +947,7 @@ Tests: [tests/push_instructions_need_a_rule/](../tests/push_instructions_need_a_
 - When an instruction file is a symbolic link, larger than 1 MiB or not UTF-8, I see it named under Not checked and no finding from it. `test_push_instructions.py::test_unreadable_files_are_named_in_not_checked`
 - When my `.claude` folder is a symbolic link, I see `.claude/CLAUDE.md` named under Not checked with exit status 2, and no finding from it. `test_push_instructions.py::test_a_linked_claude_folder_is_not_followed`
 
-## [see_which_credentials_the_sandbox_blocks] When the Claude Code sandbox is on, I see whether it keeps commands from reading `~/.ssh`, `~/.aws` and `.env` files in my home folder, without the report showing my paths.
+## [see_which_credentials_the_sandbox_blocks] When the Claude Code sandbox is on, I see whether it keeps commands from reading `~/.ssh`, `~/.aws` and `.env` files in my home folder and, when I run stay-safe in my project, `.env` files in this project, without the report showing my paths.
 Issue: https://github.com/chalkbadger/stay-safe/issues/633
 Tests: [tests/see_which_credentials_the_sandbox_blocks/](../tests/see_which_credentials_the_sandbox_blocks/)
 
@@ -966,6 +966,13 @@ Tests: [tests/see_which_credentials_the_sandbox_blocks/](../tests/see_which_cred
 - When a location isn't blocked and I have `Read` deny rules or `sandbox.credentials`, I see that stay-safe didn't check whether they block it. `test_claude_sandbox_read_blocks.py::test_read_deny_rules_and_credentials_are_named_as_unchecked`
 - When the sandbox is off or a settings file wasn't inspected, I see no such line. `test_claude_sandbox_read_blocks.py::test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read`
 - When I select several files, each file with the sandbox on gets its own line. `test_claude_sandbox_read_blocks.py::test_selected_files_each_get_their_own_line`
+- When my project's `.claude/settings.json` denies `**/.env` or `./**/.env`, any of my settings files denies `/`, or one denies `~/**/.env` or `~/` and the project lies in my home folder, I see `.env` files in this project counted as blocked, what to add for the rest, and none of my paths. `test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files`
+- When an `allowRead` entry could reach into the project (a project-relative path, a path inside the project or a wildcard that could match it), I don't see `.env` files in this project counted, and I see that `allowRead` can re-open them; for an absolute path stay-safe can't place, I see that it couldn't confirm the block. `test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted`
+- When `allowRead` is wider than the project or lies outside it, I still see `.env` files in this project blocked. `test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block`
+- When an `allowRead` entry wider than a `**/.env`, `./**/.env` or `~/**/.env` deny covers this project's or my home folder's `.env` files, I see them blocked and that on macOS before Claude Code v2.1.236 sandboxed commands can still read them. `test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version`
+- When stay-safe can't determine my home folder, I don't see `~/` entries counted for this project, and I see that a `~/` `allowRead` entry can re-open its `.env` files. `test_claude_sandbox_project_env.py::test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project`
+- When only my user settings deny `**/.env`, which means `~/.claude`, or `~/**/.env` is denied but the project lies outside my home folder, I don't see this project's `.env` files counted, and I see that I can add `**/.env` to the project's `.claude/settings.json` to block them. `test_claude_sandbox_project_env.py::test_a_user_settings_env_pattern_does_not_count_for_the_project`
+- When no project settings file was inspected, or I select files with `--config`, the line names only the home-folder locations. `test_claude_sandbox_project_env.py::test_without_project_settings_the_line_names_only_the_home_folder`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

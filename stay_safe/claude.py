@@ -695,6 +695,7 @@ DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting 
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
+PROJECT_ENV = ("**/.env", "./**/.env")
 READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
@@ -1310,6 +1311,9 @@ class SettingsReader(Reader):
                  "allow": [read_path(item, self.scope)[0] for item in read_list(filesystem.get("allowRead"))],
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
+                 "project_env": self.scope == "project" and any(
+                     isinstance(item, str) and item.strip() in PROJECT_ENV
+                     for item in read_list(filesystem.get("denyRead"))),
                  "credentials": "credentials" in table,
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),

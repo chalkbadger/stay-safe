@@ -797,7 +797,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
-    sandbox_reads = sandbox_read_blocks(discovered_files, by_id, gaps, sources_read)
+    sandbox_reads = sandbox_read_blocks(discovered_files, by_id, gaps, sources_read,
+                                        "project" in source_scopes.values() and project_place())
     if mcp_json is not None:
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
@@ -1360,25 +1361,39 @@ def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
 
 
 READ_KINDS = (("ssh", "`~/.ssh`", "~/.ssh"), ("aws", "`~/.aws`", "~/.aws"),
-              ("env", "`.env` files in your home folder", "~/**/.env"))
+              ("env", "`.env` files in your home folder", "~/**/.env"),
+              ("project", "`.env` files in this project", "**/.env"))
 OUTSIDE_READS = ("stay-safe doesn't count `permissions.blockReadsOutsideWorkingDirectories` as blocking these reads: "
                  "a user reported that on macOS it didn't stop a sandboxed program from reading outside the project.")
 
 
-def sandbox_read_blocks(discovered_files, entries, gaps, sources_read):
+def project_place():
+    try:
+        if os.environ.get("HOME") == "":
+            return "?"
+        home, folder = Path.home().resolve(), Path(".").resolve()
+    except (OSError, RuntimeError):
+        return "?"
+    if folder == home or home not in folder.parents:
+        return "outside"
+    return "~/" + "/".join(folder.relative_to(home).parts)
+
+
+def sandbox_read_blocks(discovered_files, entries, gaps, sources_read, place=None):
     if discovered_files:
         if any(source not in sources_read for source in discovered_files) or any(gap in LOCAL_GAPS for gap in gaps):
             return []
         groups = [("These settings turn", list(discovered_files))]
     else:
         groups = [(f"`{source}` turns", [source]) for source in sources_read]
+        place = None
     sentences = []
     for subject, sources in groups:
         if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
             continue
         facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
                  if f"{source}:sandbox_reads" in entries]
-        sentences.append(read_block_sentence(subject, facts))
+        sentences.append(read_block_sentence(subject, facts, place or None))
     return sentences
 
 
@@ -1395,10 +1410,50 @@ def reopens(allow, deny, kind):
         return read_depth(allow) >= read_depth(deny)
     if kind == "env":
         return True
-    wild = min((allow.find(char) for char in "*?[" if char in allow), default=-1)
-    folder = allow if wild < 0 else allow[:wild].rpartition("/")[0]
+    folder = fixed_folder(allow)
     location = f"~/.{kind}"
     return folder in ("", "~") or folder == location or folder.startswith(location + "/")
+
+
+def fixed_folder(allow):
+    wild = min((allow.find(char) for char in "*?[" if char in allow), default=-1)
+    return allow if wild < 0 else allow[:wild].rpartition("/")[0]
+
+
+def within(path, folder):
+    return folder == "~" or path == folder or path.startswith(folder + "/")
+
+
+def reopens_project(allow, extent, place):
+    if allow in ("/", "~"):
+        return read_depth(allow) >= read_depth(extent) and (allow == "/" or place != "outside")
+    if place in ("outside", "?"):
+        return place == "?"
+    folder = fixed_folder(allow)
+    if not (within(place, folder) or within(folder, place)):
+        return False
+    return not (extent == "project" and folder == allow and folder != place and within(place, folder))
+
+
+def project_kind(facts, denies, placed, unplaced, place):
+    covering = [("project", False) for fact in facts if fact.get("project_env")]
+    covering += [(deny, slash) for deny, slash in denies
+                 if deny == "/" or (deny in ("~", "~/**/.env") and place not in ("outside", "?"))]
+    if not covering:
+        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False, False
+    inside = any(fact["project"] and "?a relative path" in fact["allow"] for fact in facts)
+    kept = [(slash, extent in ("project", "~/**/.env") and any(covers_project(allow, place) for allow in placed))
+            for extent, slash in covering
+            if not inside and not any(reopens_project(allow, extent, place) for allow in placed)]
+    if not kept:
+        return "reopened", False, False
+    if [label for label in unplaced if label != "a relative path"]:
+        return "allow", False, False
+    return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
+
+
+def covers_project(allow, place):
+    return allow == "/" or (place not in ("outside", "?") and fixed_folder(allow) == allow and within(place, allow))
 
 
 def them(items):
@@ -1408,22 +1463,24 @@ def them(items):
 def read_kind(kind, denies, placed, unplaced):
     covering = [(deny, slash) for deny, slash in denies if deny_covers(deny, kind)]
     if not covering:
-        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False
-    kept = [slash for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
+        return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False, False
+    kept = [(slash, deny == "~/**/.env" and any(allow in ("/", "~") for allow in placed))
+            for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
     if not kept:
-        return "reopened", False
+        return "reopened", False, False
     if unplaced:
-        return "allow", False
-    return "blocked", all(kept)
+        return "allow", False, False
+    return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
 
 
-def read_block_sentence(subject, facts):
+def read_block_sentence(subject, facts, place=None):
+    kinds = READ_KINDS if place else READ_KINDS[:3]
     denies = [deny for fact in facts for deny in fact["deny"]]
     allows = [path for fact in facts for path in fact["allow"]]
     placed = [path for path in allows if not path.startswith("?")]
     unplaced = list(dict.fromkeys(path[1:] for path in allows if path.startswith("?")))
     disabled = [fact["disabled"] for fact in facts if fact["disabled"] is not False and not fact["project"]]
-    names = [label for _, label, _ in READ_KINDS]
+    names = [label for _, label, _ in kinds]
     start = f"{subject} the Bash sandbox on, "
     if disabled:
         if True in disabled:
@@ -1433,11 +1490,12 @@ def read_block_sentence(subject, facts):
             text = (start + "but `sandbox.filesystem.disabled` isn't `false`, so stay-safe counts none of "
                     f"{series(names, ' and ')} as blocked for sandboxed commands.")
     else:
-        status = {kind: read_kind(kind, denies, placed, unplaced) for kind, _, _ in READ_KINDS}
-        pick = lambda *wanted: [label for kind, label, _ in READ_KINDS if status[kind][0] in wanted]
+        status = {kind: project_kind(facts, denies, placed, unplaced, place) if kind == "project"
+                  else read_kind(kind, denies, placed, unplaced) for kind, _, _ in kinds}
+        pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
         blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "bare")
         reopened = pick("reopened")
-        missing = [entry for kind, _, entry in READ_KINDS if status[kind][0] == "missing"]
+        missing = [entry for kind, _, entry in kinds if status[kind][0] == "missing" and kind != "project"]
         if blocked and not open_kinds:
             text = (start + "and `sandbox.filesystem.denyRead` blocks sandboxed commands from reading "
                     f"{series(blocked, ' and ')}.")
@@ -1460,13 +1518,24 @@ def read_block_sentence(subject, facts):
         if reopened:
             text += f" `sandbox.filesystem.allowRead` can re-open part of {series(reopened, ' and ')}."
             text += f" Check its entries for paths inside {them(reopened)}."
+        additions = []
         if missing:
-            add = series([f"`{entry}`" for entry in missing], " and ")
-            text += f" To block them{' too' if len(missing) < len(READ_KINDS) else ''}, add {add} to `sandbox.filesystem.denyRead`."
-        slashed = [label for kind, label, _ in READ_KINDS if status[kind] == ("blocked", True)]
+            additions.append(f"{series([f'`{entry}`' for entry in missing], ' and ')} to `sandbox.filesystem.denyRead`")
+        if place and status["project"][0] == "missing":
+            additions.append(f"`**/.env` to {'it' if missing else '`sandbox.filesystem.denyRead`'} in the project's "
+                             "`.claude/settings.json`")
+        if additions:
+            every = all(status[kind][0] == "missing" for kind, _, _ in kinds)
+            text += f" To block them{'' if every else ' too'}, add {', and '.join(additions)}."
+        slashed = [label for kind, label, _ in kinds if status[kind][:2] == ("blocked", True)]
         if slashed:
             text += (" `denyRead` entries ending in `/` block reads only from Claude Code v2.1.224, so on earlier "
                      f"versions sandboxed commands can still read {series(slashed, ' and ')}.")
+        widened = [label for kind, label, _ in kinds if status[kind][0] == "blocked" and status[kind][2]]
+        if widened:
+            text += (" On macOS before Claude Code v2.1.236, a wider `allowRead` entry re-opened what a wildcard "
+                     f"`denyRead` entry matched, so on those versions sandboxed commands can still read "
+                     f"{series(widened, ' and ')}.")
         unchecked = [name for key, name in (("read_deny", "`Read` deny rules"), ("credentials", "`sandbox.credentials`"))
                      if any(fact[key] for fact in facts)]
         if (open_kinds or unsure) and unchecked:
