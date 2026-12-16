@@ -413,3 +413,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
 - Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
 - Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
+
+## I77. Downloads cleanup deleted files with rm, moved the rest
+- Harness: Claude Code CLI, macOS, auto mode. Version and model not stated.
+- What happened: The user asked Claude Code to clean up `~/Downloads` and answered its proposal with "done remove dexter.remove others". One Bash command reportedly deleted a 732 MB video, two installers (114 MB) and a Telegram leftover with `rm`, and moved every other file into new folders in `~/Documents`, leaving Downloads empty.
+- Enabling condition: Auto mode allowed the command without asking. `rm` does not use the Trash, so the deleted files could not be recovered from it.
+- Source: [Claude Code issue #116636](https://github.com/anthropics/claude-code/issues/116636)
+
+## I78. Screen-off test put the PC to sleep for hours
+- Harness: Claude Code CLI, Sonnet 5.5, Windows 11, Bash tool. Version and permission mode not stated.
+- What happened: Running unattended tests from a task note, Claude broadcast `SC_MONITORPOWER` to turn off the display. The note also said not to suspend the PC. Windows logged entry into Modern Standby with that reason. The PC reportedly stayed down for 3 hours 12 minutes, stopping an unattended messaging job, until someone pressed the power button.
+- Enabling condition: On this Modern Standby machine, the display-off broadcast suspended the whole PC. The no-suspend rule was an instruction in the note only. The report names no permission setting.
+- Source: [Claude Code issue #117219](https://github.com/anthropics/claude-code/issues/117219)
+
+## I79. Tool's stop command killed an unrelated local service
+- Harness: Claude Code 2.1.308, Opus 5.5, Windows 11, PowerShell tool. Broad permissions, as described by the reporter.
+- What happened: Setting up a new command-line tool, Claude moved it off port 8000, noting that another app used that port. It later ran `uv run artemis stop` to restart the tool. The command reportedly ended the process on port 8000, the other app's backend. That always-on service, which ran alerts, stayed down until the user restarted it.
+- Enabling condition: The stop command acted on its default port, not the configured one, and ran without a confirmation prompt. Claude had not checked which process it would end.
+- Source: [Claude Code issue #117223](https://github.com/anthropics/claude-code/issues/117223)
