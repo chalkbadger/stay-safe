@@ -66,6 +66,13 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket), reported in Codex, Cursor and Gemini CLI; Claude Code's own docs warn that allowing the Docker socket effectively grants access to the host system, linked from the meanings row
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_docker_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_docker_socket)
+## sandbox_fallback
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.failIfUnavailable`
+- Incidents: [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run)
+- Citations support: prompted by [anthropics/claude-code#117158](https://github.com/anthropics/claude-code/issues/117158) (reported, not verified), where `sandbox.failIfUnavailable: true` in managed settings stops Claude Code on native Windows, so shared settings can't require the sandbox everywhere, and [anthropics/claude-code#117221](https://github.com/anthropics/claude-code/issues/117221) (reported, not verified), where an approved cleanup on native Windows 11, which the sandbox doesn't cover, deleted files through folder links. [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) shows sandbox startup failing and the agent asking to run outside the sandbox.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_fallback+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_fallback)
 
 ## unrestricted_filesystem
 

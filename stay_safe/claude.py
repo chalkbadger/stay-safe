@@ -12,7 +12,7 @@ from .rules import CREDENTIAL_SERVICES, CREDENTIALS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "network"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
@@ -1260,10 +1260,11 @@ class SettingsReader(Reader):
         if enabled is not None and ("enabled" in value or self.scope != "project"):
             state.append(str(enabled).lower() if "enabled" in value else "false (default)")
             self.add(["sandbox", "enabled"], "setting", state)
-        if "allowUnsandboxedCommands" in value:
-            retry = self.boolean(value, "allowUnsandboxedCommands", None, "sandbox.allowUnsandboxedCommands")
-            if retry is not None:
-                self.add(["sandbox", "allowUnsandboxedCommands"], "setting", [str(retry).lower()])
+        for key in ("allowUnsandboxedCommands", "failIfUnavailable"):
+            if key in value:
+                setting = self.boolean(value, key, None, f"sandbox.{key}")
+                if setting is not None:
+                    self.add(["sandbox", key], "setting", [str(setting).lower()])
         key = "autoAllowBashIfSandboxed"
         if key in value:
             auto = self.boolean(value, key, None, f"sandbox.{key}")

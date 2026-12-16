@@ -177,6 +177,11 @@ FINDINGS = {
     "auto_mode_sandbox_hosts": {
         "how": "Unit 42 found web pages on 531 domains that told coding agents to add a Git remote on another host "
                "and push every branch and tag there."},
+    "sandbox_fallback": {
+        "how": "Claude Code's sandbox doesn't run on native Windows. An admin reported that requiring it there stops "
+               "Claude Code, and a user reported that an approved cleanup on native Windows deleted files through "
+               "folder links. In another case, when sandbox startup failed, Claude asked to run a blocked command "
+               "outside the sandbox."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -1384,7 +1389,7 @@ GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",
-      "sandbox_docker_socket", "saved_approval")),
+      "sandbox_docker_socket", "saved_approval", "sandbox_fallback")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),

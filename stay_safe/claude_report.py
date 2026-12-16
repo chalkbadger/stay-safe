@@ -8,7 +8,7 @@ from .claude import (LOADER_STATES, WORM_FILES, ENV_SCRUB, SCRUB_KEEPS, PUSH_COM
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .rules import CREDENTIALS, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
+from .rules import CREDENTIALS, FALLBACK, HOSTS, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS, evaluate
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -160,6 +160,8 @@ WHY = {
                     "its output.",
     SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses: access to the Docker "
                 "socket effectively grants access to the host system.",
+    FALLBACK.id: "The sandbox's limits on which files and addresses commands can reach don't apply there, so a "
+                 "mistaken or injected command can reach whatever your account can.",
     PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
                "you've seen them.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
@@ -681,6 +683,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     risks += socket_risks(by_id, gaps, discovered_files, sources_read)
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
+    risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -688,7 +691,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id, SOCKETS.id):
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id, SOCKETS.id,
+                            FALLBACK.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -1504,6 +1508,33 @@ def env_messages(facts):
     return title, advice
 
 
+FALLBACK_ADVICE = ("Where every machine using these settings supports the sandbox, set `sandbox.failIfUnavailable` "
+                   "to `true` so Claude Code stops at startup when the sandbox can't start. Claude Code's sandbox "
+                   "runs on macOS, Linux and WSL2. On native Windows, `true` stops Claude Code from starting, so don't "
+                   "count on the sandbox on those machines.")
+
+
+def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread, paths):
+    if discovered_files:
+        user = next(iter(discovered_files))
+        fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
+        if project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
+                source not in sources_read and not (fresh and source == user) for source in discovered_files):
+            return []
+        snapshots = [list(discovered_files)]
+    else:
+        snapshots = [[f"settings-{index}"] for index in range(1, len(paths) + 1)]
+    risks = []
+    for sources in snapshots:
+        enabled, source = sandbox_setting("enabled", sources, entries, gaps)
+        stops, _ = sandbox_setting("failIfUnavailable", sources, entries, gaps)
+        if enabled == "true" and stops in ("unset", "false"):
+            risks.append({"rule": FALLBACK.id, "entry": f"{source}:sandbox.enabled",
+                          "incidents": list(FALLBACK.incidents), "explanation": FALLBACK.explanation,
+                          "advice": FALLBACK_ADVICE})
+    return risks
+
+
 def selected_default_risks(entries, gaps, competing_rules):
     risks = []
     for index, gap in enumerate(gaps):
@@ -1837,6 +1868,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = f"*Change it:* Edit `sandbox.network` in {path}. Keep any other entries."
         check = (f"*Check:* Look at `allowUnixSockets` and `allowAllUnixSockets` under `sandbox.network` in {path}, "
                  "then scan again. Other settings files, `--settings` and managed settings can add sockets too.")
+    elif rule == FALLBACK.id:
+        change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set "
+                  "`sandbox.failIfUnavailable` to `true`; show only what you change.\"")
+        check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
     elif rule in (PROCESSES.id, PUSHES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
@@ -2057,6 +2093,7 @@ def setup_line(entry, files, cloud=False, report=None):
              "sandbox.allowUnsandboxedCommands": "Retry commands outside the sandbox",
              "sandbox.network.allowUnixSockets": "Unix sockets sandboxed commands can use on macOS",
              "sandbox.network.allowAllUnixSockets": "Every Unix socket open to sandboxed commands",
+             "sandbox.failIfUnavailable": "Stop when the sandbox can't start",
              "settings": "Settings file"}.get(entry["name"], f"`{entry['name']}`")
     return f"- {label}: {', '.join(words)}"
 

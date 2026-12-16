@@ -21,6 +21,9 @@ NOTES = {
     'unrestricted_filesystem': {'rules': [], 'incidents': [], 'external': [
         ('/openai/codex/issues/61669', ''),
         ('/openai/codex/issues/61669', 'issuecomment-7776971549')]},
+    'sandbox_fallback': {'rules': [], 'incidents': ['I11'], 'external': [
+        ('/anthropics/claude-code/issues/117158', ''),
+        ('/anthropics/claude-code/issues/117221', '')]},
     'configured_program': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/116910', ''),
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561')]},

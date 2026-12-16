@@ -47,6 +47,7 @@
 [27](#see_which_mcp_tools_run_without_asking-when-my-claude-code-settings-allow-mcp-tools-i-see-which-servers-and-tools-claude-code-can-use-without-asking). See which MCP tools Claude Code can use without asking\
 [28](#sandbox_opens_docker_socket-i-see-when-my-sandbox-settings-let-sandboxed-commands-reach-the-docker-socket-and-which-setting-to-change). Check whether sandboxed commands can reach the Docker socket\
 [29](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
+[30](#see_when_the_sandbox_may_not_run-when-i-turn-on-the-claude-code-sandbox-i-see-that-commands-run-unsandboxed-on-a-machine-where-it-cant-start-and-which-setting-makes-claude-code-stop-instead). See whether your commands run unsandboxed where the sandbox can't start
 
 ### Decide what to do next
 
@@ -903,6 +904,19 @@ Tests: [tests/spot_known_worm_hooks/](../tests/spot_known_worm_hooks/)
 - When `disableAllHooks` turns the hook off, the warning says so and doesn't say Claude Code runs it. `test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running`
 - When I select the settings file with `--config`, I keep the program finding, see under Not checked that stay-safe couldn't check `.claude/setup.mjs`, and the scan exits with status 2. `test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked`
 - The check starts no process and opens no network connection. `test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection`
+
+## [see_when_the_sandbox_may_not_run] When I turn on the Claude Code sandbox, I see that commands run unsandboxed on a machine where it can't start, and which setting makes Claude Code stop instead.
+Issue: https://github.com/chalkbadger/stay-safe/issues/679
+Tests: [tests/see_when_the_sandbox_may_not_run/](../tests/see_when_the_sandbox_may_not_run/)
+
+- When my file turns the sandbox on and `sandbox.failIfUnavailable` isn't `true`, I see in all five output formats that on a machine where the sandbox can't start, such as native Windows, Claude Code runs my commands unsandboxed. Every format except SARIF also suggests setting `sandbox.failIfUnavailable` to `true` where every machine using these settings supports the sandbox; SARIF links the rule's documentation. `test_sandbox_fallback.py::test_the_issue_settings_warn_in_all_five_formats`, `test_sandbox_fallback.py::test_the_finding_shows_in_the_report_from_the_command_line`, `test_sandbox_fallback.py::test_the_finding_says_what_to_change_and_where_to_check`
+- I see it whatever permission mode my file selects, and when it selects none. `test_sandbox_fallback.py::test_every_permission_mode_warns`
+- When `sandbox.failIfUnavailable` is `false` or unset, I see it; when it is `true`, I don't. `test_sandbox_fallback.py::test_false_or_unset_warns_and_true_clears_it`
+- When the sandbox is off, or stay-safe can't tell whether it is on or what `failIfUnavailable` is set to, I don't see it, and an invalid `failIfUnavailable` is listed under Not checked. `test_sandbox_fallback.py::test_a_sandbox_that_is_off_or_unclear_gives_no_warning`, `test_sandbox_fallback.py::test_an_invalid_value_is_named_under_not_checked`, `test_sandbox_fallback.py::test_discovery_gives_no_warning_when_a_file_that_could_set_the_value_was_not_read`
+- When I select several files, each file gets the warning from its own sandbox settings. `test_sandbox_fallback.py::test_each_selected_file_is_its_own_snapshot`
+- During discovery, the warning follows the values my user and project settings leave in effect together, and names the file that turns the sandbox on. `test_sandbox_fallback.py::test_discovery_combines_user_and_project_settings`
+- My setup lists whether Claude Code stops when the sandbox can't start. `test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start`
+- I can follow the rule back to the reports that prompted it: the rule's entry and the `sandbox.failIfUnavailable` meanings row cite `anthropics/claude-code#117158` and `#117221` and incident I11. `test_sandbox_fallback.py::test_the_rule_cites_the_reports_that_prompted_it`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

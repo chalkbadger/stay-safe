@@ -65,6 +65,12 @@ HOSTS = Rule("auto_mode_sandbox_hosts",
              ("I70",))
 
 
+FALLBACK = Rule("sandbox_fallback",
+                "On a machine where the sandbox can't start, such as native Windows, Claude Code runs your commands "
+                "unsandboxed.",
+                ("I11",))
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -79,6 +85,7 @@ RULES = (
     HOSTS,
     CREDENTIALS,
     SOCKETS,
+    FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
