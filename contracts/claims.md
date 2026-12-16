@@ -39,7 +39,8 @@
 [19](#auto_mode_can_stop_programs-i-see-when-claude-code-could-stop-my-other-programs-without-asking-in-auto-mode-and-how-to-block-the-commands). Check whether Claude Code could stop other programs\
 [20](#see_when_a_rules_file_cannot_parse-when-a-codex-rules-file-has-an-unbalanced-bracket-or-quote-i-see-which-file-and-line-and-that-codex-may-ignore-every-rules-file). See when a Codex rules file can't parse\
 [21](#auto_mode_can_push-i-see-when-auto-mode-lets-claude-code-push-to-my-repository-without-asking-and-which-ask-rule-brings-the-prompt-back). Check whether Claude Code could push without asking\
-[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules
+[22](#peer_messages_can_run_allow_rules-i-see-when-a-message-from-another-of-my-sessions-can-run-my-bash-or-powershell-allow-rules-without-the-auto-mode-classifier-and-how-to-stop-it). Check whether another session's message can run your allow rules\
+[23](#spot_known_worm_hooks-when-my-projects-startup-hook-runs-a-known-worms-command-i-see-which-worm-and-whether-stay-safe-recognized-its-file). Spot a startup hook planted by a known worm
 
 ### Decide what to do next
 
@@ -795,6 +796,19 @@ Tests: [tests/peer_messages_can_run_allow_rules/](../tests/peer_messages_can_run
 - When stay-safe can't tell a PowerShell rule's scope, such as `PowerShell( * )`, the report says so for that rule, and the warning doesn't name it. `test_powershell_rules.py::test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about`
 - A deny rule that blocks all of Bash doesn't clear the warning for my PowerShell allow rules. `test_powershell_rules.py::test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules`
 - The report's not-checked note says stay-safe read my PowerShell allow rules only for this warning, and keeps their arguments private. `test_powershell_rules.py::test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning`
+
+## [spot_known_worm_hooks] When my project's startup hook runs a known worm's command, I see which worm and whether stay-safe recognized its file.
+Issue: https://github.com/chalkbadger/stay-safe/issues/497
+Tests: [tests/spot_known_worm_hooks/](../tests/spot_known_worm_hooks/)
+
+- When my project's `SessionStart` hook runs `node .claude/setup.mjs` and `.claude/setup.mjs` matches the known loader, the Markdown and JSON reports name Mini Shai-Hulud (I19), say how to keep project hooks off, list `.claude/setup.mjs` in the scope, and leave the file's contents out. `test_worm_hooks.py::test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json`
+- stay-safe compares `.claude/setup.mjs` with the SHA-256 published for that loader. `test_worm_hooks.py::test_stay_safe_compares_the_loader_with_the_published_sha256`
+- When `.claude/setup.mjs` differs, is missing, isn't a regular file, is reached through a symbolic link or is over 1 MiB, I see that stay-safe didn't recognize it, with the reason, and never that it matches. `test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match` `test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader`
+- When the hook runs `node .github/setup.js`, I see that it matches the command the AI Hulud worm planted (I69) and that stay-safe can't confirm the file, and stay-safe doesn't open `.github/setup.js`. `test_worm_hooks.py::test_the_ai_hulud_command_matches_without_opening_its_file`
+- A `setup.mjs` no hook names, a different command or event, and the same command in my user settings get no worm warning. `test_worm_hooks.py::test_no_worm_warning_without_the_exact_project_startup_command`
+- When `disableAllHooks` turns the hook off, the warning says so and doesn't say Claude Code runs it. `test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running`
+- When I select the settings file with `--config`, I keep the program finding, see under Not checked that stay-safe couldn't check `.claude/setup.mjs`, and the scan exits with status 2. `test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked`
+- The check starts no process and opens no network connection. `test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection`
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
