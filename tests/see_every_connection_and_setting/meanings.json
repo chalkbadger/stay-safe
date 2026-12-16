@@ -696,5 +696,16 @@
     "value": "false",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nfeatures.apps=false\n[apps.calendar]",
     "entry": "apps.calendar"
+  },
+  {
+    "setting": "rules/*.rules",
+    "value": "unbalanced bracket or quote",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n",
+    "rules": "prefix_rule(pattern=[\"ls\"], decision=\"allow\"\n",
+    "entry": "prefix_rule.1",
+    "gaps": [
+      "rules-1: Rules contain lines that are not inspected.",
+      "rules-1: Rules file default.rules has an unbalanced bracket or quote starting on line 1; Codex may ignore every rules file."
+    ]
   }
 ]
