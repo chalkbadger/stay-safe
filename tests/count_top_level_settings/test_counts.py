@@ -153,7 +153,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
 
     def test_windows_counts_as_not_checked_only_when_the_windows_read_limit_item_names_it(self):
         cases = [("elevated with a read limit", WINDOWS_READ_LIMIT, (2, 2, 0), False, False),
-                 ("elevated with another windows field", WINDOWS_READ_LIMIT + "sandbox_private_desktop = true\n",
+                 ("elevated with another windows field", WINDOWS_READ_LIMIT + "allow_mxc = false\n",
                   (2, 2, 0), False, True),
                  ("unelevated", WINDOWS_READ_LIMIT.replace('"elevated"', '"unelevated"'), (2, 1, 1), True, False),
                  ("elevated without a read limit", WINDOWS_READ_LIMIT.replace('"deny"', '"read"'), (2, 1, 1),

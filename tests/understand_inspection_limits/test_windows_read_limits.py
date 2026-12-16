@@ -52,6 +52,7 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
                  ("no default_permissions", FORUM.replace('default_permissions = "locked"\n', "")),
                  ("deny nested in a table", PROFILE.replace('":root" = "deny"', '":root" = "read"\n'
                                                             '":workspace_roots" = { "secrets" = "deny" }') + ELEVATED),
+                 ("older none spelling", FORUM.replace('":root" = "deny"', '":root" = "none"')),
                  ("second profile denies", PROFILE.replace('":root" = "deny"', '":root" = "read"')
                   + '\n[permissions.other.filesystem]\n":root" = "deny"\n' + ELEVATED)]
         for name, text in cases:
@@ -75,7 +76,7 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
 
     def test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry(self):
         cases = [("no windows table", PROFILE),
-                 ("windows table without sandbox", PROFILE + '\n[windows]\nsandbox_private_desktop = true\n'),
+                 ("windows table without sandbox", PROFILE + '\n[windows]\nallow_mxc = false\n'),
                  ("unelevated", PROFILE + '\n[windows]\nsandbox = "unelevated"\n'),
                  ("no deny entry", PROFILE.replace('":root" = "deny"', '":root" = "read"') + ELEVATED),
                  ("deny outside filesystem", PROFILE.replace('":root" = "deny"', '":root" = "read"')
