@@ -93,6 +93,7 @@ the JSON report keeps its own order.
 | 2 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
 | 2 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) |
 | 2 | Network access, credentials, and connected tools | `environment_inheritance` | [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
+| 2 | Network access, credentials, and connected tools | `environment_credentials` | [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking), [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
 | 2 | Network access, credentials, and connected tools | `inline_bearer_token` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token) |
 | 2 | Network access, credentials, and connected tools | `automatic_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals) |
 | 2 | Network access, credentials, and connected tools | `approved_mcp_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop), [I15](../incidents.md#i15-prompt-injection-through-github-issues) |
