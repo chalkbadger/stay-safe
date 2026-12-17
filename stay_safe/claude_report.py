@@ -780,7 +780,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
     risks = evaluate(entries)
-    servers_unread = False
+    servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     risks += instruction_risks(instruction_files, by_id, competing_rules)
@@ -865,6 +865,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                                  project_unread))
                 if reliance is SERVERS_UNREAD:
                     servers_unread = True
+                elif reliance is SERVERS_BYPASS:
+                    servers_bypass = True
                 elif reliance:
                     risk["project_reliance"] = reliance
                     risk["incidents"] += [i for i in RELIANCE_INCIDENTS if i not in risk["incidents"]]
@@ -896,8 +898,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if scope(risk) == COLON_TEXT:
                             risk["advice"] += " " + COLON_EDIT
                         break
-    qualified = (next(((MCP_ASKS_EXCEPT_BYPASS, MCP_ASKS_BYPASS) for risk in risks
-                       if SERVERS_UNASKED in risk.get("project_reliance", "")), None)
+    qualified = (((MCP_ASKS_EXCEPT_BYPASS, MCP_ASKS_BYPASS)
+                  if servers_bypass or any(SERVERS_UNASKED in risk.get("project_reliance", "") for risk in risks)
+                  else None)
                  or (servers_unread and (MCP_ASKS_UNLESS_BYPASS, MCP_ASKS_UNREAD)))
     if qualified:
         sentence, note = qualified
@@ -2258,6 +2261,7 @@ RELIES_ON_RULES = (RELIES + "the {} in your user and project settings, and your 
 ALLOW_UNLIMITED = "The project's allow rules don't limit Claude Code in this mode."
 SERVERS_UNASKED = "The servers in `.mcp.json` can start without asking once you trust the folder."
 SERVERS_UNREAD = object()
+SERVERS_BYPASS = object()
 RELIANCE_ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "
                    "`claude --permission-mode default`, or open it in a container.")
 RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
@@ -2279,7 +2283,7 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
     if not (project or mcp_present):
         return None
     unread = project_unread or any(gap in LOCAL_GAPS for gap in gaps)
-    mode_set = False
+    mode_set = project_bypass = False
     for source in scopes:
         mine = [gap.partition(": ")[2] for gap in gaps if gap.startswith(f"{source}: ")]
         if f"{source}:permissions.disableBypassPermissionsMode" in entries:
@@ -2287,12 +2291,18 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
         unread = unread or BYPASS_DISABLE_INVALID in mine or any(
             gap in RULES_UNREAD + HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)
         if source in project:
-            mode_set = mode_set or f"{source}:permissions.defaultMode" in entries
+            mode = entries.get(f"{source}:permissions.defaultMode")
+            if mode and mode["observations"] == ["bypassPermissions"]:
+                project_bypass = True
+            elif mode:
+                mode_set = True
             unread = unread or MODE_INVALID in mine
     if mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
         return None
     if unread:
         return SERVERS_UNREAD if servers_unasked(entries, scopes) else None
+    if project_bypass:
+        return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
     pretool = any(entry["kind"] == "hook" and entry["source"] in scopes and not entry["facts"].get("turned_off")
                   and any(record["event"] == "PreToolUse" for record in entry["facts"]["handlers"])
