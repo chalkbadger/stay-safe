@@ -1904,7 +1904,10 @@ RUNNERS = {"npx": ("npm", None, {"-y", "--yes", "-q", "--quiet"}, set()),
                        "-p", "--publish", "-w", "--workdir", "-u", "--user", "--platform", "--pull", "-l", "--label",
                        "--entrypoint", "--add-host", "--cap-add", "--cap-drop", "--security-opt", "-m", "--memory",
                        "--cpus"})}
-TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-", "akia", "asia")
+TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-",
+                  "akia", "asia", "sk_live_", "rk_live_", "aiza")
+UVX_ARCHIVES = (".whl", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".tar.lz", ".tar.lzma",
+                ".tbz", ".txz", ".tlz")
 NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*\Z")
 NPM_EXACT = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z")
 NPM_PART = r"v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
@@ -2005,6 +2008,8 @@ def package_tool(command, args, hide):
     if found is None:
         return None
     package, version, pin, fits = found
+    if command == "uvx" and version is None and package.endswith(UVX_ARCHIVES):
+        return None
     if hide or not fits or token_like(package) or version and token_like(version):
         return {"id": None, "ecosystem": ecosystem, "package": None, "version": None, "pin": pin}
     shown = f"{ecosystem}:{package}" + (f"@{version}" if version else "")
