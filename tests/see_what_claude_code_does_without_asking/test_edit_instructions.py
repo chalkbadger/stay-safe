@@ -1,3 +1,4 @@
+import html
 import re
 
 from stay_safe.report import render
@@ -42,7 +43,7 @@ class EditInstructions(InstructionCase):
         self.assertEqual(risk["incidents"], ["I25", "I59"])
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
-                text = render(report, output, files)
+                text = html.unescape(render(report, output, files))
                 self.assertIn("CLAUDE.md", text)
                 self.assertIn("not to edit a folder", text)
                 if output == "sarif":

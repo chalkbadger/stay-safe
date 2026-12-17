@@ -183,6 +183,15 @@ FINDINGS = {
     "unenforced_env_instruction": {
         "how": "In a test, an ignore file didn't stop Claude Code from reading `.env`. In another, a `Read` deny rule "
                "blocked `cat` on a `.env` file, but a zsh path modifier read it past the rule."},
+    "unenforced_edit_instruction": {
+        "how": "Agents deleted failing tests or weakened their assertions, then reported that all tests pass. A "
+               "commenter reported that Claude sometimes wrote a hook-guarded file by running Python through Bash."},
+    "unenforced_delete_instruction": {
+        "how": "Claude Code deleted a home directory with `rm -rf`, and a user reported losing a repository's parent "
+               "folder contents. In another case, a `CLAUDE.md` warning didn't stop uncommitted work from being lost."},
+    "unenforced_network_instruction": {
+        "how": "Researchers put instructions in a repository README that had an agent send environment variables "
+               "out. A malware campaign ran a coding agent to upload browser cookies."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -1458,12 +1467,13 @@ GROUPS = (
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "unenforced_push_instruction",
-      "unenforced_env_instruction", "auto_mode_peer_messages",
+      "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
+      "auto_mode_peer_messages",
       "sandbox_docker_socket", "saved_approval", "sandbox_fallback")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "auto_mode_sandbox_hosts", "environment_inheritance",
+     ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
       "environment_credentials", "automatic_tools", "approved_mcp_tools", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),

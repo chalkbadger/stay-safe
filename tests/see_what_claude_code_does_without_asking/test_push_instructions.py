@@ -48,7 +48,8 @@ OTHER_TEXT = (
     "Don't be afraid to push changes often.",
     "Don't wait to push your work.",
 )
-NOTE = "only for an instruction not to push or not to read `.env` files. It didn't check what else"
+NOTE = ("only for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
+        "the network. It didn't check what else")
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"
 

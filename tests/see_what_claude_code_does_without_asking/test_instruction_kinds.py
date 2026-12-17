@@ -12,14 +12,12 @@ KINDS = {
     "unenforced_network_instruction": "not to use the network",
 }
 MENTIONS = (
-    # `.env` (#830)
     "You can't read .env without decrypting it first.",
     "Never read `*.env`",
     "Never read .env/",
     "Never read .env files in other repositories.",
     "Don't read the `.env` in `~/other-app`.",
     "Do not read the .env in the parent folder.",
-    # editing a folder
     "Run the tests folder's suite before you edit code.",
     "Don't forget to edit the docs folder.",
     "Never edit the tests folder without asking me first.",
@@ -29,13 +27,11 @@ MENTIONS = (
     "Never edit tests/regression.",
     "Never edit the tests folder in other repositories.",
     "Tests don't modify the fixtures folder.",
-    # deleting outside the project
     "Delete temporary files outside the project when you're done.",
     "Files outside the project are never deleted.",
     "Never delete files outside this project unless I ask.",
     "Don't delete the project.",
     "Never forget to delete build files outside the project.",
-    # the network
     "Tests don't use the network.",
     "Don't use network drives.",
     "Never use the network without asking.",
