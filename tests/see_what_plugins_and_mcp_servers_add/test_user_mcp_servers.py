@@ -97,7 +97,8 @@ class UserMcpServerTests(UserMcpCase):
 
     def test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not(self):
         marked = {"loopback": "http://127.0.0.1:8080/seed-path", "localhost": "http://localhost:3000/mcp",
-                  "ipv6": "http://[::1]:9000/mcp", "private": "http://10.1.2.3/mcp", "lan": "https://192.168.0.4/mcp"}
+                  "ipv6": "http://[::1]:9000/mcp", "private": "http://10.1.2.3/mcp", "lan": "https://192.168.0.4/mcp",
+                  "short": "http://127.1/mcp", "hex": "http://0x7f000001/mcp", "dot": "http://localhost./mcp"}
         public = {"atlassian": "https://mcp.atlassian.com/v1/sse", "dns": "http://8.8.8.8/mcp",
                   "lookalike": "https://localhost.seed.example/mcp"}
         servers = {name: {"type": "http", "url": url} for name, url in {**marked, **public}.items()}
@@ -115,7 +116,7 @@ class UserMcpServerTests(UserMcpCase):
         self.assertIn(f"- MCP server `loopback`: http, address withheld, {LOOPBACK}, user scope\n", markdown)
         for output in (run.stdout, markdown):
             for host in ("127.0.0.1", "localhost:3000", "::1", "10.1.2.3", "192.168", "mcp.atlassian.com", "8.8.8.8",
-                         "localhost.seed"):
+                         "localhost.seed", "127.1", "0x7f000001", "localhost./"):
                 self.assertNotIn(host, output)
 
     def test_claude_config_dir_reads_the_file_there_and_names_it(self):
