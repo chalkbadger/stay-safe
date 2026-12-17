@@ -1793,10 +1793,8 @@ def resolve(entries, discovered, local=False):
         observations += [PROJECT] if facts["project"] else []
         entry["observations"] = observations
         if facts["kind"] == "mcp_tool" and review:
-            if any(runs(record) for record in facts["handlers"]):
-                gaps.append(f"{source}: {MCP_GAP}")
-            elif any(uncertain_hook(record) for record in facts["handlers"]):
-                gaps.append(f"{source}: {MCP_INVALID_GAP}")
+            message = MCP_GAP if any(runs(record) for record in facts["handlers"]) else MCP_INVALID_GAP
+            gaps.append(f"{source}: {message}")
     if discovered and disabled_any:
         gaps.append(UNREAD_ENABLE)
     return gaps
