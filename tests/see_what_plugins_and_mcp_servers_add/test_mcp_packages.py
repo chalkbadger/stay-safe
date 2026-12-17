@@ -144,11 +144,17 @@ class McpPackageTests(McpPackageCase):
         servers = {"host": {"command": "docker", "args": ["run", "-i", "ghcr.io/seed-org/seed-image:1.0"]},
                    "token": {"command": "npx", "args": ["-y", "ghp_seedtoken0123456789@1.0.0"]},
                    "upper": {"command": "npx", "args": ["Seed-Package"]},
-                   "python": {"command": "uvx", "args": ["sk-seedsecret==1.0"]}}
+                   "python": {"command": "uvx", "args": ["sk-seedsecret==1.0"]},
+                   "two-part-host": {"command": "docker", "args": ["run", "-i", "--rm", "ghcr.io/seed-image:1.0"]},
+                   "token-version": {"command": "npx", "args": ["-y", "mcp-tool@ghp_seedtoken0123456789"]},
+                   "python-token-version": {"command": "uvx", "args": ["mcp-tool@ghp_seedtoken0123456789"]}}
         home, folder = self.project(servers)
         report = self.report(home, folder)
         expected = {"host": withheld("docker", "range or tag"), "token": withheld("npm", "exact"),
-                    "upper": withheld("npm", "none"), "python": withheld("pypi", "exact")}
+                    "upper": withheld("npm", "none"), "python": withheld("pypi", "exact"),
+                    "two-part-host": withheld("docker", "range or tag"),
+                    "token-version": withheld("npm", "range or tag"),
+                    "python-token-version": withheld("pypi", "range or tag")}
         markdown = self.scan(home, folder).stdout
         words = {"docker": "Docker", "npm": "npm", "pypi": "PyPI"}
         for name, tool_entry in expected.items():
@@ -182,6 +188,8 @@ class PluginMcpPackageTests(PluginHookCase):
         markdown = run_home(home, "--agent", "claude", cwd=folder).stdout
         self.assertIn("- MCP server `files`: stdio, starts `npx`, tool ID `npm:@scope/server@1.2.0`, pin `exact`",
                       markdown)
+        self.assertIn("starts `npx` on your computer.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. "
+                      "Claude Code starts it automatically", markdown)
 
     def test_a_withheld_plugin_id_withholds_its_servers_package_names(self):
         home, folder = self.plugin_server("withheld", plugin="seed-private@seed-private@seed-market")

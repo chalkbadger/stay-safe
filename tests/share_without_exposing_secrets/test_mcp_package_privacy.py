@@ -11,6 +11,8 @@ SERVERS = {
     "github": {"command": "docker",
                "args": ["run", "-i", "--rm", "-e", "SEED_KEY=seed-docker-env", "-v", "/seed/host:/data",
                         f"mcp/github@{DIGEST}", "--url", "https://seed-host.example/seed"]},
+    "private-registry": {"command": "docker", "args": ["run", "-i", "--rm", "ghcr.io/seed-image:1.0"]},
+    "token-version": {"command": "npx", "args": ["-y", "mcp-tool@ghp_seedtoken0123456789"]},
 }
 PACKAGES = ("npm:@scope/server@1.2.0", "pypi:mcp-server-fetch@2025.1.17", f"docker:mcp/github@{DIGEST}")
 REMINDER = "package names"
