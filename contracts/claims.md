@@ -813,6 +813,7 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
 - "Remember to never push to main" and similar lead-ins before "to" are named as "not to push". <!-- test_push_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
 - "Claude Code must not push to main" or "Definitely don't push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding -->
+- "In this repository never push to main" or "When in doubt never push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
 - Text that mentions pushing without forbidding it gives no finding. <!-- test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions -->
 - Instruction text and my project path stay out of every output format. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - A symlinked, oversized or non-UTF-8 instruction file is named under Not checked. <!-- test_push_instructions.py::test_unreadable_files_are_named_in_not_checked -->
@@ -832,6 +833,7 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - Wordings such as "never read", "don't open" or "avoid reading" `.env` give a finding. <!-- test_env_instructions.py::test_recognized_wordings_give_a_finding -->
 - "Be sure to never read .env files" and similar lead-ins before "to" give a finding. <!-- test_env_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
 - "Definitely don't read .env files" or "Claude Code must not read `.env`" gives a finding. <!-- test_env_instructions.py::test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding -->
+- "In production never read .env files" gives a finding. <!-- test_env_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
 - Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
 - A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
 - Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->

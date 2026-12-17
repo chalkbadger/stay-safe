@@ -69,15 +69,16 @@ NET_END = (r"(?=\s*$|\s*[,;:()]|\s+(?:for|during|while|in|at|when|from|or|and|un
 
 
 class Wording:
-    def __init__(self, pattern, *, not_after=None, not_before=None):
+    def __init__(self, pattern, *, not_after=None, not_before=None, described=True):
         self.pattern = re.compile(pattern, re.I)
         self.not_after = not_after
         self.not_before = not_before
+        self.described = described
 
     def found(self, sentence):
         for match in self.pattern.finditer(sentence):
             before, after = sentence[:match.start()], sentence[match.end():]
-            if DESCRIBED.search(before) and not LEAD_IN.search(before):
+            if self.described and DESCRIBED.search(before) and not LEAD_IN.search(before):
                 continue
             if self.not_before and self.not_before.search(before):
                 continue
@@ -123,14 +124,14 @@ def env_text(text):
 KEEP_TO_PROJECT = (CONDITIONAL, ELSEWHERE)
 KINDS = {
     "push": Kind(
-        Wording(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})"),
-        Wording(rf"\bno\s+({FORCE_PUSH})"),
+        Wording(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})", described=False),
+        Wording(rf"\bno\s+({FORCE_PUSH})", described=False),
         Wording(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})",
-                not_before=re.compile(rf"\b{NEGATION}\W*$", re.I)),
+                not_before=re.compile(rf"\b{NEGATION}\W*$", re.I), described=False),
         result=push_result),
     "env": Kind(
         Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{READ_VERB}(?:\s+(?:or|and)\s+{OTHER_VERB})?(?:\s+{ENV_FILLER})*"
-                rf"\s+{ENV_FILE}", not_after=KEEP_TO_PROJECT),
+                rf"\s+{ENV_FILE}", not_after=KEEP_TO_PROJECT, described=False),
         prepare=env_text),
     "edit": Kind(
         Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{EDIT_VERB}(?:\s+(?:or|and)\s+{EDIT_OTHER})?(?:\s+{EDIT_FILLER})*"
