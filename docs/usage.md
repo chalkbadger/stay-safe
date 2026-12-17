@@ -35,6 +35,8 @@ Anyone who can read that terminal can see a reveal. In Codex, the names enter th
 | [GitHub CLI](https://cli.github.com/manual/gh_help_environment) | `GH_TOKEN`, `GITHUB_TOKEN` |
 | [OpenAI API](https://developers.openai.com/api/docs/quickstart) | `OPENAI_API_KEY` |
 | [Anthropic API](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python) | `ANTHROPIC_API_KEY` |
+| [Gemini API](https://ai.google.dev/gemini-api/docs/api-key) | `GEMINI_API_KEY`, `GOOGLE_API_KEY` |
+| [AWS](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html) | `AWS_SECRET_ACCESS_KEY` |
 
 An empty variable still counts as present. A match tells you which variable to remove from the environment you use to start Codex. The check reads only names. Credentials stored under other names go undetected.
 
