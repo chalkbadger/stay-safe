@@ -166,6 +166,16 @@ RULES = (
 )
 
 
+BRANCH_INCIDENT = "I69"
+GOAL_INCIDENT = "I52"
+RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
+CONDITIONAL_INCIDENTS = {
+    "commands_without_prompts": RELIANCE_INCIDENTS,
+    "network_access": (GOAL_INCIDENT,),
+    "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
+}
+
+
 def evaluate(entries):
     return [
         {"rule": rule.id, "entry": entry["id"], "explanation": rule.explanation,

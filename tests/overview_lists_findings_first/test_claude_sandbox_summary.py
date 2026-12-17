@@ -4,10 +4,9 @@ import sys
 
 from tests.support import ROOT, ConfigCase, run_home
 
-DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/"
-WINDOWS = (f"Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows ({DOCS}sandboxing.md#L13), "
-           "where `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting "
-           f"({DOCS}sandboxing.md#L748). To get the sandbox, run Claude Code in WSL2.")
+WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
+           "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
+           "Claude Code in WSL2.")
 AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
 OFF = {"sandbox": {"enabled": False}, "permissions": {"defaultMode": "default"}}
 

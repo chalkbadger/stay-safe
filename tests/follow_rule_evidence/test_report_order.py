@@ -2,12 +2,13 @@ import re
 import unittest
 
 from stay_safe.report import GROUPS
-from stay_safe.rules import RULES
+from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES
 from tests.support import ROOT
 
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
 INCIDENT = re.compile(rf'\[({INCIDENT_ID})\]\(')
 LINK = re.compile(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)')
+CONDITION = re.compile(rf'\[{INCIDENT_ID}\]\([^)\n]+\)(?:, \[{INCIDENT_ID}\]\([^)\n]+\))* when \S.*')
 
 
 def table_rows(text):
@@ -21,7 +22,8 @@ def table_rows(text):
         if len(lists) != len(rules):
             raise AssertionError(f'Row for {", ".join(rules)} has {len(lists)} incident lists')
         for rule, incidents in zip(rules, lists):
-            rows.append((rule, INCIDENT.findall(incidents.split(';', 1)[0]), LINK.findall(incidents)))
+            always, _, conditional = incidents.partition(';')
+            rows.append((rule, INCIDENT.findall(always), LINK.findall(incidents), conditional))
     return rows
 
 
@@ -36,9 +38,9 @@ class ReportOrderTableTests(unittest.TestCase):
 
     def test_order_table_lists_every_rule_in_report_order_with_its_incidents(self):
         rows = table_rows((ROOT / 'docs/report.md').read_text(encoding='utf-8'))
-        listed = [rule for rule, _, _ in rows]
+        listed = [rule for rule, *_ in rows]
         order = [rule for _, _, rules in GROUPS for rule in rules]
-        incidents = {rule: cited for rule, cited, _ in rows}
+        incidents = {rule: cited for rule, cited, *_ in rows}
         for rule in RULES:
             with self.subTest(rule=rule.id):
                 self.assertEqual(listed.count(rule.id), 1, f'{rule.id} needs exactly one row')
@@ -49,8 +51,36 @@ class ReportOrderTableTests(unittest.TestCase):
     def test_order_table_links_each_incident_to_its_own_entry(self):
         rows = table_rows((ROOT / 'docs/report.md').read_text(encoding='utf-8'))
         targets = incident_links()
-        for rule, _, links in rows:
+        for rule, _, links, _ in rows:
             with self.subTest(rule=rule):
                 self.assertTrue(links, f'{rule} row links no incidents')
                 for incident, link in links:
                     self.assertEqual(link, targets.get(incident), f'{rule} row links {incident} elsewhere')
+
+    def test_order_table_lists_each_conditional_incident_after_a_semicolon_with_its_condition(self):
+        text = (ROOT / 'docs/report.md').read_text(encoding='utf-8')
+        rows = {rule: conditional for rule, _, _, conditional in table_rows(text)}
+        self.assertLessEqual(set(CONDITIONAL_INCIDENTS), {rule.id for rule in RULES})
+        for rule in RULES:
+            with self.subTest(rule=rule.id):
+                conditional = rows.get(rule.id, '')
+                listed = INCIDENT.findall(conditional)
+                expected = list(CONDITIONAL_INCIDENTS.get(rule.id, ()))
+                for incident in expected:
+                    self.assertIn(incident, listed, f'{rule.id} row lacks {incident} after its semicolon')
+                for incident in listed:
+                    self.assertIn(incident, expected, f'{rule.id} row lists {incident} after its semicolon, '
+                                                      'but the code never cites it')
+                self.assertEqual(listed, expected, f'{rule.id} row lists its conditional incidents out of order')
+                for part in filter(None, (part.strip() for part in conditional.split(';'))):
+                    self.assertTrue(CONDITION.fullmatch(part), f'{rule.id} row gives no condition for {part}')
+
+    def test_rule_index_and_order_table_list_each_rules_incidents_in_the_same_order(self):
+        rows = {rule: cited for rule, cited, *_ in table_rows((ROOT / 'docs/report.md').read_text(encoding='utf-8'))}
+        index = (ROOT / 'docs/rules.md').read_text(encoding='utf-8')
+        sections = dict(zip(*[iter(re.split(r'^## (.+)\n', index, flags=re.M)[1:])] * 2))
+        for rule in RULES:
+            with self.subTest(rule=rule.id):
+                line = next(line for line in sections[rule.id].splitlines() if line.startswith('- Incidents:'))
+                self.assertEqual(INCIDENT.findall(line), rows[rule.id],
+                                 f'{rule.id} lists its incidents in another order')
