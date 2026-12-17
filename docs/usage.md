@@ -217,8 +217,8 @@ See the [Codex meanings](../harnesses/codex.md) for the configured boundary.
 For a Codex report with no file arguments, the reader looks for `config.toml`, `hooks.json` and `rules/default.rules`
 under `$CODEX_HOME`. If the variable is unset or empty, the reader falls back to `~/.codex`.
 It uses the same fallback for invalid UTF-8 on Unix or an unpaired UTF-16 surrogate on Windows, as
-Codex does. Stay-safe lists hooks from `config.toml` and `hooks.json` separately, even for the same event. It reads
-`hooks.json` even when `config.toml` is missing. It leaves hook trust and enablement under “Not checked.”
+Codex does. See [hooks in the Codex home](../contracts/claims.md#hooks-in-the-codex-home)
+and [limits on checking them](../contracts/claims.md#limits-on-checking-hooks-in-the-codex-home).
 
 Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).

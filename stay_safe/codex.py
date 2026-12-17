@@ -909,6 +909,10 @@ def open_input(path, *, dir_fd=None):
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
+def reject_json_constant(value):
+    raise ValueError
+
+
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False):
@@ -935,9 +939,13 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         if len(content) > MAX_BYTES:
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
-        data = (json if hooks_file else toml).loads(content.decode("utf-8"))
-        if hooks_file and not isinstance(data, dict):
-            raise ValueError
+        text = content.decode("utf-8")
+        if hooks_file:
+            data = json.loads(text, parse_constant=reject_json_constant if discovered else None)
+            if not isinstance(data, dict):
+                raise ValueError
+        else:
+            data = toml.loads(text)
     except (OSError, RecursionError, ValueError) as error:
         if discovered and hooks_file and isinstance(error, OSError):
             reader.gap(HOME_HOOKS_UNREADABLE)

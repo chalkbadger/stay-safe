@@ -1571,6 +1571,7 @@ def ordered(risks):
 def files_read(report, files):
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
     listed = {entry["source"] for entry in report["catalog"]}
+    listed.update(files.keys() & report.get("top_level_settings", {}).keys())
     refused = {text.partition(": ")[0] for text in report["inspection_gaps"]
                if text.partition(": ")[2].startswith(("Rules input ", "Selected rules input ", EXCLUDED_ACCOUNT))}
     sources = {source for source in listed | set(files) | {text.partition(": ")[0] for text in report["inspection_gaps"]}

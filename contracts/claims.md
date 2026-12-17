@@ -466,6 +466,8 @@ Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hook
 - With a command in `hooks.json`, I see hook trust and enablement under "Not checked". <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
 - When `hooks.json` defines a command hook, my scan exits with status 2. <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
 - For invalid JSON or a file over 1 MiB, I see a gap explaining why. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- With unquoted `NaN`, `Infinity` or `-Infinity` in `hooks.json`, I see an invalid JSON warning. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- When I quote those names in the description, my scan finishes without a gap. <!-- test_home_hooks.py::test_quoted_number_names_and_a_numeric_timeout_remain_valid -->
 - When `hooks.json` is a symlink to a file, I see a read error. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - When `hooks.json` links to a file with a command hook, I see no program finding. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - For invalid JSON, oversized files or symlinks to files, my scan exits with status 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
@@ -548,6 +550,8 @@ Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
 - Adding `model` to that file raises only the interpreted count. <!-- test_counts.py::test_one_more_supported_setting_raises_only_the_interpreted_count -->
 - Adding an unknown table raises only the not-recognized count. <!-- test_counts.py::test_one_unknown_table_raises_only_the_not_recognized_count -->
 - An empty file shows zero counts and doesn't claim the report covers the whole file. <!-- test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage -->
+- With `{}` in my home `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
+- When my home `hooks.json` links to a file, I see counts for `config.toml` alone. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
 - Two selected files each get their own counts under their own label. <!-- test_counts.py::test_each_selected_file_gets_its_own_counts -->
 - A server table Codex can't load, named by no "Not checked" item, counts as interpreted. <!-- test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it -->
 - A top-level setting named by a "Not checked" item counts as not checked. <!-- test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked -->
