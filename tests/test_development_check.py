@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+WHY = re.compile(r'# Why: #\d+(, #\d+)*')
 
 
 TOMLI_2_3_0 = {
@@ -37,10 +38,17 @@ def comments_and_docstrings(root):
             if hashlib.sha256(source.encode("utf-8")).hexdigest() != TOMLI_2_3_0[name]:
                 found.append(f"{name}: differs from pinned Tomli 2.3.0")
             continue
+        tree = ast.parse(source)
+        cited = set()
+        if name.startswith('tests/'):
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    cited |= {line - 1 for line in [node.lineno] + [d.lineno for d in node.decorator_list]}
         for token in tokenize.generate_tokens(io.StringIO(source).readline):
-            if token.type == tokenize.COMMENT:
+            if token.type == tokenize.COMMENT and not (
+                    token.start[0] in cited and token.line.strip() == token.string and WHY.fullmatch(token.string)):
                 found.append(f'{name}:{token.start[0]}: comment')
-        for node in ast.walk(ast.parse(source)):
+        for node in ast.walk(tree):
             if isinstance(node, DOCUMENTED) and ast.get_docstring(node, clean=False) is not None:
                 found.append(f'{name}:{node.body[0].lineno}: docstring')
     return sorted(found)
@@ -75,6 +83,33 @@ class NoCommentsTests(unittest.TestCase):
                 'stay_safe/code.py:8: comment',
                 'tests/nested/test_thing.py:2: docstring',
                 'tools/script.py:1: comment',
+            ])
+
+    def test_only_issue_citations_directly_above_test_functions_are_allowed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'stay_safe').mkdir()
+            (root / 'tests' / 'nested').mkdir(parents=True)
+            (root / 'tests' / 'nested' / 'test_cited.py').write_text(
+                'import unittest\n\n\n# Why: #12\ndef test_function():\n    pass\n\n\n'
+                'class Cases(unittest.TestCase):\n    # Why: #3, #45\n    @unittest.skip("x")\n'
+                '    def test_decorated(self):\n        pass\n\n    # Why: #7\n'
+                '    async def test_async(self):\n        pass\n')
+            (root / 'tests' / 'test_not_cited.py').write_text(
+                '# Why: #9\nvalue = 1\nother = 2  # Why: #9\n\n\n# Why: #9\n\ndef test_gap():\n    pass\n\n\n'
+                '# Why: #9 and #10\ndef test_text():\n    pass\n\n\n# Why: #9,#10\ndef test_spacing():\n    pass\n\n\n'
+                '# Why: #9\nclass Later:\n    pass\n')
+            (root / 'stay_safe' / 'code.py').write_text('# Why: #9\ndef run():\n    pass\n')
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', 'add', '--', '*.py'], cwd=root, check=True)
+            self.assertEqual(comments_and_docstrings(root), [
+                'stay_safe/code.py:1: comment',
+                'tests/test_not_cited.py:12: comment',
+                'tests/test_not_cited.py:17: comment',
+                'tests/test_not_cited.py:1: comment',
+                'tests/test_not_cited.py:22: comment',
+                'tests/test_not_cited.py:3: comment',
+                'tests/test_not_cited.py:6: comment',
             ])
 
 
