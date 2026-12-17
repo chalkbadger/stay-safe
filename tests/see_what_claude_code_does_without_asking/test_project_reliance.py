@@ -318,6 +318,8 @@ finally:
                  ("user ask rule not text", {**BYPASS, "permissions": {**BYPASS["permissions"], "ask": [2]}}, ALLOW,
                   None),
                  ("project deny not a list", BYPASS, {"permissions": {"deny": "Bash(rm *)"}}, None),
+                 ("project bypass mode beside a deny that isn't a list", BYPASS,
+                  {"permissions": {"defaultMode": "bypassPermissions", "deny": "Bash(rm *)"}}, None),
                  ("project hooks not an object", BYPASS, {**ALLOW, "hooks": []}, None),
                  ("unknown disable value", {**BYPASS, "permissions": {**BYPASS["permissions"],
                                                                       "disableBypassPermissionsMode": "yes"}}, ALLOW,
