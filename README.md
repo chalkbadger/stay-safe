@@ -37,7 +37,7 @@ Each claim says what you see, and links the tests that show it.
 
 What stay-safe doesn't do:
 
-- It only reads your agent's settings and the files they use. It never runs anything.
+- It reads the files related to your agent's settings. It never runs anything.
 - It doesn't watch your agent while it works, so it can't see what the agent actually does.
 - It can't see or limit what you spend.
 
