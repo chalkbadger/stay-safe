@@ -1,7 +1,7 @@
 import json
 
 from tests.codex_hook_support import BRANCH, BRANCH_CHECK, INCIDENTS, CodexHookOutputs
-from tests.support import ConfigCase, ReportRuns, gap_items
+from tests.support import ConfigCase, ReportRuns, gap_items, run_home
 
 COMMAND = {"type": "command", "command": "./scripts/private-check.sh"}
 HOOKS = {"description": "private-description",
@@ -24,6 +24,31 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
         path = parent / "hooks.json"
         path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
         return self.root / folder, path
+
+    # Why: #858
+    def test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text(self):
+        self.require_no_system_folder()
+        for override in (False, True):
+            folder, path = self.hooks_file(HOOKS, "override" if override else "default")
+            home = self.root if override else folder
+            env = {"CODEX_HOME": str(path.parent)} if override else {}
+            label = "$CODEX_HOME" if override else "~/.codex"
+            for args in ((), ("--workspace", str(folder))):
+                with self.subTest(override=override, args=args):
+                    runs = [run_home(home, *args, "--format", fmt, **env) for fmt in ("json", "markdown", "sarif")]
+                    self.assertEqual([run.returncode for run in runs], [2, 2, 2])
+                    data, markdown, sarif = (run.stdout for run in runs)
+                    self.assertEqual(self.hook_risk(data)["entry"], "config-2:hooks.PreToolUse")
+                    self.hook_finding(markdown)
+                    self.assertIn(f"`{label}/hooks.json`", markdown)
+                    self.assertIn("can launch a program", self.sarif_text(sarif))
+                    self.assertEqual([r["locations"] for r in json.loads(sarif)["runs"][0]["results"]
+                                      if r["ruleId"] == "configured_program"],
+                                     [[{"logicalLocations": [{"fullyQualifiedName": "config-2:hooks.PreToolUse"}]}]])
+                    self.assert_no_branch_text(data, markdown, sarif)
+                    for run in runs:
+                        self.assertNotIn("private-", run.stdout + run.stderr)
+                        self.assertNotIn("scripts/", run.stdout + run.stderr)
 
     def test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text(self):
         _, path = self.hooks_file(HOOKS)
