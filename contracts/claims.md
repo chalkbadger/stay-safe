@@ -971,8 +971,8 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - Setting `skipDangerousModePermissionPrompt` to `true` only in my project's settings doesn't make the report say servers can start without asking once I trust the folder. <!-- test_project_reliance.py::test_without_skip_prompt_true_in_user_settings_servers_are_not_said_to_start_without_asking -->
 - With `skipDangerousModePermissionPrompt` `true` in my user settings, setup shows Skip the bypass warning as on. <!-- test_project_reliance.py::test_skip_prompt_in_user_settings_is_read_and_listed -->
 - With `default` mode in my user settings, I see no statement. <!-- test_project_reliance.py::test_with_user_mode_default_the_statement_is_absent -->
-- With neither `.claude/settings.json` nor `.mcp.json` in the current folder, I see no statement. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
-- With neither `.claude/settings.json` nor `.mcp.json` in the current folder, my bypass finding doesn't cite incidents I13, I14, I18 or I33. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
+- With no `.claude/settings.json` in the current folder and no `.mcp.json` in it or above it, I see no statement. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
+- With no `.claude/settings.json` in the current folder and no `.mcp.json` in it or above it, my bypass finding doesn't cite incidents I13, I14, I18 or I33. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
 - A `permissions.defaultMode` of `plan`, `default`, `bypassPermissions` or an unknown mode in my project's settings removes the statement. <!-- test_project_reliance.py::test_a_project_mode_removes_the_statement -->
 - Setting `permissions.disableBypassPermissionsMode` to `"disable"` in my user or project settings removes the statement. <!-- test_project_reliance.py::test_disable_bypass_permissions_mode_in_either_file_removes_the_statement -->
 - With `permissions.disableBypassPermissionsMode` set to `"disable"`, setup lists that bypass mode is turned off. <!-- test_project_reliance.py::test_disable_bypass_permissions_mode_in_either_file_removes_the_statement -->
@@ -1632,6 +1632,18 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - An approval setting of the wrong type gets a gap and approves nothing. <!-- test_project_mcp_servers.py::test_wrong_type_approval_settings_are_not_checked_and_approve_nothing -->
 - A symlinked `.mcp.json` gives a gap and none of its servers are listed. <!-- test_project_mcp_servers.py::test_a_symlinked_mcp_json_is_not_followed -->
 - A project with readable settings files and a readable one-server `.mcp.json` exits 0 with 0 things not checked. <!-- test_project_mcp_servers.py::test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0 -->
+- I scan with `.mcp.json` one and three folders up, and each server that starts a program shows its relative path in Markdown, JSON and SARIF. <!-- test_project_mcp_servers.py::test_a_parent_mcp_json_one_and_three_levels_up_is_listed_by_relative_path_in_every_format -->
+- I scan with `.mcp.json` here and one folder up, and setup lists each file's servers under that file. <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
+- With a parent `.mcp.json`, the JSON scope pairs each `.mcp.json` with its source ID, such as `../.mcp.json` (`mcp-2`). <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
+- I delete the parent folder's `.mcp.json`, and the report matches the one from before it existed, in Markdown and JSON. <!-- test_project_mcp_servers.py::test_deleting_the_parent_file_gives_the_report_of_a_project_without_one -->
+- I scan from a symlinked folder, and stay-safe reads `.mcp.json` above the real folder, not the link. <!-- test_project_mcp_servers.py::test_the_search_follows_the_resolved_path_of_a_symlinked_start_folder -->
+- I run a plain scan with no Claude Code files except a parent folder's `.mcp.json`, and get no Claude Code report. <!-- test_project_mcp_servers.py::test_a_parent_file_alone_does_not_add_a_claude_code_report_to_a_plain_run -->
+- An unreadable parent `.mcp.json` or a malformed server in it gives a Not checked item naming `../.mcp.json`. <!-- test_project_mcp_servers.py::test_an_unreadable_parent_file_and_a_malformed_parent_server_are_named_by_relative_path -->
+- With bypass and `skipDangerousModePermissionPrompt` `true` in my user settings, a parent server's finding names that exception. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_a_parent_server_too -->
+- When stay-safe can't check a parent folder for `.mcp.json`, Not checked names `../.mcp.json` and the exit status is 2. <!-- test_project_mcp_servers.py::test_a_parent_folder_that_cannot_be_checked_is_named_under_not_checked -->
+- For a server in a parent `.mcp.json`, the finding's Check step leaves out `git log`. <!-- test_project_mcp_servers.py::test_a_parent_mcp_json_one_and_three_levels_up_is_listed_by_relative_path_in_every_format -->
+- For a server in the current folder's `.mcp.json`, the Check step still gives `git log -p -- .mcp.json`. <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
+- I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->
 
 ### Which package a Claude Code MCP server runs
 Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py)

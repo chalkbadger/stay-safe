@@ -1834,8 +1834,8 @@ def mcp_decision(name, settings, files, scopes):
     return note, (approver["name"], label(approver["source"]), project, None)
 
 
-def read_mcp_json(path, settings, files, scopes):
-    reader = SettingsReader(MCP_SOURCE)
+def read_mcp_json(path, settings, files, scopes, source=MCP_SOURCE):
+    reader = SettingsReader(source)
     try:
         fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
@@ -1854,7 +1854,7 @@ def read_mcp_json(path, settings, files, scopes):
     if not isinstance(servers, dict):
         reader.gap(MCP_NOT_AN_OBJECT)
         return [], sorted(reader.gaps), True
-    mcp_servers(reader, MCP_SOURCE, servers, MCP_SERVER_GAPS,
+    mcp_servers(reader, source, servers, MCP_SERVER_GAPS,
                 lambda name: mcp_decision(name, settings, files, scopes))
     return reader.entries, sorted(reader.gaps), True
 
