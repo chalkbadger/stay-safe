@@ -5,7 +5,7 @@ import stat
 import sys
 
 from . import claude_report
-from .codex import codex_home_override
+from .codex import codex_home_override, public_name
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
 from .report import count, inspect, render_all, report_problems
@@ -174,6 +174,21 @@ def environments_toml(home):
         return ("Codex home: Could not check environments.toml. "
                 "Check that you can open environments.toml in your Codex folder.")
     return "Codex home: environments.toml exists and was not inspected."
+
+
+def profile_files(home):
+    try:
+        names = sorted(name for name in os.listdir(home)
+                       if name.casefold().endswith(".config.toml") and (home / name).is_file())
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    except OSError:
+        return ["Codex home: Could not check for profile files. Check that you can open your Codex folder."]
+    shown = [f"Codex home: {name} is a profile file that was not inspected." for name in names
+             if public_name(name[:-len(".config.toml")]) and not name.startswith(".")]
+    if len(shown) < len(names):
+        shown.append("Codex home: A profile file whose name was withheld was not inspected.")
+    return shown
 
 
 def system_config():
@@ -561,6 +576,7 @@ def codex_run(args, repo_files=None):
             environment_gap = environments_toml(home)
             if environment_gap:
                 gaps.append(environment_gap)
+            gaps.extend(profile_files(home))
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,

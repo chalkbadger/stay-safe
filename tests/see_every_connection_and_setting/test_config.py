@@ -154,7 +154,8 @@ class CatalogTests(ConfigCase):
     def test_never_is_not_sandbox_bypass(self):
         report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"')])
         self.assertEqual([r["rule"] for r in report["risks"]], ["commands_without_prompts", "environment_inheritance"])
-        self.assertIn("sandbox still applies", report["risks"][0]["explanation"])
+        self.assertEqual(report["risks"][0]["explanation"],
+                         "Permitted commands run without asking; injected or mistaken instructions could execute code.")
 
     def test_disabled_tools_and_deny_over_allow_do_not_add_active_risks(self):
         path = self.config('''approval_policy="on-request"

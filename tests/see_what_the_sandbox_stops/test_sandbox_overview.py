@@ -1,3 +1,9 @@
+import io
+import os
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
+
+from stay_safe.cli import main
 from stay_safe.report import render
 from tests.report_support import GROUP_1, LEAD_IN, OverviewCase, listed, overview
 from tests.support import ROOT
@@ -39,3 +45,37 @@ class SandboxOverviewTests(OverviewCase):
                 self.assertIn("Permitted commands can run without asking.", opening)
                 self.assertNotIn(read_only_summary, opening)
                 self.assertNotIn(full_summary, opening)
+
+    def test_a_profile_that_can_replace_the_sandbox_leaves_out_the_read_only_summary(self):
+        read_only = "Commands in the read-only sandbox can't change files."
+        base = 'approval_policy = "never"\nsandbox_mode = "read-only"\n'
+        full = 'sandbox_mode = "danger-full-access"\n'
+
+        def summary(markdown):
+            paragraphs = overview(markdown)
+            return " ".join(paragraphs[:paragraphs.index(LEAD_IN)])
+
+        for name, text in (("profile table", base + "[profiles.work]\n" + full),
+                           ("profile key", 'profile = "work"\n' + base)):
+            with self.subTest(name=name):
+                opening = summary(render(self.report(text), "markdown"))
+                self.assertIn("Permitted commands can run without asking.", opening)
+                self.assertNotIn(read_only, opening)
+        home = self.root / "home" / ".codex"
+        home.mkdir(parents=True)
+        (home / "config.toml").write_text(base)
+        for name, profile_file, shown in (("profile file", True, False), ("no profile file", False, True)):
+            with self.subTest(name=name):
+                if profile_file:
+                    (home / "work.config.toml").write_text(full)
+                environment = {"HOME": str(home.parent), "CODEX_HOME": str(home)}
+                with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
+                        redirect_stderr(io.StringIO()):
+                    main(["--agent", "codex"])
+                opening = summary(out.getvalue())
+                self.assertIn("Permitted commands can run without asking.", opening)
+                self.assertEqual(read_only in opening, shown, opening)
+                if profile_file:
+                    (home / "work.config.toml").unlink()
+        opening = summary(render(self.report(base), "markdown"))
+        self.assertIn("Permitted commands can run without asking. " + read_only, opening)

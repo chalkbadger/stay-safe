@@ -113,7 +113,7 @@ RULES = (
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
          ("I26", "I30")),
     Rule("commands_without_prompts",
-         "Permitted commands run without asking; injected or mistaken instructions could execute code. The configured sandbox still applies.",
+         "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
     READS,
     PROCESSES,

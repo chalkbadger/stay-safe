@@ -542,10 +542,23 @@ MCP_OVERRIDDEN = ("Claude Code checks deny and ask rules before allow rules, so 
 
 
 def mcp_overridden(observations):
-    return any(note.startswith("blocked by ") or note.endswith(" asks first") for note in observations)
+    return any(note.startswith("blocked by ") or note.endswith((" asks first", " asks first" + ASK_GRANTED_NOTE))
+               for note in observations)
 
 
-def mcp_allow_text(facts):
+ASK_GRANTED = ", unless a `PermissionRequest` hook grants the permission first"
+ASK_GRANTED_NOTE = " unless a PermissionRequest hook grants it"
+GRANT_FOUND = " stay-safe found such a hook."
+GRANT_LOCAL = " `.claude/settings.local.json`, which stay-safe didn't read, can add one."
+
+
+def granting_hook(entry):
+    return entry["kind"] == "hook" and not disabled_hook(entry) and any(
+        record["event"] == "PermissionRequest" and decides(record) and record.get("mcp_match", True)
+        for record in entry["facts"].get("handlers", ()))
+
+
+def mcp_allow_text(facts, granted=(False, False)):
     number, server, tool = facts["number"], facts["server"], facts["tool"]
     competing = facts["competing"]
     full = next((rule for rule in competing if rule[3] == "all"), None)
@@ -554,7 +567,9 @@ def mcp_allow_text(facts):
         effect = "blocks" if key == "deny" else "makes Claude Code ask before"
         kept = "keep these tools blocked" if key == "deny" else "keep Claude Code asking"
         lifted = "lifting the block" if key == "deny" else "changing that"
-        return (f"Rule {position} in `permissions.{key}`{shown} {effect} the MCP tools that allow rule {number} covers.",
+        unless = ASK_GRANTED + "." + grant_reasons(granted) if key == "ask" and any(granted) else "."
+        return (f"Rule {position} in `permissions.{key}`{shown} {effect} the MCP tools that allow rule {number} covers"
+                + unless,
                 f"Leave rule {position} in `permissions.{key}` to {kept}. You can remove rule {number} from "
                 f"`permissions.allow` without {lifted}.")
     if facts["every"]:
@@ -571,23 +586,92 @@ def mcp_allow_text(facts):
     for key, position, shown, reach in competing:
         if reach == "some":
             effect = "blocks" if key == "deny" else "makes Claude Code ask before"
-            lead += f" Rule {position} in `permissions.{key}`{shown} {effect} some of these tools."
+            unless = ASK_GRANTED if key == "ask" and any(granted) else ""
+            lead += f" Rule {position} in `permissions.{key}`{shown} {effect} some of these tools{unless}."
     unchecked = [f"rule {position} in `permissions.{key}`" for key, position, _, reach in competing
                  if reach == "unchecked"]
     if unchecked:
         lead += f" stay-safe didn't check whether {series(unchecked, ' and ')} match these tools."
+    if any(key == "ask" and reach == "some" for key, _, _, reach in competing):
+        lead += grant_reasons(granted)
     return lead, advice
 
 
-MCP_ASKS_BYPASS = f"{MCP_ASKS}, except in bypass mode with skipDangerousModePermissionPrompt on"
-MCP_ASKS_UNREAD = (f"{MCP_ASKS} unless bypass mode with skipDangerousModePermissionPrompt on applies, which stay-safe "
-                   "couldn't fully check")
-MCP_ASKS_YOU = "An interactive session asks you before starting it."
-MCP_ASKS_UNLESS_BYPASS = ("An interactive session asks you before starting it unless the bypass mode your user "
-                          "settings select, with `skipDangerousModePermissionPrompt` on, applies here. stay-safe "
-                          "couldn't read every setting that decides this.")
-MCP_ASKS_EXCEPT_BYPASS = ("An interactive session asks you before starting it, except in bypass mode with "
-                          "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
+def grant_reasons(granted):
+    found, local = granted
+    return (GRANT_FOUND if found else "") + (GRANT_LOCAL if local else "")
+
+
+def granted_note(note):
+    if note.startswith("ask rule ") and note.endswith((" asks first", " asks before some of these tools")):
+        return note + ASK_GRANTED_NOTE
+    return note
+
+
+MCP_ASKS_CORE = "asks you before starting it"
+MCP_ASKS_YOU = f"An interactive session {MCP_ASKS_CORE}."
+MCP_EXCEPTIONS = {
+    "user bypass": (", except in bypass mode with `skipDangerousModePermissionPrompt` on, as your user settings set it",
+                    ", except in bypass mode with skipDangerousModePermissionPrompt on"),
+    "unread bypass": (" unless the bypass mode your user settings select, with `skipDangerousModePermissionPrompt` "
+                      "on, applies here. stay-safe couldn't read every setting that decides this",
+                      " unless bypass mode with skipDangerousModePermissionPrompt on applies, which stay-safe couldn't "
+                      "fully check"),
+    "project bypass": (", except before v2.1.257 in the bypass mode your project's settings select, with "
+                       "`skipDangerousModePermissionPrompt` on, as your user settings set it",
+                       ", except before v2.1.257 in the bypass mode the project selects with "
+                       "skipDangerousModePermissionPrompt on")}
+PROJECT_FOLDER_NAME = "a settings file in the project's `.claude` folder"
+
+
+def mcp_exception(user_bypass, unread, entries, scopes):
+    if user_bypass:
+        return "user bypass"
+    if unread:
+        return "unread bypass"
+    users = [source for source, scope in scopes.items() if scope == "user"]
+    projects = [source for source, scope in scopes.items() if scope == "project"]
+    skips = any(entries.get(f"{source}:skipDangerousModePermissionPrompt", {}).get("observations") == ["true"]
+                for source in users)
+    user_bypass_mode = any(entries.get(f"{source}:permissions.defaultMode", {}).get("observations", [None])[0]
+                           == "bypassPermissions" for source in users)
+    project_bypass = any(entries.get(f"{source}:permissions.defaultMode", {}).get("observations", [None])[0]
+                         == "bypassPermissions" for source in projects)
+    if skips and project_bypass and not user_bypass_mode and not bypass_turned_off(entries, scopes):
+        return "project bypass"
+    return None
+
+
+def bypass_turned_off(entries, scopes):
+    return any(f"{source}:permissions.disableBypassPermissionsMode" in entries for source in scopes)
+
+
+def mcp_unread_names(discovered_files, gaps, sources_read):
+    if not discovered_files:
+        return []
+    names = [f"`{name}`" for name in unread_settings(discovered_files, gaps, sources_read)]
+    return names + ([PROJECT_FOLDER_NAME] if PROJECT_FOLDER_GAP in gaps else [])
+
+
+def mcp_asks_wording(exception, unread_names, bypass_off):
+    suffix, note = MCP_EXCEPTIONS.get(exception, ("", ""))
+    if not unread_names:
+        return (f"{MCP_ASKS_CORE}{suffix}.", note) if exception else (None, None)
+    files = series(unread_names, " or ")
+    if exception is None:
+        verb = "approves it" if bypass_off else "approves it or selects bypass mode"
+        return (f"{MCP_ASKS_CORE} unless {files}, which stay-safe didn't read, {verb}.",
+                f" unless a settings file stay-safe didn't read {verb}")
+    also = f"{files[0].upper()}{files[1:]}, which stay-safe didn't read, can also approve it or select bypass mode."
+    if exception != "unread bypass":
+        note += ", or when a settings file stay-safe didn't read approves it or selects bypass mode"
+    return f"{MCP_ASKS_CORE}{suffix}. {also}", note
+
+
+def asks_note(item, note):
+    if item == MCP_ASKS or item.startswith("approved by enableAllProjectMcpServers") and item.endswith(", then asks first"):
+        return item + note
+    return item
 
 
 PIN_MEANS = {"exact": "", "range or tag": ", so a session may fetch a newer version that matches it",
@@ -922,6 +1006,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
+    plugin_sources = set(plugin_files)
+    local_unread = bool(discovered_files) and any(gap in LOCAL_GAPS for gap in gaps)
+    if local_unread:
+        for entry in entries:
+            if entry["kind"] == "hook":
+                entry["facts"]["local_off"] = True
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -962,7 +1052,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
-            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"])
+            snapshot = (set(discovered_files) if discovered_files else {entry["source"]}) | plugin_sources
+            granted = (any(granting_hook(other) for other in entries if other["source"] in snapshot),
+                       local_unread)
+            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"], granted)
+            if any(granted):
+                risk["configured_evidence"] = [granted_note(note) for note in risk["configured_evidence"]]
+                entry["observations"] = [granted_note(note) for note in entry["observations"]]
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
         elif cloud and risk["rule"] == "configured_program":
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
@@ -1025,20 +1121,19 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if scope(risk) == COLON_TEXT:
                             risk["advice"] += " " + COLON_EDIT
                         break
-    qualified = (((MCP_ASKS_EXCEPT_BYPASS, MCP_ASKS_BYPASS)
-                  if servers_bypass or any(SERVERS_UNASKED in risk.get("project_reliance", "") for risk in risks)
-                  else None)
-                 or (servers_unread and (MCP_ASKS_UNLESS_BYPASS, MCP_ASKS_UNREAD)))
-    if qualified:
-        sentence, note = qualified
+    exception = mcp_exception(servers_bypass or any(SERVERS_UNASKED in risk.get("project_reliance", "")
+                                                    for risk in risks),
+                              servers_unread, by_id, source_scopes)
+    unread_names = mcp_unread_names(discovered_files, gaps, sources_read) if mcp_files else []
+    sentence, note = mcp_asks_wording(exception, unread_names, bypass_turned_off(by_id, source_scopes))
+    if sentence:
         for risk in risks:
             if from_mcp_file(risk["entry"]):
-                risk["explanation"] = risk["explanation"].replace(MCP_ASKS_YOU, sentence)
-                risk["configured_evidence"] = [note if item == MCP_ASKS else item
-                                               for item in risk["configured_evidence"]]
+                risk["explanation"] = risk["explanation"].replace(f"{MCP_ASKS_CORE}.", sentence)
+                risk["configured_evidence"] = [asks_note(item, note) for item in risk["configured_evidence"]]
         for entry in entries:
             if from_mcp_file(entry["source"]) and entry["kind"] == "MCP server":
-                entry["observations"] = [note if item == MCP_ASKS else item for item in entry["observations"]]
+                entry["observations"] = [asks_note(item, note) for item in entry["observations"]]
     from .report import ordered
     first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])), None)
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])
@@ -1081,7 +1176,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if entry["kind"] != "sandbox reads"],
             "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
-                                                                    "from_project", "plugin_advice")
+                                                                    "from_project", "plugin_advice", "local_off")
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
@@ -1201,9 +1296,15 @@ FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
 
 
-def http_failure(value):
-    result = ("Claude Code blocks the call." if value == "block" else
-              'the call goes ahead to your normal permission checks. To block it instead, set `"onFailure": "block"`.')
+HOOKS_STAY_ON = ", as long as hooks stay on."
+LOCAL_HOOKS_OFF = " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+
+
+def http_failure(value, local_off=False):
+    if value == "block":
+        blocks = "Claude Code blocks the call" + (HOOKS_STAY_ON if local_off else ".")
+        return f"{HTTP_FAILURES} {blocks} {FAILURE_SCOPE}works this way." + (LOCAL_HOOKS_OFF if local_off else "")
+    result = 'the call goes ahead to your normal permission checks. To block it instead, set `"onFailure": "block"`.'
     return f"{HTTP_FAILURES} {result} {FAILURE_SCOPE}works this way."
 
 
@@ -1224,17 +1325,18 @@ def skips_write(record):
     return SKIPS_WRITE.format(GUARD_CHECK[record["kind"]]) if guard and record["edit_if_may_skip_write"] else ""
 
 
-def command_failure(value, exec_form):
+def command_failure(value, exec_form, local_off=False):
     setting = '`"onFailure": "block"` stops the call instead.'
     if value == "block":
-        return FAILURE_SCOPE + "blocks the matching call if this hook fails or times out."
+        blocks = FAILURE_SCOPE + "blocks the matching call if this hook fails or times out"
+        return blocks + HOOKS_STAY_ON + LOCAL_HOOKS_OFF if local_off else blocks + "."
     if value == "continue":
         return FAILURE_SCOPE + "continues to its normal permission checks if this hook fails or times out. " + setting
     shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
     return FAILURE_SCOPE + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
 
 
-def hook_entry(record, label, short, path, plugin=False):
+def hook_entry(record, label, short, path, plugin=False, local_off=False):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
     if record["invalid"]:
@@ -1254,7 +1356,7 @@ def hook_entry(record, label, short, path, plugin=False):
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
             detail = (zero_ending_advice(record["zero_ending"], record["on_failure"], plugin) if record["zero_ending"]
-                      else command_failure(record["on_failure"], record["exec"]))
+                      else command_failure(record["on_failure"], record["exec"], local_off))
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + skips_write(record) + detail
         elif kind == "command" and record["if_state"] == "filters":
@@ -1262,7 +1364,7 @@ def hook_entry(record, label, short, path, plugin=False):
         if kind == "http" and event == "PreToolUse":
             if record["if_state"] == "filters":
                 detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
-            detail += " " + http_failure(record["on_failure"])
+            detail += " " + http_failure(record["on_failure"], local_off)
         text = f"**{label} {lead}.** {detail}"
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
@@ -1284,7 +1386,7 @@ def hook_entry(record, label, short, path, plugin=False):
     return " ".join(filter(None, [text, stop])) + f"\n\n{where_to_edit(record, path)}"
 
 
-def hook_entries(running, path, plugin=False):
+def hook_entries(running, path, plugin=False, local_off=False):
     single = len({(record["event"], record["group"]) for record in running}) == 1
     entries = []
     for record in running:
@@ -1293,7 +1395,7 @@ def hook_entries(running, path, plugin=False):
         else:
             label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
             short = "that hook"
-        entries.append(hook_entry(record, label, short, path, plugin))
+        entries.append(hook_entry(record, label, short, path, plugin, local_off))
     if plugin:
         return "\n\n".join(entries)
     return "*Change it, one hook at a time, using a text editor:*\n\n" + "\n\n".join(entries)
@@ -2518,7 +2620,7 @@ def hook_advice(rule, details, path):
     places = [where(record) for record in running]
     plugin = "from_plugin" in details
     if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
-        change = hook_entries(running, path, plugin)
+        change = hook_entries(running, path, plugin, details.get("local_off", False))
     elif plugin:
         change = ""
     elif len(places) == 1:

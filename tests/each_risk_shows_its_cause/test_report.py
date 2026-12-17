@@ -136,3 +136,20 @@ class RiskOutputTests(ConfigCase):
                                          rule == "self_described_tools")
                         actual.append((rule, entry, re.findall(r"\[(I\d+)\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/incidents.md#[^)]+\)", citations)))
                 self.assertEqual(actual, expected if format_name == "json" else [expected[i] for i in (0, 4, 2, 3, 1)])
+
+    def test_the_commands_without_prompts_explanation_makes_no_claim_about_the_sandbox(self):
+        explanation = "Permitted commands run without asking; injected or mistaken instructions could execute code."
+        for sandbox in ('sandbox_mode = "danger-full-access"\n', "", 'sandbox_mode = "read-only"\n'):
+            with self.subTest(sandbox=sandbox):
+                path = self.config('approval_policy = "never"\n' + sandbox)
+                outputs = {}
+                for format_name in ("json", "sarif"):
+                    run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), "--format",
+                                          format_name], cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
+                    outputs[format_name] = json.loads(run.stdout)
+                risk, = [risk for risk in outputs["json"]["risks"] if risk["rule"] == "commands_without_prompts"]
+                self.assertEqual(risk["explanation"], explanation)
+                texts = [result["message"]["text"] for result in outputs["sarif"]["runs"][0]["results"]
+                         if result["ruleId"] == "commands_without_prompts"]
+                self.assertEqual(texts, [explanation])
+                self.assertNotIn("still applies", json.dumps(outputs))

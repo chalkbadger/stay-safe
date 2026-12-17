@@ -340,6 +340,7 @@ Tests: [test_report.py](../tests/each_risk_shows_its_cause/test_report.py), [tes
 - A finding stays in my report even when the incident list lacks one it cites. <!-- test_report.py::test_cli_reports_missing_incident_citation_and_preserves_safe_data -->
 - With `--format json`, each optional note sits only on the finding it explains. <!-- test_json_fields.py::test_each_optional_codex_field_appears_in_json_on_the_finding_it_is_for -->
 - `apps._default` gets one warning each for `approve` and `destructive_enabled = true`. <!-- test_single_attribution.py::test_app_template_approval_applies_to_unnamed_apps_and_inherited_risks_to_enabled_named_apps -->
+- In JSON and SARIF, the `commands_without_prompts` explanation doesn't say the sandbox still applies. <!-- test_report.py::test_the_commands_without_prompts_explanation_makes_no_claim_about_the_sandbox -->
 
 ### Claude Code permission warnings and the rules that compete with them
 Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_risks.py)
@@ -466,6 +467,15 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes every ruled-out statement for that file. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
+- A `work.config.toml` profile file in my Codex folder gets a "Not checked" item that names it. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
+- A `Work.Config.TOML` profile file gets a "Not checked" item that names it without a `--profile` value. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
+- A profile file whose name can't be shared gets the item with its name withheld. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
+- With a profile file, Markdown and JSON give no ruled-out statements and don't claim a complete check. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
+- A `notes.toml` beside `config.toml` leaves the ruled-out statements in place. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
+- With `approvals_reviewer` left out, both asking lines say the desktop app may send requests to an AI reviewer. <!-- test_ruled_out.py::test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer -->
+- Markdown and JSON both show that sentence, and `approvals_reviewer = "user"` leaves it out. <!-- test_ruled_out.py::test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer -->
+- Two selected files get the separate-snapshots line, even when one isn't valid TOML or is a folder. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
+- One selected file gets no separate-snapshots line. <!-- test_ruled_out.py::test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read -->
 - Gaps about stay-safe itself, such as its revision, leave the ruled-out statements in place. <!-- test_ruled_out.py::test_gaps_about_stay_safe_itself_leave_the_statements -->
 - Markdown, plain text and JSON give the same ruled-out statements. <!-- test_ruled_out.py::test_markdown_plain_and_json_give_the_same_statements_without_withheld_values -->
 - A report with no findings still says "That doesn't mean your setup is safe." <!-- test_ruled_out.py::test_a_clean_report_keeps_its_caution_and_scope -->
@@ -719,6 +729,13 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 - With only these MCP rules allowed, I get no "outside reader coverage" gap. <!-- test_mcp_allow_rules.py::test_the_coverage_gap_goes_only_when_every_allow_rule_is_read -->
 - These findings sit under a summary heading that names connected tools. <!-- test_mcp_allow_rules.py::test_the_summary_heading_says_connected_tools -->
 - Narrowing whole-server rules to single read-only tools gives one finding per tool, naming it. <!-- test_mcp_allow_rules.py::test_my_story_narrowing_to_read_only_tools_lists_each_tool -->
+- With a `PermissionRequest` hook in my user or project settings, an MCP ask rule says the hook can grant permission first. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- With an unread `.claude/settings.local.json`, an MCP ask rule says that file can add such a hook. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- In those cases, the ask rule's evidence says a `PermissionRequest` hook can grant the call. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- A turned-off hook, a hook in another `--config` file, or no hook leaves the ask rule saying Claude Code asks. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- Beside such a hook, a deny rule still says it blocks the tools. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- A `PermissionRequest` hook with matcher `Bash`, `Bash|Edit` or `Bash, Edit` leaves the ask rule saying Claude Code asks. <!-- test_mcp_allow_rules.py::test_a_permission_request_hook_counts_only_when_its_matcher_can_match_an_mcp_tool -->
+- A `*`, empty, missing, `mcp__.*` or `mcp__` tool-name matcher keeps the ask rule's `PermissionRequest` exception. <!-- test_mcp_allow_rules.py::test_a_permission_request_hook_counts_only_when_its_matcher_can_match_an_mcp_tool -->
 
 ### Claude Code deny rules that block a whole tool
 Tests: [test_claude_deny.py](../tests/see_what_claude_code_does_without_asking/test_claude_deny.py)
@@ -981,7 +998,17 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - With bypass mode in my user and project settings and `skipDangerousModePermissionPrompt` `true` in my user settings, the server finding says the session asks except in bypass mode. <!-- test_project_reliance.py::test_a_project_bypass_mode_gives_the_server_finding_the_bypass_exception -->
 - In that case, the server's setup line and evidence say it asks first, except in bypass mode with `skipDangerousModePermissionPrompt` on. <!-- test_project_reliance.py::test_a_project_bypass_mode_gives_the_server_finding_the_bypass_exception -->
 - With bypass mode in my user and project settings but without `skipDangerousModePermissionPrompt` `true` in my user settings, the server finding says the session asks. <!-- test_project_reliance.py::test_a_project_bypass_mode_without_skip_prompt_keeps_the_server_finding_plain -->
-- Without `skipDangerousModePermissionPrompt` `true` in my user settings, an unread input leaves the server finding saying the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
+- Without `skipDangerousModePermissionPrompt` `true` in my user settings, a skipped deny rule leaves the server finding saying the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
+- When my project selects bypass and my user settings choose another mode, or none, and skip the bypass warning, the server finding says the session asks, except in that mode before v2.1.257. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
+- In that case, the server's setup line and evidence name the same exception. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
+- With a project mode other than bypass, no skip setting, or bypass turned off, the server finding says the session asks. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
+- When stay-safe skips `.claude/settings.local.json` or can't read my user or project settings, the server finding names that file. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
+- The finding then says the session asks unless that file approves the server or selects bypass mode. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
+- With bypass turned off in my user settings, it says the unread file can approve the server, leaving out bypass. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
+- When stay-safe can't check my project's `.claude` folder, the server finding names a settings file in that folder. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
+- Without a bypass exception, the server's setup line and evidence say a settings file stay-safe didn't read can change this. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
+- With a bypass exception and an unread local file, the server finding names the exception and the local file. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
+- With readable user and project settings and no local file, the server finding says the session asks. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - Selecting my user and project files with `--config` still gives the bypass finding, but no statement. <!-- test_project_reliance.py::test_files_selected_with_config_get_no_combined_statement -->
 - The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 - The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
@@ -1078,6 +1105,8 @@ Tests: [test_sandbox_overview.py](../tests/see_what_the_sandbox_stops/test_sandb
 - With `read-only` and no permission profile, sandboxed commands can't change files. <!-- test_sandbox_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows -->
 - With `workspace-write` and no permission profile, commands can change my workspace and other writable folders. <!-- test_sandbox_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows -->
 - With `danger-full-access` and no permission profile, commands can change files my account can write. <!-- test_sandbox_overview.py::test_command_overview_explains_what_each_configured_sandbox_allows -->
+- A `[profiles]` table, a `profile` key or a profile file removes "can't change files" from the read-only overview. <!-- test_sandbox_overview.py::test_a_profile_that_can_replace_the_sandbox_leaves_out_the_read_only_summary -->
+- Without a profile file in my Codex folder, the read-only overview keeps that sentence. <!-- test_sandbox_overview.py::test_a_profile_that_can_replace_the_sandbox_leaves_out_the_read_only_summary -->
 
 ### Codex sandbox and approval warnings
 Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.py)
@@ -1237,6 +1266,9 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - A pre-tool HTTP hook's entry says whether a failed service blocks the call. <!-- test_claude_hook_timeout.py::test_a_pretooluse_http_hook_says_what_happens_when_it_fails -->
 - Two HTTP hooks with different `onFailure` values each say what their own failure does. <!-- test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_failure_does -->
 - An invalid or turned-off HTTP hook, or one on `PostToolUse` or `PermissionRequest`, gets no failure sentence. <!-- test_claude_hook_timeout.py::test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure -->
+- In Markdown, with an unread `.claude/settings.local.json`, a blocking command or HTTP hook's failure sentence adds "as long as hooks stay on". <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
+- In that case, the report says the local file can turn hooks off with `disableAllHooks`. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
+- Without that file, or for a hook that continues on failure, the failure sentence has no such condition. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
 
 ### Codex hooks: what they start and what happens when they fail
 Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_codex_hook_failure.py](../tests/see_what_my_hooks_can_do/test_codex_hook_failure.py)
@@ -1625,6 +1657,10 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - When the bypass statement says servers can start without asking, setup and the finding's configured value show the bypass exception too, in Markdown and JSON. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_the_setup_and_rule_lines -->
 - With bypass and `skipDangerousModePermissionPrompt` `false` in my user settings, setup still says an interactive session asks first. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_the_setup_and_rule_lines -->
 - `enableAllProjectMcpServers` in my project settings approves servers once I trust this folder. <!-- test_project_mcp_servers.py::test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings -->
+- When `false` in my project takes over after trust, my user bypass with the skip setting is named as the exception. <!-- test_project_mcp_servers.py::test_the_sentence_after_trust_gets_the_bypass_and_unread_file_exceptions -->
+- In that sentence, an unread `.claude/settings.local.json` is named as able to approve the server or select bypass. <!-- test_project_mcp_servers.py::test_the_sentence_after_trust_gets_the_bypass_and_unread_file_exceptions -->
+- In both cases, the server's setup line and evidence name the same exception. <!-- test_project_mcp_servers.py::test_the_sentence_after_trust_gets_the_bypass_and_unread_file_exceptions -->
+- With a project mode, or without bypass and a local file, that sentence says the session asks. <!-- test_project_mcp_servers.py::test_the_sentence_after_trust_gets_the_bypass_and_unread_file_exceptions -->
 - `enabledMcpjsonServers` naming one server approves only that one, and the other still asks. <!-- test_project_mcp_servers.py::test_enabled_mcpjson_servers_approves_only_the_named_server -->
 - A server in `disabledMcpjsonServers` is marked rejected with no finding, even when all are approved. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
 - With three servers, the note that `claude -p` starts them without asking appears once. <!-- test_project_mcp_servers.py::test_shared_sentences_appear_once_in_a_report_with_three_servers -->

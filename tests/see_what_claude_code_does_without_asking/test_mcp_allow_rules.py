@@ -199,3 +199,91 @@ class McpAllowRules(ConfigCase):
         self.assertEqual([risk["configured_evidence"] for risk in risks],
                          [["server: stripe", "tool: list_charges"], ["server: github", "tool: get_issue"]])
         self.assertTrue(all("every tool" not in risk["explanation"] for risk in risks))
+
+    def test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first(self):
+        hook = {"PermissionRequest": [{"matcher": "*", "hooks": [{"type": "command", "command": "private-marker"}]}]}
+        unless = ", unless a `PermissionRequest` hook grants the permission first."
+        found = " stay-safe found such a hook."
+        local = " `.claude/settings.local.json`, which stay-safe didn't read, can add one."
+        all_lead = ("Rule 1 in `permissions.ask` (`mcp__github__*`) makes Claude Code ask before the MCP tools that allow "
+                    "rule 1 covers")
+        some_lead = ("This file lets Claude Code use every tool on the `github` MCP server without asking. Rule 1 in "
+                     "`permissions.ask` (`mcp__github__create_issue`) makes Claude Code ask before some of these tools")
+        all_note = "ask rule 1 (`mcp__github__*`) asks first"
+        some_note = "ask rule 1 (`mcp__github__create_issue`) asks before some of these tools"
+        granted = " unless a PermissionRequest hook grants it"
+        for ask, allow, lead, note in ((["mcp__github__*"], "mcp__github__get_issue", all_lead, all_note),
+                                       (["mcp__github__create_issue"], "mcp__github", some_lead, some_note)):
+            with self.subTest(ask=ask, hook="same file"):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [allow], "ask": ask},
+                                               "hooks": hook}), "settings.json")
+                report = inspect([path])
+                risk, = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual(risk["explanation"], lead + unless + found)
+                self.assertEqual(risk["configured_evidence"][2:], [note + granted])
+                text = render(report, "markdown")
+                self.assertIn(lead + unless + found, section(text, "Claude Code findings"))
+                self.assertIn(f", {note}{granted}", section(text, "Claude Code setup"))
+            for name, other, folder_files, sentence in (
+                    ("project hook", {"hooks": hook}, {}, unless + found),
+                    ("unread local settings", {}, {"settings.local.json": {}}, unless + local),
+                    ("hook and unread local settings", {"hooks": hook}, {"settings.local.json": {}},
+                     unless + found + local),
+                    ("hook turned off", {"hooks": hook, "disableAllHooks": True}, {}, "."),
+                    ("no hook", {}, {}, ".")):
+                with self.subTest(ask=ask, name=name):
+                    self.setUp()
+                    home = agent_home(self.root, claude=json.dumps(
+                        {"permissions": {"defaultMode": "default", "allow": [allow], "ask": ask}}))
+                    folder = self.root / "work"
+                    (folder / ".claude").mkdir(parents=True)
+                    (folder / ".claude" / "settings.json").write_text(json.dumps(other), encoding="utf-8")
+                    for file, content in folder_files.items():
+                        (folder / ".claude" / file).write_text(json.dumps(content), encoding="utf-8")
+                    data = json.loads(run_home(home, "--agent", "claude", "--format", "json", cwd=folder).stdout)
+                    risk, = [risk for risk in data["risks"] if risk["rule"] == RULE]
+                    self.assertEqual(risk["explanation"], lead + sentence)
+                    self.assertEqual(risk["configured_evidence"][2:], [note + (granted if sentence != "." else "")])
+        with self.subTest(name="hook in another selected file"):
+            first = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": ["mcp__github__get_issue"],
+                                                            "ask": ["mcp__github__*"]}}), "first.json")
+            second = self.config(json.dumps({"permissions": {"defaultMode": "default"}, "hooks": hook}), "second.json")
+            risk, = [risk for risk in inspect([first, second])["risks"] if risk["rule"] == RULE]
+            self.assertEqual(risk["explanation"], all_lead + ".")
+            self.assertEqual(risk["configured_evidence"][2:], [all_note])
+        with self.subTest(name="deny rule beside a hook"):
+            path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": ["mcp__github__*"],
+                                                           "deny": ["mcp__github"]}, "hooks": hook}), "deny.json")
+            risk, = [risk for risk in inspect([path])["risks"] if risk["rule"] == RULE]
+            self.assertEqual(risk["explanation"],
+                             "Rule 1 in `permissions.deny` (`mcp__github`) blocks the MCP tools that allow rule 1 covers.")
+
+    def test_a_permission_request_hook_counts_only_when_its_matcher_can_match_an_mcp_tool(self):
+        qualified = ("Rule 1 in `permissions.ask` (`mcp__github__*`) makes Claude Code ask before the MCP tools that "
+                     "allow rule 1 covers, unless a `PermissionRequest` hook grants the permission first. stay-safe "
+                     "found such a hook.")
+        plain = ("Rule 1 in `permissions.ask` (`mcp__github__*`) makes Claude Code ask before the MCP tools that allow "
+                 "rule 1 covers.")
+        note = "ask rule 1 (`mcp__github__*`) asks first"
+        for matcher, sentence, evidence in (("Bash", plain, note), ("Bash|Edit", plain, note),
+                                            ("Bash, Edit", plain, note),
+                                            ("*", qualified, note + " unless a PermissionRequest hook grants it"),
+                                            ("", qualified, note + " unless a PermissionRequest hook grants it"),
+                                            ("mcp__.*", qualified, note + " unless a PermissionRequest hook grants it"),
+                                            ("mcp__github__get_issue", qualified,
+                                             note + " unless a PermissionRequest hook grants it"),
+                                            (None, qualified, note + " unless a PermissionRequest hook grants it")):
+            with self.subTest(matcher=matcher):
+                group = {"hooks": [{"type": "command", "command": "private-marker"}]}
+                if matcher is not None:
+                    group["matcher"] = matcher
+                path = self.config(json.dumps({
+                    "permissions": {"defaultMode": "default", "allow": ["mcp__github__get_issue"],
+                                    "ask": ["mcp__github__*"]},
+                    "hooks": {"PermissionRequest": [group]}}), f"settings-{len(str(matcher))}.json")
+                report = inspect([path])
+                risk, = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual(risk["explanation"], sentence)
+                self.assertEqual(risk["configured_evidence"][2:], [evidence])
+                self.assertIn(f"- Allow rule 1: MCP server `github`, tool `get_issue`, {evidence}",
+                              section(render(report, "markdown"), "Claude Code setup"))
