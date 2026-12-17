@@ -1102,17 +1102,22 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 ### Claude Code project hooks after a branch checkout
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
 
-- A command hook in my project's `.claude/settings.json` says the checked-out branch supplies it, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- I see the branch text in the Markdown, JSON and SARIF reports. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- The Check tells me to read a branch's `.claude/` changes or review it with hooks off. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- Scanning Prismor's hooks from before their fix also says the prompt hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
-- Scanning Prismor's hooks after their fix keeps the branch text without the rejected-prompt text. <!-- test_claude_branch_hooks.py::test_prismor_after_the_fix_keeps_the_branch_text_without_the_rejected_prompt_text -->
-- When a `UserPromptSubmit` hook's command has `exit 2` as its own words, I see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
-- Commands with `exit 20`, `myexit 2` or `exit 1` get no rejected-prompt text. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
-- A background `UserPromptSubmit` hook, or a `PreToolUse` hook, with `exit 2` gets no rejected-prompt text. <!-- test_claude_branch_hooks.py::test_a_background_or_other_event_hook_with_exit_2_gets_no_rejected_prompt_text -->
-- A hook in my user settings gets no branch text but can still reject my prompt. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
-- A file I select with `--config` gets no branch text. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
-- The Markdown, JSON and SARIF reports of Prismor's hooks leave out their command text. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- When my project's `.claude/settings.json` has a command hook, I see it comes from the checked-out branch, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- When I scan Prismor's hooks, I see the checked-out branch sentence in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- When I scan Prismor's hooks, the Markdown Check says to read a branch's `.claude/` and hook-script changes, or review with project hooks off. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- When I scan in a hosted session, I don't see the checked-out branch sentence, its Check step or I69. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_gets_no_branch_text -->
+- When I select a file with `--config`, I don't see the checked-out branch sentence, its Check step or I69. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
+- When I scan Prismor's hooks, the Markdown, JSON and SARIF reports leave out their command text. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+
+### Claude Code prompt hooks that can reject my prompt
+Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
+
+- When I scan Prismor's hooks from before their fix, I also see the prompt hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- When I scan Prismor's hooks after their fix, I don't see that a hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_after_the_fix_keeps_the_branch_text_without_the_rejected_prompt_text -->
+- When a `UserPromptSubmit` hook's command has `exit 2` as separate words, I see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
+- When a `UserPromptSubmit` hook's command has `exit 20`, `myexit 2` or `exit 1`, I don't see that. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
+- When a background `UserPromptSubmit` hook or a `PreToolUse` hook has `exit 2`, I don't see that. <!-- test_claude_branch_hooks.py::test_a_background_or_other_event_hook_with_exit_2_gets_no_rejected_prompt_text -->
+- When my user settings have a `UserPromptSubmit` hook with `exit 2`, I see it can reject my prompt, without the branch sentence. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 
 ### Claude Code hooks that run in the background or never run
 Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py)

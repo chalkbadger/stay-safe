@@ -121,7 +121,21 @@ class BranchHookTests(ClaudeHookReportCase):
         self.assertIn(REJECTS, risk["explanation"])
         for output in (risk["explanation"], markdown, sarif):
             self.assertNotIn("checked out", output)
+        self.assertNotIn(BRANCH_CHECK, markdown)
+        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33"])
         self.assert_withheld(run.stdout, markdown, sarif)
+
+    def test_a_hosted_scan_gets_no_branch_text(self):
+        home, folder = self.case("hosted", project=prompt_hook("seed-check || exit 2"))
+        run = run_home(home, "--format", "json", cwd=folder, CLAUDE_CODE_REMOTE="true")
+        markdown = run_home(home, cwd=folder, CLAUDE_CODE_REMOTE="true").stdout
+        risk = next(risk for risk in json.loads(run.stdout)["risks"] if risk["rule"] == "configured_program")
+        self.assertIn(REJECTS, risk["explanation"])
+        for output in (risk["explanation"], markdown):
+            self.assertNotIn("checked out", output)
+        self.assertNotIn(BRANCH_CHECK, markdown)
+        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33"])
+        self.assertNotIn("seed", (run.stdout + markdown).lower())
 
     def test_a_background_or_other_event_hook_with_exit_2_gets_no_rejected_prompt_text(self):
         cases = {"async": prompt_hook("seed-check || exit 2", **{"async": True}),
