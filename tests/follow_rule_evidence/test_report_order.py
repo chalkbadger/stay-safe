@@ -1,7 +1,8 @@
 import re
 import unittest
 
-from stay_safe.report import GROUPS
+from stay_safe.report import GROUPS, cited_links
+from stay_safe.incidents import Catalog
 from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES, cite
 from tests.support import ROOT
 
@@ -101,3 +102,15 @@ class ReportOrderTableTests(unittest.TestCase):
                     cite(risk, incident)
                     cite(risk, incident)
                 self.assertEqual(risk['incidents'], ['I1', *incidents])
+
+    def test_a_citation_added_to_a_finding_outside_the_map_fails_naming_the_rule_and_incident(self):
+        catalog = Catalog(ROOT / 'incidents.md')
+        for rule, incidents in [('network_access', ['I15', 'I21', 'I19']), ('configured_program', ['I13', 'I69', 'I18'])]:
+            with self.subTest(rule=rule):
+                with self.assertRaises(ValueError) as raised:
+                    cited_links([{'rule': rule, 'incidents': incidents}], None, [], catalog)
+                self.assertIn(rule, str(raised.exception))
+                self.assertIn(incidents[-1], str(raised.exception))
+        allowed = [{'rule': 'configured_program', 'incidents': ['I13', 'I14', 'I19', 'I33', 'I69', 'I52']},
+                   {'incidents': ['I73']}]
+        cited_links(allowed, None, [], catalog)
