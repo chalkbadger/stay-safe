@@ -2758,8 +2758,9 @@ def gap(text, files, entries, gaps):
                      "Review them yourself; settings such as `apiKeyHelper` and `statusLine` can run programs, "
                      "and `env` can pass values to them.")
     if lead_step is None and message.startswith("Claude Code home: ") and message.endswith(
-            ("no Claude Code files were inspected.", "only the project's .claude/settings.json was inspected.")):
-        lead_step = (f"**Not checked: Claude Code.** {message.removeprefix('Claude Code home: ')}",
+            "; no files in it were inspected."):
+        detail = message.removeprefix("Claude Code home: ")
+        lead_step = (f"**Not checked: `{detail.split(' ', 1)[0]}`.** {detail}",
                      "Check that Claude Code is installed. To check a settings file, replace `./settings.json` "
                      "with your file's path in this command:\n\n```sh\n"
                      "python3 -m stay_safe --agent claude --config ./settings.json\n```")

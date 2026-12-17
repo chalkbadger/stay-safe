@@ -17,8 +17,8 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
         self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", LINE, "project settings"]})
 
         claude = json.loads(run_home(home, "--agent", "claude", "--format", "json", cwd=folder).stdout)
-        self.assertEqual(claude["inspection_gaps"], ["Claude Code home: ~/.claude was not found; only the project's "
-                                                     ".claude/settings.json was inspected."])
+        self.assertEqual(claude["inspection_gaps"], ["Claude Code home: ~/.claude was not found; no files in it were "
+                                                     "inspected."])
         self.assertEqual(len(claude["risks"]), 1)
         self.assertNotIn("seed", json.dumps(claude) + run.stdout)
 
