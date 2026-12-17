@@ -257,7 +257,11 @@ class ClaudeHookEffectTests(ConfigCase):
         cases = {"SessionStart": {"SessionStart": [{"hooks": [self.hook("command")]}]},
                  "TaskCompleted": {"TaskCompleted": [{"hooks": [self.hook("command")]}]},
                  "TaskCreated": {"TaskCreated": [{"hooks": [self.hook("command")]}]},
-                 "async Stop": {"Stop": [{"hooks": [{**self.hook("command"), "async": True}]}]}}
+                 "async Stop": {"Stop": [{"hooks": [{**self.hook("command"), "async": True}]}]},
+                 "asyncRewake SubagentStop": {"SubagentStop": [{"hooks": [{**self.hook("command"),
+                                                                           "asyncRewake": True}]}]},
+                 "asyncRewake TeammateIdle": {"TeammateIdle": [{"hooks": [{**self.hook("command"),
+                                                                           "asyncRewake": True}]}]}}
         for name, hooks in cases.items():
             with self.subTest(case=name):
                 folder = self.root / f"unrelated-{name.replace(' ', '-')}"
@@ -267,6 +271,43 @@ class ClaudeHookEffectTests(ConfigCase):
                 self.assertEqual(len(hows), 1)
                 self.assertNotIn("/goal", hows[0])
                 self.assertNotIn("I52", hows[0])
+
+    def test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop(self):
+        wake = "can wake Claude after Claude stops, which starts another turn."
+        background = "runs in the background, so it can't block, approve or rewrite the call."
+        cases = {"asyncRewake": {"asyncRewake": True}, "async and asyncRewake": {"async": True, "asyncRewake": True}}
+        for (name, fields), where in [(case, where) for case in cases.items() for where in ("settings", "plugin")]:
+            with self.subTest(case=name, where=where):
+                hooks = {"Stop": [{"hooks": [{**self.hook("command"), **fields}]}]}
+                folder = self.root / f"rewake-{name.replace(' ', '-')}-{where}"
+                folder.mkdir()
+                home = (agent_home(folder, claude=json.dumps({**BASE, "hooks": hooks})) if where == "settings"
+                        else plugin_home(folder, BASE, hooks))
+                report, hows = self.scan(home)
+                self.assertEqual([risk["incidents"] for risk in report["risks"]],
+                                 [["I13", "I14", "I19", "I33", "I52"]])
+                explanation = report["risks"][0]["explanation"]
+                self.assertIn(f"The `Stop` hook at matcher group 1, hook 1 {background}", explanation)
+                self.assertIn(f"The `Stop` hook at matcher group 1, hook 1 {wake}", explanation)
+                self.assertNotIn("can block stopping", explanation)
+                markdown = run_home(home, "--agent", "claude", cwd=home).stdout
+                self.assertIn(f"hook 1 {wake}", markdown)
+                self.assertNotIn("can block stopping", markdown)
+                self.assertEqual(len(hows), 1)
+                self.assertIn(RELATED, hows[0])
+                self.assertIn("[I52](", hows[0])
+                self.assertNotIn("seed", markdown)
+
+    def test_an_async_rewake_hook_on_subagent_stop_or_teammate_idle_says_nothing_about_waking(self):
+        for event in ("SubagentStop", "TeammateIdle"):
+            with self.subTest(event=event):
+                hooks = {event: [{"hooks": [{**self.hook("command"), "asyncRewake": True}]}]}
+                folder = self.root / f"rewake-other-{event}"
+                folder.mkdir()
+                home = agent_home(folder, claude=json.dumps({**BASE, "hooks": hooks}))
+                report, _ = self.scan(home)
+                self.assertNotIn("can wake Claude", report["risks"][0]["explanation"])
+                self.assertNotIn("can wake Claude", run_home(home, "--agent", "claude", cwd=home).stdout)
 
     def test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop(self):
         folder = self.root / "related-disabled"
