@@ -526,7 +526,8 @@ Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/
 - When I mark a project untrusted, the skills warning links to `openai/codex#68473`. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - The report leaves out the untrusted project's path. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - With `sandbox_mode = "read-only"`, I still see the warning that Codex may load untrusted projects' skills. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
-- When I set `sandbox_mode = "read-only"`, the Markdown skills warning acknowledges my sandbox choice. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
+- When I set `sandbox_mode = "read-only"` without `default_permissions`, the Markdown skills warning acknowledges my choice. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
+- When `default_permissions` conflicts with my read-only `sandbox_mode`, the Markdown skills warning recommends `--sandbox read-only`. <!-- test_untrusted_project_skills.py::test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file -->
 - When I mark the project trusted instead, I get no such item. <!-- test_untrusted_project_skills.py::test_a_trusted_project_gives_no_untrusted_skills_item -->
 
 ### Codex cached web search with full access

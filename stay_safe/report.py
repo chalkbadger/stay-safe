@@ -526,6 +526,7 @@ def finding_context(report, files):
         others = sorted((int(other.split("-")[1]), other) for other, value in own.items()
                         if other != source and value == "read-only")
         context[source] = {"sandbox": own.get(source), "profile": profile_files, "full_access": full.get(source),
+                           "own_profile": source in profiles,
                            "full_profile": source in full_profiles, "ai_reviewer": source in ai_reviewers,
                            "never_without_sandbox": source in never and MISSING_SANDBOX in gaps.get(source, ()),
                            "other": ("read-only", others[0][1]) if others else None}
@@ -1352,7 +1353,11 @@ def gap(text, absent, files, contexts=None):
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
     if message == UNTRUSTED_PROJECT_SKILLS and contexts and contexts.get(source, {}).get("sandbox") == "read-only":
-        step = "This file already requests a read-only sandbox. Review the project's skills before you use them."
+        if contexts[source]["own_profile"]:
+            step = ("`default_permissions` and `sandbox_mode` conflict in this file. "
+                    "Open repositories you don't trust with `--sandbox read-only`.")
+        else:
+            step = "This file already requests a read-only sandbox. Review the project's skills before you use them."
     if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
         step = CACHED_FULL_ACCESS_PROFILE_STEP
     if message == MISSING_SANDBOX and contexts:
