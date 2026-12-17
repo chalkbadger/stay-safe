@@ -2,7 +2,7 @@ import re
 import unittest
 
 from stay_safe.report import GROUPS
-from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES
+from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES, cite
 from tests.support import ROOT
 
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
@@ -70,7 +70,7 @@ class ReportOrderTableTests(unittest.TestCase):
                     self.assertIn(incident, listed, f'{rule.id} row lacks {incident} after its semicolon')
                 for incident in listed:
                     self.assertIn(incident, expected, f'{rule.id} row lists {incident} after its semicolon, '
-                                                      'but the code never cites it')
+                                                      'but stay-safe never cites it for that rule')
                 self.assertEqual(listed, expected, f'{rule.id} row lists its conditional incidents out of order')
                 for part in filter(None, (part.strip() for part in conditional.split(';'))):
                     self.assertTrue(CONDITION.fullmatch(part), f'{rule.id} row gives no condition for {part}')
@@ -84,3 +84,20 @@ class ReportOrderTableTests(unittest.TestCase):
                 line = next(line for line in sections[rule.id].splitlines() if line.startswith('- Incidents:'))
                 self.assertEqual(INCIDENT.findall(line), rows[rule.id],
                                  f'{rule.id} lists its incidents in another order')
+
+    def test_a_conditional_citation_outside_the_map_fails_naming_the_rule_and_incident(self):
+        for rule, incident in [('network_access', 'I19'), ('configured_program', 'I18'), ('unrestricted_filesystem', 'I69')]:
+            with self.subTest(rule=rule, incident=incident):
+                risk = {'rule': rule, 'incidents': ['I1']}
+                with self.assertRaises(ValueError) as raised:
+                    cite(risk, incident)
+                self.assertIn(rule, str(raised.exception))
+                self.assertIn(incident, str(raised.exception))
+                self.assertEqual(risk['incidents'], ['I1'])
+        for rule, incidents in CONDITIONAL_INCIDENTS.items():
+            with self.subTest(rule=rule):
+                risk = {'rule': rule, 'incidents': ['I1']}
+                for incident in incidents:
+                    cite(risk, incident)
+                    cite(risk, incident)
+                self.assertEqual(risk['incidents'], ['I1', *incidents])

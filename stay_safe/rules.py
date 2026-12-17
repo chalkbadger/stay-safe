@@ -176,6 +176,11 @@ CONDITIONAL_INCIDENTS = {
 }
 
 
+def cite(risk, incident):
+    if incident not in risk["incidents"]:
+        risk["incidents"].append(incident)
+
+
 def evaluate(entries):
     return [
         {"rule": rule.id, "entry": entry["id"], "explanation": rule.explanation,

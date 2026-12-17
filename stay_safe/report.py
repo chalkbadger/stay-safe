@@ -14,7 +14,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
+from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, cite, evaluate, ruled_out
 from .incidents import Catalog
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
@@ -106,7 +106,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == "configured_program" and entry["facts"].get("from_branch"):
             risk["branch_note"] = BRANCH
             risk["explanation"] += " " + BRANCH
-            risk["incidents"].append(BRANCH_INCIDENT)
+            cite(risk, BRANCH_INCIDENT)
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE

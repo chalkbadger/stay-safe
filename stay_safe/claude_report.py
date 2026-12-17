@@ -13,7 +13,7 @@ from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, s
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, CREDENTIALS, FALLBACK, GOAL_INCIDENT, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS,
                     INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES,
-                    READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, evaluate)
+                    READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -829,9 +829,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if from_branch(risk["rule"], entry["facts"], cloud):
-                risk["incidents"].append(BRANCH_INCIDENT)
+                cite(risk, BRANCH_INCIDENT)
             if keeps_working(entry["facts"]):
-                risk["incidents"].append(GOAL_INCIDENT)
+                cite(risk, GOAL_INCIDENT)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
@@ -866,7 +866,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                     servers_unread = True
                 elif reliance:
                     risk["project_reliance"] = reliance
-                    risk["incidents"] += [i for i in RELIANCE_INCIDENTS if i not in risk["incidents"]]
+                    for incident in RELIANCE_INCIDENTS:
+                        cite(risk, incident)
         elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
               and CREDENTIAL_NOTE not in risk["configured_evidence"]):
             blocked = blocked_allowance(risk)
