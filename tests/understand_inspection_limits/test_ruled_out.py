@@ -250,12 +250,13 @@ class RuledOutTests(ConfigCase):
         unselected_item = ("**Not checked: your `{0}` profile file.** stay-safe doesn't read it.\n\n*What to do:* "
                            "Run stay-safe with `--config` and the path to `{0}` to check its settings.")
         withheld_item = ("**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe "
-                         "withheld. Codex applies it on top of `config.toml` when you start Codex with `--profile` and "
-                         "that name. stay-safe doesn't read it.\n\n*What to do:* Run stay-safe with `--config` and the "
+                         "withheld. stay-safe doesn't read it.\n\n*What to do:* Run stay-safe with `--config` and the "
                          "path to that file to check its settings.")
         for name, files, gaps, items in (
                 ("named", {"work.config.toml": full}, [work_gap], [work_item]),
                 ("withheld", {"sk-private-marker.config.toml": full}, [withheld_gap], [withheld_item]),
+                ("withheld, mixed-case suffix", {"sk-private-marker.Config.TOML": full}, [withheld_gap],
+                 [withheld_item]),
                 ("mixed-case suffix", {"Work.Config.toml": full},
                  ["Codex home: Work.Config.toml is a profile file that was not inspected."],
                  [unselected_item.format("Work.Config.toml")]),
