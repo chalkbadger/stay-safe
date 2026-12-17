@@ -67,6 +67,7 @@ class ProjectRecordTests(ConfigCase):
                 os.chdir(previous)
         return chosen
 
+    # Why: #543
     def test_scanning_project_b_uses_project_bs_record(self):
         for scope in ("project", "local"):
             with self.subTest(scope=scope):
@@ -76,6 +77,7 @@ class ProjectRecordTests(ConfigCase):
                 self.assertEqual(self.used(home, b), [record(scope, "b", projectPath=b)])
                 self.assertEqual(self.used(home, a), [record(scope, "a", projectPath=a)])
 
+    # Why: #543
     def test_only_another_projects_record_gives_a_gap_and_uses_nothing(self):
         for label, records in (("other", lambda a, b: [record("project", projectPath=a)]),
                                ("empty", lambda a, b: []),
@@ -87,22 +89,26 @@ class ProjectRecordTests(ConfigCase):
                 self.assertEqual(self.gaps(home, b), [NONE.format(LABEL)])
                 self.assertEqual(self.used(home, b), [None])
 
+    # Why: #543
     def test_a_plugin_missing_from_the_record_gives_a_gap(self):
         settings = {**SETTINGS, "enabledPlugins": {"absent@market": True}}
         home, a, b = self.case("absent", lambda a, b: [record()], settings=settings)
         self.assertEqual(self.gaps(home, b), [NONE.format("the plugin `absent@market`")])
 
+    # Why: #543
     def test_two_withheld_plugins_without_an_install_give_one_gap(self):
         settings = {**SETTINGS, "enabledPlugins": {"seed-x@seed-y@seed-z": True, "seed-q@seed-r@seed-s": True}}
         home, a, b = self.case("withheld", lambda a, b: [], settings=settings)
         self.assertEqual(self.gaps(home, b), [NONE.format("a plugin whose name stay-safe withholds")])
 
+    # Why: #543
     def test_a_user_record_applies_in_every_project(self):
         home, a, b = self.case("user", lambda a, b: [record()])
         for folder in (a, b):
             self.assertEqual(self.gaps(home, folder), [])
             self.assertEqual(self.used(home, folder), [record()])
 
+    # Why: #543
     def test_two_applicable_records_give_a_gap_and_use_neither(self):
         for label, records in (("user and project", lambda a, b: [record(), record("project", "b", projectPath=b)]),
                                ("two users", lambda a, b: [record(), record(name="b")]),
@@ -116,11 +122,13 @@ class ProjectRecordTests(ConfigCase):
         self.assertEqual(self.gaps(home, a), [])
         self.assertEqual(self.used(home, a), [record()])
 
+    # Why: #543
     def test_a_trailing_slash_does_not_stop_a_match(self):
         home, a, b = self.case("slash", lambda a, b: [record("project", projectPath=b + "/")])
         self.assertEqual(self.gaps(home, b), [])
         self.assertEqual(self.used(home, b), [record("project", projectPath=b + "/")])
 
+    # Why: #543
     def test_a_symlinked_project_folder_matches_only_the_real_path(self):
         link = self.root / "link"
         home, a, b = self.case("symlink", lambda a, b: [record("project", projectPath=b)])
@@ -130,6 +138,7 @@ class ProjectRecordTests(ConfigCase):
         (self.root / "to-b").symlink_to(b)
         self.assertEqual(self.gaps(home, self.root / "to-b"), [NONE.format(LABEL)])
 
+    # Why: #543
     def test_a_record_stay_safe_cannot_place_gives_one_gap_that_names_the_scope(self):
         for label, bad, words in (
             ("managed", record("managed"), "a record has scope `managed`"),
@@ -148,6 +157,7 @@ class ProjectRecordTests(ConfigCase):
         self.assertEqual(self.gaps(home, b),
                          [UNPLACED.format(LABEL, "a record has scope `synced` and a record has scope `managed`")])
 
+    # Why: #543
     def test_an_unavailable_current_folder_matches_no_project_record(self):
         entries = [{"facts": {"plugin": PLUGIN}}]
         found = {PLUGIN: [record("project", projectPath="/seed-project")]}
@@ -156,6 +166,7 @@ class ProjectRecordTests(ConfigCase):
         self.assertEqual(problems, [NONE.format(LABEL)])
         self.assertIsNone(entries[0]["facts"]["install_record"])
 
+    # Why: #543
     def test_a_plugin_with_a_bad_entry_gets_only_the_bad_entry_gap(self):
         local = {"extraKnownMarketplaces": {"seed-market": {"source": {"source": "directory", "path": "/seed-private"}}}}
         for plugin, extra, entry in ((PLUGIN, {}, "not a list"), ("thing@synced", {}, ["not-an-object"]),
@@ -167,6 +178,7 @@ class ProjectRecordTests(ConfigCase):
                 self.assertEqual(len(gaps), 1, gaps)
                 self.assertIn("1 plugin entry that don't match", gaps[0])
 
+    # Why: #543
     def test_a_scan_with_a_gap_exits_incomplete_and_no_format_shows_a_project_path(self):
         home, a, b = self.case("private", lambda a, b: [record("project", projectPath=a)])
         checkout = copy_checkout(self.root / "checkout")

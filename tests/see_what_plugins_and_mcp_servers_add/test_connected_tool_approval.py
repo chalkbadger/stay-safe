@@ -29,6 +29,7 @@ class ConnectedToolApprovalTests(ConfigCase):
                       r["message"]["text"] for r in alerts if r["ruleId"] in RULES},
         }
 
+    # Why: #374
     def test_server_modes_explain_their_distinct_approval_conditions_and_edit(self):
         for mode in ("writes", "auto", "approve", "prompt"):
             config = ORDINARY + SERVER + f'default_tools_approval_mode = "{mode}"\n'
@@ -49,6 +50,7 @@ class ConnectedToolApprovalTests(ConfigCase):
                     if mode == "auto":
                         self.assertIn("non-destructive and closed to outside interactions", message)
 
+    # Why: #374
     def test_requesting_approval_for_the_server_keeps_only_the_tool_override_until_edited(self):
         for server, tool, entries in (("writes", "approve", {"mcp_servers.git", "mcp_servers.git.tools.list_issues"}),
                                       ("prompt", "approve", {"mcp_servers.git.tools.list_issues"}),
@@ -63,6 +65,7 @@ class ConnectedToolApprovalTests(ConfigCase):
                         self.assertRegex(message, r'\bapproval_mode = "prompt" under \[mcp_servers\.git\.tools\.list_issues\]')
                         self.assertIn("without asking", message)
 
+    # Why: #374
     def test_global_prompt_exception_names_both_settings_and_clears_when_either_changes(self):
         for policy, sandbox in (("never", "danger-full-access"), ("on-request", "danger-full-access"),
                                 ("never", "read-only")):

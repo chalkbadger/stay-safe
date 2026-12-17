@@ -36,6 +36,7 @@ class CatalogSnapshotTests(CatalogCase):
             self.first.write_bytes(data)
         return inventory_digest(self.repo, self.repo)
 
+    # Why: #687
     def test_a_catalog_change_during_a_report_matches_one_control_and_the_next_report_sees_it(self):
         absent_digest, present_digest = self.digest_with(None), self.digest_with(self.body)
         self.assertNotEqual(absent_digest, present_digest)
@@ -70,6 +71,7 @@ class CatalogSnapshotTests(CatalogCase):
                             self.assertTrue(outcome(after) == expected[end],
                                             f"next report: {summary(after)}, expected {end}")
 
+    # Why: #687
     def test_one_report_reads_each_catalog_file_once_and_the_next_report_sees_changes(self):
         catalog = self.repo / "incidents.md"
         uncited = self.repo / "incidents" / f"{SECOND}.md"
@@ -155,6 +157,7 @@ class CatalogSnapshotTests(CatalogCase):
                                           if i in result["incident_links"]}, links)
                         self.assertCountEqual(result["inspection_gaps"], gaps)
 
+    # Why: #687
     def test_checkout_and_installed_wheel_keep_links_gaps_and_an_inventory_digest(self):
         self.check_layouts(lambda first, catalog, both: {
             "intact": (lambda: None, both, []),
@@ -163,6 +166,7 @@ class CatalogSnapshotTests(CatalogCase):
             "invalid UTF-8": (lambda: first.write_bytes(b"\xff" + self.body), {"I2": both["I2"]}, [CITATION_GAP]),
             "missing catalog": (catalog.unlink, {FIRST: both[FIRST]}, [CITATION_GAP, CATALOG_UNREADABLE])})
 
+    # Why: #687
     def test_a_separate_incident_file_i_cannot_open_gives_a_gap_in_checkout_and_wheel(self):
         probe = self.root / "probe.md"
         probe.write_bytes(self.body)

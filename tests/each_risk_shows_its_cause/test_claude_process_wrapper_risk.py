@@ -13,6 +13,7 @@ MARKDOWN = [
 
 
 class ClaudeProcessWrapperRiskTests(ConfigCase):
+    # Why: #163
     def test_process_wrapper_finding_names_its_file_and_withholds_the_command(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         project = self.root / "repo"

@@ -77,6 +77,7 @@ class OtherRulesFileTests(ConfigCase):
                          ['rules-1:prefix_rule.1'])
         self.assertEqual(report['inspection_gaps'], [OTHER])
 
+    # Why: #176
     def test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible(self):
         for kind, expected in [('absent', []), ('directory', []), ('file', [OTHER])]:
             with self.subTest(kind=kind):
@@ -96,6 +97,7 @@ class OtherRulesFileTests(ConfigCase):
                 self.assertEqual((code, report['inspection_gaps']), (2 if expected else 0, expected))
                 self.assertNotIn(sibling.name, out)
 
+    # Why: #176
     def test_symlinks_and_pipes_add_no_rules_gap_and_preserve_the_approval(self):
         rules = self.home('nonregular')
         rules.mkdir()
@@ -124,6 +126,7 @@ class OtherRulesFileTests(ConfigCase):
                 self.assertEqual((run.returncode, run.stderr), (absent.returncode, absent.stderr))
                 self.assertEqual(json.loads(run.stdout), baseline)
 
+    # Why: #176
     def test_an_uninspectable_sibling_reports_an_incomplete_check_and_preserves_the_approval(self):
         rules = self.home('vanishing-entry')
         rules.mkdir()
@@ -154,6 +157,7 @@ class OtherRulesFileTests(ConfigCase):
                 self.assertNotIn(sibling.name, out)
                 self.assertNotIn(extra.name, out)
 
+    # Why: #176
     def test_only_a_rules_extension_adds_a_gap(self):
         ignored = ['default.rules.bak', 'team.rules~', 'team.RULES', 'team.rule', 'notes.txt', 'rules', '.rules']
         for index, name in enumerate([*ignored, 'team.rules']):

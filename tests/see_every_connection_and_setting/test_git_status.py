@@ -58,6 +58,7 @@ class GitStatusTests(ConfigCase):
             self.assertIn("No change", gap)
             self.assertNotIn("git add ..", gap)
 
+    # Why: #80
     def test_ignore_before_staging_and_ignore_after_staging(self):
         ignore = self.repo / ".gitignore"
         for text, status in (("", ELIGIBLE), (LOCAL, IGNORED), ("", ELIGIBLE)):
@@ -67,6 +68,7 @@ class GitStatusTests(ConfigCase):
         ignore.write_text(LOCAL + "\n")
         self.compare(self.repo, self.gaps(self.repo)[0], TRACKED)
 
+    # Why: #80
     def test_global_repository_and_nearer_rules_follow_git(self):
         global_dir = self.home / ".config/git"
         global_dir.mkdir(parents=True)
@@ -82,6 +84,7 @@ class GitStatusTests(ConfigCase):
         (self.repo / ".gitignore").write_text("/.claude/\n")
         self.compare(self.repo, self.gaps(self.repo)[0], IGNORED)
 
+    # Why: #80
     def test_separate_starting_folder_and_repository_root(self):
         sub = self.repo / "private-subfolder"
         sub.mkdir()
@@ -93,6 +96,7 @@ class GitStatusTests(ConfigCase):
         self.compare(sub, next(g for g in gaps if "starting folder" in g), IGNORED)
         self.compare(self.repo, next(g for g in gaps if "repository root" in g), TRACKED)
 
+    # Why: #80
     def test_linked_and_main_checkouts_have_separate_indexes(self):
         self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
         wt = self.home / "private-worktree"
@@ -104,6 +108,7 @@ class GitStatusTests(ConfigCase):
         self.compare(wt, next(g for g in gaps if "starting folder" in g), TRACKED)
         self.compare(self.repo, next(g for g in gaps if "main checkout" in g), ELIGIBLE)
 
+    # Why: #80
     def test_unknown_index_and_ignore_information_give_read_only_checks(self):
         (self.repo / ".gitignore").symlink_to(self.repo / LOCAL)
         gap, = self.gaps(self.repo)
@@ -117,6 +122,7 @@ class GitStatusTests(ConfigCase):
         self.assertIn("git -c core.fsmonitor=false ls-files --error-unmatch -- .claude/settings.local.json from the starting folder", gap)
         self.assertNotIn("Git does not track", gap)
 
+    # Why: #80
     def test_recommended_rule_wins_over_an_existing_nearer_negation(self):
         self.git(self.repo, "config", "--global", "core.excludesFile", "~/.gitignore_global")
         (self.home / ".gitignore_global").write_text("settings.local.json\n")
@@ -129,6 +135,7 @@ class GitStatusTests(ConfigCase):
         nearer.write_text(nearer.read_text() + "/settings.local.json\n")
         self.compare(self.repo, self.gaps(self.repo)[0], IGNORED)
 
+    # Why: #80
     def test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged(self):
         self.git(self.repo, "config", "core.excludesFile", str(self.repo / LOCAL))
         before = tree_state(self.repo)
@@ -157,6 +164,7 @@ raise SystemExit(main(sys.argv[1:]))
                 self.assertNotIn("PRIVATE-CONTENTS", result.stdout)
         self.assertEqual(tree_state(self.repo), before)
 
+    # Why: #80
     def test_leading_globstar_covers_root_and_nested_files_until_a_nearer_rule_wins(self):
         sub = self.repo / "nested"
         sub.mkdir()
@@ -176,6 +184,7 @@ raise SystemExit(main(sys.argv[1:]))
                 nearer.unlink()
                 ignore.unlink()
 
+    # Why: #80
     def test_absent_skip_worktree_ignore_file_leaves_the_ignore_result_unknown(self):
         rule = self.repo / ".gitignore"
         rule.write_text(LOCAL + "\n")
@@ -189,6 +198,7 @@ raise SystemExit(main(sys.argv[1:]))
         self.git(self.repo, "update-index", "--no-skip-worktree", ".gitignore")
         self.compare(self.repo, self.gaps(self.repo)[0], ELIGIBLE)
 
+    # Why: #80
     def test_malformed_unrelated_git_setting_withholds_both_assurances_until_repaired(self):
         config = self.repo / ".git/config"
         original = config.read_text()
@@ -204,6 +214,7 @@ raise SystemExit(main(sys.argv[1:]))
             config.write_text(original)
             self.compare(self.repo, self.gaps(self.repo)[0], status)
 
+    # Why: #80
     def test_worktree_config_and_invalid_core_options_do_not_promise_the_wrong_git_status(self):
         self.git(self.repo, "config", "core.repositoryformatversion", "1")
         self.git(self.repo, "config", "--file", ".git/config.worktree", "core.excludesFile", "~/.gitignore_global")
@@ -231,6 +242,7 @@ raise SystemExit(main(sys.argv[1:]))
                 config.write_text(original)
                 self.compare(self.repo, self.gaps(self.repo)[0], ELIGIBLE)
 
+    # Why: #80
     def test_printed_status_checks_run_with_the_configured_filesystem_monitor_disabled(self):
         self.git(self.repo, "config", "core.fsmonitor", "PRIVATE-nonexistent-monitor")
         (self.repo / ".gitignore").write_text(LOCAL + "\n")

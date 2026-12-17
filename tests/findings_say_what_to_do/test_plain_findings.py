@@ -117,6 +117,7 @@ class PlainFindingTests(ConfigCase):
         self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run
 
+    # Why: #159
     def test_unchecked_rules_put_the_startup_check_beside_each_saved_approval(self):
         for unchecked in ('prefix_rule(', 'prefix_rule(pattern=["demo"], decision="prompt")'):
             with self.subTest(unchecked=unchecked):
@@ -135,6 +136,7 @@ class PlainFindingTests(ConfigCase):
                 for private in ("private-program", "seed-rule-word"):
                     self.assertNotIn(private, run.stdout)
 
+    # Why: #159
     def test_startup_check_needs_both_an_approval_and_unchecked_lines_in_its_file(self):
         (self.root / "rules").mkdir()
         rules = self.config(RULES, "rules/default.rules")

@@ -50,12 +50,14 @@ class HookOutputTests(ConfigCase):
         return [risk["explanation"] for risk in json.loads(run.stdout)["risks"]
                 if risk["rule"] in ("configured_program", "network_access")]
 
+    # Why: #625
     def test_a_command_hook_whose_plain_output_claude_reads_gets_the_sentence_in_settings_and_plugins(self):
         for event in CONTEXT_EVENTS:
             for source, home in self.homes(event, {event: [{"hooks": [command()]}]}).items():
                 with self.subTest(event=event, source=source):
                     self.assertIn(ONE, self.explanation(home))
 
+    # Why: #625
     def test_each_of_several_such_hooks_is_named_in_its_sentence(self):
         hooks = {"SessionStart": [{"hooks": [command()]}], "UserPromptSubmit": [{"hooks": [command("seed-tool")]}],
                  "PreToolUse": [{"hooks": [command("seed-tool")]}]}
@@ -68,6 +70,7 @@ class HookOutputTests(ConfigCase):
                 self.assertNotIn("`PreToolUse` hook at matcher group 1, hook 1 exits with code 0", text)
                 self.assertEqual(text.count(OUTPUT), 2)
 
+    # Why: #625
     def test_a_hook_whose_plain_output_claude_doesnt_add_gets_no_sentence(self):
         cases = {"PreToolUse": {"PreToolUse": [{"hooks": [command()]}]},
                  "PostToolUse": {"PostToolUse": [{"hooks": [command()]}]},
@@ -96,6 +99,7 @@ class HookOutputTests(ConfigCase):
                     self.assertIn(shown, text)
                     self.assertNotIn("Claude's context", text)
 
+    # Why: #625
     def test_a_project_startup_hook_that_stay_safe_reads_as_true_or_pwd_gets_no_sentence(self):
         for program in ("true", "pwd"):
             with self.subTest(program=program):
@@ -110,6 +114,7 @@ class HookOutputTests(ConfigCase):
                 self.assertIn("runs a command hook", risk["explanation"])
                 self.assertNotIn("Claude's context", risk["explanation"])
 
+    # Why: #625
     def test_every_format_shows_the_sentence_and_withholds_the_command_and_address(self):
         hooks = {"SessionStart": [{"hooks": [command()]}]}
         for source, home in self.homes("formats", hooks).items():

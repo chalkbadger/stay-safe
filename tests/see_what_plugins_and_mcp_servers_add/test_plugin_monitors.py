@@ -39,6 +39,7 @@ class PluginMonitorCase(PluginHookCase):
 
 
 class PluginMonitorTests(PluginMonitorCase):
+    # Why: #469
     def test_a_monitor_is_a_finding_that_names_the_plugin_and_file_and_withholds_the_command(self):
         home, folder, install = self.monitor_case("monitor", [LOG])
         run, report, gaps = self.scan(home, folder)
@@ -63,6 +64,7 @@ class PluginMonitorTests(PluginMonitorCase):
             for private in ("seed-private", "seed-description", str(install)):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
 
+    # Why: #469
     def test_a_monitor_that_waits_for_a_skill_says_which_skill_starts_it(self):
         home, folder, _ = self.monitor_case("skill", [DEPLOY, {**LOG, "when": "always"}])
         run, report, gaps = self.scan(home, folder)
@@ -72,6 +74,7 @@ class PluginMonitorTests(PluginMonitorCase):
             "skill runs.",
             f"The cached monitors file of {LABEL} starts the `error-log` monitor at session start."])
 
+    # Why: #469
     def test_a_manifest_monitors_key_gives_one_gap_and_no_monitors_json_entries(self):
         for number, value in enumerate(([DEPLOY], [], "./other-monitors.json")):
             with self.subTest(value=value):
@@ -80,11 +83,13 @@ class PluginMonitorTests(PluginMonitorCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((self.monitors(report), report["risks"], gaps), ([], [], [MANIFEST]))
 
+    # Why: #469
     def test_a_plugin_that_is_installed_but_turned_off_shows_no_monitors(self):
         home, folder, _ = self.monitor_case("off", [LOG], user={"enabledPlugins": {"convex@seed-market": False}})
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((self.monitors(report), report["risks"], gaps), ([], [], []))
 
+    # Why: #469
     def test_an_unusable_monitors_file_gives_one_gap(self):
         cases = {"invalid": "[", "object": json.dumps({"monitors": [LOG]}),
                  "large": json.dumps([{**LOG, "command": "x" * (1024 * 1024)}])}
@@ -94,6 +99,7 @@ class PluginMonitorTests(PluginMonitorCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((self.monitors(report), report["risks"], gaps), ([], [], [UNREAD]))
 
+    # Why: #469
     def test_an_entry_without_a_name_or_command_gives_one_gap_and_the_others_stay(self):
         bad = [{"command": "seed-a", "description": "d"}, {"name": "no-command", "description": "d"},
                {**LOG, "command": ""}, {**LOG, "when": "sometimes"}, {**LOG, "when": None},
@@ -103,6 +109,7 @@ class PluginMonitorTests(PluginMonitorCase):
         self.assertEqual(gaps, [BAD_ENTRY])
         self.assertEqual([r["entry"] for r in report["risks"]], ["plugin-1-monitors:monitors.8"])
 
+    # Why: #469
     def test_a_symlinked_monitors_file_or_folder_is_not_read(self):
         for name in ("file", "folder"):
             with self.subTest(name=name):
@@ -118,6 +125,7 @@ class PluginMonitorTests(PluginMonitorCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((self.monitors(report), report["risks"], gaps), ([], [], [UNREAD]))
 
+    # Why: #469
     def test_a_withheld_plugin_id_hides_the_monitor_and_skill_names(self):
         plugin = "seed-private@seed-private@seed-market"
         home, folder, _ = self.monitor_case("withheld", [DEPLOY], plugin=plugin)
@@ -131,6 +139,7 @@ class PluginMonitorTests(PluginMonitorCase):
             for private in ("seed-private", "deploy-status", "`deploy`"):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
 
+    # Why: #469
     def test_a_name_outside_the_shareable_rule_is_withheld(self):
         home, folder, _ = self.monitor_case("odd-name", [{**DEPLOY, "name": "seed private/name",
                                                          "when": "on-skill-invoke:seed private"}])
@@ -142,6 +151,7 @@ class PluginMonitorTests(PluginMonitorCase):
             shown = run_home(home, *arguments, cwd=folder)
             self.assertNotIn("seed private", shown.stdout + shown.stderr)
 
+    # Why: #469
     def test_an_unreadable_manifest_gives_one_gap_and_no_monitors_json_entries(self):
         home, folder, _ = self.monitor_case("manifest-unread", [LOG], manifest='{"experimental": {"monitors": [')
         run, report, gaps = self.scan(home, folder)

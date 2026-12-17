@@ -37,6 +37,7 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
         reports = json.loads(run_home(home, "--format", "json", cwd=folder).stdout)["reports"]
         self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
 
+    # Why: #512
     def test_workspace_keeps_the_codex_report_beside_claude_code_settings(self):
         settings = '{"permissions":{"defaultMode":"default"}}'
         folder = self.root / "repo"

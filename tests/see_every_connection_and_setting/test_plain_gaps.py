@@ -398,6 +398,7 @@ def labelled(message):
 
 
 class PlainGapTests(ConfigCase):
+    # Why: #330
     def test_absent_settings_say_there_is_no_config_file_when_none_was_found(self):
         self.require_no_system_folder()
         home = self.root / "empty-codex-home"
@@ -409,6 +410,7 @@ class PlainGapTests(ConfigCase):
                                                      for gap in gaps])
         self.assertNotIn("isn't in your config file", runs[1].stdout)
 
+    # Why: #330
     def test_an_omitted_approval_policy_offers_inheritance_before_the_on_request_edit(self):
         config = self.config('sandbox_mode = "read-only"\nshell_environment_policy.inherit = "none"\n')
         report = inspect([config])

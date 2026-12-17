@@ -24,6 +24,7 @@ def recorder(calls, before=None, names=()):
 
 
 class PluginFolderTests(PluginHookCase):
+    # Why: #545
     def test_a_regular_file_or_named_pipe_in_place_of_the_hooks_or_manifest_folder_gives_one_gap(self):
         decoys = {"hooks": {"hooks": HOOKS}, ".claude-plugin": {"hooks": "./seed-decoy.json"}}
         for kind in ("file", "pipe"):

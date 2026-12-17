@@ -12,6 +12,7 @@ HTTP = 'url="https://example.invalid"\ndefault_tools_approval_mode="approve"\n'
 
 
 class InlineMcpTests(ConfigCase):
+    # Why: #199
     def test_inline_env_and_reference_control_keep_the_program_finding(self):
         text = FIXTURE.read_text(encoding="utf-8")
         reference = text.split("[mcp_servers.example.env]")[0] + 'env_vars=["EXAMPLE_TOKEN"]\n'
@@ -31,6 +32,7 @@ class InlineMcpTests(ConfigCase):
         self.assertIn("`mcp_servers.example.env`", advice)
         self.assertIn("Review the entries for credentials", advice)
 
+    # Why: #199
     def test_each_populated_field_names_its_snapshot_and_server_once(self):
         text = BASE + '[mcp_servers."team.api"]\n' + HTTP + 'http_headers={One="first",Two="second"}\n'
         text += '[mcp_servers.local]\n' + STDIO + 'env={Private="first",Another="second"}\n'
@@ -45,6 +47,7 @@ class InlineMcpTests(ConfigCase):
         self.assertIn(("automatic_tools", 'config-2:mcp_servers."team.api"'),
                       [(r["rule"], r["entry"]) for r in report["risks"]])
 
+    # Why: #199
     def test_only_enabled_compatible_populated_tables_get_the_credentials_advice(self):
         for transport, controls in ((STDIO, ('env={}', '', 'env_vars=["REF"]', 'enabled=false\nenv={Private="hidden"}')),
                                     (HTTP, ('http_headers={}', '', 'env_http_headers={Key="REF"}\nbearer_token_env_var="REF"',
@@ -68,6 +71,7 @@ class InlineMcpTests(ConfigCase):
         self.assertEqual(hidden["inspection_gaps"], [
             "config-1: mcp_servers contains a name that cannot be included in a shareable report."])
 
+    # Why: #199
     def test_rejected_tool_settings_keep_their_diagnostic_without_credentials_advice(self):
         bad = BASE + '[mcp_servers.bad]\ncommand="private"\nenv={KEY="private"}\n'
         good = '\n[mcp_servers.good]\n' + STDIO + 'env={KEY="private"}\n'
@@ -79,6 +83,7 @@ class InlineMcpTests(ConfigCase):
                 self.assertCountEqual(report["inspection_gaps"], ["config-1: " + error,
                     "config-1: mcp_servers.good.env contains inline values. Check the entries for credentials."])
 
+    # Why: #199
     def test_rejected_inline_maps_keep_the_other_servers_finding(self):
         for field, transport in (("env", STDIO), ("http_headers", HTTP)):
             for malformed in ('"private-value"', '{private_member=12}'):

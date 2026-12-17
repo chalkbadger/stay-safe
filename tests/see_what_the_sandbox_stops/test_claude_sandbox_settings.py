@@ -20,6 +20,7 @@ class ClaudeSandboxSettingsTests(ConfigCase):
     def catalog(self, entries):
         return {entry["name"]: (entry["observations"], {k for k, v in entry["facts"].items() if v}) for entry in entries}
 
+    # Why: #274
     def test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset(self):
         for value in (None, True, False):
             with self.subTest(value=value):

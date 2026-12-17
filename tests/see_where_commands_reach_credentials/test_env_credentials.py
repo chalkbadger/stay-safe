@@ -34,6 +34,7 @@ class EnvCredentials(ConfigCase):
         text = render(report, "markdown")
         return any(gap.endswith(ENV_GAP) for gap in report["inspection_gaps"]) or ENV_ITEM in text
 
+    # Why: #726
     def test_credential_names_in_env_warn_in_all_five_formats_without_their_values(self):
         for env, names in (({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, ["ANTHROPIC_API_KEY"]),
                            ({"DATABASE_URL": SECRETS["DATABASE_URL"]}, ["DATABASE_URL"]),
@@ -64,6 +65,7 @@ class EnvCredentials(ConfigCase):
                 self.assertIn("*Check:* Look at the names under `env` in `<settings-1>`. Other settings files",
                               render(report, "markdown"))
 
+    # Why: #726
     def test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private(self):
         report = self.scan({"DISABLE_AUTO_COMPACT": "1"})
         self.assertEqual(self.found(report), [])
@@ -78,6 +80,7 @@ class EnvCredentials(ConfigCase):
                 self.assertNotIn("MY_PRIVATE_SERVICE_TOKEN", text)
                 self.assertNotIn("ghp_private_value", text)
 
+    # Why: #726
     def test_only_recognized_names_give_the_finding_and_take_env_off_not_checked(self):
         for env in ({"ANTHROPIC_API_KEY": "a"}, {"GH_TOKEN": "a", "GITHUB_TOKEN": "b", "OPENAI_API_KEY": "c"},
                     {"DATABASE_URL": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}):
@@ -87,6 +90,7 @@ class EnvCredentials(ConfigCase):
                 self.assertFalse(self.env_unchecked(report))
                 self.assertNotIn("not evaluated: env", render(report, "markdown"))
 
+    # Why: #726
     def test_scrub_on_says_what_it_removes_and_leaves(self):
         report = self.scan({**SECRETS, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
         risk, = self.found(report)
@@ -102,6 +106,7 @@ class EnvCredentials(ConfigCase):
         self.assertNotIn("proxy settings", off["explanation"])
         self.assertNotIn("ANTHROPIC_API_KEY", risk["explanation"])
 
+    # Why: #726
     def test_my_story_moving_the_key_out_clears_the_warning(self):
         home = agent_home(self.root, claude=json.dumps({**QUIET, "env": {"ANTHROPIC_API_KEY": "sk-story"}}))
         before = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
@@ -112,6 +117,7 @@ class EnvCredentials(ConfigCase):
         after = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertEqual((after.returncode, json.loads(after.stdout)["risks"]), (0, []))
 
+    # Why: #726
     def test_github_tokens_reach_commands_with_the_scrub_on_or_off(self):
         off, = self.found(self.scan({"GH_TOKEN": "ghp_x"}))
         self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", off["advice"])
@@ -129,6 +135,7 @@ class EnvCredentials(ConfigCase):
         self.assertIn("`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` to `1`", mixed["advice"])
         self.assertIn("leaves `GITHUB_TOKEN` in place", mixed["advice"])
 
+    # Why: #726
     def test_with_the_scrub_on_anthropic_api_key_is_left_out(self):
         alone = self.scan({"ANTHROPIC_API_KEY": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
         self.assertEqual(self.found(alone), [])
