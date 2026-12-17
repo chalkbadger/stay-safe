@@ -318,6 +318,11 @@ the reader does not read their contents; each one it finds is an inspection gap.
   ([managed][system-managed]) and `requirements.toml` ([requirements][system-requirements]) there, and
   `hooks.json` and `rules/` as above.
 
+## Codex projects marked untrusted
+
+- A file can mark a project `trust_level = "untrusted"` under `[projects."<path>"]`. A source-level report on codex-cli 0.167.0, [openai/codex#68473](https://github.com/openai/codex/issues/68473), says Codex then skips the project's `config.toml` and `AGENTS.md` but still loads its `.codex/skills` and `.agents/skills` into the developer instructions (reported, not verified).
+- stay-safe gives one Not checked item for a file that marks any project untrusted, without the project's path. It points to `sandbox_mode = "read-only"` or `--sandbox read-only` as what limits what those instructions can make commands do. It doesn't read the skills.
+
 ## Codex hooks that fail
 
 Checked against openai/codex at `93fa3c4db59f6e85703253ce68cd54c8fac4f958` for [#707](https://github.com/chalkbadger/stay-safe/issues/707).
