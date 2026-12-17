@@ -506,7 +506,7 @@ Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 ### The rule index in `docs/rules.md`
 Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 
-- Each rule's section lists exactly the incidents that rule cites. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
+- Each rule's section lists exactly the incidents that rule cites, in the rule's order. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 - The index's challenge link fills the form's required finding field with the rule ID. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 - The `network_access` and `commands_without_prompts` sections note what their citations support. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 
@@ -515,6 +515,8 @@ Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py
 
 - I read the table under "The order of findings" in `docs/report.md`, and I see every rule in one row, in the order the report shows findings. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
 - I read a rule's row in that table, and I see exactly the incidents the rule cites, not counting notes after a semicolon. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+- I read a rule's row in that table and its section in `docs/rules.md`, and I see its incidents in the same order. <!-- test_report_order.py::test_rule_index_and_order_table_list_each_rules_incidents_in_the_same_order -->
+- I read the part after a semicolon in a rule's row, and I see each incident stay-safe cites for that rule only in some cases, with its condition. <!-- test_report_order.py::test_order_table_lists_each_conditional_incident_after_a_semicolon_with_its_condition -->
 - I follow an incident link in that table, and it leads to that incident's own entry in `incidents.md`. <!-- test_report_order.py::test_order_table_links_each_incident_to_its_own_entry -->
 
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
@@ -617,7 +619,9 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - When I scan on native Windows, the finding says to run Claude Code in WSL2 for the sandbox, in Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - When I scan on native Windows, the finding says `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - When I scan on native Windows, the finding's advice starts with "In WSL2," in Markdown and JSON. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- When I scan on native Windows, the finding's WSL2 note has no links to Claude Code's docs. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - When I scan on macOS or Linux, the finding leaves out the Windows note. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_the_report_leaves_out_the_windows_note -->
+- When I scan on macOS or Linux, the advice names `sandbox.enabled`, `denyRead`, `allowUnsandboxedCommands` and `failIfUnavailable`. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_the_report_leaves_out_the_windows_note -->
 
 ### Which Claude Code permission modes get the credential-read finding
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
@@ -802,7 +806,7 @@ Tests: [test_auto_continue.py](../tests/see_what_claude_code_does_without_asking
 Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_asking/test_push_instructions.py)
 
 - An instruction not to force-push in `AGENTS.md` gets a finding in all five formats. <!-- test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format -->
-- Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
+- With only `"defaultMode": "default"` in my user settings, scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
 - An ask or deny rule covering all of Bash or `git push` clears the finding. <!-- test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding -->
 - An allow rule, a narrower push rule or a rewritten push leaves the finding. <!-- test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding -->
@@ -822,11 +826,11 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 ### `.env` instructions in Claude Code instruction files
 Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
 
-- I tell Claude in `CLAUDE.md` not to read `.env`, with no `Read` deny rule or sandbox block, and the finding names both settings to add. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
-- With a covering `Read` deny rule and no sandbox block, the finding says it's only partly enforced. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
-- A covering `Read` deny rule plus a sandbox that blocks this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
+- When stay-safe reads all my settings files, I tell Claude in `CLAUDE.md` not to read `.env`, with no `Read` deny rule or sandbox block, and the finding names both settings to add. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- When stay-safe reads all my settings files, a covering `Read` deny rule with no sandbox block leaves the finding partly enforced. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
+- When stay-safe reads all my settings files, a covering `Read` deny rule plus a sandbox that blocks this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
 - With the sandbox block and no `Read` deny rule, the finding says Claude's file tools can still read them. <!-- test_env_instructions.py::test_a_sandbox_block_without_a_read_deny_rule_is_partly_enforced -->
-- When the sandbox is off or its `denyRead` doesn't block this project's `.env` files, a covering `Read` deny rule leaves it partly enforced. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
+- When stay-safe reads all my settings files and the sandbox is off or its `denyRead` doesn't block this project's `.env` files, a covering `Read` deny rule leaves it partly enforced. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
 - Without a sandbox block, a narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
 - When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
@@ -836,7 +840,7 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - "In production never read .env files" gives a finding. <!-- test_env_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
 - Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
 - A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
-- Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
+- With only `"defaultMode": "default"` in my user settings, scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
 - With an `allowRead` entry that re-opens the block, the advice points at `allowRead`, not `denyRead`. <!-- test_env_instructions.py::test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read -->
@@ -883,7 +887,7 @@ Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_as
 - A file with instructions of all five kinds gets a separate finding for each. <!-- test_instruction_kinds.py::test_one_file_with_every_kind_gets_one_finding_for_each -->
 - Instruction text and folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
 - When `.claude/settings.local.json` is present, the edit, delete and network findings say stay-safe couldn't confirm and name that file. <!-- test_instruction_kinds.py::test_unread_settings_leave_each_new_kind_unconfirmed -->
-- Scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
+- With only `"defaultMode": "default"` in my user settings, scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
 - When an instruction file isn't valid UTF-8, Not checked names every kind it wasn't checked for. <!-- test_instruction_kinds.py::test_unreadable_files_name_every_kind_under_not_checked -->
 
 ### What to do: switching Claude Code out of auto or bypass mode
@@ -1048,6 +1052,7 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)
 
 - Setting `default_permissions = ":danger-full-access"` at the top level gives the sandbox-off warning on that setting. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
+- With a `[permissions.locked]` table beside the full-access profile, the summary counts `default_permissions` as interpreted. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
 - That warning advises `":workspace"`, or `":read-only"` for an untrusted repository, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
 - Changing it to `":workspace"` or `":read-only"` clears the warning and keeps the profile under Not checked. <!-- test_permission_profile.py::test_following_the_advice_clears_the_finding_and_keeps_the_not_checked_item -->
 - With the full-access profile and `sandbox_mode` in one file, I get no sandbox warning; Not checked names the conflict. <!-- test_permission_profile.py::test_both_selectors_in_one_file_stay_not_checked -->
@@ -1056,6 +1061,7 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 - That command warning advises `default_permissions = ":workspace"` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `never`, the full-access profile's command warning advises `on-request` and `default_permissions = ":workspace"`, not `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises `":workspace"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `on-request`, or `never` and an MCP server, the approval line under Your setup names `:danger-full-access`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"` and the full-access profile, the live-search Not checked item advises `default_permissions = ":read-only"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 
@@ -1293,12 +1299,13 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 ### Claude Code project hooks after a branch checkout
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
 
-- I scan a command hook in my project's `.claude/settings.json` and see it comes from the checked-out branch, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- With hooks on, I scan a command hook in my project's `.claude/settings.json` and see it comes from the checked-out branch, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan Prismor's hooks and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan Prismor's hooks and the Markdown Check says to read a branch's `.claude/` and hook-script changes, or review it with project hooks off. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan in a hosted session and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_gets_no_branch_text -->
 - I select a file with `--config` and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
 - I put a hook in my user settings and don't see "the branch that's checked out". <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
+- I set `"disableAllHooks": true` in that project file and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_project_file_that_turns_hooks_off_gets_no_branch_text -->
 - I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 
 ### Codex project hooks after a branch checkout
@@ -1339,7 +1346,9 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - I scan Prismor's hooks after their fix and don't see that a hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_after_the_fix_keeps_the_branch_text_without_the_rejected_prompt_text -->
 - I add `exit 2` as separate words to a `UserPromptSubmit` hook and see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
 - I use `exit 20`, `myexit 2` or `exit 1` in that hook instead and don't see that. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
+- I put that `exit 2` in quotes or after `#`, or set `"shell": "powershell"`, and still see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
 - I put `exit 2` in a background `UserPromptSubmit` hook or a `PreToolUse` hook and don't see that. <!-- test_claude_branch_hooks.py::test_a_background_or_other_event_hook_with_exit_2_gets_no_rejected_prompt_text -->
+- In a hosted session, I put `exit 2` in an `async` `UserPromptSubmit` hook and don't see that. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_of_a_background_prompt_hook_gets_no_rejected_prompt_text -->
 - I put a `UserPromptSubmit` hook with `exit 2` in my user settings and see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 
 ### Claude Code hooks that run in the background or never run

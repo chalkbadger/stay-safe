@@ -14,7 +14,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
+from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
 from .incidents import Catalog
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
@@ -486,7 +486,7 @@ def finding_context(report, files):
              if entry["name"] == "approval_policy" and entry["observations"] == ["never"]}
     full = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
             if entry["name"] == "approval_policy" and len(entry["observations"]) == 2
-            and entry["observations"][1].startswith("with danger-full-access")}
+            and entry["observations"][1].startswith(("with danger-full-access", f"with {FULL_ACCESS_PROFILE},"))}
     full_profiles = full_access_profiles(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
@@ -553,7 +553,6 @@ BRANCH = ("The hooks in this file, and any project script they run, come from th
           "you again.")
 BRANCH_CHECK = ("Before you check out a branch or pull request you didn't write in an agent session, read its changes "
                 "to `.codex/` and to the scripts these hooks run.")
-BRANCH_INCIDENT = "I69"
 HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
                    'if it also sets `onFailure` to `"block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
@@ -1355,6 +1354,10 @@ SETUP_WORDS = {
         "but with `danger-full-access` ordinary commands can run without asking",
     "with danger-full-access, MCP and app tool calls can run without asking":
         "and with `danger-full-access` MCP server and app tools can run without asking",
+    f"with {FULL_ACCESS_PROFILE}, ordinary commands can run without asking":
+        f"but with `{FULL_ACCESS_PROFILE}` ordinary commands can run without asking",
+    f"with {FULL_ACCESS_PROFILE}, MCP and app tool calls can run without asking":
+        f"and with `{FULL_ACCESS_PROFILE}` MCP server and app tools can run without asking",
     "read-only": "`read-only` (commands can't write files)",
     "workspace-write": "`workspace-write` (commands can write in your workspace)",
     "danger-full-access": "`danger-full-access` (no sandbox)",

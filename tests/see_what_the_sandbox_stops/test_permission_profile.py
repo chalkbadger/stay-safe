@@ -38,6 +38,8 @@ class FullAccessProfileTests(ConfigCase):
                 self.assertEqual(report["top_level_settings"]["config-1"],
                                  {"interpreted": 2, "not_checked": unchecked, "not_recognized": 0})
                 markdown = render(report, "markdown")
+                self.assertIn(f"`config-1` has {2 + unchecked} top-level settings: stay-safe interpreted 2, lists "
+                              f"{unchecked} under Not checked and doesn't recognize 0.", markdown)
                 item = self.finding(markdown, "unrestricted_filesystem")
                 self.assertTrue(item.startswith(SANDBOX_OFF), item)
                 self.assertIn("setting `config-1:default_permissions` = `:danger-full-access`", item)
