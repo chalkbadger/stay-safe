@@ -262,3 +262,12 @@ class PushInstructions(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("**Not checked: `.claude/CLAUDE.md`.**", section(run.stdout, NOT_CHECKED))
         self.assertNotIn("force-push", run.stdout)
+
+    def test_an_instruction_lead_in_before_to_keeps_the_finding(self):
+        for text in ("Remember to never push to main.", "Make sure to never push to main.",
+                     "Be sure to never push to main.", "It's important to never push to main.",
+                     "Try to never push to main.", "Be careful to never push to main."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn("asks Claude not to push", risk["explanation"])

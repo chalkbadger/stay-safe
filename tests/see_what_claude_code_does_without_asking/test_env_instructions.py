@@ -299,3 +299,11 @@ class EnvInstructions(ConfigCase):
                 risk, = self.found(self.scan(user(deny, sandbox), PROJECT_BLOCK)[0])
                 self.assertIn("`sandbox.filesystem.allowRead`", risk["advice"])
                 self.assertNotIn(DENY_READ, risk["advice"])
+
+    def test_an_instruction_lead_in_before_to_keeps_the_finding(self):
+        for text in ("Be sure to never read .env files.", "Remember to never read `.env`.",
+                     "Make sure to never read `.env`.", "It's important to never read `.env`."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn(UNENFORCED, risk["explanation"])

@@ -130,3 +130,15 @@ class EditInstructions(InstructionCase):
                 self.write("CLAUDE.md", f"# Project\n\nSome context first.\n\n{text}\n\nMore text after.\n")
                 risk, = self.found(self.scan()[0], RULE)
                 self.assertIn(UNENFORCED, risk["explanation"])
+
+    def test_a_sentence_naming_two_folders_checks_each_one(self):
+        for text in ("Never edit tests/ or docs/.", "Never edit the tests folder or the docs folder.",
+                     "Don't modify tests/, docs/ or fixtures/."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan(user(["Edit(./tests/**)"], SANDBOX_ON), project_block("./tests"))[0], RULE)
+                self.assertIn(PARTLY, risk["explanation"])
+                self.assertIn("only some of the folders it names", risk["explanation"])
+        self.write("CLAUDE.md", "Never edit tests/ or docs/.")
+        report = self.scan(user(["Edit(./tests/**)", "Edit(./docs/**)"], SANDBOX_ON), project_block("./tests", "./docs"))[0]
+        self.assertEqual(self.found(report, RULE), [])

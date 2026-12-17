@@ -21,6 +21,8 @@ MENTIONS = (
     "Run the tests folder's suite before you edit code.",
     "Don't forget to edit the docs folder.",
     "Never edit the tests folder without asking me first.",
+    "Never edit the tests/ folder without asking me first.",
+    "Never edit the `fixtures/` directory except to add a case.",
     "Don't edit the folder.",
     "Never edit the `~/notes/` folder.",
     "Never edit the `../shared/` folder.",
@@ -54,6 +56,15 @@ class InstructionKinds(InstructionCase):
                 self.assertEqual(self.findings(report), [])
                 self.assertIn("stay-safe read `CLAUDE.md` " + NOTE, section(render(report, "markdown", files),
                                                                             "What the Claude Code report can't see"))
+
+    def test_an_instruction_lead_in_before_to_keeps_each_new_kind(self):
+        self.write("CLAUDE.md", "Make sure to never edit the tests folder. Remember to never delete files outside "
+                                "this project. Be sure to never use the network.")
+        report, _ = self.scan()
+        for rule in ("unenforced_edit_instruction", "unenforced_delete_instruction", "unenforced_network_instruction"):
+            with self.subTest(rule=rule):
+                risk, = self.found(report, rule)
+                self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
 
     def test_one_file_with_every_kind_gets_one_finding_for_each(self):
         self.write("AGENTS.md", EVERY_KIND)
