@@ -314,6 +314,29 @@ class ClaudeHookEffectTests(ConfigCase):
                 self.assertIn("[I52](", hows[0])
                 self.assertNotIn("seed-command", markdown)
 
+    # Why: #873
+    def test_an_async_rewake_stop_hook_shows_the_wake_in_the_setting_and_setup(self):
+        hook = {**self.hook("command"), "asyncRewake": True}
+        summary = "Stop: matcher group 1, hook 1; runs in the background; can't approve or block; may wake Claude"
+        for name, event, fields, disabled in (
+                ("rewake", "Stop", hook, False), ("off", "Stop", hook, True),
+                ("async", "Stop", {**self.hook("command"), "async": True}, False),
+                ("invalid", "Stop", {**hook, "timeout": "seed"}, False),
+                ("never", "Stop", {**hook, "if": "Bash(*)"}, False),
+                ("subagent", "SubagentStop", hook, False), ("idle", "TeammateIdle", hook, False)):
+            with self.subTest(name):
+                root = self.root / name
+                root.mkdir()
+                settings = {**BASE, "hooks": {event: [{"hooks": [fields]}]}, "disableAllHooks": disabled}
+                home = agent_home(root, claude=json.dumps(settings))
+                markdown = run_home(home, "--agent", "claude").stdout
+                if name == "rewake":
+                    self.assertIn("setting `settings-1:hooks` = `command withheld; " + summary, markdown)
+                    self.assertIn("- `hooks`: command withheld, " + summary, markdown)
+                else:
+                    self.assertIn(f"{event}: matcher group 1, hook 1", markdown)
+                    self.assertNotIn("wake Claude", markdown)
+
     def test_an_async_rewake_stop_hook_beside_another_gets_an_entry_saying_it_can_wake_claude(self):
         markdown = self.markdown("rewake-entry", {"Stop": [{"hooks": [
             {**self.hook("command"), "asyncRewake": True}, self.hook("command")]}]})

@@ -67,6 +67,7 @@ HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptS
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
 HOOKS_FILE = {"description", "hooks"}
+HOOKS_NOT_OBJECT = "Write hooks as a JSON object in hooks.json, then run stay-safe again."
 JSON_ACTION = "Fix the JSON syntax locally, then run stay-safe again."
 HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
@@ -742,11 +743,15 @@ class Reader:
             for value in self.table(profiles, "profiles").values():
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
-    def hooks(self, data, events):
+    def hooks(self, data, *, json_file=False):
         self.settings = ("hooks",)
         if "hooks" in data:
-            hooks = self.table(data["hooks"], "hooks")
-            self.unknown(hooks, events, "hooks")
+            if json_file and not isinstance(data["hooks"], dict):
+                self.gap(HOOKS_NOT_OBJECT)
+                hooks = {}
+            else:
+                hooks = self.table(data["hooks"], "hooks")
+            self.unknown(hooks, HOOKS if json_file else HOOKS | {"state"}, "hooks")
             for name in HOOKS & hooks.keys():
                 if not isinstance(hooks[name], list):
                     self.gap("hooks contains an invalid event configuration.")
@@ -775,7 +780,7 @@ class Reader:
             self.gap("Hook execution policy is outside reader coverage.")
 
     def read_hooks_file(self, data):
-        self.hooks(data, HOOKS)
+        self.hooks(data, json_file=True)
         self.settings = ()
         self.unknown(data, HOOKS_FILE, "hooks.json")
         self.entries.sort(key=lambda e: e["name"])
@@ -829,7 +834,7 @@ class Reader:
                 self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
-        self.hooks(data, HOOKS | {"state"})
+        self.hooks(data)
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")

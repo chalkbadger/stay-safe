@@ -443,6 +443,19 @@ class ParentMcpServerTests(ConfigCase):
             self.assertNotIn(str(self.root), output)
             self.assertNotIn("seed", output)
 
+    # Why: #900
+    def test_a_parent_server_finding_names_its_exact_package_in_markdown_and_json(self):
+        folder = self.work()
+        self.write(folder.parent, {"near": {"command": "npx", "args": ["-y", "@scope/server@1.2.0"]}})
+        title = "The `near` MCP server in `../.mcp.json` starts `npx` on your computer."
+        package = "Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`."
+        risk, = json.loads(self.scan(folder, "--format", "json").stdout)["risks"]
+        self.assertEqual(risk["entry"], "mcp-1:mcpServers.near")
+        with self.subTest("JSON"):
+            self.assertIn(f"{title} {package}", risk["explanation"])
+        with self.subTest("Markdown"):
+            self.assertIn(f"**{title}** {package}", self.scan(folder).stdout)
+
     def test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers(self):
         folder = self.work("a")
         self.write(folder, {"here": STDIO})
