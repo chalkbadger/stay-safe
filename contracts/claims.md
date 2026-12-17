@@ -1525,7 +1525,7 @@ Tests: [test_sarif.py](../tests/export_private_sarif/test_sarif.py)
 - A complete inspection with no findings exports SARIF with no results or warnings. <!-- test_sarif.py::test_complete_and_gaps_only_reports_distinguish_an_empty_result_from_incomplete_inspection -->
 - Saved-rule findings keep their rule ID, explanation and logical entry ID. <!-- test_sarif.py::test_each_risk_keeps_its_rule_explanation_and_logical_entry_and_each_gap_is_a_warning -->
 - In a Codex and Claude Code export, each agent's run holds only its own findings. <!-- test_sarif.py::test_two_agents_keep_their_own_results_and_notifications -->
-- I export a Codex and Claude Code scan to SARIF, and each result lists its JSON finding's incident IDs. <!-- test_sarif.py::test_each_result_lists_the_incident_ids_its_json_finding_cites -->
+- I export Codex and Claude Code scans to SARIF, and each result lists its JSON finding's incident IDs. <!-- test_sarif.py::test_each_result_lists_the_incident_ids_its_json_finding_cites -->
 - Private paths, commands, addresses and header values stay out of the export. <!-- test_sarif.py::test_private_inputs_stay_withheld_throughout_the_document -->
 - Combining `--save` with `--format sarif` is rejected before any HTML page is written. <!-- test_sarif.py::test_save_rejects_sarif_before_writing_any_report -->
 
