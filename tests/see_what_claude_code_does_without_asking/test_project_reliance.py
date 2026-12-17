@@ -563,3 +563,26 @@ finally:
         report, markdown = self.scan(*self.project(project=project, servers=None))
         self.assertIn("stay-safe can't tell whether Claude Code runs it", markdown)
         self.assert_absent(report, markdown)
+
+    # Why: #905
+    def test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook(self):
+        uncertain = {"type": "agent", "prompt": "guard-probe", "timeout": 0}
+        working = {"type": "command", "command": "guard.sh"}
+        home, folder = self.project(project={}, servers=None)
+        for rule in ("ask", "deny"):
+            for handlers in ([uncertain], [uncertain, working]):
+                with self.subTest(rule=rule, handlers=handlers):
+                    project = {"permissions": {rule: ["Bash(touch *)"]},
+                               "hooks": {"PreToolUse": [{"hooks": handlers}]}}
+                    (folder / ".claude/settings.json").write_text(json.dumps(project), encoding="utf-8")
+                    report, markdown = self.scan(home, folder)
+                    risk = self.bypass(report)
+                    self.assertIn("stay-safe can't tell whether Claude Code runs it", markdown)
+                    self.assertIn("project_reliance", risk)
+                    self.assertTrue(set(INCIDENTS) <= set(risk["incidents"]))
+                    for text in (risk["project_reliance"], self.finding_block(markdown)):
+                        self.assertIn(f"This project relies on the {rule} rules", text)
+                        self.assertIn("stay-safe didn't check what they cover", text)
+                        self.assertNotIn("only rules left", text)
+                        self.assertNotIn(NOTHING, text)
+                        self.assertEqual("and `PreToolUse` hooks" in text, working in handlers)

@@ -204,6 +204,32 @@ class WormHookTests(ConfigCase):
                 self.assertNotIn("can run them", text)
                 self.assertIn("I69", text)
 
+    # Why: #905
+    def test_each_selected_startup_gap_respects_its_own_hook_switch(self):
+        for command, incident in ((I69_COMMAND, "I69"), (I19_COMMAND, "I19")):
+            home, folder = self.project(startup(command, disableAllHooks=True), name=incident)
+            (folder / "on.json").write_text(json.dumps(startup(command, disableAllHooks=False)), encoding="utf-8")
+            for off, on in ((1, 2), (2, 1)):
+                with self.subTest(command=command, off=off):
+                    files = [".claude/settings.json", "on.json"]
+                    if off == 2:
+                        files.reverse()
+                    args = ["--config", files[0], "--config", files[1]]
+                    report, record = self.report(home, folder, *args)
+                    shown, audit = self.scan(home, folder, *args)
+                    self.assertEqual(record["forbidden"] + audit["forbidden"], [])
+                    self.assertEqual(record["status"], 2)
+                    hooks = {e["source"]: e["observations"] for e in report["catalog"] if e["kind"] == "hook"}
+                    self.assertIn("turned off by disableAllHooks in this file", hooks[f"settings-{off}"])
+                    self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "configured_program"],
+                                     [f"settings-{on}:hooks"])
+                    for index, action in ((off, "is configured with"), (on, "runs")):
+                        gap, = [g for g in report["inspection_gaps"] if g.startswith(f"settings-{index}: ")
+                                and f"({incident})" in g]
+                        self.assertIn("which project this file belongs to", gap)
+                        self.assertIn(f"{SUBJECT} {action} `{command}`", gap)
+                        self.assertIn(gap.partition(": ")[2], shown.stdout)
+
     # Why: #497
     def test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json(self):
         home, folder = self.project(startup(I19_COMMAND), LOADER)
