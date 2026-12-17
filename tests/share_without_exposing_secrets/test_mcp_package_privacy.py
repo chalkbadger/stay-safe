@@ -1,9 +1,11 @@
 import json
 
 from tests.support import REPORT, copy_checkout, run_checkout
-from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST, McpPackageCase
+from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import (ARCHIVE_SERVERS, DIGEST, TOKEN_SERVERS,
+                                                                          McpPackageCase)
 
 SERVERS = {
+    **ARCHIVE_SERVERS, **TOKEN_SERVERS,
     "files": {"command": "npx", "args": ["-y", "@scope/server@1.2.0", "--token", "seed-argument", "/seed/path"],
               "env": {"SEED_NAME": "seed-env-value"}},
     "fetch": {"command": "uvx", "args": ["mcp-server-fetch==2025.1.17", "--user-agent=seed-agent"],
