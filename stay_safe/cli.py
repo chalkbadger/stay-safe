@@ -214,9 +214,23 @@ def claude_home():
 def account_file():
     override = os.environ.get("CLAUDE_CONFIG_DIR")
     if override:
-        return Path(override) / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json"
+        return Path(override) / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json", project_key()
     account = user_home()
-    return (account / ".claude.json", "~/.claude.json") if account is not None else None
+    return (account / ".claude.json", "~/.claude.json", project_key()) if account is not None else None
+
+
+def project_key():
+    try:
+        start = Path(".").resolve(strict=True)
+        for folder in (start, *start.parents):
+            try:
+                (folder / ".git").lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            return str(folder)
+        return str(start)
+    except (OSError, RuntimeError):
+        return None
 
 
 def repository_local_gap(local_gaps):
