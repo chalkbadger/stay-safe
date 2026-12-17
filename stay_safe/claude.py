@@ -660,7 +660,8 @@ def covered_commands(specifier):
         words = command.split()
         return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
     return {command for command in CHECKED_COMMANDS
-            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))}
+            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
+            or specifier.endswith("*") and command.startswith(specifier[:-1])}
 
 
 MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."
