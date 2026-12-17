@@ -11,7 +11,9 @@ from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
-PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
+PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
+BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
+SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
@@ -808,10 +810,18 @@ class SettingsReader(Reader):
         self.peer_messages(data)
         self.auto_continue(data)
         env_read = self.environment(data)
+        skip_read = self.scope == "user" and "skipDangerousModePermissionPrompt" in data
+        if skip_read:
+            value = data["skipDangerousModePermissionPrompt"]
+            if boolean(value):
+                self.add(["skipDangerousModePermissionPrompt"], "setting", [str(value).lower()], {})
+            else:
+                self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
                   - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set())
-                  - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set()))
+                  - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
+                  - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -915,6 +925,11 @@ class SettingsReader(Reader):
                      {"commands_without_prompts": mode == "bypassPermissions" and not self.cloud})
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
+        if "disableBypassPermissionsMode" in table:
+            if table["disableBypassPermissionsMode"] == "disable":
+                self.add(["permissions", "disableBypassPermissionsMode"], "setting", ["disable"], {})
+            else:
+                self.gap(BYPASS_DISABLE_INVALID)
         self.competing_kinds = []
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
@@ -1703,6 +1718,7 @@ def resolve(entries, discovered, local=False):
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         active = not disabled and any(runs(record) for record in facts["handlers"])
+        facts["turned_off"] = disabled
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
         if facts.get("worm_hooks"):
