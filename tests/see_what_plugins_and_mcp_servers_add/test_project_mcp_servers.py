@@ -13,6 +13,8 @@ HTTP = {"type": "http", "url": "https://seed-host.example/seed-path",
 ASKS = "An interactive session asks you before starting it."
 BYPASS_EXCEPTION = ("An interactive session asks you before starting it, except in bypass mode with "
                     "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
+BYPASS_OBSERVATION = ("an interactive session asks first, except in bypass mode with "
+                      "skipDangerousModePermissionPrompt on")
 WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
                   "approved or not.")
 UNREAD = ("`.claude/settings.local.json`, managed settings and command-line flags, which can also approve or reject "
@@ -106,6 +108,26 @@ class ProjectMcpServerTests(ConfigCase):
                 markdown = self.scan(home, folder, "--format", "markdown").stdout
                 self.assertIn(expected, markdown)
                 self.assertNotIn(absent, markdown)
+
+    def test_user_bypass_with_the_skip_setting_qualifies_the_setup_and_rule_lines(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        allow = {"permissions": {"allow": ["Bash(ls *)"]}}
+        for skip, observation in ((True, BYPASS_OBSERVATION), (False, "an interactive session asks first")):
+            with self.subTest(skip=skip):
+                home, folder = self.project({"files": STDIO}, user={**bypass, "skipDangerousModePermissionPrompt": skip},
+                                            project=allow, name=f"lines-{skip}")
+                _, report = self.report(home, folder)
+                self.assertEqual(self.server(report, "files")["observations"][2:], [observation])
+                risk, = [risk for risk in report["risks"] if risk["entry"] == "mcp-1:mcpServers.files"]
+                self.assertEqual(risk["configured_evidence"][2:], [observation])
+                markdown = self.scan(home, folder, "--format", "markdown").stdout
+                self.assertIn("- MCP server `files`: stdio, starts `npx`, " + observation + "\n", markdown)
+                self.assertIn(f"= `transport: stdio; program: npx; {observation}`", markdown)
+                if skip:
+                    self.assertEqual(markdown.count("an interactive session asks first"),
+                                     markdown.count(BYPASS_OBSERVATION))
+                else:
+                    self.assertNotIn(BYPASS_OBSERVATION, markdown)
 
     def test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings(self):
         cases = (("project", {}, {"enableAllProjectMcpServers": True}, PROJECT_APPROVAL),
