@@ -1869,7 +1869,7 @@ RUNNERS = {"npx": ("npm", None, {"-y", "--yes", "-q", "--quiet"}, set()),
                        "-p", "--publish", "-w", "--workdir", "-u", "--user", "--platform", "--pull", "-l", "--label",
                        "--entrypoint", "--add-host", "--cap-add", "--cap-drop", "--security-opt", "-m", "--memory",
                        "--cpus"})}
-TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-")
+TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-", "akia", "asia")
 NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*\Z")
 NPM_EXACT = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z")
 NPM_PART = r"v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"

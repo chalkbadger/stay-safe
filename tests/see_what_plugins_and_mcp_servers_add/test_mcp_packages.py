@@ -147,14 +147,19 @@ class McpPackageTests(McpPackageCase):
                    "python": {"command": "uvx", "args": ["sk-seedsecret==1.0"]},
                    "two-part-host": {"command": "docker", "args": ["run", "-i", "--rm", "ghcr.io/seed-image:1.0"]},
                    "token-version": {"command": "npx", "args": ["-y", "mcp-tool@ghp_seedtoken0123456789"]},
-                   "python-token-version": {"command": "uvx", "args": ["mcp-tool@ghp_seedtoken0123456789"]}}
+                   "python-token-version": {"command": "uvx", "args": ["mcp-tool@ghp_seedtoken0123456789"]},
+                   "python-odd-version": {"command": "uvx", "args": ["mcp-tool@1.0`seed"]},
+                   "key-version": {"command": "npx", "args": ["mcp-tool@AKIASEED0123456789"]},
+                   "key-name": {"command": "uvx", "args": ["AKIASEED0123456789"]}}
         home, folder = self.project(servers)
         report = self.report(home, folder)
         expected = {"host": withheld("docker", "range or tag"), "token": withheld("npm", "exact"),
                     "upper": withheld("npm", "none"), "python": withheld("pypi", "exact"),
                     "two-part-host": withheld("docker", "range or tag"),
                     "token-version": withheld("npm", "range or tag"),
-                    "python-token-version": withheld("pypi", "range or tag")}
+                    "python-token-version": withheld("pypi", "range or tag"),
+                    "python-odd-version": withheld("pypi", "range or tag"),
+                    "key-version": withheld("npm", "range or tag"), "key-name": withheld("pypi", "none")}
         markdown = self.scan(home, folder).stdout
         words = {"docker": "Docker", "npm": "npm", "pypi": "PyPI"}
         for name, tool_entry in expected.items():
