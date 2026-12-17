@@ -348,3 +348,41 @@ class McpAllowRules(ConfigCase):
                 programs = [risk["entry"] for risk in report["risks"] if risk["rule"] == "configured_program"]
                 self.assertEqual("user-mcp:mcpServers.my.server" in programs, "my.server" not in disabled)
                 self.assertEqual("plugin-1-mcp:mcpServers.db" in programs, "plugin:convex:db" not in disabled)
+
+    # Why: #905
+    def test_disabling_a_server_keeps_the_ask_rules_hook_exception_in_setup(self):
+        self.require_no_system_folder()
+        user = {"permissions": {"defaultMode": "default", "allow": ["mcp__jobs__create"], "ask": ["mcp__jobs"]}}
+        for case, matcher in (("matching", "*"), ("unrelated", "Bash"), ("unread", None)):
+            root = self.root / case
+            root.mkdir()
+            home = agent_home(root, claude=json.dumps(user))
+            folder = root / "project"
+            settings = folder / ".claude"
+            settings.mkdir(parents=True)
+            if matcher is None:
+                (settings / "settings.local.json").write_text("{}", encoding="utf-8")
+            else:
+                group = {"matcher": matcher, "hooks": [{"type": "command", "command": "private-marker"}]}
+                data = {"hooks": {"PermissionRequest": [group]}}
+                (settings / "settings.json").write_text(json.dumps(data), encoding="utf-8")
+            note = "ask rule 1 (`mcp__jobs`) asks first"
+            if matcher != "Bash":
+                note += " unless a PermissionRequest hook grants it"
+            for disabled in ([], ["jobs"]):
+                account = {"mcpServers": {"jobs": {"command": "npx"}},
+                           "projects": {str(folder.resolve()): {"disabledMcpServers": disabled}}}
+                (home / ".claude.json").write_text(json.dumps(account), encoding="utf-8")
+                for kind in ("json", "markdown"):
+                    with self.subTest(case=case, disabled=disabled, kind=kind):
+                        run = run_home(home, "--agent", "claude", "--format", kind, cwd=folder)
+                        self.assertNotIn("private-marker", run.stdout)
+                        if kind == "json":
+                            report = json.loads(run.stdout)
+                            self.assertEqual(RULE in [r["rule"] for r in report["risks"]], not disabled)
+                            rule, = [e for e in report["catalog"] if e["kind"] == "allow rule"]
+                            self.assertEqual(rule["observations"], ["server: jobs", "tool: create", note])
+                        else:
+                            self.assertEqual(RULE in run.stdout, not disabled)
+                            setup = section(run.stdout, "Claude Code setup")
+                            self.assertIn(f"- Allow rule 1: MCP server `jobs`, tool `create`, {note}", setup.splitlines())
