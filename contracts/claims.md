@@ -517,31 +517,6 @@ Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands
 - With the scrub on, the finding leaves out `ANTHROPIC_API_KEY`, which Claude Code's docs list as removed, and I see no finding when it is the only match; `OPENAI_API_KEY` and `DATABASE_URL` stay, removed only when the scrub recognizes them. `test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_left_out`
 - When I move the key out of `env` and scan again, the warning is gone. `test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning`
 
-### See which credential locations the Claude Code sandbox blocks
-
-- When my `denyRead` covers `~/.ssh` alone, I see that it blocks `~/.ssh` but not `~/.aws` or `.env` files in my home folder, what to add, and none of my configured paths in Markdown. `test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths`
-- When I deny `~/`, or `~/.ssh`, `~/.aws` and `~/**/.env` in any trailing form, I see all three blocked. `test_claude_sandbox_read_blocks.py::test_home_or_each_location_counts_as_covering_all_three`
-- When a counted entry ends in `/`, I see that it blocks reads only from Claude Code v2.1.224 and which locations stay readable before that; without the slash I see no version note. `test_claude_sandbox_read_blocks.py::test_entries_ending_in_a_slash_name_the_version_that_honors_them`
-- When my user and project files each deny one location, I see both counted. `test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files`
-- When I deny nothing, or only absolute paths, `/**/.env` or `~/.aws/credentials`, I see that none of the three is blocked and what to add. `test_claude_sandbox_read_blocks.py::test_no_deny_entries_report_none_and_say_what_to_add`
-- When an `allowRead` entry lies inside a blocked location, or my user settings deny `**/.env`, which means `~/.claude`, I don't see that location counted, and I see which one `allowRead` can re-open. `test_claude_sandbox_read_blocks.py::test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted`
-- When `allowRead` has an entry stay-safe can't place, such as the docs' `.` beside `~/`, I see that stay-safe couldn't confirm the block and what kind of entry it is, not that `denyRead` doesn't block it. `test_claude_sandbox_read_blocks.py::test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed`
-- When I deny a bare `~`, I don't see it counted; I see that stay-safe couldn't confirm the block and that `~/` means my home folder. `test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder`
-- When `allowRead` is my whole home folder, the root or a folder outside these locations, I still see them blocked. `test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block`
-- When my user settings set `sandbox.filesystem.disabled`, I see no location blocked. `test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered`
-- When only my project settings set `sandbox.filesystem.disabled`, I see the blocks still counted and that it has no effect there. `test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect`
-- When `permissions.blockReadsOutsideWorkingDirectories` is set, I see that stay-safe didn't count it and why, and the result is the same as without it. `test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so`
-- When a location isn't blocked and I have `Read` deny rules or `sandbox.credentials`, I see that stay-safe didn't check whether they block it. `test_claude_sandbox_read_blocks.py::test_read_deny_rules_and_credentials_are_named_as_unchecked`
-- When the sandbox is off or a settings file wasn't inspected, I see no such line. `test_claude_sandbox_read_blocks.py::test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read`
-- When I select several files, each file with the sandbox on gets its own line. `test_claude_sandbox_read_blocks.py::test_selected_files_each_get_their_own_line`
-- When my project's `.claude/settings.json` denies `**/.env` or `./**/.env`, any of my settings files denies `/`, or one denies `~/**/.env` or `~/` and the project lies in my home folder, I see `.env` files in this project counted as blocked, what to add for the rest, and none of my paths. `test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files`
-- When an `allowRead` entry could reach into the project (a project-relative path, a path inside the project or a wildcard that could match it), I don't see `.env` files in this project counted, and I see that `allowRead` can re-open them; for an absolute path stay-safe can't place, I see that it couldn't confirm the block. `test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted`
-- When `allowRead` is wider than the project or lies outside it, I still see `.env` files in this project blocked. `test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block`
-- When an `allowRead` entry wider than a `**/.env`, `./**/.env` or `~/**/.env` deny covers this project's or my home folder's `.env` files, I see them blocked and that on macOS before Claude Code v2.1.236 sandboxed commands can still read them. `test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version`
-- When stay-safe can't determine my home folder, I don't see `~/` entries counted for this project, and I see that a `~/` `allowRead` entry can re-open its `.env` files. `test_claude_sandbox_project_env.py::test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project`
-- When only my user settings deny `**/.env`, which means `~/.claude`, or `~/**/.env` is denied but the project lies outside my home folder, I don't see this project's `.env` files counted, and I see that I can add `**/.env` to the project's `.claude/settings.json` to block them. `test_claude_sandbox_project_env.py::test_a_user_settings_env_pattern_does_not_count_for_the_project`
-- When no project settings file was inspected, or I select files with `--config`, the line names only the home-folder locations. `test_claude_sandbox_project_env.py::test_without_project_settings_the_line_names_only_the_home_folder`
-
 ### Locate a possible credential in a Claude Code Bash approval
 
 - When I replace a literal password, bearer value or token or secret assignment in a supported Bash command with a variable reference, I still see the approval and its credential warning clears. `test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible`
@@ -666,16 +641,6 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 - A list that isn't a list, or an `autoMode` key stay-safe doesn't read, appears under Not checked. `test_auto_mode_setup.py::test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked`
 - With `disableAutoMode` set, I still see its Not checked item and no push warning. `test_auto_mode_setup.py::test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning`
 
-### Check whether auto mode can open hosts outside your sandbox's allowed domains
-
-- When my file selects auto mode with the sandbox on, I see in all five output formats that the classifier can let a sandboxed command reach hosts outside my allowed domains. Every format except SARIF also names `sandbox.network.strictAllowlist` and links Claude Code's settings reference; SARIF links the rule's documentation. `test_sandbox_hosts.py::test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats`
-- When my file sets no mode and turns the sandbox on, I see the note, because auto can be the built-in mode. `test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note`
-- When my file sets `strictAllowlist: true`, selects `default` mode or turns the sandbox off, I don't see the note; `false`, `null` or any other value keeps it. `test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note`
-- When my selected file sets `strictAllowlist: true`, its setup line says it counts only when this file is my user settings or passed with `--settings`. `test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag`
-- When my file has `allowedDomains` or another `sandbox.network` field besides `strictAllowlist`, I see "Not checked: other `sandbox` settings", and the domains stay out of the report. `test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked`
-- During discovery, `strictAllowlist: true` in my project's `.claude/settings.json` doesn't remove the note, because Claude Code reads it only from user settings. `test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings`
-- When I add `strictAllowlist: true` to my user settings, the note goes away. `test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note`
-
 ### See when Claude Code continues a task after a usage limit
 
 - When my user settings file leaves out `autoContinueAtUsageLimit` and the project's `.claude/settings.json` doesn't set it, I see the setup line under my user settings file, citing I73, in Markdown and JSON. `test_auto_continue.py::test_a_user_file_that_leaves_the_key_out_shows_the_line_when_the_project_does_not_set_it`
@@ -776,6 +741,41 @@ Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 - During discovery, the warning follows the values my user and project settings leave in effect together, and names the file that turns the sandbox on. `test_sandbox_fallback.py::test_discovery_combines_user_and_project_settings`
 - My setup lists whether Claude Code stops when the sandbox can't start. `test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start`
 - I can follow the rule back to the reports that prompted it: the rule's entry and the `sandbox.failIfUnavailable` meanings row cite `anthropics/claude-code#117158` and `#117221` and incident I11. `test_sandbox_fallback.py::test_the_rule_cites_the_reports_that_prompted_it`
+
+### See which credential locations the Claude Code sandbox blocks
+
+- When my `denyRead` covers `~/.ssh` alone, I see that it blocks `~/.ssh` but not `~/.aws` or `.env` files in my home folder, what to add, and none of my configured paths in Markdown. `test_claude_sandbox_read_blocks.py::test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths`
+- When I deny `~/`, or `~/.ssh`, `~/.aws` and `~/**/.env` in any trailing form, I see all three blocked. `test_claude_sandbox_read_blocks.py::test_home_or_each_location_counts_as_covering_all_three`
+- When a counted entry ends in `/`, I see that it blocks reads only from Claude Code v2.1.224 and which locations stay readable before that; without the slash I see no version note. `test_claude_sandbox_read_blocks.py::test_entries_ending_in_a_slash_name_the_version_that_honors_them`
+- When my user and project files each deny one location, I see both counted. `test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files`
+- When I deny nothing, or only absolute paths, `/**/.env` or `~/.aws/credentials`, I see that none of the three is blocked and what to add. `test_claude_sandbox_read_blocks.py::test_no_deny_entries_report_none_and_say_what_to_add`
+- When an `allowRead` entry lies inside a blocked location, or my user settings deny `**/.env`, which means `~/.claude`, I don't see that location counted, and I see which one `allowRead` can re-open. `test_claude_sandbox_read_blocks.py::test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted`
+- When `allowRead` has an entry stay-safe can't place, such as the docs' `.` beside `~/`, I see that stay-safe couldn't confirm the block and what kind of entry it is, not that `denyRead` doesn't block it. `test_claude_sandbox_read_blocks.py::test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed`
+- When I deny a bare `~`, I don't see it counted; I see that stay-safe couldn't confirm the block and that `~/` means my home folder. `test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder`
+- When `allowRead` is my whole home folder, the root or a folder outside these locations, I still see them blocked. `test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block`
+- When my user settings set `sandbox.filesystem.disabled`, I see no location blocked. `test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered`
+- When only my project settings set `sandbox.filesystem.disabled`, I see the blocks still counted and that it has no effect there. `test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect`
+- When `permissions.blockReadsOutsideWorkingDirectories` is set, I see that stay-safe didn't count it and why, and the result is the same as without it. `test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so`
+- When a location isn't blocked and I have `Read` deny rules or `sandbox.credentials`, I see that stay-safe didn't check whether they block it. `test_claude_sandbox_read_blocks.py::test_read_deny_rules_and_credentials_are_named_as_unchecked`
+- When the sandbox is off or a settings file wasn't inspected, I see no such line. `test_claude_sandbox_read_blocks.py::test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read`
+- When I select several files, each file with the sandbox on gets its own line. `test_claude_sandbox_read_blocks.py::test_selected_files_each_get_their_own_line`
+- When my project's `.claude/settings.json` denies `**/.env` or `./**/.env`, any of my settings files denies `/`, or one denies `~/**/.env` or `~/` and the project lies in my home folder, I see `.env` files in this project counted as blocked, what to add for the rest, and none of my paths. `test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files`
+- When an `allowRead` entry could reach into the project (a project-relative path, a path inside the project or a wildcard that could match it), I don't see `.env` files in this project counted, and I see that `allowRead` can re-open them; for an absolute path stay-safe can't place, I see that it couldn't confirm the block. `test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted`
+- When `allowRead` is wider than the project or lies outside it, I still see `.env` files in this project blocked. `test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block`
+- When an `allowRead` entry wider than a `**/.env`, `./**/.env` or `~/**/.env` deny covers this project's or my home folder's `.env` files, I see them blocked and that on macOS before Claude Code v2.1.236 sandboxed commands can still read them. `test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version`
+- When stay-safe can't determine my home folder, I don't see `~/` entries counted for this project, and I see that a `~/` `allowRead` entry can re-open its `.env` files. `test_claude_sandbox_project_env.py::test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project`
+- When only my user settings deny `**/.env`, which means `~/.claude`, or `~/**/.env` is denied but the project lies outside my home folder, I don't see this project's `.env` files counted, and I see that I can add `**/.env` to the project's `.claude/settings.json` to block them. `test_claude_sandbox_project_env.py::test_a_user_settings_env_pattern_does_not_count_for_the_project`
+- When no project settings file was inspected, or I select files with `--config`, the line names only the home-folder locations. `test_claude_sandbox_project_env.py::test_without_project_settings_the_line_names_only_the_home_folder`
+
+### Check whether auto mode can open hosts outside your sandbox's allowed domains
+
+- When my file selects auto mode with the sandbox on, I see in all five output formats that the classifier can let a sandboxed command reach hosts outside my allowed domains. Every format except SARIF also names `sandbox.network.strictAllowlist` and links Claude Code's settings reference; SARIF links the rule's documentation. `test_sandbox_hosts.py::test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats`
+- When my file sets no mode and turns the sandbox on, I see the note, because auto can be the built-in mode. `test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note`
+- When my file sets `strictAllowlist: true`, selects `default` mode or turns the sandbox off, I don't see the note; `false`, `null` or any other value keeps it. `test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note`
+- When my selected file sets `strictAllowlist: true`, its setup line says it counts only when this file is my user settings or passed with `--settings`. `test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag`
+- When my file has `allowedDomains` or another `sandbox.network` field besides `strictAllowlist`, I see "Not checked: other `sandbox` settings", and the domains stay out of the report. `test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked`
+- During discovery, `strictAllowlist: true` in my project's `.claude/settings.json` doesn't remove the note, because Claude Code reads it only from user settings. `test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings`
+- When I add `strictAllowlist: true` to my user settings, the note goes away. `test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note`
 
 ### Settings listed: Codex writable folders
 
