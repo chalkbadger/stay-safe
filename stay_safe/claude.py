@@ -1900,7 +1900,6 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
                                          "mcp_program": word, **plugin}})
 
 
-# IPv4 shorthand such as 127.1 or 0x7f000001, read the way inet_aton reads it, with no name lookup.
 def short_ipv4(host):
     parts = host.split(".")
     if not 1 <= len(parts) <= 4:
