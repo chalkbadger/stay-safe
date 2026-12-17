@@ -1,7 +1,7 @@
 import json
 
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, section
+from tests.support import AUTO_REVIEW_DOCS as DOCS, REVIEWER_UNSET, ConfigCase, section
 
 SOURCES = (
     "Expected results come from OpenAI's Auto-review page, "
@@ -19,12 +19,9 @@ SOURCES = (
     "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/config/mod.rs#L2400-L2409 "
     "(a deserialization error stops Codex from loading the configuration)."
 )
-DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
 BASE = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\nshell_environment_policy = { inherit = "none" }\n'
 AI_ANSWERS = "an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval"
 NO_REQUESTS = "with approval_policy never, Codex sends no approval requests"
-DESKTOP_DEFAULT = ("the Codex desktop app picks an AI reviewer by default for accounts with no approval setting or "
-                   f"policy; approvals_reviewer = \"user\" keeps the decision with you ({DOCS})")
 MARKDOWN_DESKTOP_DEFAULT = (
     "- Approval reviewer: not set (the Codex desktop app picks an AI reviewer by default for accounts with no "
     f"approval setting or policy; `approvals_reviewer = \"user\"` keeps the decision with you, see "
@@ -77,7 +74,7 @@ class ApprovalsReviewerTests(ConfigCase):
 
     def test_without_the_setting_the_report_explains_the_desktop_default(self):
         report = self.report(BASE)
-        self.assertEqual(self.reviewer(report), ["not set", DESKTOP_DEFAULT])
+        self.assertEqual(self.reviewer(report), REVIEWER_UNSET)
         self.assertEqual(self.setup_lines(report), [MARKDOWN_DESKTOP_DEFAULT])
 
     def test_with_approval_never_the_report_does_not_say_the_reviewer_answers(self):

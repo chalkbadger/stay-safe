@@ -1,11 +1,11 @@
 import unittest
 
 from stay_safe.report import inspect
-from tests.support import CHATGPT_APPS, ConfigCase
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET, ConfigCase
 
 TOP = {"approval_policy": '"on-request"', "sandbox_mode": '"read-only"'}
 ANCHOR = '[mcp_servers.anchor]\ncommand="synthetic-command"\n'
-BASELINE = {"approval_policy": ["on-request"], "sandbox_mode": ["read-only"],
+BASELINE = {"approval_policy": ["on-request"], "approvals_reviewer": REVIEWER_UNSET, "sandbox_mode": ["read-only"],
             "mcp_servers.anchor": ["configured enabled", "stdio; command withheld", "tool approval: auto (default)"],
             "shell_environment_policy": ["inherit: all (default)", "ignore_default_excludes: true (default)"],
             "features.apps": CHATGPT_APPS}
