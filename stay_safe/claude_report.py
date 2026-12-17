@@ -1965,7 +1965,7 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present):
         if source in project and (f"{source}:permissions.defaultMode" in entries or MODE_INVALID in mine):
             return None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
-    pretool = any(entry["kind"] == "hook" and entry["source"] in scopes
+    pretool = any(entry["kind"] == "hook" and entry["source"] in scopes and not entry["facts"].get("turned_off")
                   and any(record["event"] == "PreToolUse" for record in entry["facts"]["handlers"])
                   for entry in entries.values())
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),

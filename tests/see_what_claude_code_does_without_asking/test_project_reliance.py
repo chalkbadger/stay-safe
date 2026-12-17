@@ -118,6 +118,18 @@ class ProjectReliesOnPrompts(ConfigCase):
         self.assertIn(RELIES_ON_RULES.format("deny rules, ask rules and `PreToolUse` hooks"),
                       self.bypass(report)["project_reliance"])
 
+    def test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named(self):
+        for where in ("user", "project"):
+            with self.subTest(where=where):
+                self.setUp()
+                user = {**BYPASS, "disableAllHooks": True} if where == "user" else BYPASS
+                project = {**ALLOW, **HOOK, **({"disableAllHooks": True} if where == "project" else {})}
+                report, markdown = self.scan(*self.project(user=user, project=project))
+                statement = " ".join([RELIES, NOTHING, ALLOW_ROW, SERVER_ROW, ADVICE])
+                self.assertEqual(self.bypass(report)["project_reliance"], statement)
+                self.assertIn(statement, self.finding_block(markdown))
+                self.assertIn("disableAllHooks", markdown)
+
     def test_with_user_mode_default_the_statement_is_absent(self):
         user = {**BYPASS, "permissions": {"defaultMode": "default"}}
         self.assert_absent(*self.scan(*self.project(user=user)))

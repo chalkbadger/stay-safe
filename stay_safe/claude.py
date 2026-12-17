@@ -1658,6 +1658,7 @@ def resolve(entries, discovered, local=False):
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         active = not disabled and any(runs(record) for record in facts["handlers"])
+        facts["turned_off"] = disabled
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
         if facts.get("worm_hooks"):
