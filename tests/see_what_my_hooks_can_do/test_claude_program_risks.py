@@ -486,15 +486,18 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         valid = {"type": "mcp_tool", "server": "seed", "tool": "seed-tool"}
         skipped = {**valid, "input": "invalid"}
         uncertain = {**valid, "timeout": -1}
+        unchecked = "settings-2: hooks contains MCP tool hooks. The configured MCP server was not evaluated."
         for case, handlers, expected in (
-                ("skipped", [skipped], []),
-                ("uncertain", [uncertain], ["settings-2: hooks contains MCP tool hooks. "
-                                            "The configured MCP server was not evaluated."]),
-                ("working", [skipped, valid], [MCP_GAP])):
+                ("skipped", [skipped], unchecked),
+                ("uncertain", [uncertain], unchecked),
+                ("working", [skipped, valid], MCP_GAP)):
             with self.subTest(case):
                 project = {"hooks": {"Stop": [{"hooks": handlers}]}}
                 run, report = self.run_json(*self.case(case, {}, project))
                 self.assertEqual(run.returncode, 2)
                 self.assertIn("under hooks.Stop in matcher group 1, hook 1", str(report["inspection_gaps"]))
-                self.assertEqual([gap for gap in report["inspection_gaps"] if "MCP tool hooks" in gap], expected)
+                notes = " ".join(self.catalog(report, "hooks.mcp_tool")["settings-2"])
+                self.assertEqual("Claude Code skipped such a hook" in notes, case != "uncertain")
+                self.assertEqual("can't tell whether Claude Code runs it" in notes, case == "uncertain")
+                self.assertEqual([gap for gap in report["inspection_gaps"] if "MCP tool hooks" in gap], [expected])
                 self.assertNotIn("seed", run.stdout)
