@@ -261,7 +261,12 @@ class ClaudeHookEffectTests(ConfigCase):
                  "asyncRewake SubagentStop": {"SubagentStop": [{"hooks": [{**self.hook("command"),
                                                                            "asyncRewake": True}]}]},
                  "asyncRewake TeammateIdle": {"TeammateIdle": [{"hooks": [{**self.hook("command"),
-                                                                           "asyncRewake": True}]}]}}
+                                                                           "asyncRewake": True}]}]},
+                 "invalid asyncRewake Stop": {"Stop": [{"hooks": [{**self.hook("command"), "asyncRewake": True,
+                                                                   "timeout": "seed"}]}]},
+                 "asyncRewake Stop with if": {"Stop": [{"hooks": [{**self.hook("command"), "asyncRewake": True,
+                                                                   "if": "Bash(*)"}]}],
+                                              "SessionStart": [{"hooks": [self.hook("command")]}]}}
         for name, hooks in cases.items():
             with self.subTest(case=name):
                 folder = self.root / f"unrelated-{name.replace(' ', '-')}"

@@ -1205,7 +1205,7 @@ def wakes(record):
 
 
 def keeps_working(details, disabled=False):
-    return any((record["event"] in KEEP_WORKING and effect(record, disabled)) or (not disabled and wakes(record))
+    return any((record["event"] in KEEP_WORKING and effect(record, disabled)) or wakes(record)
                for record in details["handlers"])
 
 
