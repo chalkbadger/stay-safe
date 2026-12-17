@@ -846,6 +846,46 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - When my shared project settings can't be inspected, the advice says to check them first. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first -->
 - With my project's `sandbox` invalid, stay-safe says it can't tell whether Bash still skips prompts. <!-- test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
 
+### A project that relies on prompts my bypass mode turns off
+Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_asking/test_project_reliance.py)
+
+- With bypass mode in my user settings, my project's settings and `.mcp.json` add a statement to my user file's bypass finding. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- The statement appears once, in Markdown and JSON, and no other finding carries it. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- In JSON, the statement is that finding's `project_reliance` field. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- The finding with the statement cites incidents I13, I14, I18 and I33. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- With no deny rule, ask rule or `PreToolUse` hook, the statement says the project relies on prompts my user settings turn off. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- With no deny rule, ask rule or `PreToolUse` hook, the statement says nothing in my user or project settings blocks or asks about a command. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- A `PostToolUse` hook alone, in my user or project settings, leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_post_tool_use_hook_alone_leaves_nothing_that_blocks_or_asks -->
+- With an allow rule in my project's settings, the statement says the project's allow rules don't limit Claude Code in this mode. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- With `skipDangerousModePermissionPrompt` `true` in my user settings and a server in `.mcp.json` that isn't rejected, the statement says servers can start without asking once I trust the folder. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- The statement says to choose another permission mode or to open the folder in a container before I trust it. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- The Markdown report doesn't call the project safe. <!-- test_project_reliance.py::test_the_issue_files_give_one_combined_statement_in_markdown_and_json -->
+- A deny rule, ask rule or `PreToolUse` hook in my user or project settings makes the statement name those rules instead. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
+- With those rules, the statement says stay-safe didn't check what they cover. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
+- With those rules, the statement no longer says nothing blocks or asks about a command. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
+- Deny rules, ask rules and `PreToolUse` hooks across my user and project settings are named together. <!-- test_project_reliance.py::test_several_kinds_of_rule_are_named_together -->
+- A `PreToolUse` hook turned off by `disableAllHooks` in my user or project settings leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named -->
+- When my project's settings are missing or have no allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
+- When only my user settings have an allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
+- Without `.mcp.json`, the statement leaves out the servers. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
+- When my user settings turn off the server in `disabledMcpjsonServers`, the statement leaves out the servers. <!-- test_project_reliance.py::test_a_rejected_server_is_not_said_to_start -->
+- Without `skipDangerousModePermissionPrompt` set to `true` in my user settings, the report doesn't say servers can start without asking once I trust the folder. <!-- test_project_reliance.py::test_without_skip_prompt_true_in_user_settings_servers_are_not_said_to_start_without_asking -->
+- Setting `skipDangerousModePermissionPrompt` to `true` only in my project's settings doesn't make the report say servers can start without asking once I trust the folder. <!-- test_project_reliance.py::test_without_skip_prompt_true_in_user_settings_servers_are_not_said_to_start_without_asking -->
+- With `skipDangerousModePermissionPrompt` `true` in my user settings, setup shows Skip the bypass warning as on. <!-- test_project_reliance.py::test_skip_prompt_in_user_settings_is_read_and_listed -->
+- With `default` mode in my user settings, I see no statement. <!-- test_project_reliance.py::test_with_user_mode_default_the_statement_is_absent -->
+- With neither `.claude/settings.json` nor `.mcp.json` in the current folder, I see no statement. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
+- With neither `.claude/settings.json` nor `.mcp.json` in the current folder, my bypass finding doesn't cite incidents I13, I14, I18 or I33. <!-- test_project_reliance.py::test_with_no_project_settings_or_mcp_json_the_statement_is_absent -->
+- A `permissions.defaultMode` of `plan`, `default`, `bypassPermissions` or an unknown mode in my project's settings removes the statement. <!-- test_project_reliance.py::test_a_project_mode_removes_the_statement -->
+- Setting `permissions.disableBypassPermissionsMode` to `"disable"` in my user or project settings removes the statement. <!-- test_project_reliance.py::test_disable_bypass_permissions_mode_in_either_file_removes_the_statement -->
+- With `permissions.disableBypassPermissionsMode` set to `"disable"`, setup lists that bypass mode is turned off. <!-- test_project_reliance.py::test_disable_bypass_permissions_mode_in_either_file_removes_the_statement -->
+- A project `permissions.deny` that isn't a list, or `hooks` that isn't an object, removes the statement and leaves items under Not checked. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
+- A `permissions.disableBypassPermissionsMode` value other than `"disable"` in my user settings removes the statement and leaves items under Not checked. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
+- A deny or ask rule skipped as not text, blank or not in Tool form, in my user or project settings, removes the statement. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
+- With `.claude/settings.local.json` in the current folder, which stay-safe doesn't read, I see no statement. <!-- test_project_reliance.py::test_an_unread_local_settings_file_removes_the_statement -->
+- Selecting my user and project files with `--config` still gives the bypass finding, but no statement. <!-- test_project_reliance.py::test_files_selected_with_config_get_no_combined_statement -->
+- The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
+- The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
+
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
@@ -1405,6 +1445,10 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - A server name outside the shareable rule shows as "MCP server 1 (name withheld)". <!-- test_project_mcp_servers.py::test_a_server_name_outside_the_shareable_rule_is_withheld -->
 - Scanning servers that are all approved starts no process and opens no connection. <!-- test_project_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->
 - Without approval settings, the finding says an interactive session asks before starting each server. <!-- test_project_mcp_servers.py::test_without_approval_settings_an_interactive_session_asks_and_claude_p_does_not -->
+- When the bypass statement says servers can start without asking, the finding names bypass as the exception to asking. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_that_an_interactive_session_asks -->
+- With bypass and `skipDangerousModePermissionPrompt` `false` in my user settings, the finding still says an interactive session asks before starting the server. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_that_an_interactive_session_asks -->
+- When the bypass statement says servers can start without asking, setup and the finding's configured value show the bypass exception too, in Markdown and JSON. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_the_setup_and_rule_lines -->
+- With bypass and `skipDangerousModePermissionPrompt` `false` in my user settings, setup still says an interactive session asks first. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_the_setup_and_rule_lines -->
 - `enableAllProjectMcpServers` in my project settings approves servers once I trust this folder. <!-- test_project_mcp_servers.py::test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings -->
 - `enabledMcpjsonServers` naming one server approves only that one, and the other still asks. <!-- test_project_mcp_servers.py::test_enabled_mcpjson_servers_approves_only_the_named_server -->
 - A server in `disabledMcpjsonServers` is marked rejected with no finding, even when all are approved. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
