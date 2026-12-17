@@ -50,7 +50,9 @@ class CodexBranchHookTests(ConfigCase, ReportRuns):
         return found[0]
 
     def assert_no_branch_text(self, data, markdown, sarif):
-        self.assertEqual(self.hook_risk(data)["incidents"], INCIDENTS)
+        risk = self.hook_risk(data)
+        self.assertEqual(risk["incidents"], INCIDENTS)
+        self.assertNotIn("branch_note", risk)
         for output in (data, markdown, sarif):
             self.assertNotIn("checked out", output)
             self.assertNotIn("I69", output)
@@ -61,6 +63,7 @@ class CodexBranchHookTests(ConfigCase, ReportRuns):
         data, markdown, sarif = self.outputs("--config", str(path), "--workspace", str(folder))
         risk = self.hook_risk(data)
         self.assertTrue(risk["explanation"].endswith(BRANCH), risk["explanation"])
+        self.assertEqual(" " + risk["branch_note"], BRANCH)
         self.assertEqual(risk["incidents"], INCIDENTS + ["I69"])
         finding = self.hook_finding(markdown)
         self.assertIn("you didn't intend." + BRANCH + "\n\n", finding)
