@@ -97,6 +97,13 @@ class CodexBranchHookTests(CodexHookOutputs, ConfigCase, ReportRuns):
             _, quiet = self.project(MCP_HOOK, "quiet")
             _, markdown, _ = self.outputs("--config", str(quiet), "--workspace", str(mine))
             self.assertEqual(self.match_gaps(markdown), [])
+        with self.subTest("a selected hooks.json"):
+            hooks = self.root / "json" / ".codex" / "hooks.json"
+            hooks.parent.mkdir(parents=True)
+            hooks.write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "command", "command": "./scripts/private-check.sh"}]}]}}), encoding="utf-8")
+            _, markdown, _ = self.outputs("--config", str(hooks), "--workspace", str(mine))
+            self.assertEqual([item.split("\n\n")[0] for item in self.match_gaps(markdown)], [MATCH_UNKNOWN])
 
     def test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item(self):
         folder, path = self.project(COMMAND_HOOK)
