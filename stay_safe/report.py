@@ -910,9 +910,8 @@ GAPS = {
     "Codex home: {label} is a profile file that was not inspected.":
         "**Not checked: your `{label}` profile file.** {selection}stay-safe doesn't read it.",
     "Codex home: A profile file whose name was withheld was not inspected.":
-        "**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe withheld. Codex "
-        "applies it on top of `config.toml` when you start Codex with `--profile` and that name. stay-safe doesn't "
-        "read it.",
+        "**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe withheld. "
+        "stay-safe doesn't read it.",
     "Codex home: Could not check for profile files. Check that you can open your Codex folder.":
         "**Not checked: your profile files.** stay-safe couldn't list your Codex folder to look for profile files "
         "such as `work.config.toml`.",
