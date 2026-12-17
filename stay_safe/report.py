@@ -299,6 +299,13 @@ COMMANDS = {
         "where": "`sandbox_mode` " + TOP,
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
+    "full-profile": {
+        "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"` with `default_permissions = ":workspace"` '
+                "(commands can write in your workspace). " + ORDINARY_STILL_RUN + " Stricter: "
+                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "where": TOP,
+        "ask": 'Edit {file} to set `approval_policy = "on-request"` and `default_permissions = ":workspace"`',
+        "check": "Look for `approval_policy` and `default_permissions` in {where}."},
     "missing": {
         "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
                 "(commands can't write files). " + ORDINARY_STILL_RUN +
@@ -493,8 +500,8 @@ def full_access_profiles(catalog):
 
 def pick_spec(spec, context):
     if spec is COMMANDS:
-        if context.get("full_access") == "on-request" and context.get("full_profile"):
-            return COMMANDS["full-on-request-profile"]
+        if context.get("full_profile"):
+            return COMMANDS["full-on-request-profile" if context.get("full_access") == "on-request" else "full-profile"]
         if context.get("full_access") == "on-request":
             return COMMANDS["full-on-request-read-only" if context.get("other") else "full-on-request"]
         if context.get("profile"):
@@ -1219,6 +1226,11 @@ def finding(risk, files=None, contexts=None):
     return f"**{headline}** {why}", plain["how"], step
 
 
+CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
+                                   'and switch to a restricted profile such as `default_permissions = ":read-only"` so '
+                                   "full access no longer promotes it to live search.")
+
+
 def gap(text, absent, files, contexts=None):
     source, separator, message = text.partition(": ")
     if not (separator and re.fullmatch(r"(config|rules)-\d+", source)):
@@ -1236,6 +1248,8 @@ def gap(text, absent, files, contexts=None):
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
+    if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
+        step = CACHED_FULL_ACCESS_PROFILE_STEP
     if message == MISSING_SANDBOX and contexts:
         context = contexts.get(source, {})
         if context.get("profile"):

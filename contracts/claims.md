@@ -906,8 +906,10 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 - Under `[tui]` or a `[profiles.<name>]` table, the full-access profile gives no sandbox warning. <!-- test_permission_profile.py::test_the_profile_under_a_table_gets_no_finding -->
 - With `on-request`, the full-access profile also warns that ordinary commands can run without asking. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - That command warning advises `default_permissions = ":workspace"` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never`, the full-access profile's command warning advises `on-request` and `default_permissions = ":workspace"`, not `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises `":workspace"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `web_search = "cached"` and the full-access profile, the live-search Not checked item advises `default_permissions = ":read-only"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 
 ### Codex advice that keeps or tightens the sandbox
 Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_codex_sandbox_advice.py)
