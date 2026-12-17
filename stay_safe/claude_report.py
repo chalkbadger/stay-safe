@@ -629,8 +629,8 @@ def user_mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project.",
-            USER_MCP_LOADS.format(f"`{file}`"))
+    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project."
+            + package_sentence(facts.get("mcp_tool")), USER_MCP_LOADS.format(f"`{file}`"))
 
 
 def user_mcp_advice(facts):
