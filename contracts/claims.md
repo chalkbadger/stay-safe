@@ -1107,6 +1107,7 @@ Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_sta
 Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py)
 
 - A matching `.claude/setup.mjs` names Mini Shai-Hulud (I19) in the Markdown and JSON reports. <!-- test_worm_hooks.py::test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json -->
+- When `.claude/setup.mjs` has either published SHA-256, the Markdown and JSON reports say it matches a known copy of the worm's loader. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
 - A `.claude/setup.mjs` with a different SHA-256 gets "didn't recognize" instead of a match. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
 - A `.claude` folder that's a symbolic link gives "didn't recognize" with that reason. <!-- test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader -->
 - A missing, unreadable or oversized `.claude/setup.mjs` gets "didn't recognize" with the reason. <!-- test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match -->

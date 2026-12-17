@@ -9,7 +9,9 @@ from tests.support import ROOT, ConfigCase, agent_home, finding_items, plugin_ho
 
 LOADER = b"console.log('harmless stand-in for a known loader');\n"
 OTHER = b"console.log('a different harmless file');\n"
-PUBLISHED = "2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919"
+PUBLISHED = ("2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919",
+             "6cb3fc3650355973b8a1ed86619a3f412fb0700f29c1c3a736cada4c2c76a9f7")
+DIFFERENT = "it differs from the known copies"
 USER = {"permissions": {"defaultMode": "default"}}
 I19_COMMAND = "node .claude/setup.mjs"
 I69_COMMAND = "node .github/setup.js"
@@ -166,12 +168,15 @@ class WormHookTests(ConfigCase):
             self.assertNotIn("harmless stand-in", output)
 
     def test_a_loader_with_the_published_sha256_is_named_and_another_is_not(self):
-        env = {"SHIPPED_INDICATOR": PUBLISHED}
-        for loader, expected in ((LOADER, I19_MATCH), (OTHER, I19_UNRECOGNIZED.format("it differs from the known copy"))):
-            with self.subTest(expected[-40:]):
-                home, folder = self.project(startup(I19_COMMAND), loader, name=f"published-{len(loader)}")
+        cases = [(digest, LOADER, I19_MATCH) for digest in PUBLISHED]
+        cases.append((PUBLISHED[0], OTHER, I19_UNRECOGNIZED.format(DIFFERENT)))
+        for digest, loader, expected in cases:
+            with self.subTest(digest=digest[:8], loader=len(loader)):
+                env = {"SHIPPED_INDICATOR": digest}
+                home, folder = self.project(startup(I19_COMMAND), loader, name=f"published-{digest[:8]}-{len(loader)}")
                 report, _ = self.report(home, folder, env=env)
-                self.assertTrue(self.worm_risk(report)["explanation"].startswith(expected))
+                explanation = self.worm_risk(report)["explanation"]
+                self.assertTrue(explanation.startswith(expected), explanation)
                 shown, _ = self.scan(home, folder, env=env)
                 self.assertIn(expected, shown.stdout)
 
@@ -195,7 +200,7 @@ class WormHookTests(ConfigCase):
         def unreadable(folder):
             (folder / ".claude" / "setup.mjs").write_bytes(LOADER)
 
-        cases = ((different, "it differs from the known copy"), (missing, "it is missing"),
+        cases = ((different, DIFFERENT), (missing, "it is missing"),
                  (unreadable, "it couldn't be read"),
                  (linked_file, "it isn't a regular file, or it is reached through a symbolic link"),
                  (directory, "it isn't a regular file, or it is reached through a symbolic link"),
