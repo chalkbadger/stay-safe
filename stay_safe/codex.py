@@ -67,7 +67,10 @@ HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptS
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
 HOOKS_FILE = {"description", "hooks"}
-HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again."
+JSON_ACTION = "Fix the JSON syntax locally, then run stay-safe again."
+HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_ACTION
+HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
+HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
@@ -246,9 +249,9 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None, *, check_header_credentials=False, folder_gaps=()):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False):
         self.check_header_credentials = check_header_credentials
-        self.folder_gaps = folder_gaps
+        self.suppress_ruled_out = suppress_ruled_out
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -858,7 +861,7 @@ class Reader:
         if approval and full:
             self.full_access(approval, apps_enabled is True and not apps_server_off,
                              FULL_ACCESS_PROFILE if full_access_profile(data) else "danger-full-access")
-        if not (self.gaps or self.folder_gaps):
+        if not (self.gaps or self.suppress_ruled_out):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
@@ -908,15 +911,16 @@ def open_input(path, *, dir_fd=None):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, folder_gaps=()):
+              coverage=None, suppress_ruled_out=False):
     path = Path(path)
-    hooks_file = not discovered and path.name.casefold() == "hooks.json"
-    reader = Reader(source, workspace, check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
+    hooks_file = path.name.casefold() == "hooks.json"
+    reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
+                    suppress_ruled_out=suppress_ruled_out)
     try:
         try:
             fd = open_input(path)
         except FileNotFoundError:
-            if not discovered:
+            if not discovered or hooks_file:
                 raise
             reader.add(["config"], "configuration file", [
                 "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.",
@@ -935,7 +939,9 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         if hooks_file and not isinstance(data, dict):
             raise ValueError
     except (OSError, RecursionError, ValueError) as error:
-        if not discovered and isinstance(error, FileNotFoundError):
+        if discovered and hooks_file and isinstance(error, OSError):
+            reader.gap(HOME_HOOKS_UNREADABLE)
+        elif not discovered and isinstance(error, FileNotFoundError):
             reader.gap('Selected config file is missing. Check the path supplied to --config.')
         elif not discovered and isinstance(error, OSError) and error.errno == errno.ELOOP:
             reader.gap('Selected config file is a symlink and was not followed. Select its target file explicitly with --config.')
@@ -945,7 +951,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         elif not discovered and isinstance(error, UnicodeDecodeError):
             reader.gap('Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.')
         elif hooks_file and isinstance(error, (RecursionError, ValueError)):
-            reader.gap(HOOKS_FILE_INVALID)
+            reader.gap(HOME_HOOKS_INVALID if discovered else HOOKS_FILE_INVALID)
         elif not discovered and isinstance(error, toml.TOMLDecodeError):
             reader.gap('Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.')
         else:

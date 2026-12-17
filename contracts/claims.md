@@ -214,6 +214,13 @@ Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py
 - An MCP server name with a period stays whole, quoted in its JSON entry ID. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example prints the tool-description flag for `team.api` beside its `approve` policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
 
+### Hooks in the Codex home
+Tests: [test_hooks_json.py](../tests/see_every_connection_and_setting/test_hooks_json.py)
+
+- When both files define `PreToolUse`, I see separate entries for `config.toml` and `hooks.json`. <!-- test_hooks_json.py::test_the_same_event_in_both_files_has_two_distinct_sources -->
+- Without `config.toml`, I still see my `hooks.json` program alongside command environment and ChatGPT Apps defaults. <!-- test_hooks_json.py::test_home_hooks_give_a_policy_gap_or_a_read_error_even_without_config_toml -->
+- I get no hook gap when `hooks.json` is missing or names a directory. <!-- test_hooks_json.py::test_codex_home_without_a_hooks_json_file_gives_no_such_gap -->
+
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
 
@@ -453,6 +460,16 @@ Tests: [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_l
 - Scans of user settings, a selected file or the cloud say no setting limits spending. <!-- test_spend_limits.py::test_every_claude_code_report_says_its_settings_cannot_limit_spending -->
 - Markdown and JSON don't say whether my account has a spend limit. <!-- test_spend_limits.py::test_the_report_does_not_say_whether_a_limit_is_set -->
 
+### Limits on checking hooks in the Codex home
+Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py)
+
+- With a command in `hooks.json`, I see hook trust and enablement under "Not checked". <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
+- When `hooks.json` defines a command hook, my scan exits with status 2. <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
+- For invalid JSON or a file over 1 MiB, I see a gap explaining why. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- When `hooks.json` is a symlink to a file, I see a read error. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- When `hooks.json` links to a file with a command hook, I see no program finding. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- For invalid JSON, oversized files or symlinks to files, my scan exits with status 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
 
@@ -467,6 +484,8 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes every ruled-out statement for that file. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
+- With `{}` in my Codex home's `hooks.json`, I see no gap for that file. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
+- Even with `{}` in `hooks.json`, I see no ruled-out statements for the neighboring `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - A `work.config.toml` profile file in my Codex folder gets a "Not checked" item that names it. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A `Work.Config.TOML` profile file gets a "Not checked" item that names it without a `--profile` value. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A profile file whose name can't be shared gets the item with its name withheld. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
@@ -1395,6 +1414,13 @@ Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex
 - I select that file and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
 - I select an unmatched file whose hooks run no command and see no such Not checked item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
 - I select a hook file that stay-safe matches or rules out, or select it without `--workspace`, and see no such item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item -->
+
+### Codex hooks found in my home folder
+Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
+
+- I see my `~/.codex/hooks.json` or `$CODEX_HOME/hooks.json` hook listed as a program in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
+- I see `PreToolUse` without its command in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
+- Even with `--workspace`, I see no branch warning for hooks found in my Codex home. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
 
 ### Codex hooks in a selected `hooks.json`
 Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)

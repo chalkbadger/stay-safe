@@ -5,7 +5,8 @@ import re
 
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
-                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOOKS_FILE_INVALID, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
+                    HOOKS_FILE_INVALID, JSON_ACTION, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_DOCS, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NO_APPROVAL_REQUESTS, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
@@ -62,7 +63,8 @@ SCOPE = [
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
-    folder_gaps, entries, gaps, coverage = tuple(gaps), [], list(gaps), {}
+    entries, gaps, coverage = [], list(gaps), {}
+    suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
     hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
@@ -72,7 +74,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
-                                   folder_gaps=folder_gaps)
+                                   suppress_ruled_out=suppress_ruled_out)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -897,9 +899,10 @@ GAPS = {
     "System config folder: /etc/codex holds Codex configuration that was not inspected.":
         "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings, hooks or rules that stay-safe "
         "doesn't read.",
-    "Codex home: hooks.json exists and was not inspected.":
-        "**Not checked: your `hooks.json` file.** Your Codex folder has a `hooks.json` file, which stay-safe "
-        "doesn't read.",
+    HOME_HOOKS_UNREADABLE:
+        "**Not checked: your `hooks.json` file.** Stay-safe couldn't read it.",
+    HOME_HOOKS_INVALID:
+        "**Not checked: your `hooks.json` file.** It isn't a valid JSON object. Parser details are left out of this report.",
     "Codex home: skills holds Codex skills that were not inspected.":
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
@@ -973,7 +976,7 @@ STEPS = {
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         'Fix the TOML syntax locally, then run stay-safe again.',
-    HOOKS_FILE_INVALID: "Fix the JSON syntax locally, then run stay-safe again.",
+    HOOKS_FILE_INVALID: JSON_ACTION,
     "Input is not a regular file.": "Make sure the path is a regular file, then run stay-safe again.",
     "Input exceeds the 1 MiB size limit.": "Check that you selected the right file and that it's under 1 MiB.",
     "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
@@ -1106,7 +1109,8 @@ STEPS = {
         "Point `CODEX_HOME` at your Codex folder, or unset it to use `~/.codex`.",
     "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.":
         "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
-    "Codex home: hooks.json exists and was not inspected.": "Review the hooks in `hooks.json` yourself.",
+    HOME_HOOKS_UNREADABLE: "Check that it is a readable file and not a symlink.",
+    HOME_HOOKS_INVALID: JSON_ACTION,
     "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
     "~/.agents/skills holds Codex skills that were not inspected.": "Review the skills in `~/.agents/skills` yourself.",
     "Could not check ~/.agents/skills. Check that you can open the folder.": "Check that you can open `~/.agents/skills`.",
