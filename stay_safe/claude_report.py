@@ -2053,8 +2053,7 @@ RELIES = "This project relies on "
 RELIES_ON_PROMPTS = RELIES + "permission prompts, and your user settings turn them off."
 NOTHING_LEFT = "Nothing in your user or project settings blocks or asks about a command."
 RELIES_ON_RULES = (RELIES + "the {} in your user and project settings, and your user settings turn permission "
-                   "prompts off. They are the only rules left there that block or ask about a command. stay-safe "
-                   "didn't check what they cover.")
+                   "prompts off. They are the only rules left there. stay-safe didn't check what they cover.")
 ALLOW_UNLIMITED = "The project's allow rules don't limit Claude Code in this mode."
 SERVERS_UNASKED = "The servers in `.mcp.json` can start without asking once you trust the folder."
 RELIANCE_ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "

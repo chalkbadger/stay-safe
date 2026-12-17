@@ -14,7 +14,7 @@ RELIES = "This project relies on permission prompts, and your user settings turn
 NOTHING = "Nothing in your user or project settings blocks or asks about a command."
 RELIES_ON_RULES = ("This project relies on the {} in your user and project settings, and your user settings turn "
                    "permission prompts off.")
-ONLY_RULES = ("They are the only rules left there that block or ask about a command. stay-safe didn't check what "
+ONLY_RULES = ("They are the only rules left there. stay-safe didn't check what "
               "they cover.")
 ALLOW_ROW = "The project's allow rules don't limit Claude Code in this mode."
 SERVER_ROW = "The servers in `.mcp.json` can start without asking once you trust the folder."
@@ -199,6 +199,11 @@ class ProjectReliesOnPrompts(ConfigCase):
                 self.assertEqual(explanation, " ".join([RELIES, NOTHING, ALLOW_ROW, ADVICE]))
                 self.assertNotIn(SERVER_ROW, markdown)
                 self.assertNotIn("start without asking once you trust", markdown)
+                if "skipDangerousModePermissionPrompt" in project:
+                    self.assertIn("settings-2: Settings outside reader coverage were not evaluated: "
+                                  "skipDangerousModePermissionPrompt.", report["inspection_gaps"])
+                    self.assertNotIn("settings-2:skipDangerousModePermissionPrompt",
+                                     [entry["id"] for entry in report["catalog"]])
 
     def test_skip_prompt_in_user_settings_is_read_and_listed(self):
         report, markdown = self.scan(*self.project())
