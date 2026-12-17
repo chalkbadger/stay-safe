@@ -1881,8 +1881,8 @@ PYPI_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?\Z")
 PYPI_VERSION = (r"v?(?:\d+!)?\d+(?:\.\d+)*(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
                 r"(?:[-_.]?(?:post|rev|r)[-_.]?\d*)?(?:[-_.]?dev[-_.]?\d*)?(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?")
 PYPI_EXACT = re.compile(rf"(?i:{PYPI_VERSION})\Z")
-PYPI_CLAUSE = rf"(?:===?|~=|!=|<=|>=|<|>)\s*(?i:{PYPI_VERSION})(?:\.\*)?"
-PYPI_SPEC = re.compile(rf"{PYPI_CLAUSE}(?:\s*,\s*{PYPI_CLAUSE})*\Z")
+PYPI_CLAUSE = rf"(?:===?|~=|!=|<=|>=|<|>) *(?i:{PYPI_VERSION})(?:\.\*)?"
+PYPI_SPEC = re.compile(rf"{PYPI_CLAUSE}(?: *, *{PYPI_CLAUSE})*\Z")
 PYPI_SPLIT = re.compile(r"([^=<>!~@,\s]*)\s*(.*)\Z", re.S)
 DOCKER_REFERENCE = re.compile(r"((?:[^/@:\s]+(?::\d+)?/)?[^@:\s]+)(?::([^@:/\s]+))?(?:@(sha256:[0-9a-f]{64}))?\Z")
 DOCKER_HUB = re.compile(r"(?:[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*\Z")
@@ -1934,10 +1934,10 @@ def pypi_package(argument):
     if spec.startswith("@"):
         version = spec[1:]
         pin = "exact" if PYPI_EXACT.match(version) else "range or tag"
-        fits = bool(PYPI_EXACT.match(version) or NPM_TAG.match(version))
+        fits = bool(PYPI_EXACT.match(version) or version == "latest")
     elif spec:
         version = spec
-        exact = re.fullmatch(r"===?\s*(.*)", spec)
+        exact = re.fullmatch(r"===? *(.*)", spec)
         pin = "exact" if exact and PYPI_EXACT.match(exact[1]) else "range or tag"
         fits = bool(PYPI_SPEC.match(spec))
         if exact and fits and PYPI_EXACT.match(exact[1]):
