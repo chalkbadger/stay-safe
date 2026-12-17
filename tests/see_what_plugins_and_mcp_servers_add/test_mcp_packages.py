@@ -18,7 +18,9 @@ ARCHIVES = ("seed-1.0-py3-none-any.whl", "seed-1.0.zip ", "seed-1.0.zip", "seed-
             "seed-1.0.tgz", "seed-1.0.tar.bz2", "seed-1.0.tar.xz", "seed-1.0.tar.lz", "seed-1.0.tar.lzma",
             "seed-1.0.tbz", "seed-1.0.txz", "seed-1.0.tlz", "seed,backup-1.0.zip", " seed-1.0.zip",
             "seed,backup==1.0+abc.zip")
-TOKENS = ("sk_live_seed", "rk_live_seed", "AIzaseed", "sK_Live_seed", "Rk_lIvE_seed", "aIzAseed")
+TOKENS = ("sk_live_seed", "rk_live_seed", "AIzaseed", "sK_Live_seed", "Rk_lIvE_seed", "aIzAseed",
+          "sk-seed", "ghp_seed", "gho_seed", "ghs_seed", "ghu_seed", "github_pat_seed", "glpat-seed",
+          "xoxseed", "npm_seed", "pypi-seed", "AKIAseed", "ASIAseed")
 ARCHIVE_SERVERS = {f"file{i}": {"command": "uvx", "args": [archive]} for i, archive in enumerate(ARCHIVES)}
 TOKEN_SERVERS = {f"name{i}": {"command": "uvx", "args": [token + "==1.0"]} for i, token in enumerate(TOKENS)}
 TOKEN_SERVERS.update({f"tag{i}": {"command": "npx", "args": ["tool@" + token]} for i, token in enumerate(TOKENS)})
