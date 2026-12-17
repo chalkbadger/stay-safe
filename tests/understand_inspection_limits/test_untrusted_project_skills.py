@@ -68,6 +68,26 @@ class UntrustedProjectSkillsTests(ConfigCase, ReportRuns):
                              'codex-cli 0.167.0, not verified). sandbox_mode = "read-only" or --sandbox read-only '
                              "limits what those instructions can make commands do.")
 
+    # Why: #907
+    def test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file(self):
+        plain = ISSUE_CONFIG.replace("workspace-write", "read-only")
+        conflict = self.config('default_permissions = ":workspace"\n' + plain)
+        other = self.config(plain, "other.toml")
+        run = self.run_cli("--agent", "codex", "--config", str(conflict), "--config", str(other))
+        self.assertEqual(run.returncode, 2, run.stderr)
+        items = [item for item in gap_items(run.stdout) if ISSUE in item]
+        self.assertEqual(len(items), 2)
+        for item in items:
+            self.assertIn("still load", item)
+            self.assertNotIn('sandbox_mode = "read-only"', item)
+        first, = [item for item in items if item.endswith("*File `config-1`*")]
+        second, = [item for item in items if item.endswith("*File `config-2`*")]
+        self.assertIn("already requests a read-only sandbox", second)
+        self.assertNotIn("--sandbox read-only", second)
+        self.assertIn("`--sandbox read-only`", first)
+        self.assertIn("`default_permissions` and `sandbox_mode` conflict", first)
+        self.assertNotIn("already requests a read-only sandbox", first)
+
     def test_a_trusted_project_gives_no_untrusted_skills_item(self):
         markdown, report, notices = self.scan(ISSUE_CONFIG.replace('"untrusted"', '"trusted"'))
         self.assertNotIn("68473", markdown)
