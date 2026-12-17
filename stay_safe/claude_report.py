@@ -2542,7 +2542,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
-            f"check that file too. In a git repository, `git log -p -- {path.strip('`')}` shows who changed it."]))
+            "check that file too." + (" In a git repository, `git log -p -- .mcp.json` shows who changed it."
+                                      if path == f"`{MCP_FILE}`" else "")]))
     how = FINDINGS[rule]["how"]
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
