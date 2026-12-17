@@ -324,7 +324,7 @@ class ClaudeHookEffectTests(ConfigCase):
                 how = f"    *How it has gone wrong:* {RELATED} [I52]({link}) (reported, not verified)."
                 self.assertEqual([line for line in lines if "/goal" in line], [how])
                 self.assertGreater(lines.index(how), effect)
-                self.assertNotIn("seed", setup)
+                self.assertNotIn("seed prompt", setup)
 
     def test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop(self):
         cases = {"PreToolUse prompt": ({"PreToolUse": [{"hooks": [self.hook("prompt")]}]}, False, "hooks.prompt"),

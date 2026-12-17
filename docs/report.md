@@ -44,6 +44,8 @@ count it as a finding: findings cover what Claude Code can do without asking you
 hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
 command, posts nothing to a URL and approves no tool call. In setup,
 [the entry says what the hook can do and where to delete it](../contracts/claims.md#claude-code-hooks-that-keep-claude-a-subagent-or-a-teammate-working).
+The entry also cites I52, a related case in which an unattended `/goal` run kept sending Claude
+back to work, and in the JSON report that hook's catalog entry lists `I52` under `incidents`.
 
 Under your user settings file, a Claude Code setup line also says when Claude Code
 continues a task on its own after a usage limit resets. It isn't a finding either: the
