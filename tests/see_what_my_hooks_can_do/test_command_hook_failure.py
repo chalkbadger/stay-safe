@@ -68,3 +68,39 @@ class CommandHookFailure(ConfigCase):
         self.assertNotIn("Git Bash", exec_form)
         self.assertIn("Git Bash", shell_form)
         self.assertNotIn("private-arg", run.stdout + run.stderr)
+
+    def test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off(self):
+        failures = "When this hook's service is down, returns an error, or is too slow, "
+        scope = " Outside Code Mode, Claude Code 2.1.295 or later works this way."
+        local = " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+        command = "Outside Code Mode, Claude Code 2.1.295 or later blocks the matching call if this hook fails or times out"
+        http = failures + "Claude Code blocks the call"
+        hooks = [{"type": "command", "command": "private-guard", "onFailure": "block"},
+                 {"type": "http", "url": "https://private-gate.example/check", "onFailure": "block"},
+                 {"type": "command", "command": "private-guard", "onFailure": "continue"}]
+        home = self.root / "home"
+        (home / ".claude").mkdir(parents=True)
+        (home / ".claude" / "settings.json").write_text(json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": hooks}]}}), encoding="utf-8")
+        folder = self.root / "work"
+        (folder / ".claude").mkdir(parents=True)
+        for unread, command_text, http_text in (
+                (True, command + ", as long as hooks stay on." + local, http + ", as long as hooks stay on." + scope + local),
+                (False, command + ".", http + "." + scope)):
+            with self.subTest(unread=unread):
+                if unread:
+                    (folder / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+                run = run_home(home, "--agent", "claude", cwd=folder)
+                self.assertNotIn("private-guard", run.stdout + run.stderr)
+                parts = section(run.stdout, "Claude Code findings").split("\n\n")
+                blocking = [p for p in parts if p.startswith("**Hook 1 ")]
+                http_entry = [p for p in parts if p.startswith("**Hook 2 ")]
+                continuing = [p for p in parts if p.startswith("**Hook 3 ")]
+                self.assertEqual((len(blocking), len(http_entry), len(continuing)), (1, 1, 1), parts)
+                self.assertTrue(blocking[0].endswith(command_text), blocking[0])
+                self.assertIn(http_text, http_entry[0])
+                self.assertNotIn("as long as hooks stay on", continuing[0])
+                self.assertNotIn("disableAllHooks", continuing[0])
+                if unread:
+                    (folder / ".claude" / "settings.local.json").unlink()

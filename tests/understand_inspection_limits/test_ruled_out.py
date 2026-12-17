@@ -11,13 +11,17 @@ from stay_safe.provenance import GAP as REVISION_GAP
 from stay_safe.report import inspect, render
 from tests.support import ROOT, SELECTOR_GAP, TABLES_GAP, ConfigCase, full_scope, section
 
-COMMANDS = ('**Codex asks before a command runs outside the sandbox.** `approval_policy` is `"on-request"` and '
-            '`sandbox_mode` is `"{}"`. Ordinary commands can still run inside the sandbox without asking you. '
-            'But commands a saved approval allows still run outside the sandbox.')
+COMMANDS_USER = ('**Codex asks before a command runs outside the sandbox.** `approval_policy` is `"on-request"` and '
+                 '`sandbox_mode` is `"{}"`. Ordinary commands can still run inside the sandbox without asking you. '
+                 'But commands a saved approval allows still run outside the sandbox.')
+LEFT_OUT = (" With `approvals_reviewer` left out, the Codex desktop app may send these requests to an AI reviewer "
+            "instead of you.")
+COMMANDS = COMMANDS_USER + LEFT_OUT
 SANDBOX = '**The sandbox limits what commands can write.** `sandbox_mode` is `"{}"`, not `"danger-full-access"`.'
-TOOLS = ("**Your `{}` MCP server's tools ask before each call.** Its `default_tools_approval_mode` is `\"prompt\"` "
-         'and `approval_policy` is `"on-request"`. Once you approve a tool for the rest of the session, Codex stops '
-         "asking for it.")
+TOOLS_USER = ("**Your `{}` MCP server's tools ask before each call.** Its `default_tools_approval_mode` is "
+              '`\"prompt\"` and `approval_policy` is `"on-request"`. Once you approve a tool for the rest of the session, '
+              "Codex stops asking for it.")
+TOOLS = TOOLS_USER + LEFT_OUT
 INTRO = ("stay-safe checked these rules against your settings, and they didn't match. Each line covers only what the "
          "file says, not what Codex does when it runs.")
 QUIET = 'shell_environment_policy = { inherit = "none" }\n'
@@ -106,8 +110,8 @@ class RuledOutTests(ConfigCase):
                 self.assertEqual([item["rule"] for item in report["ruled_out"]], ["unrestricted_filesystem"])
         report = self.report(base + 'approvals_reviewer = "user"\n' + RELAY.format("prompt"))
         self.assertEqual(sorted(self.ruled_out(report)), sorted([
-            line(COMMANDS.format("workspace-write"), "commands_without_prompts", "config-1:approval_policy"),
-            line(TOOLS.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"), sandbox]))
+            line(COMMANDS_USER.format("workspace-write"), "commands_without_prompts", "config-1:approval_policy"),
+            line(TOOLS_USER.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"), sandbox]))
 
     def test_any_gap_in_a_file_blocks_every_statement_for_it(self):
         on_request = 'approval_policy = "on-request"\n'
@@ -216,3 +220,90 @@ class RuledOutTests(ConfigCase):
                       section(run.stdout, "Ruled out").splitlines())
         self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What this report can't see"))
         self.assertTrue(full_scope())
+
+    def discover(self, home):
+        environment = {"HOME": str(home.parent), "CODEX_HOME": str(home)}
+        outputs = {}
+        for format_name in ("json", "markdown"):
+            with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
+                    redirect_stderr(io.StringIO()):
+                status = main(["--format", format_name])
+            outputs[format_name] = (status, out.getvalue())
+        return outputs
+
+    def test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements(self):
+        main_config = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET + RELAY.format("prompt")
+        full = 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n'
+        work_gap = "Codex home: work.config.toml is a profile file that was not inspected."
+        withheld_gap = "Codex home: A profile file whose name was withheld was not inspected."
+        work_item = ("**Not checked: your `work.config.toml` profile file.** Codex applies it on top of `config.toml` "
+                     "when you start Codex with `--profile work`. stay-safe doesn't read it.\n\n*What to do:* Run "
+                     "stay-safe with `--config` and the path to `work.config.toml` to check its settings.")
+        withheld_item = ("**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe "
+                         "withheld. Codex applies it on top of `config.toml` when you start Codex with `--profile` and "
+                         "that name. stay-safe doesn't read it.\n\n*What to do:* Run stay-safe with `--config` and the "
+                         "path to that file to check its settings.")
+        for name, files, gaps, items in (
+                ("named", {"work.config.toml": full}, [work_gap], [work_item]),
+                ("withheld", {"sk-private-marker.config.toml": full}, [withheld_gap], [withheld_item])):
+            with self.subTest(name=name):
+                self.setUp()
+                home = self.root / "home" / ".codex"
+                home.mkdir(parents=True)
+                (home / "config.toml").write_text(main_config)
+                for file, text in files.items():
+                    (home / file).write_text(text)
+                outputs = self.discover(home)
+                status, text = outputs["json"]
+                report = json.loads(text)
+                self.assertEqual(status, 2)
+                self.assertEqual((report["inspection_gaps"], report["ruled_out"]), (gaps, []))
+                self.assertEqual(report["file_inspection"], "incomplete")
+                status, markdown = outputs["markdown"]
+                self.assertEqual(status, 2)
+                self.assertNotIn("\n## Ruled out", markdown)
+                self.assertNotIn("stay-safe checked every setting it supports", markdown)
+                for item in items:
+                    self.assertIn(item, section(markdown, "Not checked"))
+                self.assertNotIn("private-marker", markdown + text)
+        with self.subTest(name="only config.toml and a file that isn't a profile"):
+            self.setUp()
+            home = self.root / "home" / ".codex"
+            home.mkdir(parents=True)
+            (home / "config.toml").write_text(main_config)
+            (home / "notes.toml").write_text(full)
+            status, text = self.discover(home)["json"]
+            report = json.loads(text)
+            self.assertEqual((status, report["inspection_gaps"], len(report["ruled_out"])), (0, [], 3))
+            self.assertEqual(report["file_inspection"], "complete for supported fields")
+
+    def test_a_reviewer_left_out_says_the_desktop_app_may_send_requests_to_an_ai_reviewer(self):
+        base = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
+        for reviewer, commands, tools in (("", COMMANDS, TOOLS),
+                                          ('approvals_reviewer = "user"\n', COMMANDS_USER, TOOLS_USER)):
+            with self.subTest(reviewer=reviewer):
+                report = self.report(base + reviewer + RELAY.format("prompt"))
+                expected = [("commands_without_prompts", "config-1:approval_policy", commands.format("read-only")),
+                            ("automatic_tools", "config-1:mcp_servers.relay", tools.format("relay")),
+                            ("unrestricted_filesystem", "config-1:sandbox_mode", SANDBOX.format("read-only"))]
+                self.assertEqual(sorted(self.ruled_out(report)), sorted(line(s, r, e) for r, e, s in expected))
+                data = json.loads(render(report, "json"))
+                self.assertEqual(sorted((item["rule"], item["statement"]) for item in data["ruled_out"]),
+                                 sorted((r, plain_words(s)) for r, _, s in expected))
+                if reviewer:
+                    self.assertNotIn("`approvals_reviewer` left out", render(report, "markdown"))
+
+    def test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read(self):
+        snapshots = ("- These files are read as separate snapshots, not combined: Codex may apply several of them "
+                     "together, so a setting in one can change what another allows.")
+        readable = self.config('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n', "a.toml")
+        for name, second in (("not valid TOML", self.config('approval_policy = "never"\n[[[\n', "b.toml")),
+                             ("a folder", self.root / "folder.toml"),
+                             ("readable", self.config('approval_policy = "never"\n', "c.toml"))):
+            with self.subTest(name=name):
+                if name == "a folder":
+                    second.mkdir()
+                markdown = render(inspect([readable, second]), "markdown")
+                self.assertIn(snapshots, section(markdown, "What this report can't see").splitlines())
+        markdown = render(inspect([readable]), "markdown")
+        self.assertNotIn(snapshots, markdown)

@@ -1,9 +1,15 @@
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 
+from stay_safe.cli import main
 from tests.support import ROOT, ConfigCase, agent_home, run_home
 
 BYPASS = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
@@ -32,6 +38,23 @@ ASKS_EXCEPT_BYPASS = ("An interactive session asks you before starting it, excep
 ASKS_FIRST_EXCEPT_BYPASS = "an interactive session asks first, except in bypass mode with skipDangerousModePermissionPrompt on"
 ASKS_FIRST_UNLESS_BYPASS = ("an interactive session asks first unless bypass mode with "
                             "skipDangerousModePermissionPrompt on applies, which stay-safe couldn't fully check")
+ASKS_EXCEPT_OLD_PROJECT_BYPASS = ("An interactive session asks you before starting it, except before v2.1.257 in the "
+                                  "bypass mode your project's settings select, with "
+                                  "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
+ASKS_FIRST_EXCEPT_OLD_PROJECT_BYPASS = ("an interactive session asks first, except before v2.1.257 in the bypass mode "
+                                        "the project selects with skipDangerousModePermissionPrompt on")
+DEFAULT_USER = {"permissions": {"defaultMode": "default"}}
+LOCAL = "`.claude/settings.local.json`"
+UNLESS_UNREAD = ("An interactive session asks you before starting it unless {}, which stay-safe didn't read, approves "
+                 "it or selects bypass mode.")
+UNLESS_UNREAD_APPROVES = ("An interactive session asks you before starting it unless {}, which stay-safe didn't read, "
+                          "approves it.")
+ALSO_UNREAD = "{}, which stay-safe didn't read, can also approve it or select bypass mode."
+ASKS_FIRST_UNLESS_UNREAD = ("an interactive session asks first unless a settings file stay-safe didn't read approves it "
+                            "or selects bypass mode")
+ASKS_FIRST_UNLESS_UNREAD_APPROVES = ("an interactive session asks first unless a settings file stay-safe didn't read "
+                                     "approves it")
+OR_UNREAD = ", or when a settings file stay-safe didn't read approves it or selects bypass mode"
 CALLS_SAFE = re.compile(r"(?i)\b(?:is|are|looks|seems) safe\b")
 
 
@@ -360,9 +383,6 @@ finally:
                  ("user disables bypass", {**BYPASS, "permissions": {**BYPASS["permissions"], **disable}}, ALLOW,
                   None),
                  ("project disables bypass", BYPASS, {"permissions": {**ALLOW["permissions"], **disable}}, None),
-                 ("user disables bypass beside unread local settings",
-                  {**BYPASS, "permissions": {**BYPASS["permissions"], **disable}}, ALLOW, local),
-                 ("no skip setting beside unread local settings", {"permissions": BYPASS["permissions"]}, ALLOW, local),
                  ("no skip setting beside a skipped deny rule", {"permissions": BYPASS["permissions"]},
                   {"permissions": {"allow": ["Bash(ls *)"], "deny": [1]}}, None))
         for name, user, project, local_settings in cases:
@@ -408,3 +428,112 @@ finally:
         self.assertEqual(evidence, [ASKS_FIRST])
         self.assertEqual(observations, [ASKS_FIRST])
         self.assertNotIn("bypass mode with skipDangerousModePermissionPrompt", markdown)
+
+    def assert_server_texts(self, report, markdown, sentence, note):
+        explanation, evidence, observations, line = self.server_texts(report, markdown)
+        self.assertIn(sentence, explanation)
+        self.assertNotIn(ASKS_PLAIN, markdown)
+        self.assertEqual(evidence, [note])
+        self.assertEqual(observations, [note])
+        self.assertTrue(line.endswith(", " + note), line)
+        self.assertEqual(markdown.count("an interactive session asks first"), markdown.count(note))
+
+    def test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception(self):
+        skip = {"skipDangerousModePermissionPrompt": True}
+        project = {"permissions": {"defaultMode": "bypassPermissions"}}
+        for user in (skip, {**skip, **DEFAULT_USER}, {**skip, "permissions": {"defaultMode": "acceptEdits"}}):
+            with self.subTest(user=user):
+                self.setUp()
+                report, markdown = self.scan(*self.project(user=user, project=project))
+                self.assert_absent(report, markdown)
+                self.assert_server_texts(report, markdown, ASKS_EXCEPT_OLD_PROJECT_BYPASS,
+                                         ASKS_FIRST_EXCEPT_OLD_PROJECT_BYPASS)
+        disable = {"disableBypassPermissionsMode": "disable"}
+        for name, user, project in (
+                ("project default mode", {**skip, **DEFAULT_USER}, DEFAULT_USER),
+                ("no skip setting", DEFAULT_USER, project),
+                ("my user settings turn bypass off", {**skip, "permissions": {"defaultMode": "default", **disable}},
+                 project)):
+            with self.subTest(name=name):
+                self.setUp()
+                report, markdown = self.scan(*self.project(user=user, project=project))
+                explanation, evidence, observations, line = self.server_texts(report, markdown)
+                self.assertIn(ASKS_PLAIN, explanation)
+                self.assertEqual((evidence, observations), ([ASKS_FIRST], [ASKS_FIRST]))
+                self.assertTrue(line.endswith(", " + ASKS_FIRST), line)
+                self.assertNotIn("v2.1.257 in the bypass mode", markdown)
+
+    def unreadable_project_folder(self, user):
+        home, folder = self.project(user=user, project=ALLOW)
+        original = os.listdir
+
+        def listdir(path):
+            if Path(path) == Path(".claude"):
+                raise PermissionError(13, "Permission denied")
+            return original(path)
+
+        previous = os.getcwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(folder)
+        outputs = {}
+        for format_name in ("json", "markdown"):
+            output = StringIO()
+            with patch.dict(os.environ, {"HOME": str(home)}, clear=True), \
+                    patch("stay_safe.cli.os.listdir", listdir), redirect_stdout(output), redirect_stderr(StringIO()):
+                self.assertEqual(main(["--agent", "claude", "--format", format_name]), 2)
+            outputs[format_name] = output.getvalue()
+        os.chdir(previous)
+        report = json.loads(outputs["json"])
+        self.assertIn("The project's .claude folder could not be checked; its settings were not inspected.",
+                      report["inspection_gaps"])
+        return report, outputs["markdown"]
+
+    def test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding(self):
+        local = {"permissions": {"allow": ["Bash(ls *)"]}}
+        user_file = "`~/.claude/settings.json`"
+        either = ASKS_FIRST_UNLESS_UNREAD
+        cases = (
+            ("unread local settings", DEFAULT_USER, ALLOW, local, UNLESS_UNREAD.format(LOCAL), either),
+            ("unread local settings, bypass without the skip setting", {"permissions": BYPASS["permissions"]}, ALLOW,
+             local, UNLESS_UNREAD.format(LOCAL), either),
+            ("unread local settings, bypass turned off",
+             {**BYPASS, "permissions": {**BYPASS["permissions"], "disableBypassPermissionsMode": "disable"}}, ALLOW,
+             local, UNLESS_UNREAD_APPROVES.format(LOCAL), ASKS_FIRST_UNLESS_UNREAD_APPROVES),
+            ("unreadable user settings", "{", ALLOW, None, UNLESS_UNREAD.format(user_file), either),
+            ("unreadable project settings", DEFAULT_USER, "{", None, UNLESS_UNREAD.format("`.claude/settings.json`"),
+             either),
+            ("unreadable user settings and unread local settings", "{", ALLOW, local,
+             UNLESS_UNREAD.format(f"{user_file} or {LOCAL}"), either),
+            ("project bypass with my skip setting beside unread local settings",
+             {"skipDangerousModePermissionPrompt": True}, {"permissions": {"defaultMode": "bypassPermissions"}}, local,
+             ASKS_EXCEPT_OLD_PROJECT_BYPASS + " " + ALSO_UNREAD.format(LOCAL),
+             ASKS_FIRST_EXCEPT_OLD_PROJECT_BYPASS + OR_UNREAD),
+            ("user bypass with the skip setting beside unread local settings", BYPASS, ALLOW, local,
+             ASKS_UNLESS_BYPASS + " " + ALSO_UNREAD.format(LOCAL), ASKS_FIRST_UNLESS_BYPASS))
+        for name, user, project, local_settings, sentence, note in cases:
+            with self.subTest(name=name):
+                self.setUp()
+                home, folder = self.project(user=DEFAULT_USER, project=ALLOW)
+                (home / ".claude" / "settings.json").write_text(
+                    user if isinstance(user, str) else json.dumps(user), encoding="utf-8")
+                (folder / ".claude" / "settings.json").write_text(
+                    project if isinstance(project, str) else json.dumps(project), encoding="utf-8")
+                if local_settings is not None:
+                    (folder / ".claude" / "settings.local.json").write_text(json.dumps(local_settings),
+                                                                           encoding="utf-8")
+                report, markdown = self.scan(home, folder)
+                self.assert_absent(report, markdown)
+                self.assert_server_texts(report, markdown, sentence, note)
+        with self.subTest(name="unreadable project .claude folder"):
+            self.setUp()
+            report, markdown = self.unreadable_project_folder(DEFAULT_USER)
+            self.assert_server_texts(report, markdown,
+                                     UNLESS_UNREAD.format("a settings file in the project's `.claude` folder"), either)
+        with self.subTest(name="every file read"):
+            self.setUp()
+            report, markdown = self.scan(*self.project(user=DEFAULT_USER, project=ALLOW))
+            explanation, evidence, observations, line = self.server_texts(report, markdown)
+            self.assertIn(ASKS_PLAIN, explanation)
+            self.assertEqual((evidence, observations), ([ASKS_FIRST], [ASKS_FIRST]))
+            self.assertTrue(line.endswith(", " + ASKS_FIRST), line)
+            self.assertNotIn("didn't read", explanation)

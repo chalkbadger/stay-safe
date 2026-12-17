@@ -22,6 +22,12 @@ UNREAD = ("`.claude/settings.local.json`, managed settings and command-line flag
 UNTIL_TRUST = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it until you trust this folder. Once "
                "you do, `false` in `.claude/settings.json` takes over, and an interactive session asks you before "
                "starting it.")
+UNTIL_TRUST_EXCEPT_BYPASS = UNTIL_TRUST.removesuffix(".") + (
+    ", except in bypass mode with `skipDangerousModePermissionPrompt` on, as your user settings set it.")
+UNTIL_TRUST_UNLESS_UNREAD = UNTIL_TRUST.removesuffix(".") + (
+    " unless `.claude/settings.local.json`, which stay-safe didn't read, approves it or selects bypass mode.")
+UNTIL_TRUST_NOTE = ("approved by enableAllProjectMcpServers in ~/.claude/settings.json until you trust this folder, "
+                    "then asks first")
 PROJECT_APPROVAL = ("`enableAllProjectMcpServers` in `.claude/settings.json` approves it, so once you trust this "
                     "folder, an interactive session starts it without asking.")
 USER_APPROVAL = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it, so an interactive session "
@@ -321,3 +327,34 @@ finally:
                 home, folder = self.project(servers, user, project, name=label.replace(" ", "-"))
                 for arguments in ((), ("--format", "json")):
                     self.assertNotIn(WITHOUT_ASKING, self.scan(home, folder, *arguments).stdout)
+
+    def test_the_sentence_after_trust_gets_the_bypass_and_unread_file_exceptions(self):
+        approve, reject = {"enableAllProjectMcpServers": True}, {"enableAllProjectMcpServers": False}
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
+        no_mode = {"permissions": {"allow": ["Bash(ls *)"]}}
+        cases = (("user bypass with the skip setting", {**bypass, **approve}, {**no_mode, **reject}, False,
+                  UNTIL_TRUST_EXCEPT_BYPASS,
+                  UNTIL_TRUST_NOTE + ", except in bypass mode with skipDangerousModePermissionPrompt on"),
+                 ("unread local settings", approve, reject, True, UNTIL_TRUST_UNLESS_UNREAD,
+                  UNTIL_TRUST_NOTE + " unless a settings file stay-safe didn't read approves it or selects bypass mode"),
+                 ("project mode replaces user bypass", {**bypass, **approve}, reject, False, UNTIL_TRUST,
+                  UNTIL_TRUST_NOTE),
+                 ("every file read", approve, reject, False, UNTIL_TRUST, UNTIL_TRUST_NOTE))
+        for label, user, project, local, sentence, note in cases:
+            with self.subTest(label):
+                home, folder = self.project({"files": STDIO}, user, project, name=label.replace(" ", "-"))
+                if local:
+                    (folder / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+                _, report = self.report(home, folder)
+                explanation = self.explanations(report)["mcp-1:mcpServers.files"]
+                self.assertIn(sentence, explanation)
+                for other in {UNTIL_TRUST_EXCEPT_BYPASS, UNTIL_TRUST_UNLESS_UNREAD} - {sentence}:
+                    self.assertNotIn(other, explanation)
+                risk, = [risk for risk in report["risks"] if risk["entry"] == "mcp-1:mcpServers.files"]
+                self.assertEqual(risk["configured_evidence"][2:], [note])
+                self.assertEqual(self.server(report, "files")["observations"][2:], [note])
+                markdown = self.scan(home, folder, "--format", "markdown").stdout
+                self.assertIn(sentence, markdown)
+                shown = note.replace("enableAllProjectMcpServers in ~/.claude/settings.json",
+                                     "`enableAllProjectMcpServers` in `~/.claude/settings.json`")
+                self.assertIn("- MCP server `files`: stdio, starts `npx`, " + shown + "\n", markdown)
