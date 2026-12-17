@@ -896,6 +896,19 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 - `never` with `read-only` warns, but `on-request` with `read-only` or `workspace-write` doesn't. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
 - With `danger-full-access`, `on-request` lets ordinary commands run without asking, and `never` lets tool calls. <!-- test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking -->
 
+### Codex `default_permissions = ":danger-full-access"`
+Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)
+
+- Setting `default_permissions = ":danger-full-access"` at the top level gives the sandbox-off warning on that setting. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
+- That warning advises `":workspace"`, or `":read-only"` for an untrusted repository, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
+- Changing it to `":workspace"` or `":read-only"` clears the warning and keeps the profile under Not checked. <!-- test_permission_profile.py::test_following_the_advice_clears_the_finding_and_keeps_the_not_checked_item -->
+- With the full-access profile and `sandbox_mode` in one file, I get no sandbox warning; Not checked names the conflict. <!-- test_permission_profile.py::test_both_selectors_in_one_file_stay_not_checked -->
+- Under `[tui]` or a `[profiles.<name>]` table, the full-access profile gives no sandbox warning. <!-- test_permission_profile.py::test_the_profile_under_a_table_gets_no_finding -->
+- With `on-request`, the full-access profile also warns that ordinary commands can run without asking. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- That command warning advises `default_permissions = ":workspace"` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises `":workspace"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+
 ### Codex advice that keeps or tightens the sandbox
 Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_codex_sandbox_advice.py)
 
