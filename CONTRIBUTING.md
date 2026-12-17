@@ -117,6 +117,7 @@ Run the [development tests](#development-tests) and
 from the repository root.
 
 Checks for test discovery and the development runner live in `tests/test_development_check.py`.
+When you build or review a change to `contracts/claims.md`, run `python3 scripts/list_quantifier_evidence.py` with the PR's base branch, such as `origin/main`, and confirm each listed line's test covers the whole set.
 The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce) links to its own test folder.
 
 ### Before asking for review
