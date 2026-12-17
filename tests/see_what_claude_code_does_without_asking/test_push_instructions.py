@@ -13,7 +13,7 @@ DEFAULT = {"permissions": {"defaultMode": "default"}}
 ASK = "`Bash(git push *)`"
 FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 FORCE = "Never force-push to a shared branch; secret-marker-7731."
-COVERING = ("Bash", "Bash(*)", "Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
+COVERING = ("Bash", "Bash(*)", "Bash(git push *)", "Bash(git push:*)", "Bash(git push*)", "Bash(git *)", "Bash(git:*)")
 NARROW = ("Bash(git push origin main)", "Bash(git push --force *)", "Bash(git -C * push *)", "Read(AGENTS.md)")
 PUSHING = (
     "Never push to main.",
