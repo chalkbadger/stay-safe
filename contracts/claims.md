@@ -536,8 +536,8 @@ Tests: [test_headers.py](../tests/see_where_commands_reach_credentials/test_head
 
 - With `http_headers` set, a default run offers `--check-header-credentials` under Not checked. <!-- test_headers.py::test_default_warning_offers_the_local_check -->
 - An `Authorization` bearer token's finding explains moving it to `bearer_token_env_var` and revoking it. <!-- test_headers.py::test_bearer_finding_explains_moving_and_replacing_the_token -->
-- Any header except `Accept` set to `application/json` gets a note naming the entry to check. <!-- test_headers.py::test_only_the_known_accept_value_clears_review -->
-- Only an `Authorization` header with a complete bearer value gets a token finding. <!-- test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding -->
+- `Accept` set to `custom-format` or `Other` set to `application/json` gets a note naming the entry. <!-- test_headers.py::test_only_the_known_accept_value_clears_review -->
+- An `Authorization` header with a complete bearer value gets a token finding. <!-- test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding -->
 - The finding lists every bearer entry to remove, whatever the `Authorization` spelling. <!-- test_headers.py::test_case_variant_bearers_identify_every_entry_to_remove -->
 - With two files of mixed headers, each result names its entry and file. <!-- test_headers.py::test_mixed_tables_keep_positions_snapshots_and_other_results -->
 - Tokens on a disabled server or in a command server's `env` get no bearer finding. <!-- test_headers.py::test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check -->
@@ -545,7 +545,7 @@ Tests: [test_headers.py](../tests/see_where_commands_reach_credentials/test_head
 ### Saved Codex approvals that may contain credentials
 Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials/test_saved_credentials.py)
 
-- Only the line holding a literal credential gets the warning. <!-- test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines -->
+- A literal credential gets the warning on its own line, not on variable-reference lines. <!-- test_saved_credentials.py::test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines -->
 - With `mysql -p` or `curl -u`, only a literal password gets the warning. <!-- test_saved_credentials.py::test_mysql_and_curl_password_options_require_a_literal_in_the_right_command -->
 - A flagged approval's line and possible credential come first, before what can override it. <!-- test_saved_credentials.py::test_credential_headline_comes_first_and_keeps_qualifications_in_each_report -->
 - Every format names the flagged lines without showing their command or value. <!-- test_saved_credentials.py::test_reports_identify_the_matching_line_without_disclosing_its_command_or_value -->
@@ -557,7 +557,7 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials/test_saved_credentials.py)
 
 - `["/bin/bash", "-lc", "<command>"]` gets a note that any secrets in it are in plain text. <!-- test_saved_credentials.py::test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them -->
-- Only `bash`, `sh` or `zsh` with `-c` or `-lc` and one string gets the note. <!-- test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command -->
+- Prefixes like `bash -c` alone, or `fish -c make`, get no whole-command note. <!-- test_saved_credentials.py::test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command -->
 - An empty or spaces-only command string gets no whole-command note. <!-- test_saved_credentials.py::test_an_empty_or_spaces_only_command_string_gets_no_whole_command_note -->
 
 ### Credentials Claude Code's `env` setting passes to every command
@@ -717,7 +717,7 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 - With one command covered, how my rules match other commands is under Not checked. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
 - Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
 - Scanned separately, my user and project files each suggest their own missing rule. <!-- test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice -->
-- Only a selected file where auto mode can run Bash unsandboxed gets the warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
+- An auto-mode file whose sandbox lets commands retry outside it gets the warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
 - A file that sets `disableAutoMode` lists it under Not checked. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
 - When one file sets `disableAutoMode`, the other file still gets the credential-read warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
 - With narrower rules, my command arguments stay out of all five formats. <!-- test_processes.py::test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits -->
@@ -741,7 +741,7 @@ Tests: [test_powershell_rules.py](../tests/see_what_claude_code_does_without_ask
 
 - A narrow rule such as `PowerShell(git push *)` gets a warning naming PowerShell allow rules. <!-- test_powershell_rules.py::test_narrow_powershell_rule_warns_and_user_classify_all_shell_or_refuse_clears_it -->
 - Narrow Bash and PowerShell allow rules are named together in one warning. <!-- test_powershell_rules.py::test_bash_and_powershell_rules_are_named_together -->
-- Only `PowerShell` or `PowerShell(*)` allow rules give no warning. <!-- test_powershell_rules.py::test_only_broad_powershell_rules_give_no_warning -->
+- With only `PowerShell` or `PowerShell(*)` allowed, I get no warning. <!-- test_powershell_rules.py::test_only_broad_powershell_rules_give_no_warning -->
 - A PowerShell rule of unclear scope, like `PowerShell( * )`, is listed under Not checked. <!-- test_powershell_rules.py::test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about -->
 - Denying all of Bash leaves the warning for my PowerShell allow rules. <!-- test_powershell_rules.py::test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules -->
 - Not checked says my PowerShell allow rules were read only for this warning. <!-- test_powershell_rules.py::test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning -->
@@ -807,7 +807,7 @@ Tests: [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandb
 - All five report formats name native Windows as a place the sandbox can't start. <!-- test_sandbox_fallback.py::test_the_issue_settings_warn_in_all_five_formats -->
 - Scanning my discovered settings from the command line shows the warning in the Markdown findings. <!-- test_sandbox_fallback.py::test_the_finding_shows_in_the_report_from_the_command_line -->
 - Every permission mode, or none, gets the warning. <!-- test_sandbox_fallback.py::test_every_permission_mode_warns -->
-- Only setting `sandbox.failIfUnavailable` to `true` removes the warning. <!-- test_sandbox_fallback.py::test_false_or_unset_warns_and_true_clears_it -->
+- Setting `sandbox.failIfUnavailable` to `true` removes the warning. <!-- test_sandbox_fallback.py::test_false_or_unset_warns_and_true_clears_it -->
 - During discovery, if a file that could set `failIfUnavailable` wasn't read, I get no warning. <!-- test_sandbox_fallback.py::test_discovery_gives_no_warning_when_a_file_that_could_set_the_value_was_not_read -->
 - A sandbox that's off or unclear, or an invalid `failIfUnavailable`, gives no warning. <!-- test_sandbox_fallback.py::test_a_sandbox_that_is_off_or_unclear_gives_no_warning -->
 - An invalid `failIfUnavailable` value is listed under Not checked. <!-- test_sandbox_fallback.py::test_an_invalid_value_is_named_under_not_checked -->
@@ -876,7 +876,7 @@ Tests: [test_sandbox_hosts.py](../tests/see_what_the_sandbox_stops/test_sandbox_
 
 - Auto mode with the sandbox on gets a note in all five report formats. <!-- test_sandbox_hosts.py::test_auto_mode_with_the_sandbox_on_gets_the_note_in_all_five_formats -->
 - A file with no mode set and the sandbox on still gets the note. <!-- test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note -->
-- Only `strictAllowlist: true`, `default` mode or the sandbox off removes the note. <!-- test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note -->
+- `strictAllowlist: true`, `default` mode or turning the sandbox off removes the note. <!-- test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note -->
 - A selected file's `strictAllowlist: true` counts only as user settings or with `--settings`. <!-- test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag -->
 - Other `sandbox.network` fields, such as `allowedDomains`, are listed under Not checked. <!-- test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked -->
 - During discovery, `strictAllowlist: true` in my project settings leaves the note in place. <!-- test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings -->
@@ -911,7 +911,7 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 Tests: [test_workspace.py](../tests/see_what_the_sandbox_stops/test_workspace.py)
 
 - Listing the project's `.codex` twice gives one finding, on `writable_roots`. <!-- test_workspace.py::test_direct_grant_warns_once_and_keeps_the_unchecked_effects_visible -->
-- Only a selected file with both `workspace-write` and the folder gets the finding. <!-- test_workspace.py::test_mode_and_roots_must_appear_in_the_same_selected_snapshot -->
+- Splitting `workspace-write` and the folder across two selected files gives no finding. <!-- test_workspace.py::test_mode_and_roots_must_appear_in_the_same_selected_snapshot -->
 - Removing the `.codex` entry clears the finding. <!-- test_workspace.py::test_removing_direct_grant_leaves_parent_sibling_lookalike_and_narrower_roots_without_a_warning -->
 - Empty, inactive or invalid `writable_roots`, or a permission profile, gives no finding. <!-- test_workspace.py::test_inactive_empty_invalid_and_profile_cases -->
 - Not checked says extra writable folders may reach outside the workspace, without their paths. <!-- test_workspace.py::test_extra_folder_gap_explains_outside_access_and_withheld_paths -->
@@ -996,7 +996,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - With startup and pre-tool command hooks, each edit entry states its own hook's effect. <!-- test_claude_program_risks.py::test_command_hooks_match_the_permission_explanation_to_triggers_and_edit_locations -->
 - For pre-tool hooks in my project, the finding says when Claude Code runs them. <!-- test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules -->
 - If my project file has other hooks, the finding covers every hook in it. <!-- test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events -->
-- A background, invalid or turned-off pre-tool hook gets no explanation of what it receives. <!-- test_pretool_command_permission.py::test_only_matching_foreground_pretool_commands_get_the_permission_explanation -->
+- A background, invalid or turned-off pre-tool hook gets no warning that it can approve calls. <!-- test_pretool_command_permission.py::test_only_matching_foreground_pretool_commands_get_the_permission_explanation -->
 - A prompt or agent hook on `PreToolUse` or `PermissionRequest` is listed with no finding. <!-- test_claude_program_risks.py::test_prompt_and_agent_hooks_on_decision_events_state_their_effect -->
 
 ### Keeping a Claude Code pre-tool hook I rely on
@@ -1020,7 +1020,7 @@ Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep
 Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_command_hook_failure.py), [test_hook_exit_code_hidden.py](../tests/see_what_my_hooks_can_do/test_hook_exit_code_hidden.py), [test_claude_hook_timeout.py](../tests/see_what_my_hooks_can_do/test_claude_hook_timeout.py)
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
-- Command hooks on other events, in the background or turned off get no failure sentence. <!-- test_command_hook_failure.py::test_only_valid_foreground_pretooluse_hooks_get_failure_advice -->
+- `PostToolUse`, `PermissionRequest`, background or turned-off command hooks get no failure sentence. <!-- test_command_hook_failure.py::test_only_valid_foreground_pretooluse_hooks_get_failure_advice -->
 - Beside a foreground hook, a background hook gets no failure advice. <!-- test_command_hook_failure.py::test_a_background_hook_beside_a_foreground_hook_gets_no_failure_advice -->
 - A hook with `args` gets no Windows Git Bash exception in its failure advice. <!-- test_command_hook_failure.py::test_an_exec_form_hook_gets_no_windows_shell_exception -->
 - The report warns that a hook ending in `|| true` lets crashes through. <!-- test_hook_exit_code_hidden.py::test_a_command_that_always_exits_zero_says_a_crash_lets_the_call_through_and_what_to_change -->
@@ -1242,7 +1242,7 @@ Tests: [test_plugin_switch.py](../tests/see_what_plugins_and_mcp_servers_add/tes
 - `false` in my project file hides hooks of a plugin my user file turns on. <!-- test_plugin_switch.py::test_the_plugin_switch_in_the_project_file_decides_whether_hooks_are_read -->
 - A `disableAllHooks` that isn't `true` or `false` leaves the plugin's hook finding in place. <!-- test_plugin_switch.py::test_an_invalid_disable_all_hooks_is_named_and_leaves_plugin_hooks_active -->
 - `disableAllHooks` `true` gives a gap saying it turns off the plugin's JavaScript modules. <!-- test_plugin_switch.py::test_disable_all_hooks_turns_off_a_hooks_module -->
-- Only a plugin my project file turns on gets the `claude -p` trust warning. <!-- test_plugin_trust.py::test_only_a_plugin_the_project_file_turns_on_gets_the_trust_sentence -->
+- A plugin my project file turns on gets the `claude -p` trust warning. <!-- test_plugin_trust.py::test_only_a_plugin_the_project_file_turns_on_gets_the_trust_sentence -->
 
 ### MCP servers in a Claude Code plugin
 Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_mcp_servers.py)
@@ -1288,7 +1288,7 @@ Tests: [test_plugin_programs.py](../tests/see_what_plugins_and_mcp_servers_add/t
 Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_project_mcp_servers.py)
 
 - A stdio and an HTTP server are listed, with addresses, arguments and secrets withheld. <!-- test_project_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format -->
-- A command that isn't exactly a program-list word shows as "command withheld". <!-- test_project_mcp_servers.py::test_only_an_exact_program_list_word_is_named -->
+- `/usr/bin/npx`, `Npx`, `./run.sh` or `npx -y` shows as "command withheld". <!-- test_project_mcp_servers.py::test_only_an_exact_program_list_word_is_named -->
 - A server name outside the shareable rule shows as "MCP server 1 (name withheld)". <!-- test_project_mcp_servers.py::test_a_server_name_outside_the_shareable_rule_is_withheld -->
 - Scanning servers that are all approved starts no process and opens no connection. <!-- test_project_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->
 - Without approval settings, the finding says an interactive session asks before starting each server. <!-- test_project_mcp_servers.py::test_without_approval_settings_an_interactive_session_asks_and_claude_p_does_not -->
@@ -1484,7 +1484,7 @@ Tests: [test_sarif.py](../tests/export_private_sarif/test_sarif.py)
 ### SARIF file and line locations with `--sarif-repo-locations`
 Tests: [test_repo_locations.py](../tests/export_private_sarif/test_repo_locations.py)
 
-- A selected config matching the index and HEAD shows its repository path and setting lines. <!-- test_repo_locations.py::test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line -->
+- A selected config matching the index and HEAD shows its path and `approval_policy` line. <!-- test_repo_locations.py::test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line -->
 - A newly staged file or staged edit gets logical IDs only until I commit. <!-- test_repo_locations.py::test_head_verification_is_per_path_and_rejects_staged_additions_and_edits -->
 - When some findings lack lines, a warning names them by rule and logical entry ID. <!-- test_repo_locations.py::test_one_of_two_findings_without_a_line_is_identified_in_the_warning -->
 - If my file differs from its staged contents, I get a warning without its filename. <!-- test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line -->
