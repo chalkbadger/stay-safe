@@ -671,6 +671,13 @@ def auto_continue(entries, scopes, sources_read, project_unread, gaps):
     entry["incidents"] = ["I73"]
 
 
+def goal_loop_hooks(entries):
+    for entry in entries:
+        if (entry["kind"] == "hook" and entry["name"] in ("hooks.prompt", "hooks.agent") and "handlers" in entry["facts"]
+                and keeps_working(entry["facts"], disabled_hook(entry))):
+            entry["incidents"] = [GOAL_INCIDENT]
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None, mcp_json=None, hosted=False, instructions_folder=None):
     entries, gaps, sources_read = [], list(gaps), []
@@ -873,6 +880,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if mcp_read:
             sources_read.append(MCP_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
+    goal_loop_hooks(entries)
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
@@ -974,11 +982,15 @@ def where_to_edit(record, path):
             f"hook {record['position']}.")
 
 
-def effect_entries(entry, hooks, files):
+def disabled_hook(entry):
+    return any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
+
+
+def effect_entries(entry, hooks, files, report):
     details = hooks.get(entry["id"])
     if details is None or entry["name"] not in ("hooks.prompt", "hooks.agent"):
         return []
-    disabled = any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
+    disabled = disabled_hook(entry)
     path = f"`{files[entry['source']]}`" if entry["source"] in files else f"`{entry['source']}`"
     lines = []
     for record in details["handlers"]:
@@ -989,6 +1001,10 @@ def effect_entries(entry, hooks, files):
                 lines.append(f"  - {text} {details['plugin_advice']}")
             else:
                 lines += [f"  - {text} {stop}", "", f"    {where_to_edit(record, path)}"]
+            if record["event"] in KEEP_WORKING and GOAL_INCIDENT in entry.get("incidents", ()):
+                link = report["incident_links"].get(GOAL_INCIDENT)
+                citation = f"[{GOAL_INCIDENT}]({link})" if link else GOAL_INCIDENT
+                lines += ["", f"    *How it has gone wrong:* {GOAL_LOOP.strip()} {citation} ({report['incident_status']})."]
     return lines
 
 
@@ -1182,8 +1198,8 @@ def from_branch(rule, details, cloud):
             and any(runs(record) for record in details["handlers"]))
 
 
-def keeps_working(details):
-    return any(record["event"] in KEEP_WORKING and effect(record, False) for record in details["handlers"])
+def keeps_working(details, disabled=False):
+    return any(record["event"] in KEEP_WORKING and effect(record, disabled) for record in details["handlers"])
 
 
 def branch_notes(rule, details, cloud):
@@ -2683,7 +2699,7 @@ def markdown(report, files=None):
     groups = {}
     for entry in report["catalog"]:
         groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud, report))
-        groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
+        groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE
