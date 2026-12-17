@@ -567,11 +567,12 @@ PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay
                          "object that maps each plugin ID to true or false, or remove it.")
 PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "
                         "true or false, or remove it.")
-MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919"])
+MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919",
+                                     "6cb3fc3650355973b8a1ed86619a3f412fb0700f29c1c3a736cada4c2c76a9f7"])
 WORM_COMMANDS = {"node .claude/setup.mjs": "I19", "node .github/setup.js": "I69"}
 WORM_COMMAND_OF = {worm: command for command, worm in WORM_COMMANDS.items()}
 WORM_FILES = {"I19": ".claude/setup.mjs", "I69": ".github/setup.js"}
-LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copy", "missing": "is missing",
+LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copies", "missing": "is missing",
                  "not regular": "isn't a regular file, or it is reached through a symbolic link",
                  "too large": "is larger than 1 MiB", "unreadable": "couldn't be read"}
 SELECTED_WORM = {
@@ -755,7 +756,7 @@ CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
 SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
-SCRUB_REMOVES = {"ANTHROPIC_API_KEY"}
+SCRUB_REMOVES = {"ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"}
 
 
 class SettingsReader(Reader):
@@ -1452,6 +1453,9 @@ def shell_words(command):
 STARTERS = {"\n", ";", "&&", "||", "|", "&", "(", ")", "{", "!", "then", "do", "else", "elif", "if", "while", "until"}
 
 
+EXIT_2 = re.compile(r"(?:^|(?<=[\s;&|(){}'\"]))exit[ \t]+2(?=$|[\s;&|(){}'\"])")
+
+
 def zero_ending(handler):
     command = handler.get("command")
     if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
@@ -1496,7 +1500,9 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
-            "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler)}
+            "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
+            "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
+            and EXIT_2.search(handler["command"]) is not None}
 
 
 def supported(record):

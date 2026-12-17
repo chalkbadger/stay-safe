@@ -1,20 +1,12 @@
 import json
 
 from stay_safe import claude_report
-from stay_safe.report import inspect, render
-from tests.support import ConfigCase, finding_items, section
+from stay_safe.report import render
+from tests.support import finding_items, section
+from tests.split_parts_support import BASE, KeepOrChangeCase
 
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[features]\napps=false\n[shell_environment_policy]\ninherit="core"\n'
-SERVER = '[mcp_servers.node_repl]\ncommand="{}"\nargs=["private-argument"]\n'
-BUNDLE = '/Applications/Codex.app/Contents/Resources/private-program'
-NOTIFY = 'notify=["/private/notification-helper"]\n'
-
-
-class KeepOrChangeTests(ConfigCase):
-    def codex(self, text, **options):
-        return inspect([self.config(text)], **options)
-
+class KeepOrChangeTests(KeepOrChangeCase):
     def test_removing_one_of_two_overlapping_saved_approvals_leaves_the_other_finding(self):
         broad = 'prefix_rule(pattern=["git"], decision="allow")\n'
         narrow = 'prefix_rule(pattern=["git","status"], decision="allow")\n'

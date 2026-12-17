@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import re
 
-from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP,
+from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
@@ -88,7 +88,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] in TOOL_APPROVAL_RULES:
             if entry["facts"].get("inherits_app_approval"):
                 risk["configured_evidence"].append("tool approval inherited from apps._default")
-            risk["explanation"] = " ".join(tool_approval_copy(risk)).replace("`", "")
+            full_profile = entry["source"] in full_access_profiles(entries)
+            risk["explanation"] = " ".join(tool_approval_copy(risk, full_profile)).replace("`", "")
         if entry["facts"].get("saved_credential"):
             line = risk["entry"].rsplit(".", 1)[1]
             headline = f"The saved approval on line {line} may contain a credential."
@@ -288,12 +289,26 @@ COMMANDS = {
         "where": "`sandbox_mode` " + TOP,
         "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
+    "full-on-request-profile": {
+        "what": 'Set `default_permissions = ":workspace"` and keep `approval_policy = "on-request"` (commands can write '
+                "in your workspace). " + ORDINARY_STILL_RUN + " For a repository you don't trust yet, use "
+                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "where": "`default_permissions` " + TOP,
+        "ask": 'Edit {file} to set `default_permissions = ":workspace"` without changing `approval_policy`',
+        "check": "Look for `approval_policy` and `default_permissions` in {where}."},
     "full-on-request-read-only": {
         "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does, and keep `approval_policy = \"on-request\"` "
                 "(commands can't write files). " + ORDINARY_STILL_RUN + " But " + SAVED_STILL,
         "where": "`sandbox_mode` " + TOP,
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
+    "full-profile": {
+        "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"` with `default_permissions = ":workspace"` '
+                "(commands can write in your workspace). " + ORDINARY_STILL_RUN + " Stricter: "
+                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "where": TOP,
+        "ask": 'Edit {file} to set `approval_policy = "on-request"` and `default_permissions = ":workspace"`',
+        "check": "Look for `approval_policy` and `default_permissions` in {where}."},
     "missing": {
         "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
                 "(commands can't write files). " + ORDINARY_STILL_RUN +
@@ -318,10 +333,16 @@ SANDBOX = {
         "what": "Set `sandbox_mode = \"workspace-write\"` (commands can write in your workspace and in any extra "
                 "folders in `writable_roots`, so review that list). Stricter: "
                 "`sandbox_mode = \"read-only\"` (commands can't write files).",
-        "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"}}
+        "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"},
+    "profile": {
+        "what": 'Set `default_permissions = ":workspace"` for everyday work (commands can write in your workspace). '
+                "For a repository you don't trust yet, use `default_permissions = \":read-only\"` "
+                "(commands can't write files).",
+        "where": TOP, "ask": 'Edit {file} to set `default_permissions = ":workspace"`'}}
 FULL_ACCESS_TOOLS = {"what": "{tool_edit}", "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX}
+FULL_ACCESS_SETTING = {False: '`sandbox_mode = "danger-full-access"`', True: '`default_permissions = ":danger-full-access"`'}
 FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without asking you.",
-                        'With `sandbox_mode = "danger-full-access"`, ordinary commands can run without '
+                        "With {setting}, ordinary commands can run without "
                         "asking, including ones that delete or change files. For commands without a matching "
                         "rule, Codex asks first only if it flags the command as dangerous, such as a forced "
                         "`rm`.")
@@ -329,6 +350,7 @@ ADVICE = {
     ("commands_without_prompts", "approval_policy", 1): COMMANDS,
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
+    ("unrestricted_filesystem", "default_permissions", 1): SANDBOX,
     ("configured_program", "mcp_servers", 2): {
         "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
                 "this program through this server entry and makes those tools unavailable.",
@@ -453,6 +475,7 @@ def finding_context(report, files):
     full = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
             if entry["name"] == "approval_policy" and len(entry["observations"]) == 2
             and entry["observations"][1].startswith("with danger-full-access")}
+    full_profiles = full_access_profiles(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
                 or ("Named permission profiles are outside reader coverage; sandbox settings are not "
@@ -467,13 +490,21 @@ def finding_context(report, files):
         others = sorted((int(other.split("-")[1]), other) for other, value in own.items()
                         if other != source and value == "read-only")
         context[source] = {"sandbox": own.get(source), "profile": profile_files, "full_access": full.get(source),
+                           "full_profile": source in full_profiles,
                            "never_without_sandbox": source in never and MISSING_SANDBOX in gaps.get(source, ()),
                            "other": ("read-only", others[0][1]) if others else None}
     return context
 
 
+def full_access_profiles(catalog):
+    return {entry["source"] for entry in catalog
+            if entry["name"] == "default_permissions" and entry["observations"] == [FULL_ACCESS_PROFILE]}
+
+
 def pick_spec(spec, context):
     if spec is COMMANDS:
+        if context.get("full_profile"):
+            return COMMANDS["full-on-request-profile" if context.get("full_access") == "on-request" else "full-profile"]
         if context.get("full_access") == "on-request":
             return COMMANDS["full-on-request-read-only" if context.get("other") else "full-on-request"]
         if context.get("profile"):
@@ -484,7 +515,11 @@ def pick_spec(spec, context):
             return COMMANDS["other"]
         return COMMANDS["missing" if context.get("never_without_sandbox") else None]
     if spec is SANDBOX:
+        if context.get("full_profile"):
+            return spec["profile"]
         return spec["read-only"] if context.get("other") else spec[None]
+    if spec is FULL_ACCESS_TOOLS and context.get("full_profile"):
+        return {**spec, "ask": KEEP_SANDBOX.replace("sandbox_mode", "default_permissions")}
     return spec
 
 
@@ -513,6 +548,7 @@ def advice(risk, files, contexts, tool_edit=""):
     if spec is None or (keys[0] == "prefix_rule" and not keys[1].isdigit()):
         return None
     context = contexts.get(source, {})
+    full_access_tools = spec is FULL_ACCESS_TOOLS
     spec = pick_spec(spec, context)
     if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
         spec = {**spec, "check": "Check which machine the named environment uses. Then check installation records "
@@ -546,7 +582,7 @@ def advice(risk, files, contexts, tool_edit=""):
                           "secret with its provider.")
     if risk["rule"] == "unrestricted_filesystem":
         paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
-    if spec is FULL_ACCESS_TOOLS:
+    if full_access_tools:
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
@@ -1067,11 +1103,11 @@ SUBJECTS = {("mcp_servers", 2): "your {0} MCP server", ("mcp_servers", 4): "the 
             ("hooks", 2): "your {0} hooks", ("notify", 1): "your `notify` setting"}
 
 
-def tool_approval_copy(risk):
+def tool_approval_copy(risk, full_profile=False):
     table = risk["entry"].partition(":")[2]
     if table == "approval_policy":
         return ("Codex can skip a prompt that an MCP server or app tool requests.",
-                'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
+                f'Top-level `approval_policy = "never"` with {FULL_ACCESS_SETTING[full_profile]} can allow a call '
                 "without asking even when a server or tool requests approval with `prompt`.",
                 'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of '
                 "the file. This leaves the filesystem sandbox off.")
@@ -1136,7 +1172,8 @@ def finding(risk, files=None, contexts=None):
                 "Future copies of this file will contain only the variable name for bearer authentication.\n\n"
                 f"**Already shared it?** Moving this value does not revoke the token or erase earlier copies. {revoke}")
     if risk["rule"] in TOOL_APPROVAL_RULES:
-        headline, why, edit = tool_approval_copy(risk)
+        source = risk["entry"].split(":", 1)[0]
+        headline, why, edit = tool_approval_copy(risk, (contexts or {}).get(source, {}).get("full_profile", False))
         step = advice(risk, files or {}, contexts or {}, edit)
         return f"**{headline}** {why}", FINDINGS[risk["rule"]]["how"], step
     shape = (keys[0], len(keys))
@@ -1178,6 +1215,7 @@ def finding(risk, files=None, contexts=None):
                 "If you see one, Codex didn't use any of your saved approvals.")
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
+        why = why.format(setting=FULL_ACCESS_SETTING[context.get("full_profile", False)])
     if "{line}" in headline:
         if shape != ("prefix_rule", 2):
             return None
@@ -1189,6 +1227,11 @@ def finding(risk, files=None, contexts=None):
     if step is None:
         return None
     return f"**{headline}** {why}", plain["how"], step
+
+
+CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
+                                   'and switch to a restricted profile such as `default_permissions = ":read-only"` so '
+                                   "full access no longer promotes it to live search.")
 
 
 def gap(text, absent, files, contexts=None):
@@ -1208,6 +1251,8 @@ def gap(text, absent, files, contexts=None):
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
+    if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
+        step = CACHED_FULL_ACCESS_PROFILE_STEP
     if message == MISSING_SANDBOX and contexts:
         context = contexts.get(source, {})
         if context.get("profile"):
@@ -1233,6 +1278,7 @@ def gap_file(source, message, files):
 
 
 SETUP_LABELS = {("approval_policy",): "Approval", ("sandbox_mode",): "Sandbox",
+                ("default_permissions",): "Permission profile",
                 ("sandbox_workspace_write", "network_access"): "Network access for commands",
                 ("sandbox_workspace_write", "writable_roots"): "Extra writable folders",
                 ("shell_environment_policy",): "Environment for commands", ("web_search",): "Web search",
@@ -1282,6 +1328,7 @@ SETUP_WORDS = {
     "read-only": "`read-only` (commands can't write files)",
     "workspace-write": "`workspace-write` (commands can write in your workspace)",
     "danger-full-access": "`danger-full-access` (no sandbox)",
+    FULL_ACCESS_PROFILE: "`:danger-full-access` (no sandbox)",
 }
 INHERIT = {"all": "all variables passed on", "core": "only core variables passed on", "none": "none passed on"}
 ORIGIN = {"explicit": "you set this", "default": "default"}
@@ -1446,6 +1493,7 @@ def files_read(report, files):
 def command_summaries(report, labelled):
     modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
              if entry["name"] == "sandbox_mode" and len(entry["observations"]) == 1}
+    modes.update(dict.fromkeys(full_access_profiles(report["catalog"]), "danger-full-access"))
     for risk in report["risks"]:
         if risk["rule"] != "commands_without_prompts":
             continue

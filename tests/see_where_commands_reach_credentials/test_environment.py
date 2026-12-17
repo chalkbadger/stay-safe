@@ -72,6 +72,24 @@ class EnvironmentCheckTests(ConfigCase):
         for text in ("only the names", "start Codex without", "run the check again"):
             self.assertIn(text, out)
 
+    def test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name(self):
+        services = {"GEMINI_API_KEY": "Gemini API", "GOOGLE_API_KEY": "Gemini API",
+                    "AWS_SECRET_ACCESS_KEY": "AWS"}
+        for name, service in services.items():
+            with self.subTest(name=name):
+                status, out, err = self.check(NamesOnly([name]), REVEAL + "\n")
+                self.assertEqual((status, err), (0, ""))
+                self.assertIn(f"This command received {name}.", out)
+                self.assertIn(f"don’t need {service} access", out)
+
+        status, out, err = self.check(NamesOnly([*services, "GEMINI_PROJECT", "AWS_ACCESS_KEY_ID"]), REVEAL + "\n")
+        self.assertEqual((status, err), (0, ""))
+        for name, service in services.items():
+            self.assertEqual(out.count(name), 1)
+            self.assertIn(f"  {name} — {service}\n", out)
+        for unlisted in ("GEMINI_PROJECT", "AWS_ACCESS_KEY_ID"):
+            self.assertNotIn(unlisted, out)
+
     def test_names_are_withheld_until_the_recipient_notice_and_exact_choice(self):
         for answer in ("", "\n", "no\n", "yes\n"):
             with self.subTest(answer=answer):

@@ -126,3 +126,37 @@ class EnvCredentials(ConfigCase):
         self.assertNotIn("ANTHROPIC_API_KEY", risk["explanation"] + risk["advice"])
         self.assertIn("`OPENAI_API_KEY`", risk["explanation"])
         self.assertIn("removes `OPENAI_API_KEY` only when it recognizes it", risk["advice"])
+
+    def test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked(self):
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "AWS_SECRET_ACCESS_KEY"):
+            with self.subTest(name=name):
+                report = self.scan({name: "private-key-value"})
+                found = self.found(report)
+                self.assertEqual(len(found), 1)
+                risk = found[0]
+                self.assertEqual(risk["entry"], "settings-1:env")
+                self.assertIn(f"gets `{name}` from `env`", risk["explanation"])
+                self.assertIn("every command claude runs", risk["explanation"].lower())
+                self.assertFalse(self.env_unchecked(report))
+                self.assertNotIn("private-key-value", render(report, "markdown"))
+
+    def test_with_the_scrub_on_aws_secret_access_key_is_left_out(self):
+        alone = self.scan({"AWS_SECRET_ACCESS_KEY": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
+        self.assertEqual(self.found(alone), [])
+        self.assertFalse(self.env_unchecked(alone))
+        risk, = self.found(self.scan({"AWS_SECRET_ACCESS_KEY": "a", "OPENAI_API_KEY": "b",
+                                      "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
+        self.assertNotIn("AWS_SECRET_ACCESS_KEY", risk["explanation"] + risk["advice"])
+        self.assertIn("`OPENAI_API_KEY`", risk["explanation"])
+
+    def test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized(self):
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            with self.subTest(name=name):
+                report = self.scan({name: "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"})
+                found = self.found(report)
+                self.assertEqual(len(found), 1)
+                risk = found[0]
+                self.assertIn(f"`{name}`", risk["explanation"])
+                self.assertIn("unless its credential scrub recognizes it", risk["explanation"])
+                self.assertIn(f"removes `{name}` only when it recognizes it", risk["advice"])
+                self.assertFalse(self.env_unchecked(report))

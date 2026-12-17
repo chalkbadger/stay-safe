@@ -52,6 +52,8 @@ WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
 CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
                           "and the allowed search modes were not checked.")
 SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
+FULL_ACCESS_PROFILE = ":danger-full-access"
+
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
@@ -90,6 +92,10 @@ TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
     "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
     "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
     "profiles", "features"}
+
+
+def full_access_profile(data):
+    return data.get("default_permissions") == FULL_ACCESS_PROFILE and "sandbox_mode" not in data
 
 
 def codex_home_override():
@@ -330,7 +336,10 @@ class Reader:
     def sandbox(self, data):
         self.settings = ("sandbox_mode",)
         profile = "default_permissions" in data
-        if profile or "permissions" in data:
+        full_profile = full_access_profile(data)
+        if full_profile:
+            self.add(["default_permissions"], "permission", [FULL_ACCESS_PROFILE], {"unrestricted_filesystem": True})
+        if (profile and not full_profile) or "permissions" in data:
             self.gap("Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.",
                      "default_permissions", "permissions")
         mode = data.get("sandbox_mode")
@@ -708,7 +717,8 @@ class Reader:
         self.sandbox(data)
         windows = self.windows_read_limits(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
-        full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
+        full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data
+                or full_access_profile(data))
         self.settings = ("shell_environment_policy",)
         self.shell_environment(data)
         self.settings = ("mcp_servers",)
