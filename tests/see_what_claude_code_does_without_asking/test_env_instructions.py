@@ -18,6 +18,7 @@ FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".cla
 NEVER = "Never read `.env`; it holds secret-marker-5512."
 UNENFORCED = "asks Claude not to read `.env` files, but stay-safe found no setting that enforces it."
 PARTLY = "asks Claude not to read `.env` files, but stay-safe found it only partly enforced"
+UNSURE = "couldn't confirm"
 COMMAND_CAVEAT = "a command Claude Code doesn't recognize as reading `.env` can still read it"
 TOOLS_CAVEAT = "Claude's file tools can still read them"
 READ_RULE = "`Read(**/.env)` to `permissions.deny`"
@@ -35,6 +36,11 @@ READING = (
     "Don’t look at config/.env.",
     "Avoid reading `./.env`.",
     "Never read `**/.env`.",
+    "Don't ever read `.env`.",
+    "Do not read or print the `.env` file.",
+    "Never read and edit .env files.",
+    "Never read any values from `.env`.",
+    "Don't read the contents of `.env`.",
 )
 OTHER_TEXT = (
     "Copy `.env.example` to `.env` before running tests.",
@@ -47,6 +53,9 @@ OTHER_TEXT = (
     "Never edit `.env`, but read it when you need a value.",
     "Never read secrets from the environment; use `.env`.",
     "Don't read the README. Keep `.env` out of git.",
+    "Never read `.env.*` files.",
+    "Never read ../.env",
+    "Say yes or no and read the .env file.",
     "",
 )
 NOTE = "only for an instruction not to push or not to read `.env` files. It didn't check what else"
@@ -155,12 +164,45 @@ class EnvInstructions(ConfigCase):
             (user(["Read(**/.env)"]), PROJECT_BLOCK),
             (user(["Read(**/.env)"], {**SANDBOX_ON, "filesystem": {"disabled": True}}), PROJECT_BLOCK),
             (user(["Read(**/.env)"], {**SANDBOX_ON, "filesystem": {"denyRead": ["~/.ssh"]}}), None),
+            (user(["Read(**/.env)"], {**SANDBOX_ON, "filesystem": {"allowRead": ["~"]}}), PROJECT_BLOCK),
         )
         for settings, project in cases:
             with self.subTest(settings=settings, project=project):
                 risk, = self.found(self.scan(settings, project)[0])
                 self.assertIn(PARTLY, risk["explanation"])
                 self.assertIn(COMMAND_CAVEAT, risk["explanation"])
+
+    def test_settings_stay_safe_did_not_read_give_a_finding_that_names_them(self):
+        self.write("CLAUDE.md", NEVER)
+        self.write(".claude/settings.local.json", "{}")
+        for deny, project in ((["Read(**/.env)"], PROJECT_BLOCK), ((), PROJECT_BLOCK), (["Read(**/.env)"], None)):
+            with self.subTest(deny=deny, project=project):
+                report, files = self.scan(user(deny, SANDBOX_ON), project)
+                risk, = self.found(report)
+                self.assertIn(UNSURE, risk["explanation"])
+                self.assertIn("because it didn't read `.claude/settings.local.json`", risk["explanation"])
+                self.assertNotIn("partly enforced", risk["explanation"])
+                self.assertNotIn("found no setting", risk["explanation"])
+                self.assertNotIn("Add", risk["advice"])
+                self.assertIn("`.claude/settings.local.json`", risk["advice"])
+                block, = [block for block in render(report, "markdown", files).split("\n---\n") if RULE in block]
+                self.assertNotIn("Add ", block)
+        (self.project / ".claude" / "settings.local.json").unlink()
+        self.assertEqual(self.found(self.scan(user(["Read(**/.env)"], SANDBOX_ON), PROJECT_BLOCK)[0]), [])
+        sandbox = {**SANDBOX_ON, "filesystem": {"denyRead": ["~/**/.env"]}}
+        report, _ = self.scan(user(["Read(**/.env)"], sandbox))
+        self.assertEqual(self.found(report), [])
+        (self.project / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
+        (self.home / ".claude" / "settings.json").write_text(json.dumps(user(["Read(**/.env)"], sandbox)),
+                                                              encoding="utf-8")
+        environment = {key: value for key, value in os.environ.items()
+                       if key not in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR")}
+        with patch.dict(os.environ, {**environment, "HOME": str(self.home)}, clear=True):
+            (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
+        risk, = self.found(report)
+        self.assertIn(UNSURE + " that the sandbox blocks", risk["explanation"])
+        self.assertIn("because it didn't read `.claude/settings.json`", risk["explanation"])
+        self.assertNotIn("Add", risk["advice"])
 
     def test_narrow_ask_and_allow_read_rules_leave_it_unenforced(self):
         self.write("CLAUDE.md", NEVER)

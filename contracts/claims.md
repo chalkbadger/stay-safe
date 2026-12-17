@@ -787,15 +787,16 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 ### `.env` instructions in Claude Code instruction files
 Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
 
-- With neither setting, an instruction not to read `.env` in `CLAUDE.md` gets a finding naming both to add. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- I tell Claude in `CLAUDE.md` not to read `.env`, with no `Read` deny rule or sandbox block, and the finding names both settings to add. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
 - With a covering `Read` deny rule and no sandbox block, the finding says it's only partly enforced. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
 - A covering `Read` deny rule plus a sandbox that blocks this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
 - With the sandbox block and no `Read` deny rule, the finding says Claude's file tools can still read them. <!-- test_env_instructions.py::test_a_sandbox_block_without_a_read_deny_rule_is_partly_enforced -->
-- When the sandbox is off or its `denyRead` doesn't block this project's `.env` files, a `Read` deny rule leaves it partly enforced. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
-- A narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
+- When the sandbox is off or its `denyRead` doesn't block this project's `.env` files, a covering `Read` deny rule leaves it partly enforced. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
+- Without a sandbox block, a narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
+- When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
 - Wordings such as "never read", "don't open" or "avoid reading" `.env` give a finding. <!-- test_env_instructions.py::test_recognized_wordings_give_a_finding -->
-- Text that mentions `.env` without forbidding reading it gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
+- Text that doesn't forbid reading this project's `.env` files, such as one about `.env.local` or `../.env`, gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
 - A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
 - Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->

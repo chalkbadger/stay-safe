@@ -25,14 +25,13 @@ BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
 TOLD_NOT_TO = re.compile(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})")
 NO_FORCE = re.compile(rf"\bno\s+({FORCE_PUSH})")
 ASK_FIRST = re.compile(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})")
-ENV_NEGATION = rf"(?:{NEGATION}|no)"
-ENV_BETWEEN = r"(?:ever|or|and|edit|modify|write|change|delete)"
-READ_VERB = r"(?:read(?:ing)?|open(?:ing)?|cat|access(?:ing)?|view(?:ing)?|inspect(?:ing)?|look(?:ing)?\s+(?:at|in|inside|into))"
-OTHER_VERB = r"(?:edit|modify|write|change|delete|print|show|display|output|copy|log|commit)\w*"
-ENV_FILLER = r"(?:the|any|a|your|our|my|from|in|contents|of|values|secrets|keys|variables|file|files|named|called)"
-ENV_FILE = r"(?:\.?/)?(?:[\w.-]+/)*\.env(?![\w-]|\.\w)"
-TOLD_NOT_TO_READ = re.compile(rf"\b{ENV_NEGATION}(?:\s+{ENV_BETWEEN})*\s+{READ_VERB}(?:\s+(?:or|and)\s+{OTHER_VERB})?"
+READ_VERB = r"(?:read|reading|open|cat|access|look\s+at)"
+OTHER_VERB = r"(?:edit|modify|print)"
+ENV_FILLER = r"(?:the|any|values|from|contents|of|secrets|in)"
+ENV_FILE = r"(?:\./)?(?:(?!\.\.?/)[\w.-]+/)*\.env(?![\w.-])"
+TOLD_NOT_TO_READ = re.compile(rf"\b{NEGATION}(?:\s+ever)?\s+{READ_VERB}(?:\s+(?:or|and)\s+{OTHER_VERB})?"
                               rf"(?:\s+{ENV_FILLER})*\s+{ENV_FILE}")
+OTHER_ENV = re.compile(r"\.env(?=[\w*-]|\.\S)")
 BREAK = re.compile(r"\n\s*\n|\n\s*(?:[-*+]|\d+[.)]|#+)\s|(?<=[.!?;])\s+")
 
 
@@ -54,6 +53,7 @@ def push_kind(text):
 
 
 def env_kind(text):
+    text = OTHER_ENV.sub("other-env", text).replace("**/", "")
     return any(TOLD_NOT_TO_READ.search(sentence) for sentence in sentences(text))
 
 

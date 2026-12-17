@@ -705,7 +705,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if instruction_files:
         sandbox_on = sandbox_setting("enabled", list(discovered_files or ()), by_id, gaps)[0] == "true"
         blocked = sandbox_blocks_project_env(discovered_files, by_id, gaps, sources_read)
-        risks += env_instruction_risks(instruction_files, by_id, competing_rules, sandbox_on, blocked)
+        unread = unread_settings(discovered_files or {}, gaps, sources_read)
+        risks += env_instruction_risks(instruction_files, by_id, competing_rules, sandbox_on, blocked, unread)
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
@@ -1495,12 +1496,18 @@ def read_lists(facts):
     return denies, placed, unplaced
 
 
-def sandbox_blocks_project_env(discovered_files, entries, gaps, sources_read):
-    if not discovered_files or any(source not in sources_read for source in discovered_files):
-        return False
+def unread_settings(discovered_files, gaps, sources_read):
+    unread = [discovered_files[source] for source in discovered_files if source not in sources_read
+              and not any(gap.startswith(f"{source}: Settings file was not found") for gap in gaps)]
     if any(gap in LOCAL_GAPS for gap in gaps):
+        unread.append(".claude/settings.local.json")
+    return unread
+
+
+def sandbox_blocks_project_env(discovered_files, entries, gaps, sources_read):
+    if not discovered_files:
         return False
-    sources = list(discovered_files)
+    sources = [source for source in discovered_files if source in sources_read]
     if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
         return False
     facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
@@ -1692,6 +1699,7 @@ def instruction_risks(files, entries, competing_rules):
 
 
 ENV_INSTRUCTION = "asks Claude not to read `.env` files"
+ENV_UNSURE = "couldn't confirm"
 ENV_OBSERVED = "asks Claude not to read .env files"
 NO_ENV_OBSERVED = "no instruction not to read .env files recognized"
 ENV_LINES = {ENV_OBSERVED: ENV_INSTRUCTION, NO_ENV_OBSERVED: "no instruction not to read `.env` files recognized"}
@@ -1705,16 +1713,25 @@ def env_sandbox_advice(sandbox_on):
             "sandbox stops sandboxed commands from reading `.env` files in this project.")
 
 
-def env_instruction_risks(files, entries, competing_rules, sandbox_on, blocked):
+def env_instruction_risks(files, entries, competing_rules, sandbox_on, blocked, unread):
     denied = any(ENV_READ in rules[2] for rules in competing_rules.values())
-    if denied and blocked:
+    if denied and blocked and not unread:
         return []
     risks = []
     for source, name in files.items():
         if not entries[f"{source}:env"]["facts"]["env_instruction"]:
             continue
         lead = f"`{name}` {ENV_INSTRUCTION}, but stay-safe found"
-        if denied:
+        if unread:
+            files_named = series([f"`{file}`" for file in unread], " and ")
+            because = f"because it didn't read {files_named}"
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, but "
+                           f"stay-safe {ENV_UNSURE} that the sandbox blocks sandboxed commands from reading them, "
+                           f"{because}." if denied else
+                           f"`{name}` {ENV_INSTRUCTION}, but stay-safe {ENV_UNSURE} whether a setting enforces it, "
+                           f"{because}.")
+            advice = f"Check `permissions.deny` and `sandbox` in {files_named} yourself."
+        elif denied:
             explanation = (f"{lead} it only partly enforced: a `Read` deny rule covers `.env` files in this project, "
                            "but a command Claude Code doesn't recognize as reading `.env` can still read it.")
             advice = env_sandbox_advice(sandbox_on)
@@ -2190,6 +2207,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         check = ("*Check:* Review `permissions.deny` and `sandbox` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold settings stay-safe "
                  "doesn't read.")
+        if ENV_UNSURE in risk["explanation"]:
+            change = "*Change it:* Edit a settings file only when your check finds a setting missing."
     elif rule == HOSTS.id:
         change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
         check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
