@@ -1607,7 +1607,7 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A plugin's MCP server shows the same tool ID as a project's. <!-- test_mcp_packages.py::test_a_plugin_server_gets_the_same_tool_id_as_a_project_server -->
 - A user-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_user_scope_server_gets_the_same_tool_id_as_a_project_server -->
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
-- An image on another registry host, a token-like package name or version, or an uppercase npm package name, shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
+- An image on another registry host, a package name or version starting with a known token prefix such as `ghp_`, or an uppercase npm package name, shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
 
 ### Codex MCP server tool approval

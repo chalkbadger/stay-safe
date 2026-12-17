@@ -1948,7 +1948,7 @@ def pypi_package(argument):
 
 
 def docker_package(argument):
-    found = DOCKER_REFERENCE.match(argument)
+    found = None if argument.startswith(SOURCE_START) else DOCKER_REFERENCE.match(argument)
     if not found:
         return None
     name, tag, digest = found.groups()

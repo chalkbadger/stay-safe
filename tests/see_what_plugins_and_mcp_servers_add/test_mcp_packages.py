@@ -123,12 +123,14 @@ class McpPackageTests(McpPackageCase):
                    "package-flag": {"command": "npx", "args": ["-p", "seed-package", "seed-bin"]},
                    "from-flag": {"command": "uvx", "args": ["--from", "seed-source", "seed-tool"]},
                    "pipx-install": {"command": "pipx", "args": ["install", "seed-package"]},
-                   "docker-pull": {"command": "docker", "args": ["pull", "seed-image"]}}
+                   "docker-pull": {"command": "docker", "args": ["pull", "seed-image"]},
+                   "docker-path": {"command": "docker", "args": ["run", "-i", "./seed-image"]}}
         home, folder = self.project(servers)
         report = self.report(home, folder)
         today = {"local": "program: npx", "git": "program: npx", "github": "program: npx", "url": "program: npx",
                  "python-git": "command withheld", "full-path": "command withheld", "package-flag": "program: npx",
-                 "from-flag": "command withheld", "pipx-install": "command withheld", "docker-pull": "program: docker"}
+                 "from-flag": "command withheld", "pipx-install": "command withheld", "docker-pull": "program: docker",
+                 "docker-path": "program: docker"}
         for name, second in today.items():
             with self.subTest(server=name):
                 entry = self.entry(report, name)
