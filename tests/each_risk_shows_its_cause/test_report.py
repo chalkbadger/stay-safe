@@ -7,7 +7,7 @@ import sys
 from tests.see_every_connection_and_setting.test_config import FIXTURE
 from tests.split_parts_support import commands
 from tests.support import closing_line
-from tests.support import finding_items, CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items
+from tests.support import finding_items, CHATGPT_APPS, REVIEWER_UNSET_NEVER, ConfigCase, ROOT, items, section, gap_items
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 from stay_safe.provenance import identify
 
@@ -23,6 +23,7 @@ SETUP = [
     "**Config file `config-1`**: the first file you passed with `--config`. Codex reads settings from config files "
     "like this.",
     "- Approval: `never` (doesn't ask before commands)",
+    '- Approval reviewer: not set, with `approval_policy = "never"`, Codex sends no approval requests',
     "- ChatGPT Apps connection: an MCP connection to ChatGPT, only when Codex is signed in with ChatGPT (stay-safe "
     "doesn't check sign-in), `features.apps = false` turns it off, apps your file doesn't name have tools that "
     "change or delete data on (Codex default)",
@@ -66,7 +67,8 @@ class RiskOutputTests(ConfigCase):
 
     def test_unreadable_or_invalid_utf8_incidents_keep_findings_and_add_the_citation_gap(self):
         config = self.config('approval_policy="never"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}')
-        catalog = [("config-1:approval_policy", "permission", ["never"]), ("config-1:features.apps", "MCP server", CHATGPT_APPS),
+        catalog = [("config-1:approval_policy", "permission", ["never"]),
+                   ("config-1:approvals_reviewer", "permission", REVIEWER_UNSET_NEVER), ("config-1:features.apps", "MCP server", CHATGPT_APPS),
                    ("config-1:sandbox_mode", "permission", ["read-only"]),
                    ("config-1:shell_environment_policy", "permission", ["inherit: none (explicit)", "ignore_default_excludes: true (default)"])]
         for name, gaps in [("unreadable", [CITATION_GAP, "Incomplete fingerprint: incidents.md could not be read."]),

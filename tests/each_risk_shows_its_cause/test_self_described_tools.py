@@ -78,7 +78,7 @@ class SelfDescribedToolTests(ConfigCase):
                 report = self.check(template, [], gap=True)
                 self.assertEqual([r["rule"] for r in report["risks"]], ["environment_inheritance"])
                 self.assertEqual([e["name"] for e in report["catalog"]],
-                                 ["approval_policy", "apps._default", "features.apps", "sandbox_mode", "shell_environment_policy"])
+                                 ["approval_policy", "approvals_reviewer", "apps._default", "features.apps", "sandbox_mode", "shell_environment_policy"])
                 self.assertEqual(report["inspection_gaps"], [
                     "config-1: apps._default contains fields outside reader coverage; their values were withheld.",
                 ])

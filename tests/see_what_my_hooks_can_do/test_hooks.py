@@ -1,9 +1,9 @@
 from stay_safe.report import inspect
-from tests.support import CHATGPT_APPS, ConfigCase
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET, ConfigCase
 
 
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
-CATALOG = {'approval_policy': ['on-request'], 'sandbox_mode': ['read-only'],
+CATALOG = {'approval_policy': ['on-request'], 'approvals_reviewer': REVIEWER_UNSET, 'sandbox_mode': ['read-only'],
            'shell_environment_policy': ['inherit: all (default)', 'ignore_default_excludes: true (default)'],
            'hooks.PostToolUse': ['contents withheld'],
            'features.apps': CHATGPT_APPS}
