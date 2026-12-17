@@ -720,6 +720,9 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 
 - Allowing `mcp__<server>__*` or `mcp__<server>` gets a finding for every tool on that server. <!-- test_mcp_allow_rules.py::test_whole_server_rules_say_every_tool_on_the_server -->
 - Allowing `mcp__<server>__<tool>` gets a finding that names that one tool and its server. <!-- test_mcp_allow_rules.py::test_a_single_tool_rule_names_its_tool -->
+- I still see my allow rule when I turn off its server. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
+- I get no tool warning for a disabled server even when its name stays private. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
+- I still get the tool warning when stay-safe cannot tell whether the server runs. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
 - In `mcp__<server>__*`, a server name containing `__` is read as one whole name. <!-- test_mcp_allow_rules.py::test_a_server_name_containing_double_underscores_is_read_in_the_wildcard_form -->
 - A deny or ask rule for that server or tool is named beside the allowance. <!-- test_mcp_allow_rules.py::test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance -->
 - Deny or ask rules for another server or tool, or in another file, aren't named. <!-- test_mcp_allow_rules.py::test_rules_for_another_server_tool_or_file_are_not_named -->
@@ -973,6 +976,9 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - With those rules, the statement no longer says nothing blocks or asks about a command. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
 - Deny rules, ask rules and `PreToolUse` hooks across my user and project settings are named together. <!-- test_project_reliance.py::test_several_kinds_of_rule_are_named_together -->
 - A `PreToolUse` hook turned off by `disableAllHooks` in my user or project settings leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named -->
+- With only a skipped hook, I see that nothing blocks or asks about commands. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
+- I still see the working `PreToolUse` hook in the bypass warning beside a skipped hook. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
+- When my prompt hook has an invalid timeout, I see that its effect is unknown. <!-- test_project_reliance.py::test_an_uncertain_pre_tool_hook_leaves_protection_unchecked -->
 - When my project's settings are missing or have no allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
 - When only my user settings have an allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
 - Without `.mcp.json`, the statement leaves out the servers. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
@@ -1370,6 +1376,8 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
 
 - With hooks on, I scan a command hook in my project's `.claude/settings.json` and see it comes from the checked-out branch, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- I see how to repair a skipped project hook with an invalid timeout. <!-- test_claude_branch_hooks.py::test_a_skipped_hook_keeps_its_repair_but_only_a_working_hook_gets_the_branch_warning -->
+- I get the branch warning only when a working hook accompanies the skipped one. <!-- test_claude_branch_hooks.py::test_a_skipped_hook_keeps_its_repair_but_only_a_working_hook_gets_the_branch_warning -->
 - I scan Prismor's hooks and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan Prismor's hooks and the Markdown Check says to read a branch's `.claude/` and hook-script changes, or review it with project hooks off. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan in a hosted session and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_gets_no_branch_text -->
@@ -1442,6 +1450,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - The gap for a user-file `"yes"` says hooks are off only under a project `true`. <!-- test_claude_program_risks.py::test_an_invalid_user_flag_under_a_project_true_says_the_hooks_are_off -->
 - `true` in one `--config` file doesn't turn off a hook in another. <!-- test_claude_program_risks.py::test_explicit_files_keep_their_own_disable_flag -->
 - An MCP tool hook is a gap only while it can run. <!-- test_claude_program_risks.py::test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run -->
+- Beside a skipped hook, I still see that a working MCP hook calls tools without asking. <!-- test_claude_program_risks.py::test_an_mcp_hook_gap_distinguishes_skipped_uncertain_and_working_handlers -->
 
 ### Hook types each Claude Code event supports
 Tests: [test_claude_hook_pairs.py](../tests/see_what_my_hooks_can_do/test_claude_hook_pairs.py)
@@ -1626,6 +1635,9 @@ Tests: [test_local_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add
 Tests: [test_mcp_toggles.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_toggles.py)
 
 - I turn on `computer-use` for this project, and I get a finding in Markdown and JSON. <!-- test_mcp_toggles.py::test_computer_use_in_enabled_mcp_servers_is_a_finding_in_markdown_and_json -->
+- When I turn off a server, I get no gap about running its header command. <!-- test_mcp_toggles.py::test_only_active_user_and_plugin_servers_get_header_command_gaps -->
+- I see why Claude Code skips my configured `computer-use` server. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
+- When I enable the built-in `computer-use` server, I still get its warning. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
 - I turn off a user-scope, a local-scope and a plugin server for this project, and each is listed as disabled with no program finding. <!-- test_mcp_toggles.py::test_user_local_and_plugin_servers_in_disabled_mcp_servers_are_listed_as_disabled_with_no_program_finding -->
 - I name a plugin server in `disabledMcpServers` without its `plugin:<plugin-name>:` scope, and it stays on. <!-- test_mcp_toggles.py::test_a_plugin_server_named_without_its_plugin_scope_stays_on -->
 - I put a listed server in `enabledMcpServers` and `computer-use` in `disabledMcpServers`, and each gets the ignored note and keeps its state. <!-- test_mcp_toggles.py::test_a_listed_server_in_enabled_mcp_servers_and_computer_use_in_disabled_mcp_servers_get_the_ignored_note -->
@@ -1648,6 +1660,7 @@ Tests: [test_plugin_programs.py](../tests/see_what_plugins_and_mcp_servers_add/t
 Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_project_mcp_servers.py)
 
 - A stdio and an HTTP server are listed, with addresses, arguments and secrets withheld. <!-- test_project_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format -->
+- I get no header command gap for a project server Claude Code rejects. <!-- test_project_mcp_servers.py::test_a_rejected_or_reserved_server_has_no_header_command_gap -->
 - `/usr/bin/npx`, `Npx`, `./run.sh` or `npx -y` shows as "command withheld". <!-- test_project_mcp_servers.py::test_only_an_exact_program_list_word_is_named -->
 - A server name outside the shareable rule shows as "MCP server 1 (name withheld)". <!-- test_project_mcp_servers.py::test_a_server_name_outside_the_shareable_rule_is_withheld -->
 - Scanning servers that are all approved starts no process and opens no connection. <!-- test_project_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->

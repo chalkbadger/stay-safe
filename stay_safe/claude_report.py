@@ -7,7 +7,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
-                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs,
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, resolve_mcp, eligible, runs, uncertain_hook, MCP_RESERVED,
                      BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
@@ -953,11 +953,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if read:
             mcp_read.append(source)
     user_mcp_read = False
+    computer_use = None
     if account_file is not None:
-        servers, missing, user_mcp_read = read_user_mcp(
+        servers, missing, user_mcp_read, computer_use = read_user_mcp(
             *account_file, plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
         entries.extend(servers)
         gaps.extend(missing)
+    gaps.extend(resolve_mcp(entries, computer_use))
     instruction_files = {}
     if instructions_folder is not None:
         read, missing = read_instructions(instructions_folder)
@@ -1137,7 +1139,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     from .report import ordered
     first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])), None)
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])
-                   and entry["kind"] == "MCP server" and not entry["observations"][-1].startswith("rejected")), None)
+                   and entry["facts"].get("mcp_active")), None)
     if first:
         first["explanation"] += " " + MCP_WITHOUT_ASKING
     elif listed:
@@ -1236,7 +1238,7 @@ CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this p
 
 def adds_context(record):
     return (runs(record) and record["kind"] == "command" and record["event"] in CONTEXT_EVENTS
-            and not record["background"] and not record["invalid"] and not record.get("startup_command"))
+            and not record["background"] and not record.get("startup_command"))
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -1484,7 +1486,7 @@ def from_branch(rule, details, cloud):
 
 
 def wakes(record):
-    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
+    return record["event"] == "Stop" and record["rewake"] and runs(record)
 
 
 def keeps_working(details, disabled=False):
@@ -1495,14 +1497,13 @@ def keeps_working(details, disabled=False):
 def branch_notes(rule, details, cloud):
     rejects = "".join(f" {subject(record)} can make Claude Code reject your prompt, for example when a program it "
                       "needs is missing." for record in details["handlers"]
-                      if record["rejects_prompt"] and runs(record) and not record["background"]
-                      and not record["invalid"])
+                      if record["rejects_prompt"] and runs(record) and not record["background"])
     return (BRANCH if from_branch(rule, details, cloud) else "") + rejects
 
 
 def hook_headline(rule, facts, cloud):
     records = facts["handlers"]
-    running = [record for record in records if runs(record)]
+    running = [record for record in records if eligible(record)]
     places = series([f"on {place(record)}" for record in running], " and ")
     hook_type = "command hook" if rule == "configured_program" else "HTTP hook"
     article = "a" if rule == "configured_program" else "an"
@@ -1584,7 +1585,7 @@ def worm_headline(entry, cloud):
     elif cloud:
         sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
                          "cloud workspace.")
-    elif all(runs(record) and not record["invalid"] for record in records):
+    elif all(runs(record) for record in records):
         sentences.append(f"Claude Code runs {pronoun} when a session starts in this folder once you trust it."
                          + TRUST.format(pronoun))
     else:
@@ -2530,14 +2531,15 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
             unread = unread or MODE_INVALID in mine
     if mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
         return None
+    hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
+             and not entry["facts"].get("turned_off") for record in entry["facts"]["handlers"]
+             if record["event"] == "PreToolUse"]
+    pretool = any(runs(record) for record in hooks)
     if unread:
         return SERVERS_UNREAD if servers_unasked(entries, scopes) else None
-    if project_bypass:
+    if project_bypass or (not pretool and any(uncertain_hook(record) for record in hooks)):
         return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
-    pretool = any(entry["kind"] == "hook" and entry["source"] in scopes and not entry["facts"].get("turned_off")
-                  and any(record["event"] == "PreToolUse" for record in entry["facts"]["handlers"])
-                  for entry in entries.values())
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
                                         ("`PreToolUse` hooks", pretool)) if found]
     parts = [RELIES_ON_RULES.format(series(named, " and ")) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
@@ -2552,8 +2554,8 @@ def servers_unasked(entries, scopes):
     user = [source for source, scope in scopes.items() if scope == "user"]
     skips = any(entries.get(f"{source}:skipDangerousModePermissionPrompt", {}).get("observations") == ["true"]
                 for source in user)
-    return skips and any(from_mcp_file(entry["source"]) and entry["kind"] == "MCP server"
-                         and not entry["observations"][-1].startswith("rejected") for entry in entries.values())
+    return skips and any(from_mcp_file(entry["source"]) and entry["facts"].get("mcp_active")
+                         for entry in entries.values())
 
 
 def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
@@ -2616,7 +2618,7 @@ def startup_advice(records):
 
 
 def hook_advice(rule, details, path):
-    running = [record for record in details["handlers"] if runs(record)]
+    running = [record for record in details["handlers"] if eligible(record)]
     places = [where(record) for record in running]
     plugin = "from_plugin" in details
     if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
@@ -2733,7 +2735,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         if rule == "configured_program":
             records = details["handlers"]
             decision = command_decision(records, None if hosted else source_scope or "selected")
-            running = [record for record in records if runs(record)]
+            running = [record for record in records if eligible(record)]
             if decision:
                 title, what, permission = decision
                 if permission and not hosted and "from_plugin" not in details:
@@ -3103,8 +3105,11 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"
+        inactive = MCP_RESERVED in entry["observations"] or any(
+            note.startswith("disabled for this project") for note in entry["observations"])
+        verb = "configured program" if inactive else "starts"
         words = [note.removeprefix("transport: ") if note.startswith("transport: ") else
-                 f"starts `{note[9:]}`" if note.startswith("program: ") else
+                 f"{verb} `{note[9:]}`" if note.startswith("program: ") else
                  f"tool ID `{note[9:]}`" if note.startswith("tool ID: ") else
                  f"pin `{note[5:]}`" if note.startswith("pin: ") else
                  MCP_TOGGLE.sub(r"`\1` in `\2`", note) if MCP_TOGGLE.search(note) else

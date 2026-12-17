@@ -332,7 +332,7 @@ def read_plugin_mcp(folder, source, plugin):
             reader.gap(PLUGIN_MCP_UNREAD.format(label))
         else:
             gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
-            mcp_servers(reader, source, servers, gaps, lambda name: None, hide=label == PLUGIN_WITHHELD,
+            mcp_servers(reader, source, servers, gaps, hide=label == PLUGIN_WITHHELD,
                         from_plugin=label)
             for server in reader.entries:
                 facts = server["facts"]
@@ -691,6 +691,7 @@ ACCOUNT_KEYS = ("mcpServers",)
 PROJECT_KEYS = ("mcpServers",)
 TOGGLE_KEYS = ("enabledMcpServers", "disabledMcpServers")
 COMPUTER_USE = "computer-use"
+MCP_RESERVED = "Claude Code skips this configuration because the name is reserved for its built-in server"
 BUILT_IN_MCP = "built-in MCP server"
 OFF_BY_DEFAULT = "built-in, off by default"
 MCP_TOGGLE_ON = "enabled for this project by enabledMcpServers in {}"
@@ -1117,7 +1118,7 @@ class SettingsReader(Reader):
                                 f"{label} blocks some of these tools" if key == "deny" else
                                 f"{label} asks before some of these tools")
             competing.append((key, position, f" (`{text}`)" if shown else "", reach))
-        self.add(keys, "allow rule", observations, {"approved_mcp_tools": True, "mcp_allow": {
+        self.add(keys, "allow rule", observations, {"mcp_allow_name": server, "mcp_allow": {
             "number": number, "server": server if named else None, "tool": tool if named else None,
             "every": tool is None, "competing": competing}})
 
@@ -1628,17 +1629,25 @@ def supported(record):
     return record["kind"] in EVENT_TYPES[record["event"]]
 
 
-def runs(record):
+def eligible(record):
     return record["if_state"] != "never_runs" and supported(record)
 
 
+def runs(record):
+    return eligible(record) and not record["invalid"]
+
+
+def uncertain_hook(record):
+    return eligible(record) and bool(record["invalid"]) and not any(seen for seen, _ in invalid_field_groups(record))
+
+
 def decides(record):
-    return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["invalid"]
+    return (runs(record) and record["kind"] in FACTS and not record["background"]
             and record["event"] in DECISION_EVENTS)
 
 
 def effect(record, disabled):
-    if disabled or not runs(record) or record["background"] or record["invalid"]:
+    if disabled or not runs(record) or record["background"]:
         return None
     kind, event = record["kind"], record["event"]
     if kind in FACTS or (kind in ("prompt", "agent") and event in MODEL_EFFECTS):
@@ -1766,10 +1775,10 @@ def resolve(entries, discovered, local=False):
                     gaps.append(COMMAND_SUPPRESSED.format(name))
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
-        active = not disabled and any(runs(record) for record in facts["handlers"])
+        review = not disabled and any(eligible(record) for record in facts["handlers"])
         facts["turned_off"] = disabled
         if facts["kind"] in FACTS:
-            facts[FACTS[facts["kind"]]] = active
+            facts[FACTS[facts["kind"]]] = review
         if facts.get("worm_hooks"):
             facts["configured_program"] = False
             facts["known_worm_hook"] = True
@@ -1783,9 +1792,11 @@ def resolve(entries, discovered, local=False):
                                 else f"turned off by disableAllHooks in {winner['source']}")
         observations += [PROJECT] if facts["project"] else []
         entry["observations"] = observations
-        if facts["kind"] == "mcp_tool" and active:
-            message = MCP_INVALID_GAP if any(record["invalid"] for record in facts["handlers"]) else MCP_GAP
-            gaps.append(f"{entry['source']}: {message}")
+        if facts["kind"] == "mcp_tool" and review:
+            if any(runs(record) for record in facts["handlers"]):
+                gaps.append(f"{source}: {MCP_GAP}")
+            elif any(uncertain_hook(record) for record in facts["handlers"]):
+                gaps.append(f"{source}: {MCP_INVALID_GAP}")
     if discovered and disabled_any:
         gaps.append(UNREAD_ENABLE)
     return gaps
@@ -1850,7 +1861,7 @@ def mcp_decision(name, settings, files, scopes):
         return files.get(source, source)
     for entry in settings:
         if name in entry["facts"].get("mcp_names", ()) and entry["name"] == "disabledMcpjsonServers":
-            return MCP_REJECTED.format(label(entry["source"])), None
+            return MCP_REJECTED.format(label(entry["source"])), None, False
     lists = [entry for entry in settings
              if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
     switches = [entry for entry in settings if entry["name"] == "enableAllProjectMcpServers"]
@@ -1860,13 +1871,13 @@ def mcp_decision(name, settings, files, scopes):
     untrusted += [users[-1]] if users and users[-1]["facts"]["mcp_approve_all"] else []
     if untrusted and not trusted:
         user, project = label(untrusted[0]["source"]), label(switches[-1]["source"])
-        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project)
+        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project), True
     approver = (untrusted or trusted or [None])[0]
     if approver is None:
-        return MCP_ASKS, None
+        return MCP_ASKS, None, True
     project = scopes.get(approver["source"]) == "project"
     note = MCP_APPROVED.format(approver["name"], label(approver["source"])) + (MCP_AFTER_TRUST if project else "")
-    return note, (approver["name"], label(approver["source"]), project, None)
+    return note, (approver["name"], label(approver["source"]), project, None), True
 
 
 def read_mcp_json(path, settings, files, scopes, source=MCP_SOURCE):
@@ -2019,7 +2030,7 @@ def tool_observations(tool):
     return [first, f"pin: {tool['pin']}"]
 
 
-def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts=False, helper_finding=False,
+def mcp_servers(reader, source, servers, gaps, decide=None, hide=False, scope=None, helper_finding=False,
                 **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
@@ -2034,6 +2045,7 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
         transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
         program, word, tool, helper = False, None, None, False
+        helper_gap = None
         if transport == "stdio":
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
@@ -2047,24 +2059,28 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
             program = True
         else:
             observations.append(ADDRESS)
-            if private_hosts and private_host(server.get("url")):
+            if scope and private_host(server.get("url")):
                 observations.append(PRIVATE_ADDRESS)
             if "headersHelper" in server and helper_finding:
                 observations.append(LOCAL_HELPER)
                 program = helper = True
             elif "headersHelper" in server:
-                reader.gap(gaps["helper"].format(label))
-        decided = decide(name)
-        decision, approval = decided or (None, None)
-        rejected = decided is not None and decision.startswith("rejected")
-        if decided is not None:
+                helper_gap = gaps["helper"].format(label)
+        if scope:
+            observations.append(scope)
+        approval, active = None, True
+        if name == COMPUTER_USE and "from_plugin" not in plugin:
+            observations.append(MCP_RESERVED)
+            active = False
+        elif decide:
+            decision, approval, active = decide(name)
             observations.append(decision)
         key = name if named else f"#{position}"
         reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
                                **({"tool": tool} if tool else {}),
-                               "facts": {"configured_program": program and not rejected, "mcp_label": label,
-                                         "mcp_toggle_name": name,
+                               "facts": {"mcp_active": active, "mcp_label": label, "mcp_has_program": program,
+                                         "mcp_toggle_name": name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          **plugin}})
@@ -2145,7 +2161,7 @@ def read_user_mcp(path, label, project=None, plugin_servers=()):
     if unread:
         reader.gap(USER_MCP_UNREAD.format(label))
     if kept is None:
-        return [], sorted(reader.gaps), False
+        return [], sorted(reader.gaps), False, None if unread or project is None else False
     local = SettingsReader(LOCAL_MCP_SOURCE)
     if project is None:
         local.gap(LOCAL_MCP_NO_KEY.format(label))
@@ -2155,14 +2171,15 @@ def read_user_mcp(path, label, project=None, plugin_servers=()):
     if not isinstance(servers, dict):
         reader.gap(USER_MCP_NOT_AN_OBJECT.format(label))
     else:
-        mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, lambda name: (USER_SCOPE, None),
-                    private_hosts=True, user_scope=label)
-    entry = (kept.get("projects") or {}).get(project) if project is not None else None
+        mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, scope=USER_SCOPE, user_scope=label)
+    projects = kept.get("projects", {})
+    entry = projects.get(project, {}) if project is not None and projects is not None else None
+    computer_use = None
     if isinstance(entry, dict):
         listed = [server for server in [*reader.entries, *local.entries, *plugin_servers]
-                  if server["kind"] == "MCP server"]
-        mcp_toggles(local, entry, listed, label)
-    return reader.entries + local.entries, sorted(reader.gaps) + sorted(local.gaps), True
+                  if server["kind"] == "MCP server" and server["facts"]["mcp_active"]]
+        computer_use = mcp_toggles(local, entry, listed, label)
+    return reader.entries + local.entries, sorted(reader.gaps) + sorted(local.gaps), True, computer_use
 
 
 def mcp_toggles(reader, entry, listed, label):
@@ -2173,13 +2190,12 @@ def mcp_toggles(reader, entry, listed, label):
             lists[key] = set(value)
         else:
             reader.gap(MCP_TOGGLE_NOT_A_LIST.format(key, label))
-            lists[key] = set()
-    enabled, disabled = lists[TOGGLE_KEYS[0]], lists[TOGGLE_KEYS[1]]
+    enabled, disabled = (lists.get(key, set()) for key in TOGGLE_KEYS)
     for server in listed:
         name = server["facts"].get("mcp_toggle_name")
         if name in disabled:
             server["observations"].append(MCP_TOGGLE_OFF.format(label))
-            server["facts"]["configured_program"] = False
+            server["facts"]["mcp_active"] = False
         if name in enabled:
             server["observations"].append(MCP_TOGGLE_IGNORED.format(TOGGLE_KEYS[0], label))
     if COMPUTER_USE in enabled | disabled:
@@ -2201,6 +2217,31 @@ def mcp_toggles(reader, entry, listed, label):
         words = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
         reader.gap(MCP_TOGGLE_UNKNOWN.format(TOGGLE_KEYS[0], label, words,
                                              "it is" if len(unknown) == 1 else "each is"))
+    return COMPUTER_USE in enabled if TOGGLE_KEYS[0] in lists else None
+
+
+def resolve_mcp(entries, computer_use):
+    active, inactive, gaps = set(), set(), []
+    for entry in entries:
+        if entry["kind"] != "MCP server":
+            continue
+        facts = entry["facts"]
+        name = facts["mcp_toggle_name"]
+        facts["configured_program"] = facts["mcp_active"] and facts["mcp_has_program"]
+        if facts["mcp_active"]:
+            active.add(name)
+            if facts["mcp_helper_gap"]:
+                gaps.append(f"{entry['source']}: {facts['mcp_helper_gap']}")
+        elif name != COMPUTER_USE:
+            inactive.add(name)
+    if computer_use is False:
+        inactive.add(COMPUTER_USE)
+    for entry in entries:
+        facts = entry["facts"]
+        if "mcp_allow_name" in facts:
+            name = facts["mcp_allow_name"]
+            facts["approved_mcp_tools"] = name in active or name not in inactive
+    return gaps
 
 
 def read_local_mcp(reader, projects, project, label):
@@ -2211,8 +2252,8 @@ def read_local_mcp(reader, projects, project, label):
     if not isinstance(servers, dict):
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))
     else:
-        mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, lambda name: (LOCAL_SCOPE, None),
-                    private_hosts=True, helper_finding=True, local_scope=label)
+        mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, scope=LOCAL_SCOPE,
+                    helper_finding=True, local_scope=label)
     others = sum(len(entry["mcpServers"]) for folder, entry in projects.items()
                  if folder != project and entry is not None and isinstance(entry.get("mcpServers"), dict))
     if others:
