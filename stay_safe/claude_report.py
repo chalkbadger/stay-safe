@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path
 
-from .claude import (WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
@@ -74,10 +74,12 @@ SCOPE = [
     "stay-safe recognizes rules for all shell commands and specific command prefixes. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
-    "`node .claude/setup.mjs` and `node .github/setup.js`, and a pre-tool hook command's ending `|| true`, `|| :` "
-    "or `; exit 0`.",
-    "Plugin IDs that stay-safe shows are written as they appear in your settings. Plugin and marketplace names "
-    "can identify a project, a person or an employer, so review them before you share the report.",
+    "`node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :` "
+    "or `; exit 0`, and an MCP server's package runner (`npx`, `bunx`, `uvx`, `pipx run` or `docker run`) with "
+    "the package name and version it runs when they match the registry's own form.",
+    "Plugin IDs and MCP server package names that stay-safe shows are written as they appear in your files. "
+    "Plugin and marketplace names and package names can identify a project, a person or an employer, so review "
+    "them before you share the report.",
     "Nothing in the settings files stay-safe reads limits what Claude Code can spend, and stay-safe can't see "
     "whether your account has a spend limit. You set one in claude.ai "
     "[Settings > Usage](https://claude.ai/settings/usage) on a Pro, Max or Ultra plan, in your organization's "
@@ -641,12 +643,25 @@ def asks_note(item, note):
     return item
 
 
+PIN_MEANS = {"exact": "", "range or tag": ", so a session may fetch a newer version that matches it",
+             "none": ", so each session may fetch whatever version the registry has"}
+
+
+def package_sentence(tool):
+    if tool is None:
+        return ""
+    pin = f"pin `{tool['pin']}`{PIN_MEANS[tool['pin']]}."
+    if tool["id"]:
+        return f" Its tool ID is `{tool['id']}`, {pin}"
+    return f" Its {ECOSYSTEM_NAMES[tool['ecosystem']]} package is withheld, {pin}"
+
+
 def mcp_headline(facts):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    title = f"{subject} in `.mcp.json` {starts} on your computer."
+    title = f"{subject} in `.mcp.json` {starts} on your computer." + package_sentence(facts.get("mcp_tool"))
     approval = facts["mcp_approval"]
     if approval is None:
         return title, MCP_ASKS_YOU
@@ -684,7 +699,8 @@ def plugin_mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer.", PLUGIN_MCP_STARTS
+    return (f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer."
+            + package_sentence(facts.get("mcp_tool")), PLUGIN_MCP_STARTS)
 
 
 USER_MCP_LOADS = ("{} records it, and Claude Code loads user-scope servers with no approval step. A `/mcp` toggle, "
@@ -696,8 +712,8 @@ def user_mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project.",
-            USER_MCP_LOADS.format(f"`{file}`"))
+    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project."
+            + package_sentence(facts.get("mcp_tool")), USER_MCP_LOADS.format(f"`{file}`"))
 
 
 def user_mcp_advice(facts):
@@ -2594,8 +2610,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `monitors/monitors.json`, this monitor's `command` is what it runs."]))
     if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:
-        title = risk["explanation"].removesuffix(" " + PLUGIN_MCP_STARTS)
-        return (title, f"**{title}** {PLUGIN_MCP_STARTS} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        title, _, package = risk["explanation"].removesuffix(" " + PLUGIN_MCP_STARTS).partition(" on your computer. ")
+        title += "" if title.endswith(" on your computer.") else " on your computer."
+        package = f"{package} " if package else ""
+        return (title, f"**{title}** {package}{PLUGIN_MCP_STARTS} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
     if risk["entry"].startswith(f"{USER_MCP_SOURCE}:"):
@@ -2953,6 +2971,8 @@ def setup_line(entry, files, cloud=False, report=None):
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"
         words = [note.removeprefix("transport: ") if note.startswith("transport: ") else
                  f"starts `{note[9:]}`" if note.startswith("program: ") else
+                 f"tool ID `{note[9:]}`" if note.startswith("tool ID: ") else
+                 f"pin `{note[5:]}`" if note.startswith("pin: ") else
                  MCP_DECISION.sub(r"\1 by `\2` in `\3`", note).replace("claude -p", "`claude -p`")
                  for note in entry["observations"]]
         return f"- MCP server {name}: {', '.join(words)}"
