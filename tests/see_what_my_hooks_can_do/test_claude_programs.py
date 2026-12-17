@@ -5,6 +5,7 @@ from tests.split_parts_support import (
 
 
 class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
+    # Why: #163
     def test_a_command_hook_on_any_event_is_listed_with_its_command_withheld(self):
         for event in EVENTS:
             with self.subTest(event=event):
@@ -19,6 +20,7 @@ class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
                 self.assertEqual(gaps, [])
                 self.assertNotIn("seed", json.dumps([entries, gaps]))
 
+    # Why: #163
     def test_project_settings_mark_hooks_and_take_the_mode_from_other_files(self):
         entries, gaps = self.read({"hooks": HOOK}, "project")
         self.assertEqual(self.hooks(entries), {"hooks": (
@@ -27,6 +29,7 @@ class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
         self.assertEqual([entry["name"] for entry in entries], ["hooks"])
         self.assertNotIn("seed", json.dumps([entries, gaps]))
 
+    # Why: #163
     def test_disable_all_hooks_turns_off_hooks_in_the_same_file(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default"}, "hooks": HOOK, "disableAllHooks": True})
         self.assertEqual(self.hooks(entries), {"hooks": (
@@ -40,6 +43,7 @@ class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
         self.assertIn(("disableAllHooks", ["not true or false"]), [(e["name"], e["observations"]) for e in entries])
         self.assertIn("settings-1: disableAllHooks has an invalid boolean; its behavior is unknown.", gaps)
 
+    # Why: #363
     def test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps(self):
         hooks = {"SessionStart": [{"hooks": [{"type": "command", "command": "seed", "if": "Bash(seed *)"}]}],
                  "PreToolUse": [{"hooks": [{"type": "command", "command": "seed", "if": "Bash(seed *)",
@@ -61,6 +65,7 @@ class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
         self.assertEqual(self.hooks(entries),
                          {"hooks": (["command withheld", f"SessionStart: matcher group 1, hook 1; {NEVER}"], False)})
 
+    # Why: #163
     def test_http_and_mcp_hooks_are_labelled_by_kind_and_event(self):
         http = {"type": "http", "url": "https://seed-host.example/hook"}
         hooks = {"PreToolUse": [{"hooks": [http, {**http, "async": True}]}],
@@ -76,6 +81,7 @@ class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
         entries, _ = self.read({"hooks": hooks, "disableAllHooks": True})
         self.assertEqual(self.hooks(entries)["hooks.http"][1], False)
 
+    # Why: #163
     def test_malformed_hooks_name_the_field(self):
         invalid = "hooks contains a handler that is not a valid hook; it was not evaluated."
         cases = {

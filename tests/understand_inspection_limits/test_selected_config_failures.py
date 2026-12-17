@@ -18,6 +18,7 @@ TOML = 'Selected config file is not valid TOML. Fix the TOML syntax locally, the
 
 
 class SelectedConfigFailureTests(ConfigCase):
+    # Why: #369
     def test_denied_config_read_leaves_inheritance_unknown_for_that_file(self):
         path = self.config('[shell_environment_policy]\ninherit = "all"')
         title = "Stay-safe couldn't read your Codex config file."
@@ -37,6 +38,7 @@ class SelectedConfigFailureTests(ConfigCase):
         self.assertNotIn("GITHUB_TOKEN", missing)
         self.assertNotIn("--check-env", missing)
 
+    # Why: #16
     def test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats(self):
         good = self.config('approval_policy="never"\nsandbox_mode="read-only"', 'good.toml')
         missing = self.root / 'alice@example.com-missing.toml'
@@ -84,6 +86,7 @@ class SelectedConfigFailureTests(ConfigCase):
                         self.assertNotIn(private, text)
                     self.assertNotIn('readlink', text)
 
+    # Why: #361
     def test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input(self):
         home = agent_home(self.root)
         selected = self.root / 'private-filename.json'
@@ -109,6 +112,7 @@ class SelectedConfigFailureTests(ConfigCase):
                 for private in (str(self.root), selected.name, "private-content", "Expecting value"):
                     self.assertNotIn(private, run.stdout)
 
+    # Why: #361
     def test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order(self):
         home = agent_home(self.root)
         missing = self.root / "private-missing.json"

@@ -32,6 +32,7 @@ class ClaudeFileSuggestionTests(ConfigCase):
         return {entry["name"]: [entry["observations"], entry["facts"].get("configured_program")]
                 for entry in entries if entry["kind"] == "program"}
 
+    # Why: #163
     def test_file_suggestion_is_listed_with_its_command_withheld(self):
         for scope, expected in EXPECTED:
             with self.subTest(scope=scope):
@@ -43,6 +44,7 @@ class ClaudeFileSuggestionTests(ConfigCase):
         entries, gaps = self.read({**VALID, "disableAllHooks": True}, "user")
         self.assertEqual(self.programs(entries), {"fileSuggestion": [["command withheld", "disableAllHooks is true in this file"], False]})
 
+    # Why: #163
     def test_malformed_file_suggestion_names_the_setting(self):
         for name, value, message in INVALID:
             with self.subTest(name=name, value=value):

@@ -11,6 +11,7 @@ GAP = ("config-1: mcp_servers.remote_tool selects a named environment to run its
 
 
 class McpEnvironmentTests(ConfigCase):
+    # Why: #320
     def test_named_environment_marks_the_launch_location_unchecked(self):
         for setting, gaps, status in (('environment_id="devbox"', [GAP], 2),
                                       ('environment_id="local"', [], 0), ("", [], 0)):
@@ -23,6 +24,7 @@ class McpEnvironmentTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], gaps)
                 self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if gaps else ""))
 
+    # Why: #320
     def test_only_the_enabled_named_environment_stdio_server_gets_the_location_gap(self):
         path = self.config(BASE + SERVER + 'environment_id="devbox"\n'
                            '[mcp_servers.local_tool]\ncommand="other"\nenvironment_id="local"\n'

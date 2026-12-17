@@ -13,6 +13,7 @@ MARKDOWN = [
 
 
 class ClaudeSshHostCommandsRiskTests(ConfigCase):
+    # Why: #163
     def test_ssh_host_commands_finding_names_its_file_and_withholds_the_command(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         project = self.root / "repo"
@@ -28,6 +29,7 @@ class ClaudeSshHostCommandsRiskTests(ConfigCase):
             self.assertIn(line, markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
+    # Why: #163
     def test_selected_file_reports_a_configured_command_beside_an_invalid_connection(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         path = home / ".claude" / "settings.json"
@@ -56,6 +58,7 @@ class ClaudeSshHostCommandsRiskTests(ConfigCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)["risks"], [])
 
+    # Why: #163
     def test_user_hook_switch_changes_the_ssh_command_finding(self):
         home = agent_home(self.root, claude=json.dumps({**USER, "disableAllHooks": True}))
         result = run_home(home, "--agent", "claude", "--format", "json")
@@ -68,6 +71,7 @@ class ClaudeSshHostCommandsRiskTests(ConfigCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual([r["entry"] for r in json.loads(result.stdout)["risks"]], ["settings-1:sshHostCommands"])
 
+    # Why: #163
     def test_ssh_command_id_already_used_in_ssh_configs_names_the_connection(self):
         host = {"id": "seed-id", "name": "seed-name", "sshHost": "seed-host"}
         home = agent_home(self.root, claude=json.dumps({**USER, "sshConfigs": [host]}))

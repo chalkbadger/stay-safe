@@ -26,6 +26,7 @@ class PluginTextTests(PluginHookCase):
         record.write_text(json.dumps(data), encoding="utf-8")
         return home, folder
 
+    # Why: #545
     def test_enabled_plugins_share_one_scope_gap_for_the_settings_file(self):
         for name, hooks in (("hooks", {"hooks": HOOKS}), ("none", None)):
             with self.subTest(name=name):
@@ -48,6 +49,7 @@ class PluginTextTests(PluginHookCase):
         shown = run_home(home, "--agent", "claude", cwd=folder)
         self.assertIn(f"{SCOPE}\n\n*What to do:* {WORK_TO_DO}", shown.stdout)
 
+    # Why: #545
     def test_the_meanings_table_and_the_list_of_plugin_files_match(self):
         meanings = (ROOT / "harnesses" / "claude-code.md").read_text(encoding="utf-8")
         cells = [line.split("|")[1] for line in meanings.splitlines() if line.startswith("| ")]

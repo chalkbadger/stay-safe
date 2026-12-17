@@ -21,6 +21,7 @@ TOKEN_EXAMPLE = ("For example, a command that receives `GITHUB_TOKEN` can read c
 
 
 class EnvironmentInheritanceTests(ConfigCase):
+    # Why: #369
     def test_each_file_names_the_source_of_inheritance_in_the_overview_and_finding(self):
         empty = self.config("", "empty.toml")
         explicit = self.config('[shell_environment_policy]\ninherit = "all"', "explicit.toml")
@@ -107,6 +108,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                 self.assertNotIn('PRIVATE_NAME', render(report))
                 self.assertNotIn('private-value', render(report, 'json'))
 
+    # Why: #244
     def test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown(self):
         gap = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
                "which variables commands receive.")

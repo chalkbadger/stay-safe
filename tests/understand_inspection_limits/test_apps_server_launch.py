@@ -5,6 +5,7 @@ from tests.support import ConfigCase, closing_line, ROOT, run_checkout, section
 
 
 class AppsServerLaunchTests(ConfigCase):
+    # Why: #322
     def test_reserved_command_has_a_gap_only_for_launches_outside_a_session(self):
         base = 'approval_policy="on-request"\nsandbox_mode="workspace-write"\nshell_environment_policy.inherit="none"\n'
         for server in ("codex_apps", "helper"):
@@ -30,6 +31,7 @@ class AppsServerLaunchTests(ConfigCase):
             self.assertIn("Stay-safe did not check whether other Codex operations can start it.",
                           section(render(report), "Not checked"))
 
+    # Why: #322
     def test_reserved_http_header_helper_is_named_for_review_without_disclosing_it(self):
         path = self.config('approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
                            '[mcp_servers.codex_apps]\nurl="https://example.invalid"\n'

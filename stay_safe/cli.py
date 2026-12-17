@@ -322,6 +322,25 @@ def has_mcp_json():
     return True
 
 
+def parent_mcp_files():
+    try:
+        folders = Path().absolute().parents
+    except OSError:
+        return [], [claude_report.MCP_PARENTS_UNKNOWN]
+    found, gaps = [], []
+    for level, folder in enumerate(folders, 1):
+        label = "../" * level + claude_report.MCP_FILE
+        try:
+            (folder / claude_report.MCP_FILE).lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            gaps.append(claude_report.MCP_PARENT_UNCHECKED.format(label))
+            continue
+        found.append((label, folder / claude_report.MCP_FILE))
+    return found, gaps
+
+
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
@@ -329,9 +348,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     elif required:
         reason = {"missing": "was not found", "not a directory": "is not a directory",
                   "unreadable": "could not be checked"}[status]
-        inspected = ("only the project's .claude/settings.json was inspected" if path
-                     else "no Claude Code files were inspected")
-        gaps.append(f"Claude Code home: {label} {reason}; {inspected}.")
+        gaps.append(f"Claude Code home: {label} {reason}; no files in it were inspected.")
     if path is not None:
         paths.append(path)
         scopes.append("project")
@@ -339,9 +356,12 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(local_gaps)
     if project_gap:
         gaps.append(project_gap)
+    parents, unchecked = parent_mcp_files()
+    gaps.extend(unchecked)
+    mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
-                                 mcp_json=Path(".mcp.json") if has_mcp else None,
+                                 mcp_files=mcp_files + parents,
                                  instructions_folder=Path("."), account_file=account_file()), files
 
 

@@ -12,6 +12,7 @@ from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
 
 class ShareableTests(ReportRuns, ConfigCase):
+    # Why: #320
     def test_named_environment_and_command_are_withheld_in_all_report_formats(self):
         path = self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n'
                            '[mcp_servers.remote_tool]\ncommand="private-launch-command"\n'

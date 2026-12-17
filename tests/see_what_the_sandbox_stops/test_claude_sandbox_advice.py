@@ -15,6 +15,7 @@ def without_read_risks(risks):
 
 
 class ClaudeSandboxAdviceTests(ConfigCase):
+    # Why: #288
     def test_bash_allowance_edit_names_the_remaining_sandbox_approval(self):
         user_settings = {"permissions": {"defaultMode": "default", "allow": ["Bash"]}}
         home = agent_home(self.root, claude=json.dumps(user_settings))
@@ -66,6 +67,7 @@ class ClaudeSandboxAdviceTests(ConfigCase):
         self.assertTrue(any("settings-2" in gap and "JSON" in gap for gap in unchecked["inspection_gaps"]))
         self.assertNotIn("autoAllowBashIfSandboxed", unchecked["risks"][0]["advice"])
 
+    # Why: #288
     def test_broad_bash_advice_keeps_the_overlap_reminder_with_sandbox_auto_approval(self):
         settings = {"permissions": {"defaultMode": "default", "allow": ["Bash", "Bash(git status)"]},
                     "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
@@ -85,6 +87,7 @@ class ClaudeSandboxAdviceTests(ConfigCase):
                 self.assertIn("set `sandbox.autoAllowBashIfSandboxed` to `false`", advice)
                 self.assertIn("Check your other rules for overlapping allowances.", advice)
 
+    # Why: #288
     def test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on(self):
         home = agent_home(self.root)
         for rule, enabled, auto in (("Bash(*)", True, True), ("Bash", True, False), ("Bash", False, True),
@@ -105,6 +108,7 @@ class ClaudeSandboxAdviceTests(ConfigCase):
                         if rule == "Bash":
                             self.assertIn("Remove this rule", advice)
 
+    # Why: #288
     def test_separately_selected_sandbox_does_not_change_bash_allowance_advice(self):
         home = agent_home(self.root)
         user = self.config('{"permissions":{"defaultMode":"default","allow":["Bash"]}}')

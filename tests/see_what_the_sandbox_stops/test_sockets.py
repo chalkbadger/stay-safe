@@ -29,6 +29,7 @@ class DockerSocket(ConfigCase):
     def setup(self, report):
         return section(render(report, "markdown"), "Claude Code setup")
 
+    # Why: #728
     def test_a_docker_socket_entry_gives_the_finding_and_names_the_exception(self):
         report = self.selected(sandbox(allowUnixSockets=[SSH, DOCKER]))
         risk, = self.sockets(report)
@@ -42,6 +43,7 @@ class DockerSocket(ConfigCase):
         self.assertIn("I16", markdown)
         self.assertNotIn("fields outside reader coverage", json.dumps(report["inspection_gaps"]))
 
+    # Why: #728
     def test_socket_paths_stay_out_of_every_format(self):
         for path in (DOCKER, PERSONAL, "docker.sock"):
             with self.subTest(path=path):
@@ -52,6 +54,7 @@ class DockerSocket(ConfigCase):
                     for hidden in (path, SSH, "alice-example", "agent-socket"):
                         self.assertNotIn(hidden, text, output)
 
+    # Why: #728
     def test_every_unix_socket_gives_the_finding(self):
         report = self.selected(sandbox(allowAllUnixSockets=True))
         risk, = self.sockets(report)
@@ -62,11 +65,13 @@ class DockerSocket(ConfigCase):
         self.assertIn(f"- Sandbox: on, with exceptions in `{ALL}`", self.setup(report))
         self.assertNotIn("with exceptions in `", render(report, "markdown").split("## Claude Code setup")[0])
 
+    # Why: #728
     def test_both_settings_give_one_finding_on_the_broader_setting(self):
         report = self.selected(sandbox(allowAllUnixSockets=True, allowUnixSockets=[DOCKER]))
         risk, = self.sockets(report)
         self.assertEqual(risk["entry"], f"settings-1:{ALL}")
 
+    # Why: #728
     def test_another_socket_gives_no_finding_but_names_the_exception(self):
         for network in ({"allowUnixSockets": [SSH]}, {"allowUnixSockets": [SSH, "/tmp/docker.sock.bak"]},
                         {"allowUnixSockets": ["/tmp/notdocker.sock"]}):
@@ -75,6 +80,7 @@ class DockerSocket(ConfigCase):
                 self.assertEqual(self.sockets(report), [])
                 self.assertIn(f"- Sandbox: on, with exceptions in `{LIST}`", self.setup(report))
 
+    # Why: #728
     def test_closed_sockets_leave_the_sandbox_line_plain(self):
         for network in ({"allowUnixSockets": []}, {"allowAllUnixSockets": False}):
             with self.subTest(network=network):
@@ -83,6 +89,7 @@ class DockerSocket(ConfigCase):
                 self.assertIn("- Sandbox: on\n", self.setup(report) + "\n")
                 self.assertNotIn("with exceptions", self.setup(report))
 
+    # Why: #728
     def test_sandbox_off_or_absent_gives_no_finding(self):
         network = {"allowUnixSockets": [DOCKER], "allowAllUnixSockets": True}
         for enabled in (False, None, "yes"):
@@ -96,10 +103,12 @@ class DockerSocket(ConfigCase):
                 self.assertEqual(self.sockets(report), [])
                 self.assertNotIn("with exceptions", self.setup(report))
 
+    # Why: #728
     def test_removing_the_entry_clears_the_finding(self):
         self.assertEqual(len(self.sockets(self.selected(sandbox(allowUnixSockets=[DOCKER])))), 1)
         self.assertEqual(self.sockets(self.selected(sandbox(allowUnixSockets=[]))), [])
 
+    # Why: #728
     def test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap(self):
         for data in ({"sandbox": {"enabled": True, "excludedCommands": ["docker"]}},
                      sandbox(allowedDomains=["example.com"], allowUnixSockets=[DOCKER]),
@@ -108,6 +117,7 @@ class DockerSocket(ConfigCase):
                 report = self.selected(data)
                 self.assertIn(f"settings-1: {OUTSIDE}", report["inspection_gaps"])
 
+    # Why: #728
     def test_invalid_socket_settings_are_not_checked(self):
         for network, field in (({"allowUnixSockets": DOCKER}, LIST), ({"allowUnixSockets": [1]}, LIST),
                                ({"allowAllUnixSockets": "yes"}, ALL)):
@@ -119,6 +129,7 @@ class DockerSocket(ConfigCase):
                 self.assertIn(f"`{field}`", section(render(report, "markdown"), "Claude Code not checked"))
                 self.assertNotIn(DOCKER, render(report, "markdown"))
 
+    # Why: #728
     def test_discovery_combines_the_socket_settings_across_files(self):
         home = self.root / "home"
         project = self.root / "project"
@@ -142,6 +153,7 @@ class DockerSocket(ConfigCase):
         self.assertEqual(scan({"sandbox": {"enabled": True}},
                               {"sandbox": {"enabled": False, "network": {"allowUnixSockets": [DOCKER]}}}), [])
 
+    # Why: #728
     def test_the_discovered_finding_reads_in_the_markdown_report(self):
         home = self.root / "home"
         (home / ".claude").mkdir(parents=True)

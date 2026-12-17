@@ -49,6 +49,7 @@ class EnvironmentCheckTests(ConfigCase):
                 status = error.code
         return status, stdout.getvalue(), errors.getvalue()
 
+    # Why: #58
     def test_only_names_are_compared_and_each_match_names_the_service(self):
         services = {"GH_TOKEN": "GitHub", "GITHUB_TOKEN": "GitHub",
                     "OPENAI_API_KEY": "OpenAI", "ANTHROPIC_API_KEY": "Anthropic"}
@@ -90,6 +91,7 @@ class EnvironmentCheckTests(ConfigCase):
         for unlisted in ("GEMINI_PROJECT", "AWS_ACCESS_KEY_ID"):
             self.assertNotIn(unlisted, out)
 
+    # Why: #58
     def test_names_are_withheld_until_the_recipient_notice_and_exact_choice(self):
         for answer in ("", "\n", "no\n", "yes\n"):
             with self.subTest(answer=answer):
@@ -100,6 +102,7 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertNotIn("GITHUB_TOKEN", out)
                 self.assertNotIn("fixture-value", out)
 
+    # Why: #58
     def test_two_processes_report_only_the_names_each_received(self):
         script = ("import io, os, sys\nfrom stay_safe.cli import main\n"
                   "def forbid_writes(event, args):\n"
@@ -117,6 +120,7 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertIn(name, result.stdout)
                 self.assertNotIn(other, result.stdout)
 
+    # Why: #58
     def test_unlisted_names_give_the_limit_of_a_zero_match(self):
         status, out, err = self.check(NamesOnly(["OTHER_API_KEY", "github_token", "GITHUB_TOKEN_EXTRA"]), "")
         self.assertEqual((status, err), (0, ""))
@@ -125,6 +129,7 @@ class EnvironmentCheckTests(ConfigCase):
         self.assertNotIn("OTHER_API_KEY", out)
         self.assertNotIn(REVEAL, out)
 
+    # Why: #58
     def test_redirected_streams_and_report_options_cannot_reveal_names(self):
         options = [
             ("--save",), ("--format", "json"), ("--format", "markdown"), ("--format", "sarif"),
@@ -141,6 +146,7 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertNotIn("GH_TOKEN", err)
                 self.assertNotIn("fixture-value", err)
 
+    # Why: #58
     def test_revealing_then_saving_and_exporting_keeps_the_inventory_private(self):
         env = {"GITHUB_TOKEN": "multiline\nfixture-value", "GH_TOKEN": "other-fixture-value",
                "UNLISTED_FIXTURE_TOKEN": "unlisted-value"}

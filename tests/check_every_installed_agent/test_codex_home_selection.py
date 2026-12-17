@@ -32,6 +32,7 @@ class CodexHomeSelectionTests(CodexHomeCase):
             self.assertIn('**Config file `~/.codex/config.toml`**', output.getvalue())
             self.assertIn('**Rules file `~/.codex/rules/default.rules`**', output.getvalue())
 
+    # Why: #411
     @unittest.skipUnless(os.supports_bytes_environ, 'Unix byte-valued environment')
     def test_non_unicode_override_reads_and_labels_the_default_codex_files(self):
         missing = os.fsdecode(os.fsencode(self.root) + b'/missing-\xff')
@@ -39,6 +40,7 @@ class CodexHomeSelectionTests(CodexHomeCase):
             with self.subTest(override=override):
                 self.assert_default_codex_report(override)
 
+    # Why: #411
     @unittest.skipUnless(os.supports_bytes_environ, 'Unix byte-valued environment')
     def test_existing_non_unicode_folder_reads_and_labels_the_default_codex_files(self):
         existing = Path(os.fsdecode(os.fsencode(self.root) + b'/present-\xff'))
@@ -58,6 +60,7 @@ class CodexHomeSelectionTests(CodexHomeCase):
                 patch.object(Path, 'is_dir', return_value=True):
             self.assertEqual(codex_home(), (self.home / '.codex', None))
 
+    # Why: #174
     @unittest.skipUnless(os.supports_bytes_environ, 'Unix byte-valued environment')
     def test_non_unicode_override_does_not_select_codex_in_a_claude_only_home(self):
         home = self.root / 'claude-only'
@@ -71,6 +74,7 @@ class CodexHomeSelectionTests(CodexHomeCase):
         self.assertEqual(status, 0)
         self.assertEqual(report['harness'], 'Claude Code')
 
+    # Why: #174
     @unittest.skipUnless(os.supports_bytes_environ, 'Unix byte-valued environment')
     def test_valid_utf8_override_keeps_its_original_filesystem_path(self):
         override = Path(os.fsdecode(os.fsencode(self.root) + b'/home-\xc3\xa9'))
@@ -83,6 +87,7 @@ class CodexHomeSelectionTests(CodexHomeCase):
             capture_output=True, encoding='utf-8', timeout=10)
         self.assertIn('commands_without_prompts', [risk['rule'] for risk in json.loads(run.stdout)['risks']])
 
+    # Why: #174
     def test_windows_home_lookup_accepts_paired_surrogates_and_ignores_unpaired_ones(self):
         override = self.root / 'home-\U00010437'
         override.mkdir()

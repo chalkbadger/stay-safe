@@ -53,6 +53,7 @@ class PluginHookCase(ConfigCase):
 
 
 class PluginHookTests(PluginHookCase):
+    # Why: #545
     def test_each_hook_kind_gives_the_same_entries_and_findings_as_in_user_settings(self):
         home, folder, install = self.case("plugin", hooks={"hooks": HOOKS})
         run, report, gaps = self.scan(home, folder)
@@ -93,6 +94,7 @@ class PluginHookTests(PluginHookCase):
         self.assertIn("Before the tool runs, the hook receives its name and arguments.", settings)
         self.assertEqual(capability(home, folder), f"{settings} This hook is in the cached hooks file of {LABEL}.")
 
+    # Why: #545
     def test_a_plugin_command_hook_is_a_finding_that_names_the_cached_file_and_withholds_the_command(self):
         home, folder, install = self.case("command", hooks={"hooks": {"PreToolUse": HOOKS["PreToolUse"]}})
         run, report, gaps = self.scan(home, folder)
@@ -111,6 +113,7 @@ class PluginHookTests(PluginHookCase):
         self.assertNotIn("delete that hook", markdown)
         self.assertNotIn("delete hook", markdown)
 
+    # Why: #545
     def test_no_hook_value_install_folder_or_home_folder_reaches_any_format_or_the_saved_page(self):
         hooks = {"PreToolUse": [{"matcher": "seed-matcher", "hooks": [{"type": "command", "command": "seed-command"}]}],
                  "PostToolUse": [{"hooks": [{"type": "http", "url": "https://seed-address.example/h"}]}],
@@ -180,11 +183,13 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual([part for part in plugin if not part.startswith("*What to do:*")], expected)
         self.assertTrue(plugin[plugin.index(failure) - 1].startswith("*What to do:* Keep this plugin on"))
 
+    # Why: #545
     def test_a_missing_hooks_file_gives_no_finding_and_no_gap(self):
         home, folder, _ = self.case("none")
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((report["risks"], gaps), ([], []))
 
+    # Why: #545
     def test_each_unusable_hooks_file_gives_one_gap(self):
         for name, content, gap in (("json", "{bad", FILE_UNREAD), ("list", [], FILE_UNREAD),
                                    ("large", '{"hooks":{}}' + " " * (1024 * 1024), FILE_UNREAD),
@@ -209,6 +214,7 @@ class PluginHookTests(PluginHookCase):
             os.close(reader)
         self.assertEqual((report["risks"], gaps), ([], [FILE_UNREAD]))
 
+    # Why: #545
     def test_a_symlinked_hooks_file_or_folder_is_not_read(self):
         for name in ("file", "folder"):
             with self.subTest(name=name):
@@ -224,6 +230,7 @@ class PluginHookTests(PluginHookCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((report["risks"], gaps), ([], [FILE_UNREAD]))
 
+    # Why: #545
     def test_a_symlinked_manifest_file_or_folder_is_not_read(self):
         for name in ("file", "folder"):
             with self.subTest(name=name):
@@ -239,6 +246,7 @@ class PluginHookTests(PluginHookCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual(gaps, [MANIFEST_UNREAD])
 
+    # Why: #545
     def test_manifest_hooks_and_modules_each_give_one_gap(self):
         for name, hooks, manifest, expected in (
             ("neither", {"hooks": {}}, {"name": "convex"}, []),
@@ -256,6 +264,7 @@ class PluginHookTests(PluginHookCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual(gaps, expected)
 
+    # Why: #545
     def test_an_invalid_event_gives_the_same_gap_as_in_settings(self):
         bad = {"NotAnEvent": [], "PreToolUse": "x"}
         home, folder, _ = self.case("bad-plugin", hooks={"hooks": bad})
@@ -265,6 +274,7 @@ class PluginHookTests(PluginHookCase):
         self.assertEqual([g.partition(": ")[2] for g in gaps], [g.partition(": ")[2] for g in direct])
         self.assertEqual(len(gaps), 2)
 
+    # Why: #545
     def test_the_http_address_limit_applies_to_plugin_hooks(self):
         http = {"PostToolUse": HOOKS["PostToolUse"]}
         limit = {"allowedHttpHookUrls": ["https://other.example/*"]}
@@ -278,6 +288,7 @@ class PluginHookTests(PluginHookCase):
                 self.assertEqual(risk["rule"], "network_access")
                 self.assertIn(sentence, risk["explanation"])
 
+    # Why: #545
     def test_a_plugin_hooks_gap_names_the_plugin_in_markdown(self):
         home, folder, _ = self.case("gap-markdown", hooks={"hooks": {"NotAnEvent": []}})
         for arguments in (("--format", "markdown"), ()):
@@ -287,6 +298,7 @@ class PluginHookTests(PluginHookCase):
                 self.assertIn("hooks/hooks.json (cached copy of convex@seed-market)", shown.split("Not checked: a hook event.", 1)[1])
                 self.assertNotIn("plugin-1:", shown)
 
+    # Why: #545
     def test_a_withheld_plugin_id_stays_out_of_hook_text(self):
         plugin = "seed-private@seed-market@x"
         hooks = {"hooks": {"NotAnEvent": [], "PreToolUse": HOOKS["PreToolUse"]}}

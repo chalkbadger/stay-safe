@@ -5,6 +5,7 @@ from tests.split_parts_support import COMPLETE
 
 
 class StatusTests(ConfigCase):
+    # Why: #172
     def test_stdio_rejects_http_authentication_settings_by_presence(self):
         checkout = copy_checkout(self.root / "checkout")
         config = COMPLETE + 'shell_environment_policy.inherit="none"\n[mcp_servers.demo]\n'
@@ -54,6 +55,7 @@ class StatusTests(ConfigCase):
             ("config-1:mcp_servers.sibling", "configured_program"),
             ("config-1:mcp_servers.sibling", "self_described_tools")])
 
+    # Why: #172
     def test_literal_mcp_bearer_token_is_rejected_on_both_transports(self):
         checkout = copy_checkout(self.root / "checkout")
         config = COMPLETE + 'shell_environment_policy.inherit="none"\n[mcp_servers.demo]\n'
@@ -72,6 +74,7 @@ class StatusTests(ConfigCase):
                 self.assertIn("remove `bearer_token`", section(human.stdout, "Not checked").lower())
                 self.assertNotIn("PRIVATE_FIXTURE", run.stdout + human.stdout)
 
+    # Why: #172
     def test_static_http_headers_require_an_http_server(self):
         checkout = copy_checkout(self.root / "checkout")
         config = COMPLETE + 'shell_environment_policy.inherit="none"\n[mcp_servers.demo]\n'
@@ -106,6 +109,7 @@ class StatusTests(ConfigCase):
                     self.assertIn("remove `http_headers`", explanation.lower())
                     self.assertNotIn("private-header-value", human.stdout)
 
+    # Why: #155
     def test_stdio_header_helper_names_the_rejected_setting(self):
         checkout = copy_checkout(self.root / "checkout")
         config = COMPLETE + 'shell_environment_policy.inherit="core"\n[mcp_servers."docs.local"]\n'

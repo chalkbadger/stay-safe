@@ -29,6 +29,7 @@ def warned(report):
 
 
 class ClaudeSavedCredentials(ConfigCase):
+    # Why: #430
     def test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible(self):
         for form in FORMS:
             with self.subTest(form=form):
@@ -38,6 +39,7 @@ class ClaudeSavedCredentials(ConfigCase):
                 self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "saved_approval"],
                                  [LOCATION + "1", LOCATION + "2"])
 
+    # Why: #430
     def test_similar_commands_without_a_stored_credential_keep_only_their_approval(self):
         for command in ("ssh -p2222 example.invalid", "mysql -p", 'curl -u alice:"$DB_PASSWORD"',
                         "echo mysql -pplain", "curl -H 'X-Example: Bearer plain'",
@@ -49,6 +51,7 @@ class ClaudeSavedCredentials(ConfigCase):
                 self.assertEqual(warned(report), [])
                 self.assertNotIn("secret-free", json.dumps(report).lower())
 
+    # Why: #430
     def test_warning_tracks_its_original_list_position_even_with_competing_rules(self):
         suspect = bash(FORMS[1].format(VALUE))
         first = self.config(settings([suspect]), "first.json")
@@ -61,6 +64,7 @@ class ClaudeSavedCredentials(ConfigCase):
                     self.assertTrue(any(f"permissions.{key}" in g for g in report["inspection_gaps"]))
                     self.assertTrue(any("must be written as text" in g for g in report["inspection_gaps"]))
 
+    # Why: #430
     def test_each_output_locates_the_rule_and_keeps_its_private_contents_out(self):
         path = self.config(settings([bash("git status"), bash(f'curl -u secret-user:{VALUE} --private-flag')]))
         checkout = copy_checkout(self.root / "checkout")
@@ -95,6 +99,7 @@ class ClaudeSavedCredentials(ConfigCase):
                                  [(LOCATION + "1", False), (LOCATION + "2", True)])
                 self.assertFalse(any("may contain a credential" in lead for _, lead in rows[:1]))
 
+    # Why: #430
     def test_discovery_warns_for_files_read_and_selecting_the_local_file_checks_its_approvals(self):
         one = settings([bash(FORMS[0].format(VALUE))])
         home = agent_home(self.root, claude=one)
@@ -116,6 +121,7 @@ class ClaudeSavedCredentials(ConfigCase):
         self.assertEqual((selected.returncode, selected.stderr), (0, ""))
         self.assertEqual(warned(json.loads(selected.stdout)), [LOCATION + "2"])
 
+    # Why: #430
     def test_a_trailing_colon_wildcard_warns_like_a_space_wildcard(self):
         for form in FORMS:
             for deny in ([], ["Bash"]):
@@ -131,6 +137,7 @@ class ClaudeSavedCredentials(ConfigCase):
         reference = [bash(FORMS[0].format("${MY_VALUE}") + ":*"), bash("mysql -p:*"), bash("git status:*")]
         self.assertEqual(warned(inspect([self.config(settings(reference))])), [])
 
+    # Why: #430
     def test_every_format_keeps_a_colon_wildcard_value_out_and_never_asks_an_agent_to_show_the_rule(self):
         path = self.config(settings([bash(f"mysql -p{VALUE}:*")], deny=["Bash"]))
         checkout = copy_checkout(self.root / "checkout")

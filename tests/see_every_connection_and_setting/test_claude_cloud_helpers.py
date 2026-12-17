@@ -20,6 +20,7 @@ class ClaudeCloudHelpersTests(ConfigCase):
         return {entry["name"]: [entry["observations"], entry["facts"].get("configured_program")]
                 for entry in entries if entry["kind"] == "program"}
 
+    # Why: #163
     def test_each_helper_is_listed_with_its_command_withheld(self):
         for scope in (None, "user", "project"):
             observations = ["command withheld", "project settings"] if scope == "project" else ["command withheld"]
@@ -30,6 +31,7 @@ class ClaudeCloudHelpersTests(ConfigCase):
                 self.assertEqual(gaps, [])
                 self.assertNotIn("seed", json.dumps([entries, gaps]))
 
+    # Why: #163
     def test_invalid_helper_value_names_the_setting(self):
         home = agent_home(self.root, claude=json.dumps(INVALID))
         run = run_home(home, "--agent", "claude")

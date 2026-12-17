@@ -5,6 +5,7 @@ from tests.support import ConfigCase, ReportRuns, section
 
 
 class WebSearchTests(ConfigCase, ReportRuns):
+    # Why: #321
     def test_full_access_explains_when_cached_search_can_go_live(self):
         path = self.config('approval_policy="on-request"\nsandbox_mode="danger-full-access"\nweb_search="cached"')
         args = ("--agent", "codex", "--config", str(path), "--format")
@@ -28,6 +29,7 @@ class WebSearchTests(ConfigCase, ReportRuns):
         self.assertIn('web_search = "disabled"', gap)
         self.assertIn('sandbox_mode = "read-only"', gap)
 
+    # Why: #321
     def test_other_search_and_sandbox_modes_keep_the_configured_preference(self):
         for sandbox, mode in (("workspace-write", "cached"), ("read-only", "cached"),
                               ("danger-full-access", "disabled"), ("danger-full-access", "indexed"),
@@ -39,6 +41,7 @@ class WebSearchTests(ConfigCase, ReportRuns):
                     "config-1: approval_policy is absent; the reader does not infer its effective value."])
                 self.assertIn(f"- Web search: `{mode}`", section(markdown(report), "Your setup").splitlines())
 
+    # Why: #321
     def test_cached_search_and_full_access_in_separate_files_stay_independent(self):
         cached = self.config('approval_policy="on-request"\nweb_search="cached"', "cached.toml")
         full = self.config('approval_policy="on-request"\nsandbox_mode="danger-full-access"', "full.toml")
