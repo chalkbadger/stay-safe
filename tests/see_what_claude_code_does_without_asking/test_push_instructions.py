@@ -48,7 +48,8 @@ OTHER_TEXT = (
     "Don't be afraid to push changes often.",
     "Don't wait to push your work.",
 )
-NOTE = "only for an instruction not to push or not to read `.env` files. It didn't check what else"
+NOTE = ("only for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
+        "the network. It didn't check what else")
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"
 
@@ -261,3 +262,28 @@ class PushInstructions(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("**Not checked: `.claude/CLAUDE.md`.**", section(run.stdout, NOT_CHECKED))
         self.assertNotIn("force-push", run.stdout)
+
+    def test_an_instruction_lead_in_before_to_keeps_the_finding(self):
+        for text in ("Remember to never push to main.", "Make sure to never push to main.",
+                     "Be sure to never push to main.", "It's important to never push to main.",
+                     "Try to never push to main.", "Be careful to never push to main."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn("asks Claude not to push", risk["explanation"])
+
+    def test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding(self):
+        for text in ("Claude Code must not push to main.", "The assistant must not push to main.",
+                     "Subagents must not push to main.", "Definitely don't push to main.",
+                     "Claude Code never pushes to main.", "The model must never push to main."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn("asks Claude not to push", risk["explanation"])
+
+    def test_an_opening_phrase_before_the_negation_keeps_the_finding(self):
+        for text in ("In this repository never push to main.", "When in doubt never push to main."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn("asks Claude not to push", risk["explanation"])

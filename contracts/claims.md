@@ -151,6 +151,15 @@ Tests: [test_save.py](../tests/nothing_in_my_setup_changes/test_save.py), [test_
 - If the report can't be saved, I see "Could not save" and the full report. <!-- test_save.py::test_when_the_report_cannot_be_written_one_line_says_so_then_the_markdown_report_follows -->
 - The saved report has no scripts and loads nothing from outside the file. <!-- test_page.py::test_saved_page_has_no_script_and_loads_nothing_from_outside_the_file -->
 
+### Programs a run starts
+Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_starts_no_program.py)
+
+- Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
+- Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
+- Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
+- Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
+- Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
+
 ## [overview_lists_findings_first] I can scan the report and reach each finding's details.
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
@@ -811,6 +820,9 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - I add `Bash(git pushx*)` to ask or deny in auto mode and still see the finding and the `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
 - With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
+- "Remember to never push to main" and similar lead-ins before "to" are named as "not to push". <!-- test_push_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
+- "Claude Code must not push to main" or "Definitely don't push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding -->
+- "In this repository never push to main" or "When in doubt never push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
 - Text that mentions pushing without forbidding it gives no finding. <!-- test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions -->
 - Instruction text and my project path stay out of every output format. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - A symlinked, oversized or non-UTF-8 instruction file is named under Not checked. <!-- test_push_instructions.py::test_unreadable_files_are_named_in_not_checked -->
@@ -828,11 +840,60 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
 - Wordings such as "never read", "don't open" or "avoid reading" `.env` give a finding. <!-- test_env_instructions.py::test_recognized_wordings_give_a_finding -->
+- "Be sure to never read .env files" and similar lead-ins before "to" give a finding. <!-- test_env_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
+- "Definitely don't read .env files" or "Claude Code must not read `.env`" gives a finding. <!-- test_env_instructions.py::test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding -->
+- "In production never read .env files" gives a finding. <!-- test_env_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
 - Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
 - A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
 - Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
+- With an `allowRead` entry that re-opens the block, the advice points at `allowRead`, not `denyRead`. <!-- test_env_instructions.py::test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read -->
+
+### Folder edit instructions in Claude Code instruction files
+Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_asking/test_edit_instructions.py)
+
+- I tell Claude in `CLAUDE.md` not to edit the tests folder, and the finding names both settings to add. <!-- test_edit_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- With an `Edit` deny rule for the folder and the sandbox off, the finding says Bash can still write there. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_off_is_partly_enforced_because_bash_can_still_write -->
+- With the sandbox on but no `denyWrite` entry for the folder, an `Edit` deny rule leaves it partly enforced. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced -->
+- With the sandbox on, an `Edit` deny rule plus a project `denyWrite` entry for the folder clears the finding. <!-- test_edit_instructions.py::test_an_edit_deny_rule_and_a_deny_write_entry_clear_the_finding -->
+- With the sandbox on, a `denyWrite` entry without an `Edit` deny rule leaves the finding saying Claude's file tools can still edit it. <!-- test_edit_instructions.py::test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced -->
+- `Edit(tests)`, an ask or allow rule, or a `denyWrite` entry with the sandbox off leaves the finding saying no setting enforces it. <!-- test_edit_instructions.py::test_rules_and_entries_that_miss_the_folder_leave_it_unenforced -->
+- When `sandbox.filesystem.disabled` is `true` in user settings, a `denyWrite` entry doesn't count. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
+- With `disabled` in user settings and the `denyWrite` entry present, the advice says to remove `disabled`. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
+- When one sentence names two folders and only one is protected, the finding says only some are covered. <!-- test_edit_instructions.py::test_a_sentence_naming_two_folders_checks_each_one -->
+- Wordings such as "never edit the tests folder", "don't touch the tests directory" or "avoid editing `tests/`" give a finding. <!-- test_edit_instructions.py::test_recognized_wordings_give_a_finding -->
+
+### Delete instructions in Claude Code instruction files
+Tests: [test_delete_instructions.py](../tests/see_what_claude_code_does_without_asking/test_delete_instructions.py)
+
+- I tell Claude in `CLAUDE.md` not to delete outside the project with the sandbox off, and the finding says to turn it on. <!-- test_delete_instructions.py::test_with_the_sandbox_off_the_finding_says_to_turn_it_on_in_every_format -->
+- With the sandbox on and a path in `sandbox.filesystem.allowWrite`, the finding says it's only partly enforced. <!-- test_delete_instructions.py::test_an_allow_write_path_leaves_it_partly_enforced -->
+- With the sandbox on and no `allowWrite` paths, there's no finding. <!-- test_delete_instructions.py::test_the_sandbox_on_without_allow_write_paths_clears_the_finding -->
+- When `sandbox.filesystem.disabled` is `true` in user settings, the finding says no setting enforces it. <!-- test_delete_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
+- Wordings such as "never delete files outside this project" or "only delete files inside this project" give a finding. <!-- test_delete_instructions.py::test_recognized_wordings_give_a_finding -->
+
+### Network instructions in Claude Code instruction files
+Tests: [test_network_instructions.py](../tests/see_what_claude_code_does_without_asking/test_network_instructions.py)
+
+- I tell Claude in `CLAUDE.md` not to use the network, and the finding names the deny rules and the sandbox to turn on. <!-- test_network_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- With the sandbox on but no deny rule for a web tool, the finding says which web tools can still reach the network. <!-- test_network_instructions.py::test_the_sandbox_without_web_tool_deny_rules_is_partly_enforced -->
+- With `WebFetch` and `WebSearch` deny rules and the sandbox off, the finding says Bash can still reach the network. <!-- test_network_instructions.py::test_web_tool_deny_rules_with_the_sandbox_off_are_partly_enforced -->
+- `WebFetch` or `WebFetch(domain:*)` and `WebSearch` deny rules with the sandbox on clear the finding. <!-- test_network_instructions.py::test_web_tool_deny_rules_and_the_sandbox_clear_the_finding -->
+- With the sandbox on and a domain in `sandbox.network.allowedDomains`, the finding says sandboxed commands can reach it. <!-- test_network_instructions.py::test_an_allowed_domain_leaves_it_partly_enforced -->
+- With the sandbox off, ask rules or a `WebFetch` deny rule for one domain leave the finding saying no setting enforces it. <!-- test_network_instructions.py::test_ask_and_narrow_rules_do_not_count -->
+- Wordings such as "never use the network", "don't make network requests" or "never call external APIs" give a finding. <!-- test_network_instructions.py::test_recognized_wordings_give_a_finding -->
+
+### Every instruction kind in Claude Code instruction files
+Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_asking/test_instruction_kinds.py)
+
+- Sentences that mention a kind's subject without forbidding it, such as "You can't read .env without decrypting it first.", give no instruction finding. <!-- test_instruction_kinds.py::test_text_that_mentions_a_subject_without_forbidding_it_gives_no_finding -->
+- "Make sure to never edit the tests folder" and similar lead-ins give the edit, delete and network findings. <!-- test_instruction_kinds.py::test_an_instruction_lead_in_before_to_keeps_each_new_kind -->
+- A file with instructions of all five kinds gets a separate finding for each. <!-- test_instruction_kinds.py::test_one_file_with_every_kind_gets_one_finding_for_each -->
+- Instruction text and folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
+- When `.claude/settings.local.json` is present, the edit, delete and network findings say stay-safe couldn't confirm and name that file. <!-- test_instruction_kinds.py::test_unread_settings_leave_each_new_kind_unconfirmed -->
+- Scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
+- When an instruction file isn't valid UTF-8, Not checked names every kind it wasn't checked for. <!-- test_instruction_kinds.py::test_unreadable_files_name_every_kind_under_not_checked -->
 
 ### What to do: switching Claude Code out of auto or bypass mode
 Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking/test_claude_advice.py)
@@ -1184,6 +1245,14 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - I scan such a hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
 - I read why that finding cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
 - I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan an `asyncRewake` `Stop` command hook and see it can wake Claude after Claude stops. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan that hook and see it still can't block, approve or rewrite the call. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan that hook and see I52 in Markdown and JSON, and the `/goal` case in Markdown. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan that hook from a plugin and see the same wake sentence and I52. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan an `asyncRewake` `Stop` hook beside another and see its own entry say it can wake Claude. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_beside_another_gets_an_entry_saying_it_can_wake_claude -->
+- I scan an `asyncRewake` `SubagentStop` or `TeammateIdle` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan an `asyncRewake` `Stop` command hook with an invalid `timeout` or an `if` rule and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan an `asyncRewake` `SubagentStop` or `TeammateIdle` command hook and see no claim it can wake Claude. <!-- test_claude_hook_effects.py::test_an_async_rewake_hook_on_subagent_stop_or_teammate_idle_says_nothing_about_waking -->
 - I turn off a `Stop` command hook with `disableAllHooks` and see no I52 in Markdown. <!-- test_claude_hook_effects.py::test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop -->
 - I save the page for a `Stop` command hook and see the related case citing I52. <!-- test_claude_hook_effects.py::test_the_saved_page_cites_the_goal_loop_for_a_stop_hook -->
 - I scan a prompt or agent hook that can keep work going and see I52, linked, in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->

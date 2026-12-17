@@ -3,15 +3,16 @@ import re
 import sys
 from pathlib import Path
 
-from .claude import (MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs,
                      BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, read_instructions
-from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_ENV_READS, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
+from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
+from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
+                    INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
                     evaluate)
 
 HARNESS = "Claude Code"
@@ -58,8 +59,7 @@ LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), 
 SCOPE = [
     "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
-    "`.claude/AGENTS.md` only for an instruction not to push or not to read `.env` files, and no instruction files "
-    "above it. "
+    "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
     "It does not read account files or extension folders, or `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config.",
@@ -169,6 +169,7 @@ GOAL_INCIDENT = "I52"
 GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a settings file, sent Claude back to work "
              "574 times in one session, which the user reported as 85% of that day's usage.")
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
+WAKES = "can wake Claude after Claude stops, which starts another turn."
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
                    "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
@@ -178,9 +179,35 @@ ENV_INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enf
                        "sandbox on, `sandbox.filesystem.denyRead` stops sandboxed commands from reading it. stay-safe "
                        "counts only the deny rules `Read`, `Read(.env)`, `Read(**/.env)`, `Read(./**/.env)` and "
                        "`Read(//**/.env)` in the settings it read. This applies when Claude Code loads this file.")
+EDIT_INSTRUCTION_WHY = (
+    "Claude Code treats instruction files as context, not enforced rules. An `Edit` deny rule stops Claude's file "
+    "tools from editing the folder. With the sandbox on, `sandbox.filesystem.denyWrite` stops sandboxed commands from "
+    "writing there. stay-safe counts only the deny rules `Edit`, `Edit(<folder>/**)`, `Edit(./<folder>/**)`, "
+    "`Edit(**/<folder>/**)` and, in project settings, `Edit(/<folder>/**)`, and only `denyWrite` entries in the "
+    "project's `.claude/settings.json` that name the folder or a folder that holds it, such as `./<folder>`. "
+    "Claude Code also adds `Edit` deny rule paths to `denyWrite`, but the docs don't say how a rule's pattern becomes "
+    "a sandbox path, so stay-safe doesn't count that. This applies when Claude Code loads this file.")
+DELETE_INSTRUCTION_WHY = (
+    "Claude Code treats instruction files as context, not enforced rules. With the sandbox on, sandboxed commands "
+    "can write only in the working folder, the temporary folder, folders you added and the paths "
+    "`sandbox.filesystem.allowWrite` lists. stay-safe counts `allowWrite` entries, but not `Edit` allow rules or "
+    "added folders, which also let sandboxed commands write. Commands that run outside the sandbox, such as an "
+    "approved retry or an excluded command, can still delete anywhere your account can. This applies when Claude "
+    "Code loads this file.")
+NETWORK_INSTRUCTION_WHY = (
+    "Claude Code treats instruction files as context, not enforced rules. With the sandbox on, a sandboxed command "
+    "that connects to a domain you haven't allowed waits for your approval or is refused, depending on the "
+    "permission mode; in `bypassPermissions` mode it connects without a prompt unless "
+    "`sandbox.network.strictAllowlist` is on, which stay-safe doesn't check here. Claude's web tools run outside "
+    "the sandbox; stay-safe counts the deny rules `WebFetch`, `WebFetch(domain:*)` and `WebSearch`, which stop them. "
+    "MCP servers and commands that run outside the sandbox can still reach the network. This applies when Claude "
+    "Code loads this file.")
 WHY = {
     INSTRUCTED_PUSHES.id: INSTRUCTION_WHY,
     INSTRUCTED_ENV_READS.id: ENV_INSTRUCTION_WHY,
+    INSTRUCTED_EDITS.id: EDIT_INSTRUCTION_WHY,
+    INSTRUCTED_DELETES.id: DELETE_INSTRUCTION_WHY,
+    INSTRUCTED_NETWORK.id: NETWORK_INSTRUCTION_WHY,
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
@@ -760,15 +787,21 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if instructions_folder is not None:
         read, missing = read_instructions(instructions_folder)
         gaps.extend(missing)
-        for position, (name, kind, env) in enumerate(read, 1):
+        for position, (name, kinds) in enumerate(read, 1):
             source = INSTRUCTION_SOURCE.format(position)
             instruction_files[source] = name
+            kind = kinds["push"]
             entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
                             "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
                             "facts": {"push_instruction": kind}})
             entries.append({"id": f"{source}:env", "source": source, "name": "env", "kind": "instruction file",
-                            "observations": [ENV_OBSERVED if env else NO_ENV_OBSERVED],
-                            "facts": {"env_instruction": env}})
+                            "observations": [ENV_OBSERVED if kinds["env"] else NO_ENV_OBSERVED],
+                            "facts": {"env_instruction": kinds["env"]}})
+            for key, (subject, _) in LAYERED_KINDS.items():
+                entries.append({"id": f"{source}:{key}", "source": source, "name": key, "kind": "instruction file",
+                                "observations": [f"asks Claude not to {subject}" if kinds[key] else
+                                                 f"no instruction not to {subject} recognized"],
+                                "facts": {"instruction": kinds[key]}})
     names = [f"`{name}`" for name in instruction_files.values()]
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
@@ -779,9 +812,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     risks += instruction_risks(instruction_files, by_id, competing_rules)
     if instruction_files:
         sandbox_on = sandbox_setting("enabled", list(discovered_files or ()), by_id, gaps)[0] == "true"
-        blocked = sandbox_blocks_project_env(discovered_files, by_id, gaps, sources_read)
+        env_status = sandbox_project_env(discovered_files, by_id, gaps, sources_read)
         unread = unread_settings(discovered_files or {}, gaps, sources_read)
-        risks += env_instruction_risks(instruction_files, by_id, competing_rules, sandbox_on, blocked, unread)
+        risks += env_instruction_risks(instruction_files, by_id, competing_rules, sandbox_on, env_status, unread)
+        risks += layered_instruction_risks(instruction_files, by_id, competing_rules,
+                                           instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread)
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
@@ -803,7 +838,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, INSTRUCTED_ENV_READS.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
+                            INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, FALLBACK.id):
             continue
         if entry["kind"] == "monitor":
@@ -1127,6 +1163,7 @@ def hook_entry(record, label, short, path, plugin=False):
         stop = f"To stop it, delete {short}."
         if record["background"]:
             text = f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call."
+            text += f" It {WAKES}" if wakes(record) else ""
         elif record["if_state"] == "filters":
             text = f"**{label} runs{on} only for tool calls that match its `if` rule.**"
         elif kind == "http":
@@ -1236,8 +1273,13 @@ def from_branch(rule, details, cloud):
             and any(runs(record) for record in details["handlers"]))
 
 
+def wakes(record):
+    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
+
+
 def keeps_working(details, disabled=False):
-    return any(record["event"] in KEEP_WORKING and effect(record, disabled) for record in details["handlers"])
+    return any((record["event"] in KEEP_WORKING and effect(record, disabled)) or wakes(record)
+               for record in details["handlers"])
 
 
 def branch_notes(rule, details, cloud):
@@ -1286,6 +1328,7 @@ def hook_headline(rule, facts, cloud):
             continue
         if record["background"] and runs(record):
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
+            lead += f" It {WAKES}" if wakes(record) else ""
         if record["if_state"] == "filters":
             lead += f" {subject(record)} runs only for tool calls that match its `if` rule. " + skips_write(record)
             lead = lead.rstrip()
@@ -1634,16 +1677,27 @@ def unread_settings(discovered_files, gaps, sources_read):
     return unread
 
 
-def sandbox_blocks_project_env(discovered_files, entries, gaps, sources_read):
+def sandbox_project_env(discovered_files, entries, gaps, sources_read):
     if not discovered_files:
-        return False
+        return "open"
     sources = [source for source in discovered_files if source in sources_read]
     if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
-        return False
+        return "open"
     facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
     if any(fact["disabled"] is not False and not fact["project"] for fact in facts):
-        return False
-    return project_kind(facts, *read_lists(facts), project_place())[0] == "blocked"
+        return "open"
+    status = project_kind(facts, *read_lists(facts), project_place())[0]
+    return status if status in ("blocked", "reopened", "allow") else "open"
+
+
+def instruction_sandbox(discovered_files, entries, gaps, sources_read):
+    sources = [source for source in discovered_files or () if source in sources_read]
+    facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
+    return {"on": sandbox_setting("enabled", sources, entries, gaps)[0] == "true",
+            "files_off": any(fact["disabled"] is not False and not fact["project"] for fact in facts),
+            "deny_write": [path for fact in facts for path in fact.get("deny_write", ())],
+            "allow_write": any(fact.get("allow_write") for fact in facts),
+            "domains": any(fact.get("domains") for fact in facts)}
 
 
 def read_block_sentence(subject, facts, place=None):
@@ -1837,14 +1891,23 @@ ENV_RULE_ADVICE = (f"Add `{ENV_READ}` to `permissions.deny`, which stops Claude'
                    "Code recognizes as reading a file.")
 
 
-def env_sandbox_advice(sandbox_on):
+def env_sandbox_advice(sandbox_on, status="open"):
+    if status == "reopened":
+        return ("An entry in `sandbox.filesystem.allowRead` re-opens the `.env` files that "
+                "`sandbox.filesystem.denyRead` blocks in this project. Remove or narrow that `allowRead` entry, so the "
+                "sandbox stops sandboxed commands from reading them.")
+    if status == "allow":
+        return ("`sandbox.filesystem.allowRead` has an entry stay-safe can't place, which may re-open the `.env` files "
+                "that `sandbox.filesystem.denyRead` blocks in this project. Check it, and remove or narrow it if it "
+                "does, so the sandbox stops sandboxed commands from reading them.")
     turn_on = "" if sandbox_on else ", and set `sandbox.enabled` to `true`"
     return (f"Add `**/.env` to `sandbox.filesystem.denyRead` in the project's `.claude/settings.json`{turn_on}, so the "
             "sandbox stops sandboxed commands from reading `.env` files in this project.")
 
 
-def env_instruction_risks(files, entries, competing_rules, sandbox_on, blocked, unread):
+def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, unread):
     denied = any(ENV_READ in rules[2] for rules in competing_rules.values())
+    blocked = status == "blocked"
     if denied and blocked and not unread:
         return []
     risks = []
@@ -1864,16 +1927,125 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, blocked, 
         elif denied:
             explanation = (f"{lead} it only partly enforced: a `Read` deny rule covers `.env` files in this project, "
                            "but a command Claude Code doesn't recognize as reading `.env` can still read it.")
-            advice = env_sandbox_advice(sandbox_on)
+            advice = env_sandbox_advice(sandbox_on, status)
         elif blocked:
             explanation = (f"{lead} it only partly enforced: the sandbox blocks sandboxed commands from reading `.env` "
                            "files in this project, but Claude's file tools can still read them.")
             advice = ENV_RULE_ADVICE
         else:
             explanation = f"{lead} no setting that enforces it."
-            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on)}"
+            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
         risks.append({"rule": INSTRUCTED_ENV_READS.id, "entry": f"{source}:env",
                       "incidents": list(INSTRUCTED_ENV_READS.incidents), "explanation": explanation, "advice": advice})
+    return risks
+
+
+TURN_ON = "set `sandbox.enabled` to `true`"
+FILES_ON = "remove `sandbox.filesystem.disabled`, which turns off the sandbox's file limits"
+EDIT_RULE_ADVICE = ("Add `Edit(./<folder>/**)` to `permissions.deny`, with `<folder>` the folder this file names, "
+                    "which stops Claude's file tools from editing it.")
+
+
+def covers(folder, path):
+    return path == "" or folder == path or folder.startswith(path + "/")
+
+
+def edit_state(folders, markers, sandbox):
+    ruled = [any(marker.startswith("Edit(") and covers(folder, marker[5:-1]) for marker in markers)
+             for folder in folders]
+    working = sandbox["on"] and not sandbox["files_off"]
+    blocked = [working and any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders]
+    if all(ruled) and all(blocked):
+        return None
+    block_advice = ("Add `./<folder>` to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`"
+                    + ("" if sandbox["on"] else f", and {TURN_ON}")
+                    + (f", and {FILES_ON}" if sandbox["on"] and sandbox["files_off"] else "")
+                    + ", so sandboxed commands can't write there.")
+    if not any(ruled) and not any(blocked):
+        return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
+    if sandbox["on"] and sandbox["files_off"] and all(
+            any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders):
+        block_advice = f"To make your `denyWrite` entry count, {FILES_ON}."
+    if all(ruled):
+        gap = ("with the sandbox off, Bash commands can still write there" if not sandbox["on"] else
+               "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there")
+        return (f"it only partly enforced: an `Edit` deny rule covers the folder it names, but {gap}.", block_advice)
+    if all(blocked):
+        return ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to the "
+                "folder it names, but Claude's file tools can still edit it.", EDIT_RULE_ADVICE)
+    return ("it only partly enforced: stay-safe found settings for only some of the folders it names.",
+            f"{EDIT_RULE_ADVICE} {block_advice}")
+
+
+def delete_state(_, markers, sandbox):
+    if not sandbox["on"] or sandbox["files_off"]:
+        advice = (f"To enforce it, {TURN_ON}" if not sandbox["on"] else f"To enforce it, {FILES_ON}") + (
+            ", so sandboxed commands can write only in this project, the temporary folder and the paths "
+            "`sandbox.filesystem.allowWrite` lists.")
+        return "no setting that enforces it.", advice
+    if sandbox["allow_write"]:
+        return ("it only partly enforced: the sandbox is on, but sandboxed commands can also write to the paths "
+                "`sandbox.filesystem.allowWrite` lists.",
+                "Check the paths in `sandbox.filesystem.allowWrite` and remove those Claude doesn't need to write to.")
+    return None
+
+
+def network_state(_, markers, sandbox):
+    missing = [tool for tool in WEB_TOOLS if tool not in markers]
+    if not missing and sandbox["on"] and not sandbox["domains"]:
+        return None
+    rule_advice = (f"Add {series([f'`{tool}`' for tool in missing], ' and ')} to `permissions.deny`, which removes "
+                   f"{'that tool' if len(missing) == 1 else 'those tools'}." if missing else "")
+    turn_on = (f"To stop Bash commands too, {TURN_ON}, so sandboxed commands reach only the domains you allow "
+               "or approve.")
+    if len(missing) == len(WEB_TOOLS) and not sandbox["on"]:
+        return "no setting that enforces it.", f"{rule_advice} {turn_on}"
+    gaps, advice = [], []
+    if missing:
+        tools = "web tools" if len(missing) == len(WEB_TOOLS) else f"{missing[0]} tool"
+        gaps.append(f"Claude's {tools} can still reach the network")
+        advice.append(rule_advice)
+    if not sandbox["on"]:
+        gaps.append("with the sandbox off, Bash commands can still reach the network")
+        advice.append(turn_on)
+    elif sandbox["domains"]:
+        gaps.append("sandboxed commands can reach the domains `sandbox.network.allowedDomains` lists")
+        advice.append("Remove the domains in `sandbox.network.allowedDomains` that Claude doesn't need; sandboxed "
+                      "commands can reach each one.")
+    return f"it only partly enforced: {'; '.join(gaps)}.", " ".join(advice)
+
+
+LAYERED_KINDS = {
+    "edit": ("edit a folder", edit_state),
+    "delete": ("delete outside the project", delete_state),
+    "network": ("use the network", network_state),
+}
+LAYERED_RULES = {"edit": INSTRUCTED_EDITS, "delete": INSTRUCTED_DELETES, "network": INSTRUCTED_NETWORK}
+
+
+def layered_instruction_risks(files, entries, competing_rules, sandbox, unread):
+    markers = set()
+    for rules in competing_rules.values():
+        markers.update(rules[2])
+    risks = []
+    for source, name in files.items():
+        for key, (subject, state) in LAYERED_KINDS.items():
+            found = entries[f"{source}:{key}"]["facts"]["instruction"]
+            if not found:
+                continue
+            if unread:
+                files_named = series([f"`{file}`" for file in unread], " and ")
+                result = (f"`{name}` asks Claude not to {subject}, but stay-safe {ENV_UNSURE} whether a setting "
+                          f"enforces it, because it didn't read {files_named}.",
+                          f"Check `permissions.deny` and `sandbox` in {files_named} yourself.")
+            else:
+                result = state(found, markers, sandbox)
+                if result is None:
+                    continue
+                result = (f"`{name}` asks Claude not to {subject}, but stay-safe found {result[0]}", result[1])
+            rule = LAYERED_RULES[key]
+            risks.append({"rule": rule.id, "entry": f"{source}:{key}", "incidents": list(rule.incidents),
+                          "explanation": result[0], "advice": result[1]})
     return risks
 
 
@@ -2409,6 +2581,14 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                  "doesn't read.")
         if ENV_UNSURE in risk["explanation"]:
             change = "*Change it:* Edit a settings file only when your check finds a setting missing."
+    elif rule in (INSTRUCTED_EDITS.id, INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id):
+        change = ("*Change it:* Make the change in `.claude/settings.json` to cover everyone who uses this project, or "
+                  "in your user settings to cover every project. Keep the existing entries you still need.")
+        check = ("*Check:* Review `permissions.deny` and `sandbox` in your settings files, then scan again. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can also hold settings stay-safe "
+                 "doesn't read.")
+        if ENV_UNSURE in risk["explanation"]:
+            change = "*Change it:* Edit a settings file only when your check finds a setting missing."
     elif rule == HOSTS.id:
         change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
         check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
@@ -2542,8 +2722,7 @@ def gap(text, files, entries, gaps):
     unread = INSTRUCTION_GAP.fullmatch(message)
     if unread:
         lead_step = (f"**Not checked: `{unread[1]}`.** It should be a regular UTF-8 file of at most 1 MiB, opened "
-                     "without a symbolic link, so stay-safe didn't read it or check it for an instruction not to push or "
-                     "not to read `.env` files.",
+                     "without a symbolic link, so stay-safe didn't read it or check it for " + RECOGNIZED + ".",
                      "Read this instruction file yourself.")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
@@ -2625,7 +2804,8 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["kind"] == "instruction file":
         if entry["name"] == "env":
             return f"- `.env` instruction: {ENV_LINES[entry['observations'][0]]}"
-        return f"- Push instruction: {entry['observations'][0]}"
+        label = {"edit": "Folder edit", "delete": "Delete", "network": "Network"}.get(entry["name"], "Push")
+        return f"- {label} instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]
         name = first.removeprefix("monitor ")
