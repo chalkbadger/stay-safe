@@ -153,6 +153,57 @@ class WormHookTests(ConfigCase):
         self.assertEqual(len(risks), 1, [risk["rule"] for risk in report["risks"]])
         return risks[0]
 
+    # Why: #905
+    def test_a_skipped_startup_command_keeps_the_incident_without_claiming_it_runs(self):
+        for command, incident in ((I69_COMMAND, "I69"), (I19_COMMAND, "I19")):
+            for timeout in ("abc", 5):
+                settings = startup(command, handler={"timeout": timeout})
+                home, folder = self.project(settings, LOADER, name=f"{incident}-{timeout}")
+                for mode in ("local", "hosted", "selected"):
+                    with self.subTest(incident=incident, timeout=timeout, mode=mode):
+                        env = {"CLAUDE_CODE_REMOTE": "true"} if mode == "hosted" else {}
+                        args = ["--config", ".claude/settings.json"] if mode == "selected" else []
+                        report, record = self.report(home, folder, *args, env=env)
+                        shown, audit = self.scan(home, folder, *args, env=env)
+                        self.assertEqual(record["forbidden"] + audit["forbidden"], [])
+                        skipped = timeout == "abc"
+                        self.assertEqual(record["status"], 2 if skipped or args else 0)
+                        gaps = " ".join(report["inspection_gaps"])
+                        self.assertEqual("timeout under hooks.SessionStart" in gaps, skipped)
+                        if args:
+                            self.assertIn("which project this file belongs to", gaps)
+                            text = gaps
+                        else:
+                            risk = self.worm_risk(report)
+                            self.assertIn(incident, risk["incidents"])
+                            text = risk["explanation"]
+                            self.assertIn("Remove this hook" if env else "Keep this project's hooks off", shown.stdout)
+                            self.assertEqual((HOSTED if env else RUNS) in text, not skipped)
+                        for output in (text, shown.stdout):
+                            self.assertIn(f"({incident})", output)
+                            self.assertIn(f"`{command}`", output)
+                            self.assertEqual(f"{SUBJECT} runs `{command}`" in output, not skipped)
+                            if skipped:
+                                self.assertIn("configured", output)
+                                self.assertNotIn("When this hook runs", output)
+                        if skipped:
+                            self.assertIn("Set `timeout` to a number of seconds above 0", shown.stdout)
+
+    # Why: #905
+    def test_only_the_working_sibling_runs_when_both_startup_commands_match(self):
+        settings = startup(I69_COMMAND, handler={"timeout": "abc"})
+        settings["hooks"]["SessionStart"][0]["hooks"].append({"type": "command", "command": I19_COMMAND})
+        home, folder = self.project(settings, LOADER)
+        for env in ({}, {"CLAUDE_CODE_REMOTE": "true"}):
+            with self.subTest(env=env):
+                report, record = self.report(home, folder, env=env)
+                self.assertEqual(record["forbidden"], [])
+                text = self.worm_risk(report)["explanation"]
+                self.assertIn("hook 2 runs `node .claude/setup.mjs`", text)
+                self.assertNotIn("hook 1 runs", text)
+                self.assertNotIn("can run them", text)
+                self.assertIn("I69", text)
+
     # Why: #497
     def test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json(self):
         home, folder = self.project(startup(I19_COMMAND), LOADER)

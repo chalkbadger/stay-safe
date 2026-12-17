@@ -2,7 +2,7 @@ import json
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section
+from tests.support import ConfigCase, agent_home, plugin_home, run_home, section
 
 RULE = "approved_mcp_tools"
 GAP = "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
@@ -317,3 +317,34 @@ class McpAllowRules(ConfigCase):
         selected = run_home(home, "--agent", "claude", "--config", str(home / ".claude/settings.json"),
                             "--format", "json", cwd=folder)
         self.assertEqual([r["entry"] for r in json.loads(selected.stdout)["risks"] if r["rule"] == RULE], ids)
+
+    # Why: #905
+    def test_switches_match_configured_names_and_allowances_match_tool_names(self):
+        self.require_no_system_folder()
+        rules = ["mcp__my_server__*", "mcp__plugin_convex_db__query", "mcp__sk-private_tool", "mcp__unknown"]
+        home = plugin_home(self.root, {"permissions": {"defaultMode": "default", "allow": rules}}, {})
+        install = home / ".claude/plugins/cache/seed-market/convex/1.0.0"
+        (install / ".mcp.json").write_text(json.dumps({"db": {"command": "node"}}), encoding="utf-8")
+        folder = self.root / "work"
+        folder.mkdir()
+        for collision, disabled, expected in (
+                (False, [], [1, 2, 3, 4]),
+                (False, ["my.server", "plugin:convex:db", "sk-private tool"], [4]),
+                (False, ["my_server", "plugin_convex_db", "sk-private_tool"], [1, 2, 3, 4]),
+                (True, [], [1, 2, 3, 4]),
+                (True, ["my_server"], [1, 2, 3, 4]),
+                (True, ["my_server", "my.server"], [2, 3, 4])):
+            with self.subTest(collision=collision, disabled=disabled):
+                servers = {"my.server": {"command": "node"}, "sk-private tool": {"command": "node"}}
+                if collision:
+                    servers["my_server"] = {"command": "npx"}
+                data = {"mcpServers": servers, "projects": {str(folder.resolve()): {"disabledMcpServers": disabled}}}
+                (home / ".claude.json").write_text(json.dumps(data), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                self.assertNotIn("sk-private", run.stdout)
+                warnings = [risk["entry"] for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual(warnings, [f"settings-1:permissions.allow.{n}" for n in expected])
+                programs = [risk["entry"] for risk in report["risks"] if risk["rule"] == "configured_program"]
+                self.assertEqual("user-mcp:mcpServers.my.server" in programs, "my.server" not in disabled)
+                self.assertEqual("plugin-1-mcp:mcpServers.db" in programs, "plugin:convex:db" not in disabled)
