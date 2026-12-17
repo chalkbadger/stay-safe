@@ -476,6 +476,7 @@ Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/
 
 - When I mark a project untrusted, I get one Not checked item about skills in Markdown, JSON and SARIF. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - The item says Codex is reported to still load the project's skills, and points me to a read-only sandbox. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- The item says the skills behavior is reported for codex-cli 0.167.0 and not verified. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - The report leaves out the untrusted project's path. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - When I mark the project trusted instead, I get no such item. <!-- test_untrusted_project_skills.py::test_a_trusted_project_gives_no_untrusted_skills_item -->
 
