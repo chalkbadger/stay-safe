@@ -507,6 +507,12 @@ Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 - The index's challenge link fills the form's required finding field with the rule ID. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 - The `network_access` and `commands_without_prompts` sections note what their citations support. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 
+### The order of findings in `docs/report.md`
+Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py)
+
+- Every rule has one row, in the order the report shows findings. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+- Each row lists exactly the incidents its rule cites, not counting notes after a semicolon. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands_reach_credentials/)
