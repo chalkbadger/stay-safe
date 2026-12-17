@@ -153,6 +153,15 @@ HEADLINES = {
 }
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
          "whose trust extends to this folder, without asking you to trust this folder.")
+BRANCH = (" The hooks in this file, and any project script they run, come from the branch that's checked out. When "
+          "you check out another branch or a pull request, Claude Code runs that branch's versions with your "
+          "permissions at the next matching event. Claude Code saves trust per folder, and a reported test found it "
+          "didn't ask again after a pull added a hook.")
+BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write in an agent session, read its changes "
+                "to `.claude/` and to the scripts these hooks run. Or review it with project hooks off: set "
+                "`\"disableAllHooks\": true` in `.claude/settings.local.json`, or pass "
+                "`--settings '{\"disableAllHooks\": true}'` to `claude -p`.")
+BRANCH_INCIDENT = "I69"
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
                    "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
@@ -729,6 +738,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = worm_headline(entry, cloud)
         elif entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
+            if from_branch(risk["rule"], entry["facts"], cloud):
+                risk["incidents"].append(BRANCH_INCIDENT)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
@@ -1108,6 +1119,19 @@ def hook_trust(running, details, cloud, *, named=0):
     return ""
 
 
+def from_branch(rule, details, cloud):
+    return (rule == "configured_program" and details["project"] and not cloud and "from_plugin" not in details
+            and any(runs(record) for record in details["handlers"]))
+
+
+def branch_notes(rule, details, cloud):
+    rejects = "".join(f" {subject(record)} can make Claude Code reject your prompt, for example when a program it "
+                      "needs is missing." for record in details["handlers"]
+                      if record["rejects_prompt"] and runs(record) and not record["background"]
+                      and not record["invalid"])
+    return (BRANCH if from_branch(rule, details, cloud) else "") + rejects
+
+
 def hook_headline(rule, facts, cloud):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
@@ -1156,7 +1180,7 @@ def hook_headline(rule, facts, cloud):
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
                  "check whether it does.")
-    return lead + hook_trust(running, facts, cloud)
+    return lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 
 WORM_MATCH = ("{} runs `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
@@ -2030,6 +2054,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             "check that file too. In a git repository, `git log -p -- .mcp.json` shows who changed it."]))
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
+        if from_branch(rule, details, cloud):
+            check += BRANCH_CHECK
         if rule == "configured_program":
             records = details["handlers"]
             decision = command_decision(records, None if hosted else source_scope or "selected")
@@ -2047,7 +2073,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 if "from_plugin" in details:
                     held = "This hook is" if len(running) == 1 else "These hooks are"
                     lead += f" {held} in the cached hooks file of {details['from_plugin']}."
-                lead += hook_trust(running, details, cloud, named=named)
+                lead += hook_trust(running, details, cloud, named=named) + branch_notes(rule, details, cloud)
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
