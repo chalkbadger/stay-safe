@@ -69,6 +69,27 @@ INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
                             ("I9", "I75"))
 
 
+INSTRUCTED_EDITS = Rule("unenforced_edit_instruction",
+                        "An instruction file asks Claude not to edit a folder, but stay-safe recognized no `Edit` deny "
+                        "rule and sandbox write block that together cover it; Claude Code treats instructions as "
+                        "context, not enforced rules.",
+                        ("I25", "I59"))
+
+
+INSTRUCTED_DELETES = Rule("unenforced_delete_instruction",
+                          "An instruction file asks Claude not to delete outside the project, but stay-safe found the "
+                          "sandbox off or letting commands write to extra paths; Claude Code treats instructions as "
+                          "context, not enforced rules.",
+                          ("I1", "I4", "I6"))
+
+
+INSTRUCTED_NETWORK = Rule("unenforced_network_instruction",
+                          "An instruction file asks Claude not to use the network, but stay-safe recognized no deny "
+                          "rules for Claude's web tools and sandbox network limits that together cover it; Claude "
+                          "Code treats instructions as context, not enforced rules.",
+                          ("I14", "I63"))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -99,6 +120,9 @@ RULES = (
     PUSHES,
     INSTRUCTED_PUSHES,
     INSTRUCTED_ENV_READS,
+    INSTRUCTED_EDITS,
+    INSTRUCTED_DELETES,
+    INSTRUCTED_NETWORK,
     PEERS,
     HOSTS,
     CREDENTIALS,
