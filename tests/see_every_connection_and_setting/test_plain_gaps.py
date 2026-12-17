@@ -194,9 +194,10 @@ PLAIN = {
     "features.apps has an invalid boolean; its behavior is unknown.":
         "**Not checked: the ChatGPT Apps connection.** Your `features.apps` isn't true or false, so stay-safe can't "
         "tell whether Codex adds the ChatGPT Apps connection.",
-    "Codex home: hooks.json exists and was not inspected.":
-        "**Not checked: your `hooks.json` file.** Your Codex folder has a `hooks.json` file, which stay-safe "
-        "doesn't read.",
+    "Could not read hooks.json. Check that it is a readable file and not a symlink.":
+        "**Not checked: your `hooks.json` file.** Stay-safe couldn't read it.",
+    "hooks.json is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again.":
+        "**Not checked: your `hooks.json` file.** It isn't a valid JSON object. Parser details are left out of this report.",
     "Codex home: skills holds Codex skills that were not inspected.":
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
@@ -344,7 +345,10 @@ STEPS = {
         "Point `CODEX_HOME` at your Codex folder, or unset it to use `~/.codex`.",
     "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.":
         "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
-    "Codex home: hooks.json exists and was not inspected.": "Review the hooks in `hooks.json` yourself.",
+    "Could not read hooks.json. Check that it is a readable file and not a symlink.":
+        "Check that it is a readable file and not a symlink.",
+    "hooks.json is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again.":
+        "Fix the JSON syntax locally, then run stay-safe again.",
     "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "Check that you can open `skills` in your Codex folder.",

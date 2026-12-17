@@ -10,9 +10,18 @@ SOURCES = ("https://docs.npmjs.com/cli/v10/configuring-npm/package-json#name",
            "https://packaging.python.org/en/latest/specifications/name-normalization/",
            "https://packaging.python.org/en/latest/specifications/version-specifiers/",
            "https://docs.astral.sh/uv/guides/tools/#requesting-specific-versions",
+           "https://github.com/chalkbadger/stay-safe/issues/895#issuecomment-7821339833",
            "https://pipx.pypa.io/stable/docs/#pipx-run",
            "https://docs.docker.com/reference/cli/docker/image/tag/",
            "https://docs.docker.com/reference/cli/docker/container/run/")
+ARCHIVES = ("seed-1.0-py3-none-any.whl", "seed-1.0.zip ", "seed-1.0.zip", "seed-1.0.tar", "seed-1.0.tar.gz",
+            "seed-1.0.tgz", "seed-1.0.tar.bz2", "seed-1.0.tar.xz", "seed-1.0.tar.lz", "seed-1.0.tar.lzma",
+            "seed-1.0.tbz", "seed-1.0.txz", "seed-1.0.tlz", "seed,backup-1.0.zip", " seed-1.0.zip",
+            "seed,backup==1.0+abc.zip")
+TOKENS = ("sk_live_seed", "rk_live_seed", "AIzaseed", "sK_Live_seed", "Rk_lIvE_seed", "aIzAseed")
+ARCHIVE_SERVERS = {f"file{i}": {"command": "uvx", "args": [archive]} for i, archive in enumerate(ARCHIVES)}
+TOKEN_SERVERS = {f"name{i}": {"command": "uvx", "args": [token + "==1.0"]} for i, token in enumerate(TOKENS)}
+TOKEN_SERVERS.update({f"tag{i}": {"command": "npx", "args": ["tool@" + token]} for i, token in enumerate(TOKENS)})
 BASE = {"permissions": {"defaultMode": "default"}}
 DIGEST = "sha256:" + "0123456789abcdef" * 4
 
@@ -94,6 +103,14 @@ class McpPackageTests(McpPackageCase):
             "uvx-at": (["uvx"], ["mcp-server-fetch@2025.1.17"], tool("pypi", "mcp-server-fetch", "2025.1.17", "exact")),
             "uvx-range": (["uvx"], ["mcp-server-fetch>=1,<2"], tool("pypi", "mcp-server-fetch", ">=1,<2", "range or tag")),
             "uvx-bare": (["uvx"], ["mcp-server-fetch"], tool("pypi", "mcp-server-fetch", None, "none")),
+            "zip-name": (["uvx"], ["sample.zip==1.0"], tool("pypi", "sample.zip", "1.0", "exact")),
+            "zip-at": (["uvx"], ["sample.zip@1.0"], tool("pypi", "sample.zip", "1.0", "exact")),
+            "zip-version": (["uvx"], ["pkg==1.0+abc.zip"], tool("pypi", "pkg", "1.0+abc.zip", "exact")),
+            "at-version": (["uvx"], ["pkg@1.0+abc.zip"], tool("pypi", "pkg", "1.0+abc.zip", "exact")),
+            "upper": (["uvx"], ["sample.ZIP"], tool("pypi", "sample.ZIP", None, "none")),
+            "pipx-zip": (["pipx"], ["run", "sample.zip"], tool("pypi", "sample.zip", None, "none")),
+            "embedded": (["uvx"], ["not_sk_live_demo"], tool("pypi", "not_sk_live_demo", None, "none")),
+            "opaque": (["npx"], ["tool@" + "abcdef12" * 5], tool("npm", "tool", "abcdef12" * 5, "range or tag")),
             "pipx-pinned": (["pipx"], ["run", "mcp-server-git==0.6.2"], tool("pypi", "mcp-server-git", "0.6.2", "exact")),
             "pipx-bare": (["pipx"], ["run", "mcp-server-git"], tool("pypi", "mcp-server-git", None, "none")),
             "docker-digest": (["docker"], ["run", "-i", "--rm", "-e", "API_KEY", f"mcp/github@{DIGEST}"],
@@ -112,6 +129,36 @@ class McpPackageTests(McpPackageCase):
                               f"pin `{expected['pin']}`", markdown)
                 self.assertIn(f"Its tool ID is `{expected['id']}`, pin `{expected['pin']}`",
                               self.explanation(report, name))
+
+    # Why: #895
+    def test_bare_uvx_archives_keep_the_path_entry_without_a_tool_or_pin(self):
+        home, folder = self.project(ARCHIVE_SERVERS)
+        report = self.report(home, folder)
+        markdown = self.scan(home, folder).stdout
+        for name in ARCHIVE_SERVERS:
+            with self.subTest(server=name):
+                entry = self.entry(report, name)
+                self.assertNotIn("tool", entry)
+                self.assertEqual(entry["observations"], ["transport: stdio", "command withheld",
+                                                        "an interactive session asks first"])
+                self.assertIn(f"- MCP server `{name}`: stdio, command withheld, an interactive session asks first\n",
+                              markdown)
+        for output in (json.dumps(report), markdown):
+            self.assertNotIn("tool ID", output)
+            self.assertNotRegex(output, r"\bpin\b")
+
+    # Why: #895
+    def test_token_prefixes_in_names_and_tags_keep_the_ecosystem_and_pin(self):
+        home, folder = self.project(TOKEN_SERVERS)
+        report = self.report(home, folder)
+        markdown = self.scan(home, folder).stdout
+        for name in TOKEN_SERVERS:
+            with self.subTest(server=name):
+                runner, label, pin = ("uvx", "PyPI", "exact") if name.startswith("name") else ("npx", "npm", "range or tag")
+                self.assertEqual(self.entry(report, name)["tool"], withheld(label.lower(), pin))
+                self.assertIn(f"- MCP server `{name}`: stdio, starts `{runner}`, {label} package withheld, pin `{pin}`",
+                              markdown)
+                self.assertIn(f"Its {label} package is withheld, pin `{pin}`", self.explanation(report, name))
 
     def test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line(self):
         servers = {"local": {"command": "npx", "args": ["-y", "./seed-local"]},
@@ -154,6 +201,10 @@ class McpPackageTests(McpPackageCase):
                    "key-version": {"command": "npx", "args": ["mcp-tool@AKIASEED0123456789"]},
                    "key-name": {"command": "uvx", "args": ["AKIASEED0123456789"]},
                    "python-word-version": {"command": "uvx", "args": ["mcp-tool@seedword"]},
+                   "leading": {"command": "uvx", "args": [" seed==2.0+local.zip"]},
+                   "trailing": {"command": "uvx", "args": ["seed==2.0+local.zip "]},
+                   "padded-at": {"command": "uvx", "args": ["seed@2.0+local.zip "]},
+                   "extras": {"command": "uvx", "args": ["seed[extra]==2.0+local.zip"]},
                    "python-newline-spec": {"command": "uvx", "args": ["mcp-tool>=1,\n<2"]}}
         home, folder = self.project(servers)
         report = self.report(home, folder)
@@ -165,6 +216,8 @@ class McpPackageTests(McpPackageCase):
                     "python-odd-version": withheld("pypi", "range or tag"),
                     "key-version": withheld("npm", "range or tag"), "key-name": withheld("pypi", "none"),
                     "python-word-version": withheld("pypi", "range or tag"),
+                    "leading": withheld("pypi", "range or tag"), "trailing": withheld("pypi", "range or tag"),
+                    "padded-at": withheld("pypi", "range or tag"), "extras": withheld("pypi", "exact"),
                     "python-newline-spec": withheld("pypi", "range or tag")}
         markdown = self.scan(home, folder).stdout
         words = {"docker": "Docker", "npm": "npm", "pypi": "PyPI"}

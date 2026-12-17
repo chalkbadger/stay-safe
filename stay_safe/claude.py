@@ -1909,7 +1909,11 @@ RUNNERS = {"npx": ("npm", None, {"-y", "--yes", "-q", "--quiet"}, set()),
                        "-p", "--publish", "-w", "--workdir", "-u", "--user", "--platform", "--pull", "-l", "--label",
                        "--entrypoint", "--add-host", "--cap-add", "--cap-drop", "--security-opt", "-m", "--memory",
                        "--cpus"})}
-TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-", "akia", "asia")
+TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-",
+                  "akia", "asia", "sk_live_", "rk_live_", "aiza")
+UVX_ARCHIVES = (".whl", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".tar.lz", ".tar.lzma",
+                ".tbz", ".txz", ".tlz")
+UVX_REQUIREMENT = re.compile(r"[A-Za-z0-9._-]+\s*(?:\[[^]]*\]\s*)?(?:==|!=|~=|[<>@])")
 NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*\Z")
 NPM_EXACT = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z")
 NPM_PART = r"v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
@@ -2005,6 +2009,10 @@ def package_tool(command, args, hide):
     argument = package_argument(command, args)
     if argument is None:
         return None
+    if command == "uvx":
+        trimmed = argument.strip()
+        if trimmed.endswith(UVX_ARCHIVES) and not UVX_REQUIREMENT.match(trimmed):
+            return None
     ecosystem = RUNNERS[command][0]
     found = {"npm": npm_package, "pypi": pypi_package, "docker": docker_package}[ecosystem](argument)
     if found is None:
