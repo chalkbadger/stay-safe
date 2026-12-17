@@ -1459,7 +1459,7 @@ Tests: [test_plugin_monitors.py](../tests/see_what_plugins_and_mcp_servers_add/t
 ### Claude Code MCP servers at user scope in `~/.claude.json`
 Tests: [test_user_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_user_mcp_servers.py)
 
-- I add a stdio and an HTTP server at user scope, and both are listed with arguments and addresses withheld. <!-- test_user_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_as_user_scope_with_arguments_and_addresses_withheld -->
+- I add a stdio and an HTTP server at user scope, and both are listed as user scope with arguments and addresses withheld. <!-- test_user_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_as_user_scope_with_arguments_and_addresses_withheld -->
 - I add a stdio server at user scope, and I get a finding that it starts a program in every project. <!-- test_user_mcp_servers.py::test_a_stdio_user_scope_server_is_a_finding_that_it_starts_a_program_in_every_project -->
 - I set a server's type to `streamable-http` in `~/.claude.json` or `.mcp.json`, and it is listed the same as `http`. <!-- test_user_mcp_servers.py::test_a_streamable_http_server_is_listed_the_same_as_an_http_server -->
 - I point a user-scope server at `localhost`, `127.0.0.1` or a private IP, and it is marked as a loopback or private address; a public host is not. <!-- test_user_mcp_servers.py::test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not -->
@@ -1568,7 +1568,7 @@ Tests: [test_cached_copy.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 ### Which Claude Code plugin files stay-safe opens
 Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
 
-- Under my home and project folders, a plugin scan opens my settings files, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
+- Under my home and project folders, a plugin scan opens my settings files, `~/.claude.json`, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
 - The meanings table and the usage guide list the same plugin files. <!-- test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match -->
 - With `CLAUDE_CODE_PLUGIN_CACHE_DIR` set, stay-safe gives one gap, opens no file by a path under that folder, and doesn't show the folder. <!-- test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened -->
 - A `--config` file that turns a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap -->

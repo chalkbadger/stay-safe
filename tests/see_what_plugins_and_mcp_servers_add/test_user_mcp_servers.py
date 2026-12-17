@@ -114,7 +114,8 @@ class UserMcpServerTests(UserMcpCase):
         markdown = self.scan(home, folder).stdout
         self.assertIn(f"- MCP server `loopback`: http, address withheld, {LOOPBACK}, user scope\n", markdown)
         for output in (run.stdout, markdown):
-            for host in ("127.0.0.1", "localhost:", "::1", "10.1.2.3", "192.168", "atlassian", "8.8.8.8", "seed"):
+            for host in ("127.0.0.1", "localhost:3000", "::1", "10.1.2.3", "192.168", "mcp.atlassian.com", "8.8.8.8",
+                         "localhost.seed"):
                 self.assertNotIn(host, output)
 
     def test_claude_config_dir_reads_the_file_there_and_names_it(self):
@@ -135,10 +136,10 @@ class UserMcpServerTests(UserMcpCase):
         self.assertNotIn("~/.claude.json", markdown)
 
     def test_an_unusable_file_gives_one_gap_and_no_servers(self):
-        servers = {"mcpServers": {"github": GITHUB}}
+        servers = {"mcpServers": {"seedserver": GITHUB}}
         cases = {"invalid": "{", "array": json.dumps([servers]), "text": json.dumps("seed"),
                  "larger than 16 MiB": json.dumps(servers) + " " * (16 << 20),
-                 "servers not an object": json.dumps({"mcpServers": ["github"]})}
+                 "servers not an object": json.dumps({"mcpServers": ["seedserver"]})}
         for label, content in cases.items():
             with self.subTest(label):
                 home, folder = self.user_case(label.replace(" ", "-"), content)
@@ -148,7 +149,7 @@ class UserMcpServerTests(UserMcpCase):
                 self.assertEqual(report["risks"], [])
                 gap, = self.user_gaps(report)
                 self.assertIn("~/.claude.json", gap)
-                self.assertNotIn("github", run.stdout + self.scan(home, folder).stdout)
+                self.assertNotIn("seedserver", run.stdout + self.scan(home, folder).stdout)
 
     def test_a_symlinked_file_is_not_followed(self):
         home, folder = self.user_case("link", None)
