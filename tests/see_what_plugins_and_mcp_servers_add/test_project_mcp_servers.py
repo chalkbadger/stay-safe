@@ -371,7 +371,9 @@ class ParentMcpServerTests(ConfigCase):
         far = "The `far` MCP server in `../../../.mcp.json` starts `npx` on your computer."
         for sentence in (near, far):
             self.assertIn(sentence, shown.stdout)
-        self.assertIn("*Check:* In `../.mcp.json`, this server's `command` and `args` are what it runs.", shown.stdout)
+        self.assertIn("*Check:* In `../.mcp.json`, this server's `command` and `args` are what it runs. If they name a "
+                      "script, check that file too.\n", shown.stdout)
+        self.assertNotIn("git log", shown.stdout)
         report = json.loads(self.scan(folder, "--format", "json").stdout)
         explanations = {risk["entry"]: risk["explanation"] for risk in report["risks"]}
         self.assertEqual(sorted(explanations), ["mcp-1:mcpServers.near", "mcp-2:mcpServers.far"])
@@ -401,6 +403,7 @@ class ParentMcpServerTests(ConfigCase):
         self.assertNotIn("above", here)
         self.assertIn("- MCP server `above`: http, address withheld", above)
         self.assertEqual(shown.stdout.count(WITHOUT_ASKING), 1)
+        self.assertIn("In a git repository, `git log -p -- .mcp.json` shows who changed it.", shown.stdout)
         report = json.loads(self.scan(folder, "--format", "json").stdout)
         self.assertIn("Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved "
                       "path. It found `.mcp.json` (`mcp-1`) and `../.mcp.json` (`mcp-2`).", report["scope"])
@@ -481,6 +484,17 @@ class ParentMcpServerTests(ConfigCase):
         unasked = "The servers in `.mcp.json` can start without asking once you trust the folder."
         self.assertEqual([risk["entry"] for risk in report["risks"] if unasked in risk.get("project_reliance", "")],
                          ["settings-1:permissions.defaultMode"])
+
+    def test_a_deleted_current_folder_is_named_under_not_checked(self):
+        folder = self.root / "tree" / "gone"
+        folder.mkdir(parents=True)
+        script = ("import os, sys\nfrom stay_safe.cli import main\nos.chdir(sys.argv[1])\nos.rmdir(sys.argv[1])\n"
+                  "sys.exit(main(['--agent', 'claude', '--format', 'json']))\n")
+        run = subprocess.run([sys.executable, "-B", "-c", script, str(folder)], cwd=self.root, capture_output=True,
+                             text=True, timeout=10, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)})
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("stay-safe couldn't find the current folder, so it didn't check the folders above it for a "
+                      ".mcp.json.", json.loads(run.stdout)["inspection_gaps"])
 
     @unittest.skipIf(os.name != "posix" or os.geteuid() == 0, "needs a POSIX user that file permissions apply to")
     def test_a_parent_folder_that_cannot_be_checked_is_named_under_not_checked(self):
