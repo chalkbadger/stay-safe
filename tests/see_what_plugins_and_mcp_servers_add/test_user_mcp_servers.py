@@ -7,11 +7,11 @@ import tempfile
 from tests.support import ROOT, ConfigCase, agent_home, closing_line, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
-GITHUB = {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github", "--seed-flag"],
+GITHUB = {"command": "npx", "args": ["-y", "./seed-server-github", "--seed-flag"],
           "env": {"GITHUB_TOKEN": "seed-github-token"}}
 JIRA = {"type": "http", "url": "http://127.0.0.1:8080/seed-path", "headers": {"Authorization": "Bearer seed-header"}}
 PUBLIC = {"type": "http", "url": "https://seed-public.example/mcp"}
-PRIVATE = ("@modelcontextprotocol/server-github", "--seed-flag", "seed-github-token", "127.0.0.1", "8080", "seed-path",
+PRIVATE = ("seed-server-github", "--seed-flag", "seed-github-token", "127.0.0.1", "8080", "seed-path",
            "seed-header", "seed-public.example")
 TITLE = "The `github` MCP server at user scope in `~/.claude.json` starts `npx` on your computer in every project."
 LOOPBACK = "loopback or private address"
