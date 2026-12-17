@@ -13,6 +13,11 @@ ENV_GAP = "Settings outside reader coverage were not evaluated: env."
 ENV_ITEM = "**Not checked: other names in `env`.** stay-safe checked `env` only for credential names it recognizes."
 ENV_STEP = "Review the other names in `env` yourself."
 GENERIC = "doesn't yet read these settings"
+ENV_CHECKED = {"markdown": "stay-safe checked `env` only for credential names it recognizes.",
+               "plain": "stay-safe checked env only for credential names it recognizes.",
+               "html": "stay-safe checked <code>env</code> only for credential names it recognizes.",
+               "json": "env was checked only for credential names stay-safe recognizes",
+               "sarif": "env was checked only for credential names stay-safe recognizes"}
 I23 = ("A user reported that an agent that could read a production database URL dropped all 22 production tables "
        "with a migration command.")
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
@@ -183,10 +188,7 @@ class EnvCredentials(ConfigCase):
                         text = render(report, output)
                         self.assertNotIn("MY_SERVICE_FLAG", text)
                         self.assertNotIn("not evaluated: env", text)
-                        if output in ("plain", "html"):
-                            self.assertIn("checked `env` only for credential names it recognizes"
-                                          if output == "plain" else
-                                          "checked <code>env</code> only for credential names it recognizes", text)
+                        self.assertIn(ENV_CHECKED[output], text)
         other = render(inspect([self.config(json.dumps({**QUIET, "worktree": {"a": 1},
                                                         "env": {"MY_SERVICE_FLAG": "1"}}), "settings.json")]),
                        "markdown")

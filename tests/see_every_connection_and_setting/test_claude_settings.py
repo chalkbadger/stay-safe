@@ -257,8 +257,10 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(gaps, sorted([
                     "settings-1: permissions contains fields outside reader coverage; their values were withheld.",
                     f"settings-1: permissions.{kind} contains rules that can take precedence over allow. Their matches were not checked.",
-                    "settings-1: Settings outside reader coverage were not evaluated: env and other fields whose "
+                    "settings-1: Settings outside reader coverage were not evaluated: other fields whose "
                     "names were withheld.",
+                    "settings-1: env was checked only for credential names stay-safe recognizes; its other names "
+                    "were withheld.",
                 ]))
                 self.assertNotIn("seed-", json.dumps([entries, gaps]))
 

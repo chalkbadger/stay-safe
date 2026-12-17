@@ -171,8 +171,8 @@ FINDINGS = {
                "starting a deploy."},
     "environment_credentials": {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
-               "commands' environment, without asking. An agent that could read a production database URL dropped "
-               "all 22 production tables with a migration command."},
+               "commands' environment, without asking. A user reported that an agent that could read a production "
+               "database URL dropped all 22 production tables with a migration command."},
     "sandbox_docker_socket": {
         "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
                "and Gemini CLI escape their sandboxes."},
@@ -239,8 +239,8 @@ FINDINGS = {
         "headline": "By default, Codex passes environment variables to the commands it runs.",
         "why": "For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
                "the token has permission to read.",
-        "how": "An agent that could read a production database URL dropped all 22 production tables with a migration "
-               "command."},
+        "how": "A user reported that an agent that could read a production database URL dropped all 22 production "
+               "tables with a migration command."},
 }
 NOTE = ("*Before you change anything:* {placeholders}Codex reads the whole file to edit it. The app, profiles and flags "
         "such as `--ask-for-approval`, `--sandbox`, `--profile` and `-c` can override any file. Codex can allow or "

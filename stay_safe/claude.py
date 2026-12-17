@@ -757,6 +757,7 @@ ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
 SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
 SCRUB_REMOVES = {"ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"}
+ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognizes; its other names were withheld."
 
 
 class SettingsReader(Reader):
@@ -805,11 +806,14 @@ class SettingsReader(Reader):
         if not isinstance(table, dict):
             return False
         scrub = table.get(ENV_SCRUB) == "1"
-        names = sorted(set(table) & ENV_CREDENTIALS - (SCRUB_REMOVES if scrub else set()))
+        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
+                       and not (scrub and name in SCRUB_REMOVES))
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        return set(table) <= ENV_CREDENTIALS | {ENV_SCRUB}
+        if any(name != ENV_SCRUB and name.upper() not in ENV_CREDENTIALS for name in table):
+            self.gap(ENV_OTHER_NAMES)
+        return True
 
     def peer_messages(self, data):
         if "crossSessionInbound" in data:
