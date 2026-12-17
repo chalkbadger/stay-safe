@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 from pathlib import Path
 
 from .claude import (ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
@@ -241,6 +242,14 @@ SELECTED_READ_CHECK = ("Check which permission mode your session starts in and w
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
             "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
             "such as a local web server. The sandbox applies these rules to the files commands open.")
+WINDOWS_SANDBOX = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
+                   "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, "
+                   "run Claude Code in WSL2 (https://github.com/pleaseai/claude-code-docs/blob/"
+                   "cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L13).")
+
+
+def read_why():
+    return f"{READ_WHY} {WINDOWS_SANDBOX}" if sys.platform == "win32" else READ_WHY
 READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
              "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
              "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
@@ -1936,7 +1945,7 @@ def selected_default_risks(entries, gaps, competing_rules):
         gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
         if state:
             risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
-                          "explanation": f"{SELECTED_READ_TITLES[state]} {READ_WHY}", "advice": READ_WHAT,
+                          "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": READ_WHAT,
                           "check": SELECTED_READ_CHECK})
             risks += process_risks(entry, (source,), competing_rules)
         risks += pushes
@@ -1988,7 +1997,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
             risk = {"rule": READS, "entry": entry["id"], "incidents": list(READ_INCIDENTS),
-                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {READ_WHY}",
+                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {read_why()}",
                     "advice": READ_WHAT}
             if any(notes):
                 risk["check"] = " ".join(filter(None, notes))
@@ -2131,12 +2140,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     rule = risk["rule"]
     if rule == "known_worm_hook":
         return worm_finding(risk, path, details, cloud)
-    title = risk["explanation"].removesuffix(" " + READ_WHY)
+    title = risk["explanation"].removesuffix(" " + read_why())
     if rule == "network_access" and details is not None:
         title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
     lead = f"**{title}**"
     what = risk["advice"] if "advice" in risk else WHAT[rule, scope(risk)]
-    why = READ_WHY if rule == READS else WHY.get((rule, scope(risk)), WHY[rule])
+    why = read_why() if rule == READS else WHY.get((rule, scope(risk)), WHY[rule])
     if rule == "commands_without_prompts" and source_scope == "project":
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "

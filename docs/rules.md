@@ -21,7 +21,7 @@
 The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
-- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows, where the sandbox advice needs WSL2 (issue 729)
+- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows, where the finding says to run Claude Code in WSL2 to get the sandbox
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
 

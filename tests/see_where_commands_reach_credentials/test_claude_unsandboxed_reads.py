@@ -25,8 +25,7 @@ DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef541687
 WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
            "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
            f"Claude Code in WSL2 ({DOCS}sandboxing.md#L13).")
-AS_PLATFORM = ("import runpy, sys; sys.platform = sys.argv.pop(1); "
-               "runpy.run_module('stay_safe', run_name='__main__', alter_sys=True)")
+AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
 
 
 class UnsandboxedReads(ConfigCase):
