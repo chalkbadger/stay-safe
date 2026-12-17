@@ -990,11 +990,11 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 
 - A `PreToolUse` command hook's finding says it can block, change or approve tool calls. <!-- test_claude_program_risks.py::test_a_hook_that_can_approve_tool_calls_says_so_in_the_finding -->
 - A pre-tool command hook's finding says it receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_one_reviewing_program_sees_arguments_and_can_stop_change_or_approve_the_call -->
-- A lone pre-tool hook receives the tool's name and arguments, with or without `args`. <!-- test_pretool_command_permission.py::test_a_lone_pretool_command_receives_input_with_or_without_launcher_arguments -->
+- For a lone pre-tool hook, with or without `args`, the finding says it receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_a_lone_pretool_command_receives_input_with_or_without_launcher_arguments -->
 - With two pre-tool command hooks, the finding says each matching hook receives the tool's name and arguments. <!-- test_pretool_command_permission.py::test_two_eligible_pretool_commands_each_receive_the_inputs_for_their_matching_calls -->
 - Beside a permission-request hook, the finding says a pre-tool hook can also block the call. <!-- test_pretool_command_permission.py::test_mixed_hook_types_share_one_permission_explanation_and_identify_who_can_block -->
 - With startup and pre-tool command hooks, each edit entry states its own hook's effect. <!-- test_claude_program_risks.py::test_command_hooks_match_the_permission_explanation_to_triggers_and_edit_locations -->
-- For pre-tool hooks in my project, the finding says when Claude Code runs them. <!-- test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules -->
+- For one or two pre-tool hooks in my project, the finding says Claude Code runs them from a project's settings. <!-- test_pretool_command_permission.py::test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules -->
 - If my project file has other hooks, the finding covers every hook in it. <!-- test_pretool_command_permission.py::test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events -->
 - A background, invalid or turned-off pre-tool hook gets no warning that it can approve calls. <!-- test_pretool_command_permission.py::test_only_matching_foreground_pretool_commands_get_the_permission_explanation -->
 - A prompt or agent hook on `PreToolUse` or `PermissionRequest` is listed with no finding. <!-- test_claude_program_risks.py::test_prompt_and_agent_hooks_on_decision_events_state_their_effect -->
@@ -1216,7 +1216,7 @@ Tests: [test_plugin_names.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - An ID with two `@` stays out of Markdown, JSON and SARIF, even beside a safe one. <!-- test_plugin_names.py::test_the_marker_in_a_plugin_id_stays_out_even_beside_a_valid_one -->
 - My saved page shows a safe plugin ID and withholds an unsafe one. <!-- test_plugin_names.py::test_the_saved_page_shows_a_safe_id_and_withholds_an_unsafe_one -->
 - A plugin value other than `true` or `false` is named by position, not ID. <!-- test_plugin_names.py::test_an_invalid_value_still_names_only_the_position -->
-- My Claude Code report reminds me to review plugin and marketplace names before sharing. <!-- test_plugin_names.py::test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json -->
+- My Claude Code report mentions plugin and marketplace names in Markdown and in the JSON scope. <!-- test_plugin_names.py::test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json -->
 
 ### Hooks in a Claude Code plugin
 Tests: [test_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_hooks.py), [test_plugin_folders.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_folders.py)
