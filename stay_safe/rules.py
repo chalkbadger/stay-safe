@@ -139,6 +139,9 @@ RULES = (
     Rule("configured_program",
          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
          ("I13", "I14", "I19", "I33")),
+    Rule("computer_use",
+         "Claude Code's built-in computer-use server lets Claude see your screen and control the apps you approve.",
+         ("I65",)),
     Rule("automatic_tools",
          "The configured approval settings can allow a tool call without asking.",
          ("I15", "I20")),
@@ -164,6 +167,32 @@ RULES = (
          "Inherited credentials could be misused, even with automatic name filtering enabled.",
          ("I23",)),
 )
+
+
+BRANCH_INCIDENT = "I69"
+GOAL_INCIDENT = "I52"
+RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
+CONDITIONAL_INCIDENTS = {
+    "commands_without_prompts": RELIANCE_INCIDENTS,
+    "network_access": (GOAL_INCIDENT,),
+    "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
+}
+
+
+def cite(risk, incident):
+    if incident not in CONDITIONAL_INCIDENTS.get(risk["rule"], ()):
+        raise ValueError(f"{risk['rule']} cites {incident} in some cases, but CONDITIONAL_INCIDENTS doesn't list it")
+    if incident not in risk["incidents"]:
+        risk["incidents"].append(incident)
+
+
+def check_citations(risks):
+    cited = {rule.id: (*rule.incidents, *CONDITIONAL_INCIDENTS.get(rule.id, ())) for rule in RULES}
+    for risk in risks:
+        for incident in risk["incidents"] if "rule" in risk else ():
+            if incident not in cited.get(risk["rule"], ()):
+                raise ValueError(f"{risk['rule']} cites {incident}, but neither the rule nor CONDITIONAL_INCIDENTS "
+                                 "lists it")
 
 
 def evaluate(entries):

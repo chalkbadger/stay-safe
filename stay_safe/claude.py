@@ -334,6 +334,9 @@ def read_plugin_mcp(folder, source, plugin):
             gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
             mcp_servers(reader, source, servers, gaps, lambda name: None, hide=label == PLUGIN_WITHHELD,
                         from_plugin=label)
+            for server in reader.entries:
+                facts = server["facts"]
+                facts["mcp_toggle_name"] = f"plugin:{plugin.partition('@')[0]}:{facts['mcp_toggle_name']}"
     return reader.entries, sorted(reader.gaps)
 
 
@@ -686,6 +689,17 @@ MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
 MCP_ALIASES = {"streamable-http": "http"}
 ACCOUNT_KEYS = ("mcpServers",)
 PROJECT_KEYS = ("mcpServers",)
+TOGGLE_KEYS = ("enabledMcpServers", "disabledMcpServers")
+COMPUTER_USE = "computer-use"
+BUILT_IN_MCP = "built-in MCP server"
+OFF_BY_DEFAULT = "built-in, off by default"
+MCP_TOGGLE_ON = "enabled for this project by enabledMcpServers in {}"
+MCP_TOGGLE_OFF = "disabled for this project by disabledMcpServers in {}"
+MCP_TOGGLE_IGNORED = "listed in {} in {}, which Claude Code ignores for this server"
+MCP_TOGGLE_NOT_A_LIST = ("stay-safe didn't read {} in {} for this project, so it changed no server's state there. It "
+                         "should be a list of server names.")
+MCP_TOGGLE_UNKNOWN = ("{} in {} for this project names {}. stay-safe can't tell whether "
+                      "{} a built-in server that is off by default, which this list would turn on.")
 ACCOUNT_MAX_BYTES = 16 * 1024 * 1024
 USER_MCP_SOURCE = "user-mcp"
 USER_SCOPE = "user scope"
@@ -701,7 +715,8 @@ LOCAL_MCP_COUNT = "MCP server count"
 LOCAL_MCP_OTHERS = "{} local-scope MCP server{} in other projects"
 LOCAL_MCP_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects`, this "
                       "project's entry there and that entry's `mcpServers` should each be an object.")
-LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's local-scope MCP servers in {}. It couldn't read this "
+LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's local-scope MCP servers, or which servers it turns on or "
+                    "off, in {}. It couldn't read this "
                     "folder's git metadata, which tells it which `projects` entry is this project's.")
 MCP_ASKS = "an interactive session asks first"
 MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
@@ -2049,6 +2064,7 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
                                **({"tool": tool} if tool else {}),
                                "facts": {"configured_program": program and not rejected, "mcp_label": label,
+                                         "mcp_toggle_name": name,
                                          "mcp_named": named, "mcp_approval": approval,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          **plugin}})
@@ -2092,7 +2108,7 @@ def private_host(url):
     return address.is_loopback or address.is_private
 
 
-def read_account_file(path):
+def read_account_file(path, project=None):
     try:
         with os.fdopen(open_input(path), "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
@@ -2111,20 +2127,21 @@ def read_account_file(path):
         return None, True
     kept = {key: data[key] for key in ACCOUNT_KEYS if key in data}
     if "projects" in data:
-        kept["projects"] = project_entries(data["projects"])
+        kept["projects"] = project_entries(data["projects"], project)
     return kept, False
 
 
-def project_entries(projects):
+def project_entries(projects, project=None):
     if not isinstance(projects, dict):
         return None
-    return {folder: {key: entry[key] for key in PROJECT_KEYS if key in entry} if isinstance(entry, dict) else None
+    return {folder: {key: entry[key] for key in PROJECT_KEYS + (TOGGLE_KEYS if folder == project else ())
+                     if key in entry} if isinstance(entry, dict) else None
             for folder, entry in projects.items()}
 
 
-def read_user_mcp(path, label, project=None):
+def read_user_mcp(path, label, project=None, plugin_servers=()):
     reader = SettingsReader(USER_MCP_SOURCE)
-    kept, unread = read_account_file(path)
+    kept, unread = read_account_file(path, project)
     if unread:
         reader.gap(USER_MCP_UNREAD.format(label))
     if kept is None:
@@ -2140,7 +2157,50 @@ def read_user_mcp(path, label, project=None):
     else:
         mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, lambda name: (USER_SCOPE, None),
                     private_hosts=True, user_scope=label)
+    entry = (kept.get("projects") or {}).get(project) if project is not None else None
+    if isinstance(entry, dict):
+        listed = [server for server in [*reader.entries, *local.entries, *plugin_servers]
+                  if server["kind"] == "MCP server"]
+        mcp_toggles(local, entry, listed, label)
     return reader.entries + local.entries, sorted(reader.gaps) + sorted(local.gaps), True
+
+
+def mcp_toggles(reader, entry, listed, label):
+    lists = {}
+    for key in TOGGLE_KEYS:
+        value = entry.get(key, [])
+        if isinstance(value, list) and all(isinstance(name, str) for name in value):
+            lists[key] = set(value)
+        else:
+            reader.gap(MCP_TOGGLE_NOT_A_LIST.format(key, label))
+            lists[key] = set()
+    enabled, disabled = lists[TOGGLE_KEYS[0]], lists[TOGGLE_KEYS[1]]
+    for server in listed:
+        name = server["facts"].get("mcp_toggle_name")
+        if name in disabled:
+            server["observations"].append(MCP_TOGGLE_OFF.format(label))
+            server["facts"]["configured_program"] = False
+        if name in enabled:
+            server["observations"].append(MCP_TOGGLE_IGNORED.format(TOGGLE_KEYS[0], label))
+    if COMPUTER_USE in enabled | disabled:
+        observations = [OFF_BY_DEFAULT]
+        if COMPUTER_USE in enabled:
+            observations.append(MCP_TOGGLE_ON.format(label))
+        if COMPUTER_USE in disabled:
+            observations.append(MCP_TOGGLE_IGNORED.format(TOGGLE_KEYS[1], label))
+        reader.entries.append({"id": f"{reader.source}:{COMPUTER_USE}", "source": reader.source,
+                               "name": COMPUTER_USE, "kind": BUILT_IN_MCP, "observations": observations,
+                               "facts": {"computer_use": COMPUTER_USE in enabled, "mcp_file": label}})
+    known = {server["facts"].get("mcp_toggle_name") for server in listed} | {COMPUTER_USE}
+    unknown = sorted(enabled - known)
+    if unknown:
+        shown = [f"`{name}`" for name in unknown if public_name(name)]
+        withheld = len(unknown) - len(shown)
+        if withheld:
+            shown.append(f"{withheld} name{'s' if withheld > 1 else ''} stay-safe withholds")
+        words = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+        reader.gap(MCP_TOGGLE_UNKNOWN.format(TOGGLE_KEYS[0], label, words,
+                                             "it is" if len(unknown) == 1 else "each is"))
 
 
 def read_local_mcp(reader, projects, project, label):

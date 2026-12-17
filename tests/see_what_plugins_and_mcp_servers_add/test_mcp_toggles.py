@@ -1,0 +1,173 @@
+import json
+
+from tests.support import ConfigCase, agent_home, run_home
+
+PLUGIN = "convex@seed-market"
+SETTINGS = {"permissions": {"defaultMode": "default"}, "enabledPlugins": {PLUGIN: True}}
+USER_SERVER = {"command": "npx", "args": ["-y", "./seed-user-package"], "env": {"SEED_TOKEN": "seed-user-token"}}
+LOCAL_SERVER = {"command": "node", "args": ["seed-local-script.js"]}
+VAULT = {"type": "http", "url": "https://seed-vault.example/mcp", "headersHelper": "~/bin/seed-get-token.sh"}
+PLUGIN_SERVER = {"command": "seed-db-server", "args": ["--token", "seed-secret"]}
+PRIVATE = ("seed-user-package", "seed-user-token", "seed-local-script", "seed-vault.example", "seed-get-token",
+           "seed-db-server", "seed-secret")
+SERVER_ENTRIES = {"user": "user-mcp:mcpServers.github", "local": "local-mcp:mcpServers.localgh",
+                  "helper": "local-mcp:mcpServers.vault", "plugin": "plugin-1-mcp:mcpServers.db"}
+DISABLED = "disabled for this project by disabledMcpServers in ~/.claude.json"
+COMPUTER_USE = "local-mcp:computer-use"
+
+
+class McpToggleCase(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.require_no_system_folder()
+
+    def toggle_case(self, name, **lists):
+        root = self.root / name
+        root.mkdir()
+        home = agent_home(root, claude=json.dumps(SETTINGS))
+        plugins = home / ".claude" / "plugins"
+        install = plugins / "cache" / "seed-market" / "convex" / "1.0.0"
+        install.mkdir(parents=True)
+        (plugins / "installed_plugins.json").write_text(
+            json.dumps({"plugins": {PLUGIN: [{"scope": "user", "installPath": str(install)}]}}), encoding="utf-8")
+        (install / ".mcp.json").write_text(json.dumps({"mcpServers": {"db": PLUGIN_SERVER}}), encoding="utf-8")
+        folder = root / "work"
+        folder.mkdir()
+        entry = {"mcpServers": {"localgh": LOCAL_SERVER, "vault": VAULT}, **lists}
+        (home / ".claude.json").write_text(json.dumps({
+            "mcpServers": {"github": USER_SERVER},
+            "projects": {str(folder.resolve()): entry,
+                         "/seed-other-project": {"disabledMcpServers": ["github", "localgh", "plugin:convex:db"],
+                                                 "enabledMcpServers": ["computer-use"]}}}), encoding="utf-8")
+        return home, folder
+
+    def scan(self, home, folder, *arguments):
+        return run_home(home, "--agent", "claude", *arguments, cwd=folder)
+
+    def report(self, home, folder):
+        run = self.scan(home, folder, "--format", "json")
+        return run, json.loads(run.stdout)
+
+    def catalog(self, report):
+        return {entry["id"]: entry["observations"] for entry in report["catalog"]}
+
+    def program_findings(self, report):
+        return sorted(risk["entry"] for risk in report["risks"] if risk["rule"] == "configured_program")
+
+    def toggle_gaps(self, report):
+        return [gap for gap in report["inspection_gaps"] if "McpServers" in gap]
+
+    def outputs(self, home, folder):
+        return [self.scan(home, folder, *arguments).stdout
+                for arguments in ((), ("--format", "json"), ("--format", "sarif"))]
+
+
+class McpToggleTests(McpToggleCase):
+    # Why: #482
+    def test_a_project_with_neither_list_reports_each_server_as_on_even_when_other_projects_have_lists(self):
+        home, folder = self.toggle_case("neither")
+        _, report = self.report(home, folder)
+        self.assertEqual(self.toggle_gaps(report), [])
+        self.assertEqual(self.program_findings(report), sorted(SERVER_ENTRIES.values()))
+        catalog = self.catalog(report)
+        self.assertNotIn(COMPUTER_USE, catalog)
+        for entry in SERVER_ENTRIES.values():
+            self.assertNotIn(DISABLED, catalog[entry])
+        self.assertNotIn("disabled for this project", self.scan(home, folder).stdout)
+
+    # Why: #482
+    def test_computer_use_in_enabled_mcp_servers_is_a_finding_in_markdown_and_json(self):
+        home, folder = self.toggle_case("computer-use", enabledMcpServers=["computer-use"])
+        _, report = self.report(home, folder)
+        self.assertEqual(self.toggle_gaps(report), [])
+        risk, = [risk for risk in report["risks"] if risk["entry"] == COMPUTER_USE]
+        explanation = risk["explanation"]
+        for words in ("turns on the built-in `computer-use` MCP server", "`~/.claude.json`", "see your screen",
+                      "click", "type", "macOS", "interactive", "each app"):
+            self.assertIn(words, explanation)
+        self.assertIn("/mcp", risk["advice"])
+        self.assertEqual(self.catalog(report)[COMPUTER_USE],
+                         ["built-in, off by default", "enabled for this project by enabledMcpServers in ~/.claude.json"])
+        self.assertEqual(self.program_findings(report), sorted(SERVER_ENTRIES.values()))
+        markdown = self.scan(home, folder, "--format", "markdown").stdout
+        title = explanation.split(". ")[0] + "."
+        self.assertIn(f"**{title}**", markdown)
+        self.assertIn("- Built-in MCP server `computer-use`: off by default, enabled for this project by "
+                      "`enabledMcpServers` in `~/.claude.json`\n", markdown)
+
+    # Why: #482
+    def test_user_local_and_plugin_servers_in_disabled_mcp_servers_are_listed_as_disabled_with_no_program_finding(self):
+        home, folder = self.toggle_case("disabled", disabledMcpServers=["github", "localgh", "vault",
+                                                                        "plugin:convex:db"])
+        _, report = self.report(home, folder)
+        self.assertEqual(self.toggle_gaps(report), [])
+        self.assertEqual(self.program_findings(report), [])
+        catalog = self.catalog(report)
+        for entry in SERVER_ENTRIES.values():
+            with self.subTest(entry):
+                self.assertEqual(catalog[entry][-1], DISABLED)
+        markdown = self.scan(home, folder).stdout
+        for name in ("github", "localgh", "vault", "db"):
+            self.assertRegex(markdown, rf"- MCP server `{name}`: [^\n]*, disabled for this project by "
+                                       r"`disabledMcpServers` in `~/\.claude\.json`\n")
+        for output in self.outputs(home, folder) + [markdown]:
+            for private in PRIVATE:
+                self.assertNotIn(private, output)
+
+    # Why: #482
+    def test_a_plugin_server_named_without_its_plugin_scope_stays_on(self):
+        home, folder = self.toggle_case("bare-plugin-name", disabledMcpServers=["db", "plugin:other:db"])
+        _, report = self.report(home, folder)
+        self.assertIn(SERVER_ENTRIES["plugin"], self.program_findings(report))
+        self.assertNotIn(DISABLED, self.catalog(report)[SERVER_ENTRIES["plugin"]])
+
+    # Why: #482
+    def test_a_listed_server_in_enabled_mcp_servers_and_computer_use_in_disabled_mcp_servers_get_the_ignored_note(self):
+        home, folder = self.toggle_case("wrong-list", enabledMcpServers=["github", "plugin:convex:db"],
+                                        disabledMcpServers=["computer-use"])
+        _, report = self.report(home, folder)
+        self.assertEqual(self.toggle_gaps(report), [])
+        self.assertEqual(self.program_findings(report), sorted(SERVER_ENTRIES.values()))
+        self.assertNotIn(COMPUTER_USE, [risk["entry"] for risk in report["risks"]])
+        catalog = self.catalog(report)
+        ignored = "listed in {} in ~/.claude.json, which Claude Code ignores for this server"
+        self.assertEqual(catalog[SERVER_ENTRIES["user"]][-1], ignored.format("enabledMcpServers"))
+        self.assertEqual(catalog[SERVER_ENTRIES["plugin"]][-1], ignored.format("enabledMcpServers"))
+        self.assertEqual(catalog[COMPUTER_USE], ["built-in, off by default", ignored.format("disabledMcpServers")])
+        markdown = self.scan(home, folder).stdout
+        self.assertIn("- Built-in MCP server `computer-use`: off by default, listed in `disabledMcpServers` in "
+                      "`~/.claude.json`, which Claude Code ignores for this server\n", markdown)
+
+    # Why: #482
+    def test_an_unknown_name_in_enabled_mcp_servers_gives_one_gap_and_withholds_an_unshareable_name(self):
+        home, folder = self.toggle_case("unknown", enabledMcpServers=["seed-unknown", "sk-seed-secret-name",
+                                                                      "computer-use"])
+        _, report = self.report(home, folder)
+        gap, = self.toggle_gaps(report)
+        self.assertTrue(gap.startswith("local-mcp: "), gap)
+        for words in ("enabledMcpServers", "~/.claude.json", "seed-unknown", "built-in", "off by default"):
+            self.assertIn(words, gap)
+        self.assertIn(COMPUTER_USE, [risk["entry"] for risk in report["risks"]])
+        markdown = self.scan(home, folder).stdout
+        self.assertIn("seed-unknown", markdown)
+        for output in self.outputs(home, folder) + [markdown]:
+            self.assertNotIn("sk-seed-secret-name", output)
+
+    # Why: #482
+    def test_a_list_of_the_wrong_type_gives_one_gap_naming_its_key_and_changes_no_server(self):
+        cases = {"enabled not a list": {"enabledMcpServers": "computer-use"},
+                 "enabled with a number": {"enabledMcpServers": ["computer-use", 1]},
+                 "disabled not a list": {"disabledMcpServers": {"github": True}},
+                 "disabled with a number": {"disabledMcpServers": ["github", None]}}
+        for label, lists in cases.items():
+            with self.subTest(label):
+                home, folder = self.toggle_case(label.replace(" ", "-"), **lists)
+                _, report = self.report(home, folder)
+                gap, = self.toggle_gaps(report)
+                key, = lists
+                self.assertTrue(gap.startswith("local-mcp: "), gap)
+                self.assertIn(key, gap)
+                self.assertIn("~/.claude.json", gap)
+                self.assertEqual(self.program_findings(report), sorted(SERVER_ENTRIES.values()))
+                self.assertNotIn(COMPUTER_USE, self.catalog(report))
+                self.assertIn(f"`{key}`", self.scan(home, folder).stdout)

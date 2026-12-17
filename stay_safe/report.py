@@ -17,7 +17,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
+from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, check_citations, cite, evaluate, ruled_out
 from .incidents import Catalog
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
@@ -36,6 +36,7 @@ def incident_links(path=INCIDENTS, revision=None, catalog=None):
 
 
 def cited_links(risks, revision, gaps, catalog):
+    check_citations(risks)
     links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
     if cited.difference(links):
@@ -109,7 +110,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == "configured_program" and entry["facts"].get("from_branch"):
             risk["branch_note"] = BRANCH
             risk["explanation"] += " " + BRANCH
-            risk["incidents"].append(BRANCH_INCIDENT)
+            cite(risk, BRANCH_INCIDENT)
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -240,6 +241,9 @@ FINDINGS = {
         "how": "Agents have deleted production data with a token they found and changed a database after being told "
                "to stop. Hidden instructions in public GitHub issues could take over agents using a GitHub MCP "
                "server."},
+    "computer_use": {
+        "how": "An agent driving PowerPoint for a user closed their open presentations without saving, three times "
+               "in one session."},
     "network_access": {
         "headline": "With these settings, commands Codex runs can use the network.",
         "why": "Your sandbox allows network access, so injected instructions could send your private data to an "
@@ -496,7 +500,7 @@ def finding_context(report, files):
              if entry["name"] == "approval_policy" and entry["observations"] == ["never"]}
     full = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
             if entry["name"] == "approval_policy" and len(entry["observations"]) == 2
-            and entry["observations"][1].startswith("with danger-full-access")}
+            and entry["observations"][1].startswith(("with danger-full-access", f"with {FULL_ACCESS_PROFILE},"))}
     full_profiles = full_access_profiles(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
@@ -563,7 +567,6 @@ BRANCH = ("The hooks in this file, and any project script they run, come from th
           "you again.")
 BRANCH_CHECK = ("Before you check out a branch or pull request you didn't write in an agent session, read its changes "
                 "to `.codex/` and to the scripts these hooks run.")
-BRANCH_INCIDENT = "I69"
 HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
                    'if it also sets `onFailure` to `"block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
@@ -1400,6 +1403,10 @@ SETUP_WORDS = {
         "but with `danger-full-access` ordinary commands can run without asking",
     "with danger-full-access, MCP and app tool calls can run without asking":
         "and with `danger-full-access` MCP server and app tools can run without asking",
+    f"with {FULL_ACCESS_PROFILE}, ordinary commands can run without asking":
+        f"but with `{FULL_ACCESS_PROFILE}` ordinary commands can run without asking",
+    f"with {FULL_ACCESS_PROFILE}, MCP and app tool calls can run without asking":
+        f"and with `{FULL_ACCESS_PROFILE}` MCP server and app tools can run without asking",
     "read-only": "`read-only` (commands can't write files)",
     "workspace-write": "`workspace-write` (commands can write in your workspace)",
     "danger-full-access": "`danger-full-access` (no sandbox)",
@@ -1528,7 +1535,7 @@ GROUPS = (
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
      ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
-      "environment_credentials", "automatic_tools", "approved_mcp_tools", "inline_bearer_token")),
+      "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),

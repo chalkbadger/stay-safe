@@ -21,7 +21,7 @@
 The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
-- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows. When stay-safe runs on native Windows, the finding says to run Claude Code in WSL2 to get the sandbox
+- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows. When stay-safe runs on native Windows, the finding says to run Claude Code in WSL2 to get the sandbox.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
 
@@ -138,6 +138,13 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Citations support: the note that a Claude Code pre-tool hook with an `Edit` `if` rule may skip `Write` rests on [anthropics/claude-code#116910](https://github.com/anthropics/claude-code/issues/116910), item 1 (Claude Code 2.1.346; reported, not verified), with [our reply there](https://github.com/anthropics/claude-code/issues/116910#issuecomment-7753165561). See the `Edit` `if` rule row in the [Claude Code meanings](../harnesses/claude-code.md). During discovery, a command hook in a project's `.claude/settings.json` also cites I69 for the text that the checked-out branch supplies its hooks; see the Project hooks after a checkout row there. A command hook that can keep Claude, a subagent or a teammate working (on `Stop`, `SubagentStop` or `TeammateIdle`) also cites I52 as a related case: that unattended loop came from `/goal`, not from a hook in a settings file. A Codex command hook in a project's `.codex/config.toml` or `.codex/hooks.json`, selected with `--config` and identified with `--workspace`, also cites I69 for the text that the checked-out branch supplies its hooks and scripts; see [Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+configured_program+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+configured_program)
+
+## computer_use
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `projects["<path>"].enabledMcpServers` and `disabledMcpServers` in `~/.claude.json`
+- Incidents: [I65](../incidents.md#i65-powerpoint-automation-closed-open-presentations-without-saving)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+computer_use+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+computer_use)
 
 ## automatic_tools
 

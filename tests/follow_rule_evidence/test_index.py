@@ -60,7 +60,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(fields, expected, 'Bullet fields in ' + rule.id)
                 incidents = next(line for line in bullets if line.startswith('- Incidents:'))
                 cited = dict(re.findall(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)', incidents))
-                self.assertCountEqual(re.findall(rf'\[({INCIDENT_ID})\]\(', incidents), rule.incidents)
+                self.assertEqual(re.findall(rf'\[({INCIDENT_ID})\]\(', incidents), list(rule.incidents))
                 note_sources = []
                 if rule.id in NOTES:
                     note = next(line for line in bullets if line.startswith('- Citations support:'))

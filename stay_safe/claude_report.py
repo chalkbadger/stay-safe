@@ -5,15 +5,15 @@ from pathlib import Path
 
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
+                     MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs,
                      BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
-from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
-                    INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
-                    evaluate)
+from .rules import (BRANCH_INCIDENT, CREDENTIALS, FALLBACK, GOAL_INCIDENT, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS,
+                    INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES,
+                    READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -58,7 +58,7 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
 LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 SCOPE = [
     "Discovery reads the user settings file, the top-level `mcpServers` of your `.claude.json` and this project's "
-    "`mcpServers` there, and "
+    "`mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and "
     "`.claude/settings.json` and `.mcp.json` in the current folder. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
@@ -169,8 +169,6 @@ BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write
                 "to `.claude/` and to the scripts these hooks run. Or review it with project hooks off: set "
                 "`\"disableAllHooks\": true` in `.claude/settings.local.json`, or pass "
                 "`--settings '{\"disableAllHooks\": true}'` to `claude -p`.")
-BRANCH_INCIDENT = "I69"
-GOAL_INCIDENT = "I52"
 GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a settings file, sent Claude back to work "
              "574 times in one session, which the user reported as 85% of that day's usage.")
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
@@ -234,6 +232,8 @@ WHY = {
     "approved_mcp_tools": "Claude Code can use these tools without asking, and text from a web page or an issue could "
                           "steer it to call them.",
     "configured_program": "If that command or this file were changed, Claude Code could run code you didn't intend.",
+    "computer_use": "A mistake, or text on your screen that steers Claude, could change or close your work in an "
+                    "app you allowed.",
     ("network_access", HTTP): "Claude Code sends each matching event's details, such as commands, file paths and "
                               "prompts, to that address without asking you.",
 }
@@ -275,10 +275,13 @@ SELECTED_READ_CHECK = ("Check which permission mode your session starts in and w
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
             "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
             "such as a local web server. The sandbox applies these rules to the files commands open.")
-SANDBOXING = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md"
-WINDOWS_SANDBOX = (f"Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows ({SANDBOXING}#L13), "
-                   "where `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting "
-                   f"({SANDBOXING}#L748). To get the sandbox, run Claude Code in WSL2.")
+WINDOWS_SANDBOX = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
+                   "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, "
+                   "run Claude Code in WSL2.")
+READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
+             "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
+             "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
+             "instead of running commands unsandboxed when the sandbox can't start.")
 
 
 def read_why():
@@ -287,10 +290,8 @@ def read_why():
 
 def read_what():
     return f"In WSL2, s{READ_WHAT[1:]}" if sys.platform == "win32" else READ_WHAT
-READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
-             "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
-             "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
-             "instead of running commands unsandboxed when the sandbox can't start.")
+
+
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
@@ -516,6 +517,7 @@ MCP_WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the s
 MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), "(.+)"))
                        for key, text in {**MCP_SERVER_GAPS, "plugin_helper": PLUGIN_MCP_HELPER}.items()}
 MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
+MCP_TOGGLE = re.compile(r"\b(enabledMcpServers|disabledMcpServers) in ([^\s,]+)")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
          "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
          "auto": "`auto` (a classifier decides what runs without asking)",
@@ -720,7 +722,7 @@ def monitor_headline(facts):
 
 
 PLUGIN_MCP_STARTS = ("Claude Code starts it automatically while the plugin is on, even when `disableAllHooks` is "
-                     "`true`. A `/mcp` toggle, which stay-safe doesn't read, can turn it off for one project.")
+                     "`true`. A `/mcp` toggle can turn it off for one project.")
 
 
 def plugin_mcp_headline(facts):
@@ -732,8 +734,8 @@ def plugin_mcp_headline(facts):
             + package_sentence(facts.get("mcp_tool")), PLUGIN_MCP_STARTS)
 
 
-USER_MCP_LOADS = ("{} records it, and Claude Code loads user-scope servers with no approval step. A `/mcp` toggle, "
-                  "which stay-safe doesn't read, can turn it off for one project.")
+USER_MCP_LOADS = ("{} records it, and Claude Code loads user-scope servers with no approval step. A `/mcp` toggle "
+                  "can turn it off for one project.")
 
 
 def user_mcp_headline(facts):
@@ -752,8 +754,8 @@ def user_mcp_advice(facts):
                                                           ", with the server's name in place of `<name>`."))
 
 
-LOCAL_MCP_LOADS = ("{} records it, and Claude Code loads local-scope servers with no approval step. A `/mcp` toggle, "
-                   "which stay-safe doesn't read, can turn it off for this project.")
+LOCAL_MCP_LOADS = ("{} records it, and Claude Code loads local-scope servers with no approval step. A `/mcp` toggle "
+                   "can turn it off for this project.")
 LOCAL_MCP_TITLE = re.compile(r"(.*? (?:in this project|once this folder is trusted)\.) (.*)", re.S)
 
 
@@ -776,6 +778,17 @@ def local_mcp_advice(facts):
             f"`claude mcp remove {name} --scope local` in this project" + ("." if facts["mcp_named"] else
                                                                             ", with the server's name in place of "
                                                                             "`<name>`."))
+
+
+COMPUTER_USE_REACH = ("In an interactive session on macOS, Claude can then see your screen and open, click and type in "
+                      "your apps. Claude Code asks before Claude uses each app for the first time in a session.")
+COMPUTER_USE_ADVICE = ("Keep it if you want Claude to work in your apps from this project. To turn it off, run `/mcp` "
+                       "here, select `computer-use` and choose Disable.")
+
+
+def computer_use_headline(facts):
+    return (f"This project turns on the built-in `computer-use` MCP server in `{facts['mcp_file']}`.",
+            COMPUTER_USE_REACH)
 
 
 def match_installs(turned_on, records, home, label, origins):
@@ -941,7 +954,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             mcp_read.append(source)
     user_mcp_read = False
     if account_file is not None:
-        servers, missing, user_mcp_read = read_user_mcp(*account_file)
+        servers, missing, user_mcp_read = read_user_mcp(
+            *account_file, plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
         entries.extend(servers)
         gaps.extend(missing)
     instruction_files = {}
@@ -1012,6 +1026,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
             risk["advice"] = entry["facts"]["plugin_advice"]
+        elif entry["kind"] == BUILT_IN_MCP:
+            risk["explanation"] = " ".join(computer_use_headline(entry["facts"]))
+            risk["advice"] = COMPUTER_USE_ADVICE
         elif entry["kind"] == "MCP server" and "local_scope" in entry["facts"]:
             risk["explanation"] = " ".join(local_mcp_headline(entry["facts"]))
             risk["advice"] = local_mcp_advice(entry["facts"])
@@ -1029,9 +1046,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if from_branch(risk["rule"], entry["facts"], cloud):
-                risk["incidents"].append(BRANCH_INCIDENT)
+                cite(risk, BRANCH_INCIDENT)
             if keeps_working(entry["facts"]):
-                risk["incidents"].append(GOAL_INCIDENT)
+                cite(risk, GOAL_INCIDENT)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
@@ -1074,7 +1091,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                     servers_bypass = True
                 elif reliance:
                     risk["project_reliance"] = reliance
-                    risk["incidents"] += [i for i in RELIANCE_INCIDENTS if i not in risk["incidents"]]
+                    for incident in RELIANCE_INCIDENTS:
+                        cite(risk, incident)
         elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
               and CREDENTIAL_NOTE not in risk["configured_evidence"]):
             blocked = blocked_allowance(risk)
@@ -2478,7 +2496,6 @@ SERVERS_UNREAD = object()
 SERVERS_BYPASS = object()
 RELIANCE_ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "
                    "`claude --permission-mode default`, or open it in a container.")
-RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
 RELIANCE_HOW = ("Repository settings could run commands on collaborators' machines, and intruders changed Claude Code "
                 "project settings to download a backdoor. A crafted command got past another agent's command "
                 "allowlist. Malware tried to start installed agents with approvals skipped.")
@@ -2679,6 +2696,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"**{title}** {package}{PLUGIN_MCP_STARTS} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
+    if rule == "computer_use":
+        title = risk["explanation"].removesuffix(" " + COMPUTER_USE_REACH)
+        return (title, f"**{title}** {COMPUTER_USE_REACH} {why}", FINDINGS[rule]["how"], "\n\n".join([
+            f"*What to do:* {risk['advice']}",
+            f"*Check:* `enabledMcpServers` under this project's entry in `projects` in {path} lists `computer-use`, "
+            "and `/mcp` in this project shows it as enabled."]))
     if risk["entry"].startswith(f"{LOCAL_MCP_SOURCE}:"):
         title, rest = LOCAL_MCP_TITLE.fullmatch(risk["explanation"]).groups()
         runs_what = ("`headersHelper` is the command it runs" if "`headersHelper`" in title
@@ -2978,6 +3001,15 @@ def gap(text, files, entries, gaps):
                      "Code loads these servers in this project.",
                      f"Check `projects` in `{user_file}` yourself. Claude Code keeps this project's entry under the "
                      "path of the repository root, or of this folder outside a repository.")
+    if user_file and message in (MCP_TOGGLE_NOT_A_LIST.format(key, user_file) for key in TOGGLE_LISTS):
+        lead_step = (f"**Not checked: which MCP servers this project turns on or off in `{user_file}`.** "
+                     + MCP_TOGGLE.sub(r"`\1` in `\2`", message),
+                     f"Check this project's entry under `projects` in `{user_file}` yourself, or run `/mcp` in this "
+                     "project to see each server's state.")
+    if user_file and message.startswith(MCP_TOGGLE_UNKNOWN.format("enabledMcpServers", user_file, "", "")[:40]):
+        lead_step = (f"**Not checked: servers `enabledMcpServers` turns on for this project in `{user_file}`.** "
+                     + MCP_TOGGLE.sub(r"`\1` in `\2`", message, count=1),
+                     "Run `/mcp` in this project to see whether each of these is a built-in server that is on.")
     parent = MCP_PARENT_GAP.fullmatch(message)
     if parent:
         lead_step = (f"**Not checked: `{parent[1]}`.** stay-safe couldn't check whether this file exists. Claude Code "
@@ -3065,6 +3097,9 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- Names in `bin/`, which Claude Code adds to the Bash tool's PATH while the plugin is on: {', '.join(names)}"
     if entry["kind"] == LOCAL_MCP_COUNT:
         return f"- Other projects: {entry['observations'][0].removesuffix(' in other projects')}"
+    if entry["kind"] == BUILT_IN_MCP:
+        words = [MCP_TOGGLE.sub(r"`\1` in `\2`", note) for note in entry["observations"]]
+        return f"- Built-in MCP server `{entry['name']}`: {', '.join(words).removeprefix('built-in, ')}"
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"
@@ -3072,6 +3107,7 @@ def setup_line(entry, files, cloud=False, report=None):
                  f"starts `{note[9:]}`" if note.startswith("program: ") else
                  f"tool ID `{note[9:]}`" if note.startswith("tool ID: ") else
                  f"pin `{note[5:]}`" if note.startswith("pin: ") else
+                 MCP_TOGGLE.sub(r"`\1` in `\2`", note) if MCP_TOGGLE.search(note) else
                  MCP_DECISION.sub(r"\1 by `\2` in `\3`", note).replace("claude -p", "`claude -p`")
                  for note in entry["observations"]]
         return f"- MCP server {name}: {', '.join(words)}"
@@ -3157,7 +3193,7 @@ def markdown(report, files=None):
             if number > 1:
                 lines.append("")
             label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
-            if group == 2 and any(other["rule"] == "approved_mcp_tools" for other in risks):
+            if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use") for other in risks):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")
             lines += [f"**{label}**", ""]
