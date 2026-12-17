@@ -53,6 +53,27 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_env_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_env_instruction)
 
+## unenforced_edit_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to edit a folder, and `sandbox.enabled`
+- Incidents: [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_edit_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_edit_instruction)
+
+## unenforced_delete_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to delete outside the project, and `sandbox.enabled`
+- Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I4](../incidents.md#i4-repository-and-parent-folder-contents-deleted), [I6](../incidents.md#i6-uncommitted-work-lost-despite-a-claudemd-warning)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_delete_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_delete_instruction)
+
+## unenforced_network_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to use the network, `permissions.deny` with `Bash`, `Bash(*)` or `WebFetch`, and `sandbox.enabled`
+- Incidents: [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I63](../incidents.md#i63-malware-campaign-ran-opencode-to-upload-browser-cookies)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_network_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_network_instruction)
+
 ## auto_mode_peer_messages
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `crossSessionInbound` and `autoMode.classifyAllShell` with Bash and PowerShell allow rules

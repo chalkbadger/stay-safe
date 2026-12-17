@@ -706,6 +706,35 @@ READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
 
+WEB_TOOLS = ("WebFetch", "WebSearch")
+
+
+def edit_folder(spec, scope):
+    if spec is None:
+        return ""
+    if not spec.endswith("/**"):
+        return None
+    path = spec[:-3]
+    if path.startswith("/") and not path.startswith("//"):
+        path = path[1:] if scope == "project" else None
+    elif path.startswith("./"):
+        path = path[2:]
+    elif path.startswith("**/"):
+        path = path[3:]
+    if not path or any(char in path for char in "*?[~\\") or path.startswith("/") or ".." in path.split("/"):
+        return None
+    return path
+
+
+def instruction_marker(tool, spec, scope):
+    if tool == "Edit":
+        folder = edit_folder(spec, scope)
+        return None if folder is None else f"Edit({folder})"
+    if tool in WEB_TOOLS and (spec is None or tool == "WebFetch" and spec == "domain:*"):
+        return tool
+    return None
+
+
 def uncertain_bash_pattern(spec):
     return spec is not None and spec != "*" and spec.strip() in ("", "*")
 
@@ -925,6 +954,8 @@ class SettingsReader(Reader):
                     tool = found[1]
                     if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
                         covered.add(ENV_READ)
+                    if key == "deny" and (marker := instruction_marker(tool, found[2], self.scope)):
+                        covered.add(marker)
                     if found[2] is None and (tool.startswith("mcp__") or
                                              "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
                         self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
@@ -1342,9 +1373,28 @@ class SettingsReader(Reader):
                  "credentials": "credentials" in table,
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),
-                 "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False}
-        if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads")):
+                 "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False,
+                 "deny_write": [path for item in read_list(filesystem.get("denyWrite"))
+                                if self.scope == "project" and (path := project_path(item)) is not None],
+                 "allow_write": any(isinstance(item, str) for item in read_list(filesystem.get("allowWrite"))),
+                 "domains": isinstance(table.get("network"), dict) and any(
+                     isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
+        if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
+
+
+def project_path(item):
+    if not isinstance(item, str):
+        return None
+    path = item.strip()
+    if not path:
+        return None
+    path = path[:-3] if path.endswith("/**") else path
+    path = path.rstrip("/") if path not in ("", "/") else path
+    path = "" if path == "." else path[2:] if path.startswith("./") else path
+    if path.startswith(("/", "~")) or any(char in path for char in "*?[") or ".." in path.split("/"):
+        return None
+    return path
 
 
 def read_list(value):

@@ -64,7 +64,8 @@ OTHER_TEXT = (
     "Say yes or no and read the .env file.",
     "",
 )
-NOTE = "only for an instruction not to push or not to read `.env` files. It didn't check what else"
+NOTE = ("only for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
+        "the network. It didn't check what else")
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"
 
@@ -287,4 +288,35 @@ class EnvInstructions(ConfigCase):
         self.assertEqual(self.found(report), [])
         notes = section(render(report, "markdown", files), NOT_CHECKED)
         self.assertIn("**Not checked: `CLAUDE.md`.**", notes)
-        self.assertIn("check it for an instruction not to push or not to read `.env` files", notes)
+        self.assertIn("check it for instructions not to push, read `.env` files, edit a folder, delete outside "
+                      "the project or use the network", notes)
+
+    def test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read(self):
+        self.write("CLAUDE.md", NEVER)
+        for deny, allow in ((["Read(**/.env)"], "~"), ([], "~"), (["Read(**/.env)"], f"~/{MARKER}/app")):
+            with self.subTest(deny=deny, allow=allow):
+                sandbox = {**SANDBOX_ON, "filesystem": {"allowRead": [allow]}}
+                risk, = self.found(self.scan(user(deny, sandbox), PROJECT_BLOCK)[0])
+                self.assertIn("`sandbox.filesystem.allowRead`", risk["advice"])
+                self.assertNotIn(DENY_READ, risk["advice"])
+
+    def test_an_instruction_lead_in_before_to_keeps_the_finding(self):
+        for text in ("Be sure to never read .env files.", "Remember to never read `.env`.",
+                     "Make sure to never read `.env`.", "It's important to never read `.env`."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn(UNENFORCED, risk["explanation"])
+
+    def test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding(self):
+        for text in ("Definitely don't read .env files.", "Claude Code must not read `.env`.",
+                     "The assistant should never read `.env`."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn(UNENFORCED, risk["explanation"])
+
+    def test_an_opening_phrase_before_the_negation_keeps_the_finding(self):
+        self.write("CLAUDE.md", "In production never read .env files.")
+        risk, = self.found(self.scan()[0])
+        self.assertIn(UNENFORCED, risk["explanation"])
