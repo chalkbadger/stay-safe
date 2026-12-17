@@ -482,6 +482,11 @@ def mcp_allow_text(facts):
     return lead, advice
 
 
+MCP_ASKS_YOU = "An interactive session asks you before starting it."
+MCP_ASKS_EXCEPT_BYPASS = ("An interactive session asks you before starting it, except in bypass mode with "
+                          "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
+
+
 def mcp_headline(facts):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
@@ -490,7 +495,7 @@ def mcp_headline(facts):
     title = f"{subject} in `.mcp.json` {starts} on your computer."
     approval = facts["mcp_approval"]
     if approval is None:
-        return title, "An interactive session asks you before starting it."
+        return title, MCP_ASKS_YOU
     setting, file, project, overriding = approval
     if overriding:
         return title, (f"`{setting}` in `{file}` approves it until you trust this folder. Once you do, `false` in "
@@ -790,6 +795,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if scope(risk) == COLON_TEXT:
                             risk["advice"] += " " + COLON_EDIT
                         break
+    if any(SERVERS_UNASKED in risk.get("project_reliance", "") for risk in risks):
+        for risk in risks:
+            if risk["entry"].startswith(f"{MCP_SOURCE}:"):
+                risk["explanation"] = risk["explanation"].replace(MCP_ASKS_YOU, MCP_ASKS_EXCEPT_BYPASS)
     from .report import ordered
     first = next((risk for risk in ordered(risks) if risk["entry"].startswith(f"{MCP_SOURCE}:")), None)
     if first:
@@ -1907,6 +1916,7 @@ RELIANCE_HOW = ("Repository settings could run commands on collaborators' machin
 MODE_INVALID = "permissions.defaultMode is unsupported or invalid; its value was withheld."
 RULES_UNREAD = ("permissions must be a table.", "permissions.deny must be a list of rule strings. Its rules were not evaluated.",
                 "permissions.ask must be a list of rule strings. Its rules were not evaluated.")
+RULE_UNREAD = re.compile(r"Rule \d+ in permissions\.(?:deny|ask) ")
 HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evaluated.",
                 "hooks contains an event that is not a list of matcher groups; it was not evaluated.",
                 "hooks contains a matcher group without a list of handlers; it was not evaluated.",
@@ -1915,12 +1925,12 @@ HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evalu
 
 def project_reliance(entries, gaps, scopes, competing_rules, mcp_present):
     project = [source for source, scope in scopes.items() if scope == "project"]
-    if not (project or mcp_present):
+    if not (project or mcp_present) or any(gap in LOCAL_GAPS for gap in gaps):
         return None
     for source in scopes:
         mine = [gap.partition(": ")[2] for gap in gaps if gap.startswith(f"{source}: ")]
         if (f"{source}:permissions.disableBypassPermissionsMode" in entries or BYPASS_DISABLE_INVALID in mine
-                or any(gap in RULES_UNREAD + HOOKS_UNREAD for gap in mine)):
+                or any(gap in RULES_UNREAD + HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)):
             return None
         if source in project and (f"{source}:permissions.defaultMode" in entries or MODE_INVALID in mine):
             return None

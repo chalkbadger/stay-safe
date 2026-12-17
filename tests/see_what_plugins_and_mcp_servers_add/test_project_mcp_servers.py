@@ -11,6 +11,8 @@ STDIO = {"command": "npx", "args": ["-y", "seed-package@9.9.9", "/seed/private/p
 HTTP = {"type": "http", "url": "https://seed-host.example/seed-path",
         "headers": {"Authorization": "Bearer seed-header-secret"}}
 ASKS = "An interactive session asks you before starting it."
+BYPASS_EXCEPTION = ("An interactive session asks you before starting it, except in bypass mode with "
+                    "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
 WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
                   "approved or not.")
 UNREAD = ("`.claude/settings.local.json`, managed settings and command-line flags, which can also approve or reject "
@@ -89,6 +91,21 @@ class ProjectMcpServerTests(ConfigCase):
             self.assertIn(sentence, explanation)
         for name in ("files", "remote"):
             self.assertEqual(self.server(report, name)["observations"][2:], ["an interactive session asks first"])
+
+    def test_user_bypass_with_the_skip_setting_qualifies_that_an_interactive_session_asks(self):
+        bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
+        allow = {"permissions": {"allow": ["Bash(ls *)"]}}
+        for skip, expected, absent in ((True, BYPASS_EXCEPTION, ASKS), (False, ASKS, BYPASS_EXCEPTION)):
+            with self.subTest(skip=skip):
+                home, folder = self.project({"files": STDIO}, user={**bypass, "skipDangerousModePermissionPrompt": skip},
+                                            project=allow, name=f"skip-{skip}")
+                _, report = self.report(home, folder)
+                explanation = self.explanations(report)["mcp-1:mcpServers.files"]
+                self.assertIn(expected, explanation)
+                self.assertNotIn(absent, explanation)
+                markdown = self.scan(home, folder, "--format", "markdown").stdout
+                self.assertIn(expected, markdown)
+                self.assertNotIn(absent, markdown)
 
     def test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings(self):
         cases = (("project", {}, {"enableAllProjectMcpServers": True}, PROJECT_APPROVAL),

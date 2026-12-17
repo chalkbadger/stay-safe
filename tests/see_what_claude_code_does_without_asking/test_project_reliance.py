@@ -133,6 +133,21 @@ class ProjectReliesOnPrompts(ConfigCase):
         self.setUp()
         report, _ = self.scan(*self.project(project={"permissions": {"deny": []}}, servers=None))
         self.assertEqual(self.bypass(report)["project_reliance"], " ".join([RELIES, NOTHING, ADVICE]))
+        self.setUp()
+        user = {**BYPASS, "permissions": {**BYPASS["permissions"], "allow": ["Bash(ls *)"]}}
+        report, _ = self.scan(*self.project(user=user, project={"permissions": {"deny": []}}))
+        self.assertEqual(self.bypass(report)["project_reliance"], " ".join([RELIES, NOTHING, SERVER_ROW, ADVICE]))
+
+    def test_a_post_tool_use_hook_alone_leaves_nothing_that_blocks_or_asks(self):
+        hook = {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "log.sh"}]}]}}
+        for where in ("user", "project"):
+            with self.subTest(where=where):
+                self.setUp()
+                user = {**BYPASS, **hook} if where == "user" else BYPASS
+                project = {**ALLOW, **hook} if where == "project" else ALLOW
+                report, _ = self.scan(*self.project(user=user, project=project))
+                self.assertEqual(self.bypass(report)["project_reliance"],
+                                 " ".join([RELIES, NOTHING, ALLOW_ROW, SERVER_ROW, ADVICE]))
 
     def test_a_project_mode_removes_the_statement(self):
         for mode in ("plan", "default", "bypassPermissions", "not-a-mode"):
@@ -225,7 +240,12 @@ finally:
         cases = (("deny not a list", BYPASS, {"permissions": {"deny": "Bash(rm *)"}}),
                  ("hooks not an object", BYPASS, {**ALLOW, "hooks": []}),
                  ("unknown disable value", {**BYPASS, "permissions": {**BYPASS["permissions"],
-                                                                      "disableBypassPermissionsMode": "yes"}}, ALLOW))
+                                                                      "disableBypassPermissionsMode": "yes"}}, ALLOW),
+                 ("project deny rule not text", BYPASS, {"permissions": {"allow": ["Bash(ls *)"], "deny": [1]}}),
+                 ("project ask rule not in tool form", BYPASS, {"permissions": {"allow": ["Bash(ls *)"],
+                                                                                "ask": ["Bash(touch"]}}),
+                 ("user deny rule blank", {**BYPASS, "permissions": {**BYPASS["permissions"], "deny": [""]}}, ALLOW),
+                 ("user ask rule not text", {**BYPASS, "permissions": {**BYPASS["permissions"], "ask": [2]}}, ALLOW))
         for name, user, project in cases:
             with self.subTest(name=name):
                 self.setUp()
@@ -233,6 +253,22 @@ finally:
                 self.bypass(report)
                 self.assert_absent(report, markdown)
                 self.assertTrue(report["inspection_gaps"])
+
+    def test_an_unread_local_settings_file_removes_the_statement(self):
+        local = {"plan mode": {"permissions": {"defaultMode": "plan"}},
+                 "deny rule": {"permissions": {"deny": ["Bash(touch *)"]}},
+                 "bypass turned off": {"permissions": {"disableBypassPermissionsMode": "disable"}},
+                 "allow rule only": {"permissions": {"allow": ["Bash(ls *)"]}}}
+        for name, settings in local.items():
+            with self.subTest(name=name):
+                self.setUp()
+                home, folder = self.project()
+                (folder / ".claude" / "settings.local.json").write_text(json.dumps(settings), encoding="utf-8")
+                report, markdown = self.scan(home, folder)
+                self.bypass(report)
+                self.assert_absent(report, markdown)
+                self.assertIn(".claude/settings.local.json is present and was not inspected. It can override "
+                              "settings in the user and shared project files.", report["inspection_gaps"])
 
     def test_a_rejected_server_is_not_said_to_start(self):
         user = {**BYPASS, "disabledMcpjsonServers": ["demo"]}
