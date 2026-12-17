@@ -27,6 +27,9 @@ ASKS_UNLESS_BYPASS = ("An interactive session asks you before starting it unless
                       "select, with `skipDangerousModePermissionPrompt` on, applies here. stay-safe couldn't read every "
                       "setting that decides this.")
 ASKS_FIRST = "an interactive session asks first"
+ASKS_EXCEPT_BYPASS = ("An interactive session asks you before starting it, except in bypass mode with "
+                      "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
+ASKS_FIRST_EXCEPT_BYPASS = "an interactive session asks first, except in bypass mode with skipDangerousModePermissionPrompt on"
 ASKS_FIRST_UNLESS_BYPASS = ("an interactive session asks first unless bypass mode with "
                             "skipDangerousModePermissionPrompt on applies, which stay-safe couldn't fully check")
 CALLS_SAFE = re.compile(r"(?i)\b(?:is|are|looks|seems) safe\b")
@@ -350,6 +353,8 @@ finally:
         cases = (("project plan mode", BYPASS, {"permissions": {**ALLOW["permissions"], "defaultMode": "plan"}}, None),
                  ("project default mode", BYPASS, {"permissions": {**ALLOW["permissions"], "defaultMode": "default"}},
                   None),
+                 ("project acceptEdits mode", BYPASS,
+                  {"permissions": {**ALLOW["permissions"], "defaultMode": "acceptEdits"}}, None),
                  ("user disables bypass", {**BYPASS, "permissions": {**BYPASS["permissions"], **disable}}, ALLOW,
                   None),
                  ("project disables bypass", BYPASS, {"permissions": {**ALLOW["permissions"], **disable}}, None),
@@ -374,3 +379,30 @@ finally:
                 self.assertEqual(observations, [ASKS_FIRST])
                 self.assertTrue(line.endswith(", " + ASKS_FIRST), line)
                 self.assertNotIn("bypass mode with skipDangerousModePermissionPrompt", markdown)
+
+    def test_a_project_bypass_mode_gives_the_server_finding_the_bypass_exception(self):
+        for project in ({"permissions": {"defaultMode": "bypassPermissions"}},
+                        {"permissions": {**ALLOW["permissions"], "defaultMode": "bypassPermissions"}}):
+            with self.subTest(project=project):
+                self.setUp()
+                report, markdown = self.scan(*self.project(project=project))
+                self.assert_absent(report, markdown)
+                explanation, evidence, observations, line = self.server_texts(report, markdown)
+                self.assertIn(ASKS_EXCEPT_BYPASS, explanation)
+                self.assertNotIn(ASKS_PLAIN, markdown)
+                self.assertNotIn("unless", explanation)
+                self.assertEqual(evidence, [ASKS_FIRST_EXCEPT_BYPASS])
+                self.assertEqual(observations, [ASKS_FIRST_EXCEPT_BYPASS])
+                self.assertTrue(line.endswith(", " + ASKS_FIRST_EXCEPT_BYPASS), line)
+                self.assertEqual(markdown.count("an interactive session asks first"),
+                                 markdown.count(ASKS_FIRST_EXCEPT_BYPASS))
+
+    def test_a_project_bypass_mode_without_skip_prompt_keeps_the_server_finding_plain(self):
+        project = {"permissions": {"defaultMode": "bypassPermissions"}}
+        report, markdown = self.scan(*self.project(user={"permissions": BYPASS["permissions"]}, project=project))
+        self.assert_absent(report, markdown)
+        explanation, evidence, observations, _ = self.server_texts(report, markdown)
+        self.assertIn(ASKS_PLAIN, explanation)
+        self.assertEqual(evidence, [ASKS_FIRST])
+        self.assertEqual(observations, [ASKS_FIRST])
+        self.assertNotIn("bypass mode with skipDangerousModePermissionPrompt", markdown)
