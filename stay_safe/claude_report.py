@@ -1243,16 +1243,21 @@ def worm_finding(risk, path, details, cloud):
     where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
     lead = f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
     places = series([where(record) for record in records], " and ")
+    worms = "The worm also plants" if len(files) == 1 else "Both worms also plant"
+    keeps = f"Removing {hooks}" if cloud else "`disableAllHooks`"
+    task = (f" {worms} a task in `.vscode/tasks.json` that can start its loader when the folder opens in VS Code. "
+            f"{keeps} leaves that task in place, so check `.vscode/tasks.json` before you open this project in VS Code.")
     if cloud:
-        what = (f"*What to do:* Remove {hooks} until the project's maintainer has reviewed {hooks} and {named}.\n\n"
-                f"*Change it:* in {path}, remove {places} using a text editor.")
+        what = (f"*What to do:* Remove {hooks} until the project's maintainer has reviewed {hooks} and {named}.{task}"
+                f"\n\n*Change it:* in {path}, remove {places} using a text editor.")
     else:
         what = (f"*What to do:* Keep this project's hooks off until its maintainer has reviewed {hooks} and {named}. "
                 "To turn them off, set `\"disableAllHooks\": true` in `.claude/settings.local.json` before you start "
-                "Claude Code in this folder. That also turns off your user hooks here.")
+                f"Claude Code in this folder. That also turns off your user hooks here.{task}")
     extra = "".join(f" {file}" for file in files if not file.startswith(".claude/"))
+    changed = series([f"`{file}`" for file in files] + ["the VS Code tasks"], " and ")
     check = (f"*Check:* Ask the maintainer whether they added {places} in {path}. In a git repository, "
-             f"`git log -p -- .claude/{extra}` shows who changed the settings and {named}.")
+             f"`git log -p -- .claude/{extra} .vscode/` shows who changed the settings, {changed}.")
     from .report import FINDINGS
     return title, lead, FINDINGS["known_worm_hook"]["how"], f"{what}\n\n{check}"
 

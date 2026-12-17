@@ -24,8 +24,13 @@ I69_MATCH = (f"{SUBJECT} runs `node .github/setup.js`, the command the AI Hulud 
              "read `.github/setup.js`, so it can't confirm the file is the worm.")
 RUNS = "Claude Code runs it when a session starts in this folder once you trust it."
 HOSTED = "In a standalone hosted session with one repository, Claude Code can run it in the cloud workspace."
+VSCODE_TASK = ("{} also {} a task in `.vscode/tasks.json` that can start its loader when the folder opens in "
+               "VS Code. {} leaves that task in place, so check `.vscode/tasks.json` before you open this project in "
+               "VS Code.")
+VSCODE_LOCAL = VSCODE_TASK.format("The worm", "plants", "`disableAllHooks`")
+VSCODE_HOSTED = VSCODE_TASK.format("The worm", "plants", "Removing this hook")
 HOSTED_ADVICE = ("*What to do:* Remove this hook until the project's maintainer has reviewed this hook and "
-                 "`.claude/setup.mjs`.\n\n*Change it:* in `.claude/settings.json`, remove hook 1 of matcher group 1 "
+                 "`.claude/setup.mjs`. " + VSCODE_HOSTED + "\n\n*Change it:* in `.claude/settings.json`, remove hook 1 of matcher group 1 "
                  "under `hooks.SessionStart` using a text editor.")
 TURNED_OFF = ("`disableAllHooks` turns it off in the settings checked, but a higher-priority settings file can turn "
               "hooks back on.")
@@ -163,7 +168,7 @@ class WormHookTests(ConfigCase):
         self.assertIn(f"**{I19_MATCH} {RUNS}", item)
         self.assertIn("** When this hook runs, `.claude/setup.mjs` runs on your computer with your account's access.", item)
         self.assertIn(KEEP_OFF.format(".claude/setup.mjs"), item)
-        self.assertIn("`git log -p -- .claude/`", item)
+        self.assertIn("`git log -p -- .claude/ .vscode/`", item)
         for output in (shown.stdout, json.dumps(report)):
             self.assertNotIn("harmless stand-in", output)
 
@@ -239,7 +244,7 @@ class WormHookTests(ConfigCase):
         shown, _ = self.scan(home, folder)
         self.assertIn(KEEP_OFF.format(".github/setup.js"), shown.stdout)
         self.assertIn("**Known worm commands**\n\n1. [" + I69_MATCH, shown.stdout)
-        self.assertIn("`git log -p -- .claude/ .github/setup.js`", shown.stdout)
+        self.assertIn("`git log -p -- .claude/ .github/setup.js .vscode/`", shown.stdout)
 
     def test_no_worm_warning_without_the_exact_project_startup_command(self):
         cases = (("unreferenced loader", startup("pwd"), None),
@@ -304,6 +309,47 @@ class WormHookTests(ConfigCase):
         shown, _ = self.scan(home, folder, "--config", str(folder / ".claude" / "settings.json"))
         self.assertIn(f"**Not checked:** {SELECTED_GAP}\n\n*What to do:* {SELECTED_STEP}", shown.stdout)
         self.assertNotIn("matches a known copy of the Mini", shown.stdout)
+
+    def test_each_worm_command_warns_about_the_vscode_task_local_and_hosted(self):
+        files = {I19_COMMAND: "`.claude/setup.mjs`", I69_COMMAND: "`.github/setup.js`"}
+        commands = {I19_COMMAND: ".claude/ .vscode/", I69_COMMAND: ".claude/ .github/setup.js .vscode/"}
+        for command in (I19_COMMAND, I69_COMMAND):
+            for hosted in (False, True):
+                with self.subTest(command=command, hosted=hosted):
+                    name = command.split("/")[0].replace(" ", "-") + command[-2:] + ("-hosted" if hosted else "")
+                    home, folder = self.project(startup(command), LOADER, name=name)
+                    env = {"CLAUDE_CODE_REMOTE": "true"} if hosted else None
+                    shown, _ = self.scan(home, folder, env=env)
+                    item, = [item for item in finding_items_any(shown.stdout) if "Hulud" in item]
+                    what = item.split("*What to do:*", 1)[1].split("\n\n", 1)[0]
+                    self.assertIn(VSCODE_HOSTED if hosted else VSCODE_LOCAL, what)
+                    self.assertNotIn(VSCODE_LOCAL if hosted else VSCODE_HOSTED, item)
+                    self.assertIn(f"*Check:* Ask the maintainer whether they added hook 1 of matcher group 1 under "
+                                  f"`hooks.SessionStart` in `.claude/settings.json`. In a git repository, "
+                                  f"`git log -p -- {commands[command]}` shows who changed the settings, "
+                                  f"{files[command]} and the VS Code tasks.", item)
+
+    def test_two_worm_hooks_get_one_vscode_warning_for_both(self):
+        settings = {**USER, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": I19_COMMAND},
+                                                                  {"type": "command", "command": I69_COMMAND}]}]}}
+        home, folder = self.project(settings, LOADER)
+        shown, _ = self.scan(home, folder)
+        item, = [item for item in finding_items_any(shown.stdout) if "Hulud" in item]
+        self.assertEqual(item.count("`.vscode/tasks.json` that can start"), 1, item)
+        self.assertIn(VSCODE_TASK.format("Both worms", "plant", "`disableAllHooks`"), item)
+        self.assertIn("`git log -p -- .claude/ .github/setup.js .vscode/`", item)
+
+    def test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one(self):
+        for present in (False, True):
+            with self.subTest(vscode_folder=present):
+                home, folder = self.project(startup(I19_COMMAND), LOADER, name=f"vscode-{present}")
+                if present:
+                    (folder / ".vscode").mkdir()
+                    (folder / ".vscode" / "tasks.json").write_text("{}", encoding="utf-8")
+                shown, record = self.scan(home, folder)
+                self.assertEqual((folder / ".vscode").exists(), present)
+                self.assertIn(VSCODE_LOCAL, shown.stdout)
+                self.assertFalse([path for path in record["opened"] if ".vscode" in path], record["opened"])
 
     def test_the_check_starts_nothing_and_opens_no_connection(self):
         for command in (I19_COMMAND, I69_COMMAND):
