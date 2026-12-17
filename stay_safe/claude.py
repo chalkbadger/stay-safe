@@ -1900,17 +1900,42 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
                                          "mcp_program": word, **plugin}})
 
 
+# IPv4 shorthand such as 127.1 or 0x7f000001, read the way inet_aton reads it, with no name lookup.
+def short_ipv4(host):
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4:
+        return None
+    numbers = []
+    for part in parts:
+        match = re.fullmatch(r"0x([0-9a-f]+)|(0[0-7]*)|([1-9][0-9]*)", part)
+        if match is None:
+            return None
+        hexadecimal, octal, decimal = match.groups()
+        numbers.append(int(hexadecimal or "0", 16) if hexadecimal is not None
+                       else int(octal, 8) if octal is not None else int(decimal))
+    *leading, last = numbers
+    if any(number > 255 for number in leading) or last >= 256 ** (5 - len(numbers)):
+        return None
+    value = last
+    for index, number in enumerate(leading):
+        value += number << (8 * (3 - index))
+    return ipaddress.IPv4Address(value)
+
+
 def private_host(url):
     try:
         host = urlsplit(url).hostname if isinstance(url, str) else None
     except ValueError:
         return False
+    host = (host or "").removesuffix(".")
     if host == "localhost":
         return True
     try:
-        address = ipaddress.ip_address(host or "")
+        address = ipaddress.ip_address(host)
     except ValueError:
-        return False
+        address = short_ipv4(host)
+        if address is None:
+            return False
     return address.is_loopback or address.is_private
 
 
