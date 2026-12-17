@@ -141,6 +141,25 @@ class UserMcpServerTests(UserMcpCase):
         self.assertNotIn("decoy", markdown)
         self.assertNotIn("~/.claude.json", markdown)
 
+    # Why: #894
+    def test_the_read_summary_names_the_claude_json_file_once(self):
+        home, folder = self.user_case("once", {"mcpServers": {"public": PUBLIC}})
+        config = self.root / "once" / "config"
+        config.mkdir()
+        (config / "settings.json").write_text(json.dumps(USER), encoding="utf-8")
+        (config / ".claude.json").write_text(json.dumps({"mcpServers": {"public": PUBLIC}}), encoding="utf-8")
+        for env, expected in (
+                ({}, "`~/.claude/settings.json` and `~/.claude.json`"),
+                ({"CLAUDE_CONFIG_DIR": str(config)},
+                 "`$CLAUDE_CONFIG_DIR/settings.json` and `$CLAUDE_CONFIG_DIR/.claude.json`")):
+            with self.subTest(env=env):
+                run = self.scan(home, folder, **env)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                summary, = [line for line in run.stdout.splitlines()
+                            if line.startswith("stay-safe read your Claude Code settings in ")]
+                self.assertEqual(summary, f"stay-safe read your Claude Code settings in {expected} "
+                                          "without starting Claude Code.")
+
     def test_an_unusable_file_gives_one_gap_and_no_servers(self):
         servers = {"mcpServers": {"seedserver": GITHUB}}
         cases = {"invalid": "{", "array": json.dumps([servers]), "text": json.dumps("seed"),

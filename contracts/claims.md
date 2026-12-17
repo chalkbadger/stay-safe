@@ -1571,6 +1571,7 @@ Tests: [test_user_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/
 - I set a server's type to `streamable-http` in `~/.claude.json` or `.mcp.json`, and it is listed the same as `http`. <!-- test_user_mcp_servers.py::test_a_streamable_http_server_is_listed_the_same_as_an_http_server -->
 - I point a user-scope server at `localhost`, `localhost.`, `127.0.0.1`, `127.1`, `0x7f000001` or a private IP, and it is marked as a loopback or private address; a public host is not. <!-- test_user_mcp_servers.py::test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not -->
 - I set `CLAUDE_CONFIG_DIR`, and the report reads `.claude.json` there and names it `$CLAUDE_CONFIG_DIR/.claude.json`. <!-- test_user_mcp_servers.py::test_claude_config_dir_reads_the_file_there_and_names_it -->
+- I add a server to `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`, and the read summary names that file once. <!-- test_user_mcp_servers.py::test_the_read_summary_names_the_claude_json_file_once -->
 - I break `~/.claude.json`, make it larger than 16 MiB or make it something other than an object, and I get one gap and no servers. <!-- test_user_mcp_servers.py::test_an_unusable_file_gives_one_gap_and_no_servers -->
 - I make `~/.claude.json` a symbolic link, and I get one gap and no servers. <!-- test_user_mcp_servers.py::test_a_symlinked_file_is_not_followed -->
 - I grow `~/.claude.json` past 1 MiB but under 16 MiB, and its servers are still listed. <!-- test_user_mcp_servers.py::test_a_file_over_1_mib_and_under_16_mib_is_read -->
