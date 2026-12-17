@@ -480,3 +480,21 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                     self.assertIn(blocks, markdown)
                 self.assertEqual(any(UNREAD in gap for gap in report["inspection_gaps"]), disabled)
                 self.assertNotIn("seed", run.stdout + markdown)
+
+    # Why: #905
+    def test_an_mcp_hook_gap_distinguishes_skipped_uncertain_and_working_handlers(self):
+        valid = {"type": "mcp_tool", "server": "seed", "tool": "seed-tool"}
+        skipped = {**valid, "input": "invalid"}
+        uncertain = {**valid, "timeout": -1}
+        for case, handlers, expected in (
+                ("skipped", [skipped], []),
+                ("uncertain", [uncertain], ["settings-2: hooks contains MCP tool hooks. "
+                                            "The configured MCP server was not evaluated."]),
+                ("working", [skipped, valid], [MCP_GAP])):
+            with self.subTest(case):
+                project = {"hooks": {"Stop": [{"hooks": handlers}]}}
+                run, report = self.run_json(*self.case(case, {}, project))
+                self.assertEqual(run.returncode, 2)
+                self.assertIn("under hooks.Stop in matcher group 1, hook 1", str(report["inspection_gaps"]))
+                self.assertEqual([gap for gap in report["inspection_gaps"] if "MCP tool hooks" in gap], expected)
+                self.assertNotIn("seed", run.stdout)
