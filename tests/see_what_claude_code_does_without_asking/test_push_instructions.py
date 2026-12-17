@@ -271,3 +271,12 @@ class PushInstructions(ConfigCase):
                 self.write("CLAUDE.md", text)
                 risk, = self.found(self.scan()[0])
                 self.assertIn("asks Claude not to push", risk["explanation"])
+
+    def test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding(self):
+        for text in ("Claude Code must not push to main.", "The assistant must not push to main.",
+                     "Subagents must not push to main.", "Definitely don't push to main.",
+                     "Claude Code never pushes to main.", "The model must never push to main."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn("asks Claude not to push", risk["explanation"])

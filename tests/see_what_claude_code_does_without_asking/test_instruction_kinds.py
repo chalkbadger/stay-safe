@@ -12,6 +12,9 @@ KINDS = {
     "unenforced_network_instruction": "not to use the network",
 }
 MENTIONS = (
+    "Push notifications are sent by the server.",
+    "Never forget to push your branch.",
+    "The CI job doesn't push to main.",
     "You can't read .env without decrypting it first.",
     "Never read `*.env`",
     "Never read .env/",

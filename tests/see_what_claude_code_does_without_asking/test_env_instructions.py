@@ -307,3 +307,11 @@ class EnvInstructions(ConfigCase):
                 self.write("CLAUDE.md", text)
                 risk, = self.found(self.scan()[0])
                 self.assertIn(UNENFORCED, risk["explanation"])
+
+    def test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding(self):
+        for text in ("Definitely don't read .env files.", "Claude Code must not read `.env`.",
+                     "The assistant should never read `.env`."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn(UNENFORCED, risk["explanation"])

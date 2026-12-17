@@ -123,6 +123,8 @@ class EditInstructions(InstructionCase):
         risk, = self.found(self.scan(user(["Edit(./tests/**)"], sandbox), project_block("./tests"))[0], RULE)
         self.assertIn(PARTLY, risk["explanation"])
         self.assertIn(NO_DENY_WRITE, risk["explanation"])
+        self.assertIn("`sandbox.filesystem.disabled`", risk["advice"])
+        self.assertNotIn(DENY_WRITE, risk["advice"])
 
     def test_recognized_wordings_give_a_finding(self):
         for text in READING:
