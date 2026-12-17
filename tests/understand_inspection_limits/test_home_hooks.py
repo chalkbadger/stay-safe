@@ -29,9 +29,12 @@ class HomeHooksTests(ConfigCase):
         target = self.config(COMMAND, "target.json")
         path = home / ".codex" / "hooks.json"
         for content, gap in ((b'{"private-program":', INVALID), (b'[]', INVALID), (b'\xff', INVALID),
+                             (b'{"description":NaN}', INVALID), (b'{"description":Infinity}', INVALID),
+                             (b'{"description":-Infinity}', INVALID),
+                             (COMMAND.replace('"type"', '"timeout":NaN,"type"').encode(), INVALID),
                              (COMMAND.encode().ljust(1048577), "config-2: Input exceeds the 1 MiB size limit."),
                              (None, UNREADABLE)):
-            with self.subTest(gap=gap):
+            with self.subTest(gap=gap, prefix=content and content[:55]):
                 if content is None:
                     path.unlink()
                     path.symlink_to(target)
@@ -44,3 +47,21 @@ class HomeHooksTests(ConfigCase):
                 self.assertEqual((report["risks"], report["ruled_out"]), ([], []))
                 self.assertEqual([e for e in report["catalog"] if e["source"] == "config-2"], [])
                 self.assertNotIn("private-program", run.stdout)
+
+    # Why: #858
+    def test_quoted_number_names_and_a_numeric_timeout_remain_valid(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex=BASE)
+        path = home / ".codex" / "hooks.json"
+        for word in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(word=word):
+                path.write_text(json.dumps({"description": word}))
+                run = run_home(home, "--format", "json")
+                self.assertEqual((run.returncode, json.loads(run.stdout)["inspection_gaps"]), (0, []))
+        path.write_text(COMMAND.replace('"type"', '"timeout":10,"type"'))
+        run = run_home(home, "--format", "json")
+        report = json.loads(run.stdout)
+        self.assertEqual((run.returncode, report["inspection_gaps"]),
+                         (2, ["config-2: Hook execution policy is outside reader coverage."]))
+        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                         [("configured_program", "config-2:hooks.PreToolUse")])
