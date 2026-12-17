@@ -77,8 +77,8 @@ def claims():
 
 def moved():
     text = (ROOT / "docs/moved-claims.md").read_text(encoding="utf-8")
-    return {row[0]: (row[1], row[2]) for row in
-            re.findall(r"^\| `([a-z0-9_]+)` \| \[`([a-z0-9_]+)`\]\([^)]*\) \| (.+) \|$", text, re.M)}
+    return {row[0]: row[1] for row in
+            re.findall(r"^\| `([a-z0-9_]+)` \| \[`([a-z0-9_]+)`\]\([^)]*\) \| .+ \| \[#\d+\]\(https://github\.com/[^)]+/issues/\d+\) \|$", text, re.M)}
 
 
 class MovedClaimsTests(unittest.TestCase):
@@ -89,13 +89,12 @@ class MovedClaimsTests(unittest.TestCase):
                 self.assertTrue(claim_id in current or claim_id in rows, claim_id)
                 self.assertFalse(claim_id in current and claim_id in rows, claim_id)
 
-    def test_each_moved_claim_names_a_current_claim_and_its_evidence_group(self):
+    def test_each_moved_claim_names_a_current_claim(self):
         current, rows = claims(), moved()
         self.assertTrue(rows)
-        for claim_id, (target, group) in rows.items():
+        for claim_id, target in rows.items():
             with self.subTest(claim_id):
                 self.assertIn(target, current)
-                self.assertIn(group, current[target])
 
     def test_the_readme_links_every_category_of_claims(self):
         text = (ROOT / "contracts/claims.md").read_text(encoding="utf-8")

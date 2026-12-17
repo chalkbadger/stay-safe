@@ -45,7 +45,7 @@ respectively. Gap says whether that fixture needs an inspection gap. The
 [table test](../tests/see_every_connection_and_setting/test_meanings.py) compares the reader's result to these
 authored expectations; it does not derive expectations from the reader or its rules.
 Additional positive and negative cases live under
-[each_risk_shows_its_cause](../tests/each_risk_shows_its_cause/test_conditions.py).
+[each_risk_shows_its_cause](../tests/see_what_the_sandbox_stops/test_conditions.py).
 
 Unless a row or section names another release,
 Codex source links are pinned to OpenAI Codex `rust-v0.172.0`
