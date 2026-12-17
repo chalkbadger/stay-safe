@@ -1515,7 +1515,9 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
     else:
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
     background = any(kind in FIELD_TABLE[name].kinds and handler.get(name) is True for name in ("async", "asyncRewake"))
+    rewake = kind in FIELD_TABLE["asyncRewake"].kinds and handler.get("asyncRewake") is True
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
+            "rewake": rewake,
             "if_state": condition, "exec": "args" in handler,
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),

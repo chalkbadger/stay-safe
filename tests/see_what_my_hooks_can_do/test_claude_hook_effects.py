@@ -287,16 +287,24 @@ class ClaudeHookEffectTests(ConfigCase):
                 self.assertEqual([risk["incidents"] for risk in report["risks"]],
                                  [["I13", "I14", "I19", "I33", "I52"]])
                 explanation = report["risks"][0]["explanation"]
-                self.assertIn(f"The `Stop` hook at matcher group 1, hook 1 {background}", explanation)
-                self.assertIn(f"The `Stop` hook at matcher group 1, hook 1 {wake}", explanation)
+                self.assertIn(f"The `Stop` hook at matcher group 1, hook 1 {background} It {wake}", explanation)
                 self.assertNotIn("can block stopping", explanation)
                 markdown = run_home(home, "--agent", "claude", cwd=home).stdout
-                self.assertIn(f"hook 1 {wake}", markdown)
+                self.assertIn(f"hook 1 {background} It {wake}", markdown)
                 self.assertNotIn("can block stopping", markdown)
                 self.assertEqual(len(hows), 1)
                 self.assertIn(RELATED, hows[0])
                 self.assertIn("[I52](", hows[0])
-                self.assertNotIn("seed", markdown)
+                self.assertNotIn("seed-command", markdown)
+
+    def test_an_async_rewake_stop_hook_beside_another_gets_an_entry_saying_it_can_wake_claude(self):
+        markdown = self.markdown("rewake-entry", {"Stop": [{"hooks": [
+            {**self.hook("command"), "asyncRewake": True}, self.hook("command")]}]})
+        self.assertIn("**Hook 1 runs in the background on `Stop`.** It can't block, approve or rewrite the call. "
+                      "It can wake Claude after Claude stops, which starts another turn. To stop it, delete hook 1.",
+                      markdown)
+        self.assertEqual(markdown.count("can wake Claude"), 3)
+        self.assertNotIn("seed-command", markdown)
 
     def test_an_async_rewake_hook_on_subagent_stop_or_teammate_idle_says_nothing_about_waking(self):
         for event in ("SubagentStop", "TeammateIdle"):
