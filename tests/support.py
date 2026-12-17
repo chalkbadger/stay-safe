@@ -153,6 +153,10 @@ def gap_items(report):
 
 CHATGPT_APPS = ["ChatGPT Apps", "exists only if Codex is signed in with ChatGPT, which is not checked",
                 "features.apps = false turns it off", "apps not named in this file: destructive tools enabled by Codex default"]
+AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
+REVIEWER_UNSET = ["not set", "the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
+                  f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})"]
+REVIEWER_UNSET_NEVER = ["not set", "with approval_policy never, Codex sends no approval requests"]
 
 
 class ConfigCase(unittest.TestCase):

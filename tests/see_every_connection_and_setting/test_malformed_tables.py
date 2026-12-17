@@ -1,10 +1,10 @@
 import unittest
 
 from stay_safe.report import inspect
-from tests.support import CHATGPT_APPS, ConfigCase
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET, ConfigCase
 
 TOP = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
-BASELINE = {"approval_policy": ["on-request"], "sandbox_mode": ["read-only"], "features.apps": CHATGPT_APPS,
+BASELINE = {"approval_policy": ["on-request"], "approvals_reviewer": REVIEWER_UNSET, "sandbox_mode": ["read-only"], "features.apps": CHATGPT_APPS,
             "shell_environment_policy": ["inherit: all (default)", "ignore_default_excludes: true (default)"]}
 BASELINE_RISKS = [("environment_inheritance", "shell_environment_policy")]
 HTTP_APPROVE = ["configured enabled", "HTTP; endpoint withheld", "tool approval: approve"]

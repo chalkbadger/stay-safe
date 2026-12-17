@@ -51,6 +51,43 @@
     ]
   },
   {
+    "setting": "approvals_reviewer",
+    "value": "auto_review",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"auto_review\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "guardian_subagent",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"guardian_subagent\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "user",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"user\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "omitted",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "with approval_policy never",
+    "config": "approval_policy=\"never\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"auto_review\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "invalid",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"human\"\n",
+    "entry": "approvals_reviewer",
+    "gaps": ["Codex cannot load this configuration file because approvals_reviewer is not user, auto_review or guardian_subagent."]
+  },
+  {
     "setting": "sandbox_mode",
     "value": "read-only",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"",
