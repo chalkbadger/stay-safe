@@ -170,7 +170,9 @@ class LocalMcpServerTests(LocalMcpCase):
         scope = "Discovery counts the entries in other projects' `mcpServers`"
         self.assertIn(scope, " ".join(report["scope"]))
         self.assertIn(scope, markdown)
-        for output in (run.stdout, markdown, self.scan(home, folder, "--format", "sarif").stdout):
+        sarif = self.scan(home, folder, "--format", "sarif").stdout
+        self.assertIn(gap, sarif)
+        for output in (run.stdout, markdown, sarif):
             self.assertNotIn("seed-", output)
 
     def test_an_unusable_projects_value_or_project_entry_gives_one_gap_and_no_local_servers(self):

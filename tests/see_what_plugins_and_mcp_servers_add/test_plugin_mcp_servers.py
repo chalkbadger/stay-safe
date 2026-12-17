@@ -98,6 +98,7 @@ class PluginMcpServerTests(PluginMcpCase):
                     self.assertIn("address withheld", line)
                     self.assertEqual("loopback or private address" in line, name in ("loop", "lan", "zero"))
         sarif = run_home(home, "--agent", "claude", "--format", "sarif", cwd=folder).stdout
+        self.assertIn(gap, sarif)
         for text in (*hosts.values(), "seed-path"):
             self.assertNotIn(text, run.stdout + markdown + sarif)
 
