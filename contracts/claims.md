@@ -1628,7 +1628,7 @@ Tests: [test_cached_copy.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 ### Which Claude Code plugin files stay-safe opens
 Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
 
-- Under my home and project folders, a plugin scan opens my settings files, `~/.claude.json`, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
+- Under my home and project folders, a plugin scan opens my settings files, `~/.claude.json` for its user-scope MCP servers, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
 - The meanings table and the usage guide list the same plugin files. <!-- test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match -->
 - With `CLAUDE_CODE_PLUGIN_CACHE_DIR` set, stay-safe gives one gap, opens no file by a path under that folder, and doesn't show the folder. <!-- test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened -->
 - A `--config` file that turns a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap -->
