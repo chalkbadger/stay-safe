@@ -9,7 +9,7 @@ SERVERS = {"db": {"command": "seed-db-server", "args": ["--token", "seed-secret"
 PRIVATE = ("seed-db-server", "seed-secret", "seed-env", "seed-remote", "seed-header")
 TITLE = (f"The `db` MCP server in the cached `.mcp.json` of {LABEL} starts a program on your computer.")
 STARTS = ("Claude Code starts it automatically while the plugin is on, even when `disableAllHooks` is `true`. "
-          "A `/mcp` toggle, which stay-safe doesn't read, can turn it off for one project.")
+          "A `/mcp` toggle can turn it off for one project.")
 UNREAD = ("plugin-1-mcp: stay-safe couldn't read the cached `.mcp.json` of " + LABEL + ", so that plugin's MCP "
           "servers stay unchecked. It must be a regular file of at most 1 MiB that holds a JSON object, with no "
           "symbolic link on the way.")
