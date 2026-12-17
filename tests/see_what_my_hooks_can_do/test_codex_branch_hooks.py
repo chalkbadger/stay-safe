@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, ReportRuns, agent_home, finding_items, run_home
+from tests.support import ConfigCase, ReportRuns, agent_home, finding_items, gap_items, run_home
 
 BASE = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
 COMMAND_HOOK = (BASE + '\n[[hooks.PreToolUse]]\nmatcher = "Bash"\n\n[[hooks.PreToolUse.hooks]]\n'
@@ -16,6 +16,8 @@ BRANCH = (" The hooks in this file, and any project script they run, come from t
 BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write in an agent session, read its "
                 "changes to `.codex/` and to the scripts these hooks run.")
 INCIDENTS = ["I13", "I14", "I19", "I33"]
+MATCH_UNKNOWN = ("**Not checked: where your hooks come from.** Stay-safe could not tell whether the selected file is "
+                 "the project's settings file, so it didn't say whether its hooks come from the checked-out branch.")
 
 
 class CodexBranchHookTests(ConfigCase, ReportRuns):
@@ -112,3 +114,37 @@ class CodexBranchHookTests(ConfigCase, ReportRuns):
             self.assertNotIn("checked out", output)
             self.assertNotIn("I69", output)
             self.assertNotIn("private-", output)
+
+    def match_gaps(self, markdown):
+        return [item for item in gap_items(markdown) if item.startswith("**Not checked: where your hooks come from.**")]
+
+    def test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked(self):
+        _, other = self.project(COMMAND_HOOK, "other")
+        mine = self.root / "mine"
+        mine.mkdir()
+        (mine / ".codex").symlink_to(mine / ".codex")
+        data, markdown, sarif = self.outputs("--config", str(other), "--workspace", str(mine))
+        self.assert_no_branch_text(data, markdown, sarif)
+        found = self.match_gaps(markdown)
+        self.assertEqual(len(found), 1, gap_items(markdown))
+        self.assertTrue(found[0].startswith(MATCH_UNKNOWN), found[0])
+        gaps = json.loads(data)["inspection_gaps"]
+        self.assertEqual([gap for gap in gaps if "checked-out branch" in gap],
+                         ["config-1: Stay-safe could not tell whether the selected file is the project's settings "
+                          "file, so it didn't say whether its hooks come from the checked-out branch."])
+        self.assertNotIn("private-", data + markdown + sarif)
+        with self.subTest("hooks that run no command"):
+            _, quiet = self.project(MCP_HOOK, "quiet")
+            _, markdown, _ = self.outputs("--config", str(quiet), "--workspace", str(mine))
+            self.assertEqual(self.match_gaps(markdown), [])
+
+    def test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item(self):
+        folder, path = self.project(COMMAND_HOOK)
+        _, other = self.project(COMMAND_HOOK, "other")
+        for name, args in (("my project's file", ("--config", str(path), "--workspace", str(folder))),
+                           ("another project's file", ("--config", str(other), "--workspace", str(folder))),
+                           ("without a workspace", ("--config", str(path),))):
+            with self.subTest(name):
+                data, markdown, _ = self.outputs(*args)
+                self.assertEqual(self.match_gaps(markdown), [])
+                self.assertNotIn("checked-out branch", data)

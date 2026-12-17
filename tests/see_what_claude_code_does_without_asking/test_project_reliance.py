@@ -22,6 +22,13 @@ ADVICE = ("Before you trust this folder, choose another permission mode for this
           "`claude --permission-mode default`, or open it in a container.")
 INCIDENTS = ("I13", "I14", "I18", "I33")
 HOOK = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "guard.sh"}]}]}}
+ASKS_PLAIN = "An interactive session asks you before starting it."
+ASKS_UNLESS_BYPASS = ("An interactive session asks you before starting it unless the bypass mode your user settings "
+                      "select, with `skipDangerousModePermissionPrompt` on, applies here. stay-safe couldn't read every "
+                      "setting that decides this.")
+ASKS_FIRST = "an interactive session asks first"
+ASKS_FIRST_UNLESS_BYPASS = ("an interactive session asks first unless bypass mode with "
+                            "skipDangerousModePermissionPrompt on applies, which stay-safe couldn't fully check")
 CALLS_SAFE = re.compile(r"(?i)\b(?:is|are|looks|seems) safe\b")
 
 
@@ -291,3 +298,77 @@ finally:
         user = {**BYPASS, "disabledMcpjsonServers": ["demo"]}
         report, _ = self.scan(*self.project(user=user))
         self.assertEqual(self.bypass(report)["project_reliance"], " ".join([RELIES, NOTHING, ALLOW_ROW, ADVICE]))
+
+    def server_texts(self, report, markdown):
+        risk, = [risk for risk in report["risks"] if risk["entry"] == "mcp-1:mcpServers.demo"]
+        entry, = [entry for entry in report["catalog"] if entry["id"] == "mcp-1:mcpServers.demo"]
+        line, = [line for line in markdown.splitlines() if line.startswith("- MCP server `demo`:")]
+        return risk["explanation"], risk["configured_evidence"][2:], entry["observations"][2:], line
+
+    def test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply(self):
+        local = {"permissions": {"allow": ["Bash(ls *)"]}}
+        cases = (("unread local settings", BYPASS, ALLOW, local),
+                 ("unreadable project settings", BYPASS, "{", None),
+                 ("project deny rule not text", BYPASS, {"permissions": {"allow": ["Bash(ls *)"], "deny": [1]}}, None),
+                 ("user ask rule not text", {**BYPASS, "permissions": {**BYPASS["permissions"], "ask": [2]}}, ALLOW,
+                  None),
+                 ("project deny not a list", BYPASS, {"permissions": {"deny": "Bash(rm *)"}}, None),
+                 ("project hooks not an object", BYPASS, {**ALLOW, "hooks": []}, None),
+                 ("unknown disable value", {**BYPASS, "permissions": {**BYPASS["permissions"],
+                                                                      "disableBypassPermissionsMode": "yes"}}, ALLOW,
+                  None),
+                 ("unknown project mode", BYPASS, {"permissions": {**ALLOW["permissions"], "defaultMode": "not-a-mode"}},
+                  None))
+        for name, user, project, local_settings in cases:
+            with self.subTest(name=name):
+                self.setUp()
+                home, folder = self.project(user=user, project={})
+                text = project if isinstance(project, str) else json.dumps(project)
+                (folder / ".claude" / "settings.json").write_text(text, encoding="utf-8")
+                if local_settings is not None:
+                    (folder / ".claude" / "settings.local.json").write_text(json.dumps(local_settings),
+                                                                           encoding="utf-8")
+                report, markdown = self.scan(home, folder)
+                self.assert_absent(report, markdown)
+                self.assertTrue(report["inspection_gaps"])
+                explanation, evidence, observations, line = self.server_texts(report, markdown)
+                self.assertIn(ASKS_UNLESS_BYPASS, explanation)
+                self.assertNotIn(ASKS_PLAIN, explanation)
+                self.assertNotIn(ASKS_PLAIN, markdown)
+                self.assertNotIn("except in bypass mode", markdown)
+                self.assertEqual(evidence, [ASKS_FIRST_UNLESS_BYPASS])
+                self.assertEqual(observations, [ASKS_FIRST_UNLESS_BYPASS])
+                self.assertTrue(line.endswith(", " + ASKS_FIRST_UNLESS_BYPASS), line)
+                self.assertEqual(markdown.count("an interactive session asks first"),
+                                 markdown.count(ASKS_FIRST_UNLESS_BYPASS))
+
+    def test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain(self):
+        disable = {"disableBypassPermissionsMode": "disable"}
+        local = {"permissions": {"allow": ["Bash(ls *)"]}}
+        cases = (("project plan mode", BYPASS, {"permissions": {**ALLOW["permissions"], "defaultMode": "plan"}}, None),
+                 ("project default mode", BYPASS, {"permissions": {**ALLOW["permissions"], "defaultMode": "default"}},
+                  None),
+                 ("user disables bypass", {**BYPASS, "permissions": {**BYPASS["permissions"], **disable}}, ALLOW,
+                  None),
+                 ("project disables bypass", BYPASS, {"permissions": {**ALLOW["permissions"], **disable}}, None),
+                 ("user disables bypass beside unread local settings",
+                  {**BYPASS, "permissions": {**BYPASS["permissions"], **disable}}, ALLOW, local),
+                 ("no skip setting beside unread local settings", {"permissions": BYPASS["permissions"]}, ALLOW, local),
+                 ("no skip setting beside a skipped deny rule", {"permissions": BYPASS["permissions"]},
+                  {"permissions": {"allow": ["Bash(ls *)"], "deny": [1]}}, None))
+        for name, user, project, local_settings in cases:
+            with self.subTest(name=name):
+                self.setUp()
+                home, folder = self.project(user=user, project=project)
+                if local_settings is not None:
+                    (folder / ".claude" / "settings.local.json").write_text(json.dumps(local_settings),
+                                                                           encoding="utf-8")
+                report, markdown = self.scan(home, folder)
+                self.assert_absent(report, markdown)
+                explanation, evidence, observations, line = self.server_texts(report, markdown)
+                self.assertIn(ASKS_PLAIN, explanation)
+                self.assertNotIn("unless", explanation)
+                self.assertEqual(evidence, [ASKS_FIRST])
+                self.assertEqual(observations, [ASKS_FIRST])
+                self.assertTrue(line.endswith(", " + ASKS_FIRST), line)
+                self.assertNotIn("bypass mode with skipDangerousModePermissionPrompt", markdown)
