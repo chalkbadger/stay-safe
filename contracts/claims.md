@@ -980,6 +980,8 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - A `PreToolUse` hook turned off by `disableAllHooks` in my user or project settings leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named -->
 - With only a skipped hook, I see that nothing blocks or asks about commands. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
 - I still see the working `PreToolUse` hook in the bypass warning beside a skipped hook. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
+- When a hook might be skipped, I still see my ask or deny rule in the bypass warning. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
+- With a hook's effect uncertain, the warning leaves open whether other rules apply. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
 - When my prompt hook has an invalid timeout, I see that its effect is unknown. <!-- test_project_reliance.py::test_an_uncertain_pre_tool_hook_leaves_protection_unchecked -->
 - When my project's settings are missing or have no allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
 - When only my user settings have an allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
@@ -1374,6 +1376,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - With `disableAllHooks` set to `true`, the warning doesn't say Claude Code runs the hook. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
+- Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
 

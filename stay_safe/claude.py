@@ -1150,10 +1150,10 @@ class SettingsReader(Reader):
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
         self.commands(data)
         if "hooks" in data:
-            self.add_hooks(data["hooks"])
+            self.add_hooks(data["hooks"], disabled=data.get("disableAllHooks") is True)
 
-    def add_hooks(self, value, **plugin):
-        records = self.handlers(value, worms=not plugin)
+    def add_hooks(self, value, disabled=False, **plugin):
+        records = self.handlers(value, worms=not plugin, disabled=disabled)
         for record in records if plugin else []:
             record["edit_if_may_skip_write"] = False
         worms = [record for record in records if "worm" in record]
@@ -1288,7 +1288,7 @@ class SettingsReader(Reader):
                 facts["ssh_invalid_positions"] = invalid
             self.add([name], "program", observations, facts)
 
-    def handlers(self, value, worms=False):
+    def handlers(self, value, worms=False, disabled=False):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -1328,7 +1328,7 @@ class SettingsReader(Reader):
                             if worm == "I19":
                                 record["loader"] = loader_state(self.folder)
                         elif worm and self.scope is None:
-                            self.gap(SELECTED_WORM[worm].format(worm_subject(record)))
+                            self.gap(SELECTED_WORM[worm].format(worm_subject(record, disabled)))
                         found.append(record)
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
@@ -1460,8 +1460,8 @@ def read_path(item, scope):
     return "~" + rest, slash
 
 
-def worm_subject(record):
-    action = "runs" if runs(record) else "is configured with"
+def worm_subject(record, disabled=False):
+    action = "runs" if not disabled and runs(record) else "is configured with"
     return f"The `SessionStart` hook at matcher group {record['group']}, hook {record['position']} {action}"
 
 

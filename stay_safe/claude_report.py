@@ -2494,7 +2494,7 @@ RELIES = "This project relies on "
 RELIES_ON_PROMPTS = RELIES + "permission prompts, and your user settings turn them off."
 NOTHING_LEFT = "Nothing in your user or project settings blocks or asks about a command."
 RELIES_ON_RULES = (RELIES + "the {} in your user and project settings, and your user settings turn permission "
-                   "prompts off. They are the only rules left there. stay-safe didn't check what they cover.")
+                   "prompts off.{} stay-safe didn't check what they cover.")
 ALLOW_UNLIMITED = "The project's allow rules don't limit Claude Code in this mode."
 SERVERS_UNASKED = "The servers in `.mcp.json` can start without asking once you trust the folder."
 SERVERS_UNREAD = object()
@@ -2541,12 +2541,14 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
     pretool = any(runs(record) for record in hooks)
     if unread:
         return SERVERS_UNREAD if servers_unasked(entries, scopes) else None
-    if project_bypass or (not pretool and any(uncertain_hook(record) for record in hooks)):
-        return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
+    uncertain = any(uncertain_hook(record) for record in hooks)
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
                                         ("`PreToolUse` hooks", pretool)) if found]
-    parts = [RELIES_ON_RULES.format(series(named, " and ")) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
+    if project_bypass or (uncertain and not named):
+        return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
+    only = "" if uncertain else " They are the only rules left there."
+    parts = [RELIES_ON_RULES.format(series(named, " and "), only) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
     if any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values()):
         parts.append(ALLOW_UNLIMITED)
     if servers_unasked(entries, scopes):
