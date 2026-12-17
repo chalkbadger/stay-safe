@@ -10,7 +10,7 @@ ACCOUNT = {
     "customApiKeyResponses": {"approved": ["seed-approved-key"]},
     "email": "seed-other@seed-mail.example",
     "projects": {"/seed-project-path": {"allowedTools": ["seed-tool"], "lastSessionId": "seed-session"}},
-    "mcpServers": {"github": {"command": "npx", "args": ["-y", "seed-package"],
+    "mcpServers": {"github": {"command": "npx", "args": ["-y", "./seed-package"],
                               "env": {"GITHUB_TOKEN": "seed-mcp-token"}}},
 }
 VALUES = ("seed-account-uuid", "seed-person@seed-mail.example", "seed-org-uuid", "Seed Org Name",
