@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 from tests.see_every_connection_and_setting.test_config import FIXTURE
-from tests.findings_say_what_to_do.test_what_to_do import commands
+from tests.split_parts_support import commands
 from tests.support import closing_line
 from tests.support import finding_items, CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
