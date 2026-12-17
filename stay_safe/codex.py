@@ -776,7 +776,8 @@ class Reader:
                     observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
                     if "background" in policies:
                         observations.append(BACKGROUND_HOOK)
-                self.add(["hooks", name], "automation", observations, {"configured_program": program})
+                self.add(["hooks", name], "automation", observations,
+                         {"configured_program": program, "from_branch": program and self.project_config is True})
             self.gap("Hook execution policy is outside reader coverage.")
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
@@ -895,7 +896,8 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")
         return [], sorted(reader.gaps)
-    if not discovered and workspace is not None and "profile" in data and path.name.casefold() == "config.toml":
+    if (not discovered and workspace is not None and ("profile" in data or "hooks" in data)
+            and path.name.casefold() == "config.toml"):
         try:
             reader.project_config = matches_project_config(path, workspace, info)
         except (OSError, ValueError):

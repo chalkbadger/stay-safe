@@ -185,6 +185,9 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 - When my settings leave the sandbox off, the opening says to set `sandbox.enabled` to `true`. <!-- test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit -->
 - If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
 - With several `--config` files, the sandbox-off sentence names only files setting `sandbox.enabled` to `false`. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
+- When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
+- When I scan on native Windows with an `unsandboxed_reads` finding, the opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
+- When I scan on macOS or Linux, the sandbox-off opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_macos_and_linux_the_opening_leaves_out_the_windows_note -->
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
@@ -507,6 +510,13 @@ Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 - The index's challenge link fills the form's required finding field with the rule ID. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 - The `network_access` and `commands_without_prompts` sections note what their citations support. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 
+### The order of findings in `docs/report.md`
+Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py)
+
+- I read the table under "The order of findings" in `docs/report.md`, and I see every rule in one row, in the order the report shows findings. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+- I read a rule's row in that table, and I see exactly the incidents the rule cites, not counting notes after a semicolon. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+- I follow an incident link in that table, and it leads to that incident's own entry in `incidents.md`. <!-- test_report_order.py::test_order_table_links_each_incident_to_its_own_entry -->
+
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands_reach_credentials/)
@@ -574,6 +584,12 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - I put `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` in `env`, and the warning names it and `env` leaves Not checked. <!-- test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked -->
 - I turn the scrub on with only `AWS_SECRET_ACCESS_KEY` in `env`, and see no finding. <!-- test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_left_out -->
 - I turn the scrub on with `GEMINI_API_KEY` or `GOOGLE_API_KEY` in `env`, and the finding says the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized -->
+- I add an unrecognized name to `env`, and Not checked says stay-safe checked `env` only for credential names it recognizes. <!-- test_env_credentials.py::test_other_names_get_their_own_env_item_that_names_none_of_them -->
+- I add an unrecognized name to `env`, and the "doesn't yet read these settings" item leaves out `env`, and no format shows the name. <!-- test_env_credentials.py::test_other_names_get_their_own_env_item_that_names_none_of_them -->
+- I write `database_url` in `env`, and the finding names `database_url` and `env` leaves Not checked. <!-- test_env_credentials.py::test_credential_names_in_another_case_warn_by_the_name_as_written -->
+- I turn the scrub on with `anthropic_api_key` in `env`, and the finding says the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_the_scrub_leaves_out_only_exactly_named_keys_and_its_switch_matches_exactly -->
+- I write the scrub switch as `claude_code_subprocess_env_scrub`, and the finding doesn't say the scrub is on. <!-- test_env_credentials.py::test_the_scrub_leaves_out_only_exactly_named_keys_and_its_switch_matches_exactly -->
+- I put `DATABASE_URL` in `env` and scan a Codex config, and both environment findings say a user reported the dropped production tables. <!-- test_env_credentials.py::test_both_database_incident_sentences_say_a_user_reported_them -->
 
 ### Possible credentials in Claude Code Bash approvals
 Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_approvals.py)
@@ -598,6 +614,10 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - A selected file's `Read` deny rules never appear in Markdown, JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 - My user settings' `Read` deny rules never appear in Markdown, JSON or SARIF. <!-- test_claude_unsandboxed_reads.py::test_no_output_format_shows_configured_rule_text -->
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
+- When I scan on native Windows, the finding says to run Claude Code in WSL2 for the sandbox, in Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- When I scan on native Windows, the finding says `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- When I scan on native Windows, the finding's advice starts with "In WSL2," in Markdown and JSON. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- When I scan on macOS or Linux, the finding leaves out the Windows note. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_the_report_leaves_out_the_windows_note -->
 
 ### Which Claude Code permission modes get the credential-read finding
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
@@ -708,9 +728,12 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - The push warning cites incidents I67 and I64. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
 - Ask or deny rules covering all of Bash, or both commands, clear the warning. <!-- test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning -->
 - A rule covering one command leaves a warning and ask rule for only the other. <!-- test_pushes.py::test_one_covered_command_leaves_advice_for_the_other -->
+- I add `Bash(git push*)` or `Bash(gh pr create*)` to ask or deny and see advice for only the other command. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
+- I add `Bash(git push*)` and `Bash(gh pr create*)` to ask or deny and see no push warning. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
 - Covering rules in my project file clear the warning from my user file's auto mode. <!-- test_pushes.py::test_discovery_combines_push_rules_across_files -->
 - A file that sets `disableAutoMode` or another mode gets no push warning. <!-- test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning -->
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
+- I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)
@@ -719,6 +742,8 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 - The warning says rules match commands as written, so a script can get around them. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - An ask or deny rule for one command leaves the edit for only the other. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
 - With one command covered, how my rules match other commands is under Not checked. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
+- I add `Bash(pkill*)` or `Bash(killall*)` to ask or deny and see the edit for only the other. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
+- I add `Bash(pkillx*)` to ask or deny and still see both edits. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
 - Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
 - Scanned separately, my user and project files each suggest their own missing rule. <!-- test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice -->
 - An auto-mode file whose sandbox lets commands retry outside it gets the warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
@@ -781,12 +806,33 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
 - An ask or deny rule covering all of Bash or `git push` clears the finding. <!-- test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding -->
 - An allow rule, a narrower push rule or a rewritten push leaves the finding. <!-- test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding -->
-- With the ask rule `Bash(git push*)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
+- I add `Bash(git push*)` to ask or deny in auto mode and the finding goes away. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
+- I add `Bash(git push*)` to ask or deny in auto mode and the push warning drops its `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
+- I add `Bash(git pushx*)` to ask or deny in auto mode and still see the finding and the `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
+- With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
 - Text that mentions pushing without forbidding it gives no finding. <!-- test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions -->
 - Instruction text and my project path stay out of every output format. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - A symlinked, oversized or non-UTF-8 instruction file is named under Not checked. <!-- test_push_instructions.py::test_unreadable_files_are_named_in_not_checked -->
 - If my `.claude` folder is a symbolic link, `.claude/CLAUDE.md` is listed under Not checked. <!-- test_push_instructions.py::test_a_linked_claude_folder_is_not_followed -->
+
+### `.env` instructions in Claude Code instruction files
+Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
+
+- I tell Claude in `CLAUDE.md` not to read `.env`, with no `Read` deny rule or sandbox block, and the finding names both settings to add. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- With a covering `Read` deny rule and no sandbox block, the finding says it's only partly enforced. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
+- A covering `Read` deny rule plus a sandbox that blocks this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
+- With the sandbox block and no `Read` deny rule, the finding says Claude's file tools can still read them. <!-- test_env_instructions.py::test_a_sandbox_block_without_a_read_deny_rule_is_partly_enforced -->
+- When the sandbox is off or its `denyRead` doesn't block this project's `.env` files, a covering `Read` deny rule leaves it partly enforced. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
+- Without a sandbox block, a narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
+- When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
+- Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
+- Wordings such as "never read", "don't open" or "avoid reading" `.env` give a finding. <!-- test_env_instructions.py::test_recognized_wordings_give_a_finding -->
+- Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
+- A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
+- Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
+- Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
+- When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
 
 ### What to do: switching Claude Code out of auto or bypass mode
 Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking/test_claude_advice.py)
@@ -1127,6 +1173,12 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - A prompt or agent hook on `Stop` with an invalid `timeout` gets no keep-working claim. <!-- test_claude_hook_effects.py::test_an_invalid_prompt_or_agent_hook_makes_no_effect_claim -->
 - A `Stop` command hook with an invalid `timeout`, `async` or `matcher` gets no such claim. <!-- test_claude_hook_effects.py::test_a_hook_with_an_invalid_field_makes_no_effect_claim -->
 - `async` or `asyncRewake` set to text removes that hook's claim on all five events. <!-- test_claude_hook_effects.py::test_a_wait_field_set_to_text_makes_no_effect_claim_on_any_of_the_five_events -->
+- I scan a command or HTTP hook Claude Code waits for on `Stop`, `SubagentStop` or `TeammateIdle` and see I52 in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
+- I scan such a hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
+- I read why that finding cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
+- I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I turn off a `Stop` command hook with `disableAllHooks` and see no I52 in Markdown. <!-- test_claude_hook_effects.py::test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop -->
+- I save the page for a `Stop` command hook and see the related case citing I52. <!-- test_claude_hook_effects.py::test_the_saved_page_cites_the_goal_loop_for_a_stop_hook -->
 
 ### Advice for Claude Code startup hooks such as `true` and `pwd`
 Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_startup_hook_choices.py)
@@ -1146,6 +1198,7 @@ Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_sta
 Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py)
 
 - A matching `.claude/setup.mjs` names Mini Shai-Hulud (I19) in the Markdown and JSON reports. <!-- test_worm_hooks.py::test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json -->
+- When `.claude/setup.mjs` has either published SHA-256, the Markdown and JSON reports say it matches a known copy of the worm's loader. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
 - A `.claude/setup.mjs` with a different SHA-256 gets "didn't recognize" instead of a match. <!-- test_worm_hooks.py::test_a_loader_with_the_published_sha256_is_named_and_another_is_not -->
 - A `.claude` folder that's a symbolic link gives "didn't recognize" with that reason. <!-- test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader -->
 - A missing, unreadable or oversized `.claude/setup.mjs` gets "didn't recognize" with the reason. <!-- test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match -->
@@ -1153,6 +1206,13 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - The worm command counts under the matchers `*`, `resume` and `startup`. <!-- test_worm_hooks.py::test_any_matcher_counts_including_the_published_star -->
 - The same command in my user settings or a plugin gets no worm warning. <!-- test_worm_hooks.py::test_no_worm_warning_without_the_exact_project_startup_command -->
 - In a hosted session, the warning says the file runs in the cloud workspace. <!-- test_worm_hooks.py::test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice -->
+- I scan either worm command, locally or hosted, and the Markdown says a `.vscode/tasks.json` task can start the loader when the folder opens in VS Code. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan a worm command locally and the Markdown says `disableAllHooks` leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan a worm command in a hosted session and the Markdown says removing the hook leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan either worm command, locally or hosted, and the Markdown Check command includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan both worm commands in one project and the Markdown gives the VS Code warning once, for both worms. <!-- test_worm_hooks.py::test_two_worm_hooks_get_one_vscode_warning_for_both -->
+- I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
+- I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - With `disableAllHooks` set to `true`, the warning doesn't say Claude Code runs the hook. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
@@ -1167,6 +1227,19 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - I select a file with `--config` and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
 - I put a hook in my user settings and don't see "the branch that's checked out". <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 - I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+
+### Codex project hooks after a branch checkout
+Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex_branch_hooks.py)
+
+- I select my project's `.codex/config.toml` with `--config` and `--workspace` and see its command hook comes from the checked-out branch, citing I69. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see that Codex's approval covers the hook's entry, including its command, not its script. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and the Markdown Check says to read a branch's `.codex/` and hook-script changes. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see no command text in Markdown, JSON or SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I select that file without `--workspace` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_hook_selected_without_workspace_gets_no_branch_text -->
+- I select another project's `.codex/config.toml` with `--workspace` naming my project and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_another_projects_codex_config_beside_my_workspace_gets_no_branch_text -->
+- I put a command hook in my user `config.toml` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_user_config_hook_gets_no_branch_text -->
+- I scan a project file whose hooks run no command, such as an MCP tool hook, and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_file_whose_hooks_run_no_command_gets_no_branch_text -->
 
 ### Claude Code prompt hooks that can reject my prompt
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
@@ -1561,6 +1634,7 @@ Tests: [test_sarif.py](../tests/export_private_sarif/test_sarif.py)
 - A complete inspection with no findings exports SARIF with no results or warnings. <!-- test_sarif.py::test_complete_and_gaps_only_reports_distinguish_an_empty_result_from_incomplete_inspection -->
 - Saved-rule findings keep their rule ID, explanation and logical entry ID. <!-- test_sarif.py::test_each_risk_keeps_its_rule_explanation_and_logical_entry_and_each_gap_is_a_warning -->
 - In a Codex and Claude Code export, each agent's run holds only its own findings. <!-- test_sarif.py::test_two_agents_keep_their_own_results_and_notifications -->
+- I export Codex and Claude Code scans to SARIF, and each result lists its JSON finding's incident IDs. <!-- test_sarif.py::test_each_result_lists_the_incident_ids_its_json_finding_cites -->
 - Private paths, commands, addresses and header values stay out of the export. <!-- test_sarif.py::test_private_inputs_stay_withheld_throughout_the_document -->
 - Combining `--save` with `--format sarif` is rejected before any HTML page is written. <!-- test_sarif.py::test_save_rejects_sarif_before_writing_any_report -->
 

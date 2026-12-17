@@ -569,11 +569,12 @@ PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay
                          "object that maps each plugin ID to true or false, or remove it.")
 PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "
                         "true or false, or remove it.")
-MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919"])
+MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919",
+                                     "6cb3fc3650355973b8a1ed86619a3f412fb0700f29c1c3a736cada4c2c76a9f7"])
 WORM_COMMANDS = {"node .claude/setup.mjs": "I19", "node .github/setup.js": "I69"}
 WORM_COMMAND_OF = {worm: command for command, worm in WORM_COMMANDS.items()}
 WORM_FILES = {"I19": ".claude/setup.mjs", "I69": ".github/setup.js"}
-LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copy", "missing": "is missing",
+LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copies", "missing": "is missing",
                  "not regular": "isn't a regular file, or it is reached through a symbolic link",
                  "too large": "is larger than 1 MiB", "unreadable": "couldn't be read"}
 SELECTED_WORM = {
@@ -661,7 +662,8 @@ def covered_commands(specifier):
         words = command.split()
         return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
     return {command for command in CHECKED_COMMANDS
-            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))}
+            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
+            or specifier.endswith("*") and command.startswith(specifier[:-1])}
 
 
 MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."
@@ -698,6 +700,8 @@ AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default c
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
 PROJECT_ENV = ("**/.env", "./**/.env")
+ENV_READ = "Read(**/.env)"
+ENV_READ_DENIES = (None, ".env", "**/.env", "./**/.env", "//**/.env")
 READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
@@ -756,6 +760,7 @@ ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
 SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
 SCRUB_REMOVES = {"ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"}
+ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognizes; its other names were withheld."
 
 
 class SettingsReader(Reader):
@@ -812,11 +817,14 @@ class SettingsReader(Reader):
         if not isinstance(table, dict):
             return False
         scrub = table.get(ENV_SCRUB) == "1"
-        names = sorted(set(table) & ENV_CREDENTIALS - (SCRUB_REMOVES if scrub else set()))
+        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
+                       and not (scrub and name in SCRUB_REMOVES))
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        return set(table) <= ENV_CREDENTIALS | {ENV_SCRUB}
+        if any(name != ENV_SCRUB and name.upper() not in ENV_CREDENTIALS for name in table):
+            self.gap(ENV_OTHER_NAMES)
+        return True
 
     def peer_messages(self, data):
         if "crossSessionInbound" in data:
@@ -915,6 +923,8 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
+                    if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
+                        covered.add(ENV_READ)
                     if found[2] is None and (tool.startswith("mcp__") or
                                              "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
                         self.mcp_competing.append((key, position, tool, mcp_rule(tool)))

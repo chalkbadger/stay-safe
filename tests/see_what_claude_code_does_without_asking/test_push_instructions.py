@@ -48,7 +48,7 @@ OTHER_TEXT = (
     "Don't be afraid to push changes often.",
     "Don't wait to push your work.",
 )
-NOTE = "only for an instruction not to push. It didn't check what else"
+NOTE = "only for an instruction not to push or not to read `.env` files. It didn't check what else"
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"
 
@@ -165,9 +165,24 @@ class PushInstructions(ConfigCase):
         risk, = self.found(self.scan({"permissions": {"allow": ["Bash(git push *)"]}})[0])
         self.assertIn(ASK, risk["advice"])
 
+    def test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice(self):
+        self.write("AGENTS.md", FORCE)
+        for key in ("ask", "deny"):
+            with self.subTest(key=key, rule="Bash(git push*)"):
+                report = self.scan({"permissions": {"defaultMode": "auto", key: ["Bash(git push*)"]}})[0]
+                self.assertEqual(self.found(report), [])
+                warning, = [risk for risk in report["risks"] if risk["rule"] == "auto_mode_pushes"]
+                self.assertNotIn(ASK, warning["advice"])
+            with self.subTest(key=key, rule="Bash(git pushx*)"):
+                report = self.scan({"permissions": {"defaultMode": "auto", key: ["Bash(git pushx*)"]}})[0]
+                risk, = self.found(report)
+                self.assertIn(ASK, risk["advice"])
+                warning, = [risk for risk in report["risks"] if risk["rule"] == "auto_mode_pushes"]
+                self.assertIn(ASK, warning["advice"])
+
     def test_an_unrecognized_ask_rule_gets_the_qualified_wording(self):
         self.write("AGENTS.md", FORCE)
-        report, files = self.scan(DEFAULT, {"permissions": {"ask": ["Bash(git push*)"]}})
+        report, files = self.scan(DEFAULT, {"permissions": {"ask": ["Bash(git * push *)"]}})
         risk, = self.found(report)
         self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
         text = render(report, "markdown", files)

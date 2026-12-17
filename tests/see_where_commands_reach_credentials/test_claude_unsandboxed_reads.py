@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 
 from tests.support import ROOT, ConfigCase, run_home, section, without_rule_links
 
@@ -20,6 +22,10 @@ RETRIED_WRITES = ("A command retried outside the sandbox can also delete or chan
                   "including your home directory.")
 INCIDENTS = ["I34", "I35", "I55", "I57", "I59"]
 DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/"
+WINDOWS = (f"Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows ({DOCS}sandboxing.md#L13), "
+           "where `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting "
+           f"({DOCS}sandboxing.md#L748). To get the sandbox, run Claude Code in WSL2.")
+AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
 
 
 class UnsandboxedReads(ConfigCase):
@@ -30,13 +36,17 @@ class UnsandboxedReads(ConfigCase):
         for folder in (self.home, self.project):
             (folder / ".claude").mkdir(parents=True)
 
-    def scan(self, user, project=None, *args):
+    def scan(self, user, project=None, *args, platform=None):
         for folder, value in ((self.home, user), (self.project, project)):
             path = folder / ".claude" / "settings.json"
             if value is None:
                 path.unlink(missing_ok=True)
             else:
                 path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+        if platform:
+            return subprocess.run([sys.executable, "-B", "-c", AS_PLATFORM, platform, "--agent", "claude", *args],
+                                  cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
+                                  text=True, capture_output=True, timeout=10)
         return run_home(self.home, "--agent", "claude", *args, cwd=self.project)
 
     def risks(self, user, project=None, *args):
@@ -45,12 +55,17 @@ class UnsandboxedReads(ConfigCase):
         return [(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]
                 if risk["rule"] != "sandbox_fallback"]
 
-    def selected(self, *settings, output="markdown"):
+    def selected(self, *settings, output="markdown", platform=None):
         args = []
         for number, content in enumerate(settings, 1):
             path = self.config(json.dumps(content), f"selected-{number}.json")
             args.extend(("--config", str(path)))
-        return self.scan(None, None, *args, "--format", output)
+        return self.scan(None, None, *args, "--format", output, platform=platform)
+
+    def outputs(self, case, platform):
+        run = (lambda output: self.scan(AUTO, None, "--format", output, platform=platform) if case == "auto"
+               else self.selected({}, output=output, platform=platform))
+        return {output: run(output) for output in ("markdown", "json", "sarif")}
 
     def finding(self, run):
         text = without_rule_links(run.stdout)
@@ -378,3 +393,35 @@ class UnsandboxedReads(ConfigCase):
         for page in ("permission-modes.md#L44", "permission-modes.md#L456", "sandboxing.md#L31"):
             label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
             self.assertIn(label, row)
+
+    def test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format(self):
+        for case in ("auto", "selected"):
+            with self.subTest(case=case):
+                runs = self.outputs(case, "win32")
+                for run in runs.values():
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                block = self.finding(runs["markdown"])
+                self.assertEqual(block.count(WINDOWS), 1, block)
+                self.assertNotIn(WINDOWS, block.split("*What to do:*", 1)[1])
+                self.assertTrue(block.split("*What to do:* ", 1)[1].startswith("In WSL2, set `sandbox.enabled` to `true`"))
+                risk, = [risk for risk in json.loads(runs["json"].stdout)["risks"] if risk["rule"] == RULE]
+                self.assertTrue(risk["explanation"].endswith(f"{SHELL_PATHS} {WINDOWS}"), risk["explanation"])
+                self.assertTrue(risk["advice"].startswith("In WSL2, set `sandbox.enabled` to `true`"), risk["advice"])
+                result, = [result for result in json.loads(runs["sarif"].stdout)["runs"][0]["results"]
+                           if result["ruleId"] == RULE]
+                self.assertTrue(result["message"]["text"].endswith(f"{SHELL_PATHS} {WINDOWS}"), result)
+                for output, run in runs.items():
+                    self.assertEqual(run.stdout.count("WSL2"), 2 if output == "sarif" else 3, output)
+        rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
+        self.assertNotIn("issue 729", rules)
+
+    def test_on_macos_and_linux_the_report_leaves_out_the_windows_note(self):
+        for case in ("auto", "selected"):
+            mac, linux = self.outputs(case, "darwin"), self.outputs(case, "linux")
+            for output in ("markdown", "json", "sarif"):
+                with self.subTest(case=case, output=output):
+                    self.assertEqual(mac[output].returncode, 2, mac[output].stderr)
+                    self.assertEqual(mac[output].stdout, linux[output].stdout)
+                    self.assertIn(SHELL_PATHS, mac[output].stdout)
+                    self.assertNotIn("WSL2", mac[output].stdout)
+                    self.assertNotIn("native Windows", mac[output].stdout)

@@ -1,7 +1,13 @@
+import html
 import json
+import re
 
 from tests.see_what_my_hooks_can_do.test_claude_hook_pairs import FIELDS, PINNED
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, copy_checkout, plugin_home, run_checkout, run_home
+
+BASE = {"permissions": {"defaultMode": "default"}}
+RELATED = ("In a related case, an unattended `/goal` run, not a hook in a settings file, sent Claude back to work "
+           "574 times in one session, which the user reported as 85% of that day's usage.")
 
 
 class ClaudeHookEffectTests(ConfigCase):
@@ -222,3 +228,72 @@ class ClaudeHookEffectTests(ConfigCase):
         markdown = run_home(agent_home(root, claude=json.dumps(settings)), cwd=root).stdout
         self.assertIn("turned off by disableAllHooks", markdown)
         self.assertNotIn("can tell a teammate to keep working", markdown)
+
+    def scan(self, home, *args):
+        run = run_home(home, "--agent", "claude", "--format", "json", *args, cwd=home)
+        markdown = run_home(home, "--agent", "claude", *args, cwd=home)
+        self.assertEqual(markdown.returncode, run.returncode, markdown.stderr)
+        return json.loads(run.stdout), how_lines(markdown.stdout)
+
+    def test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case(self):
+        cited = {"command": ["I13", "I14", "I19", "I33", "I52"], "http": ["I15", "I21", "I52"]}
+        cases = [(event, kind, where) for event in ("Stop", "SubagentStop", "TeammateIdle")
+                 for kind in cited for where in ("settings", "plugin")]
+        for event, kind, where in cases:
+            with self.subTest(event=event, kind=kind, where=where):
+                hooks = {event: [{"hooks": [self.hook(kind)]}]}
+                folder = self.root / f"related-{event}-{kind}-{where}"
+                folder.mkdir()
+                home = (agent_home(folder, claude=json.dumps({**BASE, "hooks": hooks})) if where == "settings"
+                        else plugin_home(folder, BASE, hooks))
+                report, hows = self.scan(home)
+                self.assertEqual([risk["incidents"] for risk in report["risks"]], [cited[kind]])
+                self.assertEqual(len(hows), 1)
+                self.assertIn(RELATED, hows[0])
+                self.assertIn("[I52](", hows[0])
+                self.assertTrue(hows[0].endswith("(reported, not verified)."), hows[0])
+
+    def test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop(self):
+        cases = {"SessionStart": {"SessionStart": [{"hooks": [self.hook("command")]}]},
+                 "TaskCompleted": {"TaskCompleted": [{"hooks": [self.hook("command")]}]},
+                 "TaskCreated": {"TaskCreated": [{"hooks": [self.hook("command")]}]},
+                 "async Stop": {"Stop": [{"hooks": [{**self.hook("command"), "async": True}]}]}}
+        for name, hooks in cases.items():
+            with self.subTest(case=name):
+                folder = self.root / f"unrelated-{name.replace(' ', '-')}"
+                folder.mkdir()
+                report, hows = self.scan(agent_home(folder, claude=json.dumps({**BASE, "hooks": hooks})))
+                self.assertEqual([risk["incidents"] for risk in report["risks"]], [["I13", "I14", "I19", "I33"]])
+                self.assertEqual(len(hows), 1)
+                self.assertNotIn("/goal", hows[0])
+                self.assertNotIn("I52", hows[0])
+
+    def test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop(self):
+        folder = self.root / "related-disabled"
+        folder.mkdir()
+        settings = {**BASE, "disableAllHooks": True, "hooks": {"Stop": [{"hooks": [self.hook("command")]}]}}
+        home = agent_home(folder, claude=json.dumps(settings))
+        report, hows = self.scan(home)
+        self.assertEqual(report["risks"], [])
+        self.assertEqual(hows, [])
+        markdown = run_home(home, "--agent", "claude", cwd=home).stdout
+        self.assertNotIn("I52", markdown)
+        self.assertNotIn("/goal", markdown)
+
+    def test_the_saved_page_cites_the_goal_loop_for_a_stop_hook(self):
+        settings = self.root / "settings.json"
+        settings.write_text(json.dumps({**BASE, "hooks": {"Stop": [{"hooks": [{"type": "command",
+                                                                                 "command": "echo hi"}]}]}}),
+                            encoding="utf-8")
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--config", str(settings), "--save", cwd=self.root)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        page = (checkout / "stay-safe-report.html").read_text(encoding="utf-8")
+        text = " ".join(html.unescape(re.sub("<[^>]+>", "", page.replace("<code>", "`")
+                                             .replace("</code>", "`"))).split())
+        self.assertIn(RELATED, text)
+        self.assertIn(f"{RELATED} I13, I14, I19, I33, I52 (reported, not verified).", text)
+
+
+def how_lines(markdown):
+    return [line for line in markdown.splitlines() if line.startswith("*How it has gone wrong:*")]
