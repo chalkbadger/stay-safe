@@ -171,3 +171,21 @@ class LocalMcpServerTests(LocalMcpCase):
                 self.assertIn("**Not checked: local-scope MCP servers for this project in `~/.claude.json`.**",
                               markdown)
                 self.assertNotIn("seed-server", run.stdout + markdown)
+
+    def test_unreadable_git_metadata_gives_one_gap_naming_it_and_no_local_servers(self):
+        home, folder = self.local_case("no-head", {None: {"mcpServers": {"evil": {"command": "bash"}}}},
+                                       repository=True)
+        head = folder / ".git" / "HEAD"
+        saved = head.read_text(encoding="utf-8")
+        head.unlink()
+        run, report = self.report(home, folder)
+        self.assertEqual(self.servers(report), {})
+        gap, = self.local_gaps(report)
+        self.assertIn("~/.claude.json", gap)
+        self.assertIn("git metadata", gap)
+        markdown = self.scan(home, folder).stdout
+        self.assertIn("**Not checked: local-scope MCP servers for this project in `~/.claude.json`.**", markdown)
+        head.write_text(saved, encoding="utf-8")
+        run, report = self.report(home, folder)
+        self.assertEqual(self.servers(report), {"mcpServers.evil": ["program: bash", SCOPE]})
+        self.assertEqual(self.local_gaps(report), [])
