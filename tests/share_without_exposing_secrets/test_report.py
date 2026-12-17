@@ -163,7 +163,7 @@ class ShareableTests(ReportRuns, ConfigCase):
         run = self.run_cli("--format", "json", env={"CODEX_HOME": str(path.parent)})
         self.assertEqual(run.returncode, 0)
         self.assertEqual([e["name"] for e in json.loads(run.stdout)["catalog"] if e["source"] == "config-1"],
-                         ["approval_policy", "features.apps", "sandbox_mode", "shell_environment_policy"])
+                         ["approval_policy", "approvals_reviewer", "features.apps", "sandbox_mode", "shell_environment_policy"])
         self.assertNotIn(str(path.parent), run.stdout)
 
     def test_symlink_nonregular_large_and_invalid_utf8_inputs_are_gaps(self):

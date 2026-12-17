@@ -12,7 +12,7 @@ ACCOUNT = {
     "projects": {"/seed-project-path": {"allowedTools": ["seed-tool"], "lastSessionId": "seed-session",
                                         "mcpServers": {"seed-other-server": {
                                             "command": "npx", "env": {"API_TOKEN": "seed-other-token"}}}}},
-    "mcpServers": {"github": {"command": "npx", "args": ["-y", "seed-package"],
+    "mcpServers": {"github": {"command": "npx", "args": ["-y", "./seed-package"],
                               "env": {"GITHUB_TOKEN": "seed-mcp-token"}}},
 }
 VALUES = ("seed-account-uuid", "seed-person@seed-mail.example", "seed-org-uuid", "Seed Org Name",

@@ -5,7 +5,7 @@ from tests.support import ConfigCase, agent_home, closing_line, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
 STRIPE = {"type": "http", "url": "https://seed-stripe.example/mcp", "headers": {"Authorization": "Bearer seed-header"}}
-GITHUB = {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github", "--seed-flag"],
+GITHUB = {"command": "npx", "args": ["-y", "./@modelcontextprotocol/server-github", "--seed-flag"],
           "env": {"GITHUB_TOKEN": "seed-github-token"}}
 VAULT = {"type": "http", "url": "https://seed-vault.example/mcp", "headersHelper": "~/bin/seed-get-token.sh"}
 PRIVATE = ("seed-stripe.example", "seed-header", "server-github", "--seed-flag", "seed-github-token",

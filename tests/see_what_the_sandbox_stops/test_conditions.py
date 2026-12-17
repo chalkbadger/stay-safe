@@ -2,12 +2,12 @@ import json
 from unittest.mock import patch
 
 from stay_safe.report import inspect, render
-from tests.support import CHATGPT_APPS, ConfigCase
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET, ConfigCase
 
 
 BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 DEFAULTS = ['inherit: all (default)', 'ignore_default_excludes: true (default)']
-BASE_CATALOG = {'approval_policy': ['on-request'], 'sandbox_mode': ['read-only'], 'shell_environment_policy': DEFAULTS,
+BASE_CATALOG = {'approval_policy': ['on-request'], 'approvals_reviewer': REVIEWER_UNSET, 'sandbox_mode': ['read-only'], 'shell_environment_policy': DEFAULTS,
                 'features.apps': CHATGPT_APPS}
 HOOK_POLICY = 'config-1: Hook execution policy is outside reader coverage.'
 TEMPLATE_OFF = '[apps._default]\nenabled=false\ndefault_tools_approval_mode="approve"\ndestructive_enabled=true\n'

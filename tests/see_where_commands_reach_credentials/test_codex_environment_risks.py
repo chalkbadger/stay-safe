@@ -102,7 +102,7 @@ class EnvironmentInheritanceTests(ConfigCase):
             with self.subTest(policy=policy):
                 report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"\n' + policy)])
                 self.assertEqual([r['rule'] for r in report['risks']], ['commands_without_prompts'])
-                self.assertEqual([e['name'] for e in report['catalog']], ['approval_policy', 'features.apps', 'sandbox_mode'])
+                self.assertEqual([e['name'] for e in report['catalog']], ['approval_policy', 'approvals_reviewer', 'features.apps', 'sandbox_mode'])
                 self.assertEqual(report['inspection_gaps'], [gap])
                 self.assertNotIn('PRIVATE_NAME', render(report))
                 self.assertNotIn('private-value', render(report, 'json'))

@@ -1,5 +1,5 @@
 from tests.support import ReportRuns
-from tests.support import ConfigCase
+from tests.support import AUTO_REVIEW_DOCS, ConfigCase
 
 
 class SnapshotTests(ReportRuns, ConfigCase):
@@ -12,9 +12,15 @@ class SnapshotTests(ReportRuns, ConfigCase):
                               "Whether connections work, or what Codex actually allows when it runs: stay-safe only "
                               "reads files; it doesn't start Codex or contact any service. Watch what Codex asks "
                               "before it acts."]}
-        approvals = {"json": (["config-1:approval_policy"], ["config-2:approval_policy"]),
-                     "markdown": (["Approval: `never` (doesn't ask before commands)"],
-                                  ["Approval: `on-request` (Codex can ask before commands)"])}
+        approvals = {"json": (["config-1:approval_policy", "config-1:approvals_reviewer"],
+                              ["config-2:approval_policy", "config-2:approvals_reviewer"]),
+                     "markdown": (["Approval: `never` (doesn't ask before commands)",
+                                   'Approval reviewer: not set, with `approval_policy = "never"`, Codex sends no '
+                                   "approval requests"],
+                                  ["Approval: `on-request` (Codex can ask before commands)",
+                                   "Approval reviewer: not set (the Codex desktop app picks an AI reviewer by default "
+                                   "for accounts with no approval setting or policy; `approvals_reviewer = \"user\"` "
+                                   f"keeps the decision with you, see [Auto-review]({AUTO_REVIEW_DOCS}))"])}
         user = self.config('approval_policy="never"\nsandbox_mode="read-only"\n', "user.toml")
         project = self.config('approval_policy="on-request"\nsandbox_mode="workspace-write"\n', "project.toml")
         for format_name in ("markdown", "json"):
