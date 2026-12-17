@@ -37,7 +37,7 @@ Each claim says what you see, and links the tests that show it.
 
 What stay-safe doesn't do:
 
-- It reads the files related to your agent's settings. It never runs anything.
+- It reads the files related to your agent's settings. It [never runs anything](contracts/claims.md#programs-a-run-starts).
 - It doesn't watch your agent while it works, so it can't see what the agent actually does.
 - It can't see or limit what you spend.
 
