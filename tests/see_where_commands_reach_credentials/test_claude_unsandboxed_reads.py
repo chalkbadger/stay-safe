@@ -73,6 +73,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(len(found), 1, text)
         return found[0]
 
+    # Why: #621
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)
         self.assertEqual(run.returncode, 2, run.stderr)
@@ -95,6 +96,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual([result["message"]["text"] for result in results if result["ruleId"] == RULE],
                          [f"{headline} {SHELL_PATHS}"])
 
+    # Why: #621
     def test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding(self):
         on = {**AUTO, "sandbox": {"enabled": True}}
         block = self.finding(self.scan(on))
@@ -108,6 +110,7 @@ class UnsandboxedReads(ConfigCase):
         setup = section(self.scan({**AUTO, "sandbox": FULL}).stdout, "Claude Code setup")
         self.assertIn("- Retry commands outside the sandbox: off", setup)
 
+    # Why: #621
     def test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions(self):
         run = self.scan({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}})
         block = self.finding(run)
@@ -121,6 +124,7 @@ class UnsandboxedReads(ConfigCase):
                                     {"sandbox": {"allowUnsandboxedCommands": False}}),
                          [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode")])
 
+    # Why: #621
     def test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding(self):
         for user in ({"permissions": {"disableAutoMode": "disable"}}, {"disableAutoMode": "disable"},
                      {"disableAutoMode": "disable", "permissions": {"defaultMode": "auto"}}):
@@ -136,6 +140,7 @@ class UnsandboxedReads(ConfigCase):
         bypass = {"disableAutoMode": "disable", "permissions": {"defaultMode": "bypassPermissions"}}
         self.assertIn((RULE, "settings-1:permissions.defaultMode"), self.risks(bypass))
 
+    # Why: #621
     def test_bypass_mode_gets_the_finding_beside_the_bypass_finding(self):
         user = {"permissions": {"defaultMode": "bypassPermissions"}}
         self.assertEqual(self.risks(user), [("commands_without_prompts", "settings-1:permissions.defaultMode"),
@@ -143,6 +148,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(self.risks({**user, "sandbox": FULL}),
                          [("commands_without_prompts", "settings-1:permissions.defaultMode")])
 
+    # Why: #621
     def test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding(self):
         for user, project in (({"permissions": {"defaultMode": "default"}}, {"permissions": {"defaultMode": "plan"}}),
                               ({"permissions": {"defaultMode": "default"}},
@@ -153,6 +159,7 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(user=user, project=project):
                 self.assertNotIn(RULE, [rule for rule, _ in self.risks(user, project)])
 
+    # Why: #621
     def test_no_mode_set_gives_the_finding_conditioned_on_the_built_in_auto_default(self):
         run = self.scan({}, None)
         block = self.finding(run)
@@ -162,6 +169,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(self.risks({"sandbox": FULL}),
                          [(PUSHES, "settings-1:sandbox.enabled"), (HOSTS, "settings-1:sandbox.enabled")])
 
+    # Why: #621
     def test_a_project_auto_or_a_missing_user_file_gives_the_built_in_mode_finding(self):
         for user, project, note in (
                 ({}, {"permissions": {"defaultMode": "auto"}}, "Claude Code ignores `auto` in `.claude/settings.json`"),
@@ -181,6 +189,7 @@ class UnsandboxedReads(ConfigCase):
                     self.assertNotIn("`.claude/settings.json` and uses", block)
                 self.assertEqual(self.risks(user, project), BUILT_IN_RISKS)
 
+    # Why: #621
     def test_another_project_mode_without_a_user_mode_names_vs_code_sessions(self):
         for user in ({}, None):
             for mode in ("plan", "default", "acceptEdits", "dontAsk"):
@@ -195,6 +204,7 @@ class UnsandboxedReads(ConfigCase):
                     self.assertIn("2.1.283", check)
                     self.assertEqual(self.risks(user, project), BUILT_IN_RISKS)
 
+    # Why: #621
     def test_an_uncertain_sandbox_gives_no_finding(self):
         for user, project, expected in (
                 (AUTO, {"sandbox": {"enabled": None}}, [(PUSHES, "settings-1:permissions.defaultMode")]),
@@ -209,6 +219,7 @@ class UnsandboxedReads(ConfigCase):
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
         self.assertEqual(self.risks(AUTO), [])
 
+    # Why: #621
     def test_selected_explicit_modes_keep_their_findings(self):
         bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
         run = self.selected(AUTO, bypass, output="json")
@@ -217,6 +228,7 @@ class UnsandboxedReads(ConfigCase):
                                ("commands_without_prompts", "settings-2:permissions.defaultMode"),
                                (RULE, "settings-2:permissions.defaultMode")])
 
+    # Why: #621
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
             ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}", 3),
@@ -245,6 +257,7 @@ class UnsandboxedReads(ConfigCase):
                               "`permissions.defaultMode`. This scan cannot establish your session’s starting mode "
                               "from the selected file.", gap)
 
+    # Why: #621
     def test_selected_files_keep_their_safeguards(self):
         cases = (
             ({"sandbox": FULL}, "permissions.defaultMode is absent"),
@@ -270,6 +283,7 @@ class UnsandboxedReads(ConfigCase):
                 else:
                     self.assertFalse(report["inspection_gaps"], report)
 
+    # Why: #621
     def test_each_selected_file_supplies_its_own_credential_read_evidence(self):
         settings = {"permissions": {"deny": ["Read(**/private-test.env)"]}}
         protected = {"sandbox": FULL, "disableAutoMode": "disable"}
@@ -312,6 +326,7 @@ class UnsandboxedReads(ConfigCase):
                         gaps = [note["message"]["text"] for note in notices]
                     self.assertEqual([gap.split(": ", 1)[0] for gap in gaps if unknown_mode in gap], [source])
 
+    # Why: #621
     def test_no_output_format_shows_configured_rule_text(self):
         for name in ("markdown", "json", "sarif"):
             with self.subTest(format=name):
@@ -320,6 +335,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertNotIn("**/.env", run.stdout)
                 self.assertNotIn("~/.ssh/**", run.stdout)
 
+    # Why: #621
     def test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode(self):
         item = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
                 "Agent SDK start in `default`.")
@@ -343,6 +359,7 @@ class UnsandboxedReads(ConfigCase):
                       "`permissions.defaultMode`.", full.stdout)
         self.assertNotIn("**Not checked: how you start Claude Code.**", full.stdout)
 
+    # Why: #621
     def test_restating_the_starting_mode_keeps_counts_and_exit_status(self):
         for user in ({}, None):
             with self.subTest(user=user):
@@ -353,6 +370,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertEqual(len(data["inspection_gaps"]), 1)
                 self.assertEqual([risk["rule"] for risk in data["risks"]], [RULE, PROCESSES, PUSHES])
 
+    # Why: #621
     def test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can(self):
         bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
         for user, project, sentence in ((AUTO, None, WRITES), ({}, None, WRITES), (bypass, None, WRITES),
@@ -379,6 +397,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn(sentence, risk["explanation"])
                 self.assertEqual(risk["incidents"], INCIDENTS)
 
+    # Why: #621
     def test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes(self):
         rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("writes", rules)

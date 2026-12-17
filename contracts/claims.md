@@ -95,7 +95,9 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 
 - With both agents' settings, `--agent claude` gives only the Claude Code report. <!-- test_agents.py::test_agent_claude_reports_only_claude_code -->
 - With `CLAUDE_CONFIG_DIR` set, `--agent claude` reads the permission mode from that folder's `settings.json`. <!-- test_agents.py::test_claude_config_dir_selects_the_claude_folder -->
-- `--agent claude` without a Claude Code folder says no Claude Code files were inspected. <!-- test_agents.py::test_agent_claude_without_its_folder_says_nothing_was_inspected -->
+- `--agent claude` without a Claude Code folder says the folder was not found and no files in it were inspected. <!-- test_agents.py::test_agent_claude_without_its_folder_says_the_folder_was_not_found -->
+- Without a Claude Code folder, `--agent claude` still lists servers from `~/.claude.json` or `.mcp.json`. <!-- test_agents.py::test_without_a_claude_folder_the_gap_names_only_the_folder_and_servers_are_listed -->
+- Without a Claude Code folder, `--agent claude` gives a Markdown report that says `~/.claude` was not checked. <!-- test_agents.py::test_without_a_claude_folder_the_gap_names_only_the_folder_and_servers_are_listed -->
 - Selecting both agents with `--config` asks me to choose `codex` or `claude`. <!-- test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex -->
 - `--rules` with `--agent claude` tells me `--rules` reads Codex files only. <!-- test_agents.py::test_selected_files_need_exactly_one_agent_and_rules_need_codex -->
 - stay-safe never opens `.claude.json` or `.credentials.json` passed to `--config` or `--rules`. <!-- test_agents.py::test_selected_account_file_never_reaches_the_opener -->
@@ -1584,7 +1586,7 @@ Tests: [test_user_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/
 - I add a stdio and an HTTP server at user scope, and both are listed as user scope with arguments and addresses withheld. <!-- test_user_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_as_user_scope_with_arguments_and_addresses_withheld -->
 - I add a stdio server at user scope, and I get a finding that it starts a program in every project. <!-- test_user_mcp_servers.py::test_a_stdio_user_scope_server_is_a_finding_that_it_starts_a_program_in_every_project -->
 - I set a server's type to `streamable-http` in `~/.claude.json` or `.mcp.json`, and it is listed the same as `http`. <!-- test_user_mcp_servers.py::test_a_streamable_http_server_is_listed_the_same_as_an_http_server -->
-- I point a user-scope server at `localhost`, `127.0.0.1` or a private IP, and it is marked as a loopback or private address; a public host is not. <!-- test_user_mcp_servers.py::test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not -->
+- I point a user-scope server at `localhost`, `localhost.`, `127.0.0.1`, `127.1`, `0x7f000001` or a private IP, and it is marked as a loopback or private address; a public host is not. <!-- test_user_mcp_servers.py::test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not -->
 - I set `CLAUDE_CONFIG_DIR`, and the report reads `.claude.json` there and names it `$CLAUDE_CONFIG_DIR/.claude.json`. <!-- test_user_mcp_servers.py::test_claude_config_dir_reads_the_file_there_and_names_it -->
 - I break `~/.claude.json`, make it larger than 16 MiB or make it something other than an object, and I get one gap and no servers. <!-- test_user_mcp_servers.py::test_an_unusable_file_gives_one_gap_and_no_servers -->
 - I make `~/.claude.json` a symbolic link, and I get one gap and no servers. <!-- test_user_mcp_servers.py::test_a_symlinked_file_is_not_followed -->

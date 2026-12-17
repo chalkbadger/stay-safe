@@ -61,12 +61,14 @@ class CachedCopyTests(ConfigCase):
         gaps = json.loads(output.getvalue())["inspection_gaps"]
         return [gap for gap in gaps if gap.startswith("Claude Code plugins: ")], chosen
 
+    # Why: #544
     def test_a_folder_inside_the_cache_is_accepted(self):
         home, folder = self.case("cached")
         gaps, chosen = self.scan(home, folder)
         self.assertEqual(gaps, [])
         self.assertEqual(chosen, [home / ".claude" / "plugins" / "cache" / "seed-market" / "convex" / "1.0.0"])
 
+    # Why: #544
     def test_a_folder_outside_the_cache_gives_one_gap_and_is_not_used(self):
         def linked(plugins, root):
             (root / "elsewhere").mkdir()
@@ -93,6 +95,7 @@ class CachedCopyTests(ConfigCase):
                 home, folder = self.case(name, make)
                 self.assertEqual(self.scan(home, folder), ([OUTSIDE], [None]))
 
+    # Why: #544
     def test_a_symlinked_cache_folder_is_not_used(self):
         for name, below in (("cache", ("plugins", "cache")), ("plugins", ("plugins",))):
             with self.subTest(linked=name):
@@ -102,6 +105,7 @@ class CachedCopyTests(ConfigCase):
                 linked.symlink_to(self.root / f"moved-{name}")
                 self.assertEqual(self.scan(home, folder), ([OUTSIDE], [None]))
 
+    # Why: #544
     def test_a_marketplace_added_from_a_folder_or_file_gives_one_gap(self):
         other = {"permissions": {"defaultMode": "default"}}
         for kind, gap in (("directory", [LOCAL]), ("file", [LOCAL]), ("github", [])):
@@ -114,6 +118,7 @@ class CachedCopyTests(ConfigCase):
                     self.assertEqual(gaps, gap)
                     self.assertEqual(chosen[0] is None, bool(gap))
 
+    # Why: #544
     def test_an_unrecognised_marketplace_source_gives_one_gap(self):
         for number, declared in enumerate(([], "x", None, {"seed-market": None},
                                            {"seed-market": {"source": "directory"}},
@@ -129,12 +134,14 @@ class CachedCopyTests(ConfigCase):
                 home, folder = self.case(f"known-{kind}", user={"extraKnownMarketplaces": declared})
                 self.assertEqual(self.scan(home, folder)[0], [])
 
+    # Why: #544
     def test_an_id_that_is_not_a_marketplace_install_gives_one_gap(self):
         for suffix in ("synced", "inline", "skills-dir"):
             with self.subTest(suffix=suffix):
                 home, folder = self.case(suffix, plugin=f"thing@{suffix}")
                 self.assertEqual(self.scan(home, folder), ([NOT_MARKET.format(suffix)], [None]))
 
+    # Why: #544
     def test_no_format_shows_a_path_from_the_plugins_folder(self):
         home, folder = self.case("private", lambda plugins, root: str(plugins / "cache" / "seed-secret-path"))
         checkout = copy_checkout(self.root / "checkout")

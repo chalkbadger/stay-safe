@@ -10,6 +10,7 @@ from tests.support import ROOT
 
 
 class SandboxOverviewTests(OverviewCase):
+    # Why: #353
     def test_command_overview_explains_what_each_configured_sandbox_allows(self):
         def summary(markdown):
             paragraphs = overview(markdown)

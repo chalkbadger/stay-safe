@@ -46,6 +46,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertNotIn(str(self.root), out.getvalue())
         return json.loads(out.getvalue()) if fmt == "json" else out.getvalue()
 
+    # Why: #35
     def test_direct_grant_warns_once_and_keeps_the_unchecked_effects_visible(self):
         path = self.settings([str(self.target), str(self.target)])
         report = self.run_report(path)
@@ -63,6 +64,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertIn("remove the selected project's `.codex` directory from `writable_roots`", edit_prompt)
         self.assertIn("other effects of extra writable folders", section(markdown, "Not checked"))
 
+    # Why: #35
     def test_removing_direct_grant_leaves_parent_sibling_lookalike_and_narrower_roots_without_a_warning(self):
         roots = [self.workspace, self.workspace.parent / "sibling", self.workspace / ".codex-backup",
                  self.target / "narrower"]
@@ -72,6 +74,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual(report["risks"], [])
         self.assertIn("writable_roots", " ".join(report["inspection_gaps"]))
 
+    # Why: #35
     def test_equivalent_home_and_parent_spellings_identify_only_direct_grants(self):
         elsewhere = self.workspace / "route"
         elsewhere.symlink_to(self.root.resolve(), target_is_directory=True)
@@ -93,6 +96,7 @@ class WorkspaceSettingsTests(ConfigCase):
                 self.assertEqual([r["entry"] for r in report["risks"]],
                                  ["config-1:sandbox_workspace_write.writable_roots"] if expected else [])
 
+    # Why: #35
     def test_home_relative_root_with_unknown_home_keeps_independent_direct_grants(self):
         tilde = "~/private-project-name/.codex"
         direct = str(self.target)
@@ -123,6 +127,7 @@ class WorkspaceSettingsTests(ConfigCase):
                         self.assertIn("absolute", gap)
                         self.assertNotIn("private-relative-home", markdown)
 
+    # Why: #35
     def test_unusable_workspace_names_the_gap_even_with_a_differently_spelled_root(self):
         alias = self.root.resolve() / "private-alias"
         alias.symlink_to(self.workspace, target_is_directory=True)
@@ -136,6 +141,7 @@ class WorkspaceSettingsTests(ConfigCase):
                                     report["inspection_gaps"]), report["inspection_gaps"])
                 self.assertEqual(self.run_report(self.settings([], name="empty.toml"), status=0)["inspection_gaps"], [])
 
+    # Why: #35
     def test_repeated_workspace_is_rejected_without_disclosing_either_directory(self):
         out, err = io.StringIO(), io.StringIO()
         config = self.settings([str(self.target)])
@@ -146,6 +152,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertIn("--workspace", err.getvalue())
         self.assertNotIn("private-", err.getvalue())
 
+    # Why: #35
     def test_extra_folder_gap_explains_outside_access_and_withheld_paths(self):
         path = self.settings([str(self.target)])
         for supplied in (True, False):
@@ -158,6 +165,7 @@ class WorkspaceSettingsTests(ConfigCase):
                     if fmt == "markdown":
                         self.assertIn("Docker socket", gap)
 
+    # Why: #35
     def test_mode_and_roots_must_appear_in_the_same_selected_snapshot(self):
         eligible = self.settings()
         roots = self.settings([str(self.target)], mode="", name="roots.toml")
@@ -168,6 +176,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual([r["entry"] for r in self.run_report(roots, eligible)["risks"]],
                          ["config-2:sandbox_workspace_write.writable_roots"])
 
+    # Why: #35
     def test_inactive_empty_invalid_and_profile_cases(self):
         root = [str(self.target)]
         for mode, roots, gap in [('sandbox_mode="read-only"', root, None),
@@ -183,6 +192,7 @@ class WorkspaceSettingsTests(ConfigCase):
                 if gap:
                     self.assertIn(gap, " ".join(report["inspection_gaps"]).lower())
 
+    # Why: #35
     def test_project_profile_keys_preserve_the_direct_grant_finding(self):
         target = str(self.target)
         project = self.target / "config.toml"
@@ -200,6 +210,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.settings([str(self.workspace)], name=project, extra='profile="work"')
         self.assertEqual(self.run_report(project)["risks"], [])
 
+    # Why: #35
     def test_only_the_selected_workspace_config_ignores_its_legacy_selector(self):
         user = self.root.resolve() / "user-home" / ".codex"
         user.mkdir(parents=True)
@@ -216,6 +227,7 @@ class WorkspaceSettingsTests(ConfigCase):
         with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
             self.assertEqual(self.run_report(project)["risks"], [])
 
+    # Why: #35
     def test_missing_project_settings_directory_preserves_the_user_selector_gaps(self):
         user = self.root.resolve() / "user-home" / ".codex"
         user.mkdir(parents=True)
@@ -227,6 +239,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual(report["risks"], [])
         self.assertEqual(report["inspection_gaps"], reference["inspection_gaps"])
 
+    # Why: #35
     def test_unavailable_project_config_identity_names_the_unchecked_grant(self):
         selected = self.settings([str(self.target)], name=self.target / "config.toml", extra='profile="work"')
         original_lstat = Path.lstat
@@ -246,6 +259,7 @@ class WorkspaceSettingsTests(ConfigCase):
             self.assertNotIn("check covers a direct grant", markdown)
             self.assertNotIn("private identity error", markdown)
 
+    # Why: #35
     def test_missing_workspace_and_unresolved_aliases_name_the_boundary(self):
         path = self.settings([str(self.target)])
         for fmt in ["json", "markdown"]:
@@ -269,6 +283,7 @@ class WorkspaceSettingsTests(ConfigCase):
             self.assertEqual(report["risks"], [])
             self.assertEqual(report["inspection_gaps"], ordinary["inspection_gaps"])
 
+    # Why: #35
     def test_direct_grant_through_a_target_or_workspace_symlink_names_the_unresolved_path(self):
         workspace_link = self.root.resolve() / "private-workspace-alias"
         workspace_link.symlink_to(self.workspace, target_is_directory=True)
@@ -284,6 +299,7 @@ class WorkspaceSettingsTests(ConfigCase):
                 self.assertIn(expected, report["inspection_gaps"])
                 self.assertEqual(report["risks"], [])
 
+    # Why: #35
     def test_settings_folder_message_names_the_list_entry_and_its_edit(self):
         build = str(self.workspace / "private-build-output")
         home = str(self.target)
@@ -306,6 +322,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertIn("Your config lists the project's `.codex` directory as writable.", project)
         self.assertNotIn("your Codex settings folder", project)
 
+    # Why: #35
     def test_repeated_settings_folder_lists_every_matching_position_together(self):
         home = str(self.target)
         build = str(self.workspace / "private-build-output")
@@ -315,6 +332,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertIn("**Entries 1, 3 in `writable_roots` list your Codex settings folder as writable.**", report)
         self.assertIn("remove entries 1, 3 under `[sandbox_workspace_write]`", report)
 
+    # Why: #35
     def test_removing_only_the_settings_folder_leaves_the_other_folder_unchecked(self):
         build = str(self.workspace / "private-build-output")
         home = str(self.target)
@@ -326,6 +344,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertIn("Not checked: other effects of extra writable folders", section(after, "Not checked"))
         self.assertNotIn("private-build-output", after)
 
+    # Why: #35
     def test_user_codex_home_is_outside_the_project_settings_check(self):
         path = self.settings([str(self.target)])
         with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
@@ -346,6 +365,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual(report["risks"], [])
         self.assertIn("is the user Codex home", " ".join(report["inspection_gaps"]))
 
+    # Why: #35
     def test_different_home_spellings_use_directory_identity(self):
         candidate = self.workspace / ".CODEX"
         candidate.mkdir(exist_ok=True)
@@ -364,6 +384,7 @@ class WorkspaceSettingsTests(ConfigCase):
             alternate = self.run_report(self.settings([str(candidate)]))
             self.assertEqual(alternate["risks"], [])
 
+    # Why: #35
     def test_missing_settings_directory_preserves_the_existing_parent_identity(self):
         self.target.rmdir()
         path = self.settings([str(self.target)])
@@ -393,6 +414,7 @@ class WorkspaceSettingsTests(ConfigCase):
         self.assertEqual(report["risks"], [])
         self.assertIn("could not be distinguished", " ".join(report["inspection_gaps"]))
 
+    # Why: #35
     def test_workspace_compares_discovered_settings_without_opening_project_contents(self):
         home = self.root.resolve() / "private-codex-home"
         home.mkdir()

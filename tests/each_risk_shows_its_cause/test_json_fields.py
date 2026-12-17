@@ -11,6 +11,7 @@ def record(words):
 
 
 class JsonFieldTests(ConfigCase):
+    # Why: #694
     def test_each_optional_codex_field_appears_in_json_on_the_finding_it_is_for(self):
         config = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
                              '[shell_environment_policy]\ninherit = "all"\nexclude = ["AWS_*"]\n')

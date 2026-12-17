@@ -64,6 +64,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
         report = inspect(paths)
         return report, markdown(report)
 
+    # Why: #313
     def test_counts_add_up_to_the_top_level_settings_in_the_file(self):
         report, text = self.scan(ISSUE_FILE)
         self.assertEqual(report["risks"], [])
@@ -75,18 +76,21 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                          {"config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 0}})
         self.assertIn(counts("config-1", 6, 4, 2, 0), introduction(text).split("\n\n"))
 
+    # Why: #313
     def test_one_more_supported_setting_raises_only_the_interpreted_count(self):
         report, text = self.scan('model = "gpt-5"\n' + ISSUE_FILE)
         self.assertEqual(report["top_level_settings"],
                          {"config-1": {"interpreted": 5, "not_checked": 2, "not_recognized": 0}})
         self.assertIn(counts("config-1", 7, 5, 2, 0), introduction(text).split("\n\n"))
 
+    # Why: #313
     def test_one_unknown_table_raises_only_the_not_recognized_count(self):
         report, text = self.scan(ISSUE_FILE + "\n[mystery]\nvalue = 1\n")
         self.assertEqual(report["top_level_settings"],
                          {"config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 1}})
         self.assertIn(counts("config-1", 7, 4, 2, 1), introduction(text).split("\n\n"))
 
+    # Why: #313
     def test_an_empty_file_reports_zero_counts_without_claiming_full_coverage(self):
         report, text = self.scan("")
         self.assertEqual(report["top_level_settings"],
@@ -97,6 +101,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
         for claim in ("all ", "every", "complete", "full", "whole", "entire"):
             self.assertNotIn(claim, intro.lower())
 
+    # Why: #313
     def test_each_selected_file_gets_its_own_counts(self):
         report, text = self.scan(ISSUE_FILE, 'model = "gpt-5"\n\n[mystery]\nvalue = 1\n')
         self.assertEqual(report["top_level_settings"], {
@@ -107,6 +112,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
         self.assertIn(counts("config-1", 6, 4, 2, 0), paragraphs)
         self.assertIn(counts("config-2", 2, 1, 0, 1), paragraphs)
 
+    # Why: #313
     def test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it(self):
         server = '\n[mcp_servers.demo]\ncommand = "demo-command"\nhttp_headers = { Accept = "application/json" }\n'
         report, text = self.scan(ISSUE_FILE + server)
@@ -116,6 +122,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                          {"config-1": {"interpreted": 5, "not_checked": 2, "not_recognized": 0}})
         self.assertIn(counts("config-1", 7, 5, 2, 0), introduction(text).split("\n\n"))
 
+    # Why: #313
     def test_each_setting_a_not_checked_item_names_counts_as_not_checked(self):
         self.assertEqual(self.scan(BASE)[0]["top_level_settings"],
                          {"config-1": {"interpreted": 2, "not_checked": 0, "not_recognized": 0}})
@@ -124,6 +131,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                 self.assertEqual(self.scan(text)[0]["top_level_settings"], {"config-1": {
                     "interpreted": interpreted, "not_checked": not_checked, "not_recognized": not_recognized}})
 
+    # Why: #313
     def test_markdown_plain_and_json_show_the_same_counts(self):
         path = self.config(ISSUE_FILE)
         args = ("--agent", "codex", "--config", str(path), "--format")
@@ -138,6 +146,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
         self.assertEqual(found, {"config-1": {"interpreted": 4, "not_checked": 2, "not_recognized": 0}})
         self.assertTrue(all(type(value) is int for value in found["config-1"].values()))
 
+    # Why: #313
     def test_counting_an_unknown_setting_withholds_its_name_and_value(self):
         report, _ = self.scan(f'{PRIVATE_NAME} = "{PRIVATE_VALUE}"\n' + ISSUE_FILE)
         self.assertEqual(report["top_level_settings"],
@@ -151,6 +160,7 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
                 if name != "json":
                     self.assertIn(expected.replace("`", "") if name == "plain" else expected, output)
 
+    # Why: #313
     def test_windows_counts_as_not_checked_only_when_the_windows_read_limit_item_names_it(self):
         cases = [("elevated with a read limit", WINDOWS_READ_LIMIT, (2, 2, 0), False, False),
                  ("elevated with another windows field", WINDOWS_READ_LIMIT + "allow_mxc = false\n",

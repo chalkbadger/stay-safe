@@ -18,6 +18,7 @@ class PreToolCommandPermission(ConfigCase):
         path = self.config(json.dumps(settings), "settings.json")
         return run_home(self.root, "--agent", "claude", "--config", str(path))
 
+    # Why: #586
     def test_one_reviewing_program_sees_arguments_and_can_stop_change_or_approve_the_call(self):
         events = {"PreToolUse": [[{}]], "PostToolUse": [[{}]]}
         for program in ("private-program", "private-other-program"):
@@ -41,6 +42,7 @@ class PreToolCommandPermission(ConfigCase):
         self.assertNotIn(CAPABILITY, after.stdout)
         self.assertIn("`PostToolUse`", after.stdout)
 
+    # Why: #586
     def test_a_lone_pretool_command_receives_input_with_or_without_launcher_arguments(self):
         for launcher_args in (False, True):
             with self.subTest(launcher_args=launcher_args):
@@ -49,6 +51,7 @@ class PreToolCommandPermission(ConfigCase):
                 self.assertIn("**Hook 1 " + CAPABILITY + "** " + INPUT + " " + CHECK, finding)
                 self.assertIn("remove hook 1 from the first group under `hooks.PreToolUse`", finding)
 
+    # Why: #586
     def test_two_eligible_pretool_commands_each_receive_the_inputs_for_their_matching_calls(self):
         run = self.report({"PreToolUse": [[{}], [{}]]}, launcher_args=False)
         finding = section(run.stdout, "Claude Code findings")
@@ -57,6 +60,7 @@ class PreToolCommandPermission(ConfigCase):
         self.assertIn("under `hooks.PreToolUse`, matcher group 1, hook 1", finding)
         self.assertIn("under `hooks.PreToolUse`, matcher group 2, hook 1", finding)
 
+    # Why: #586
     def test_only_matching_foreground_pretool_commands_get_the_permission_explanation(self):
         for fields, disabled in (({"async": True}, False), ({"timeout": -1}, False), ({}, True)):
             with self.subTest(fields=fields, disabled=disabled):
@@ -80,6 +84,7 @@ class PreToolCommandPermission(ConfigCase):
         self.assertIn("under `hooks.PreToolUse`, matcher group 1, hook 1", finding)
         self.assertIn("under `hooks.PermissionRequest`, matcher group 1, hook 1", finding)
 
+    # Why: #586
     def test_mixed_hook_types_share_one_permission_explanation_and_identify_who_can_block(self):
         for n, shared, only in ((1, "Two hooks", "a matching"), (2, "3 hooks", "each matching")):
             with self.subTest(n=n):
@@ -93,6 +98,7 @@ class PreToolCommandPermission(ConfigCase):
                 check = "that hook is" if n == 1 else "each of those hooks is"
                 self.assertIn(f"To see what {check} set up to do, check the program", lead)
 
+    # Why: #586
     def test_project_trust_names_the_hook_even_after_mentioning_its_program_and_rules(self):
         project = self.root / "project"
         settings = project / ".claude" / "settings.json"
@@ -107,6 +113,7 @@ class PreToolCommandPermission(ConfigCase):
                 self.assertIn("Claude Code runs " + subject + " from a project's settings", finding)
                 self.assertNotIn("private-program", run.stdout)
 
+    # Why: #586
     def test_project_trust_covers_every_hook_when_the_file_also_has_hooks_for_other_events(self):
         project = self.root / "project"
         settings = project / ".claude" / "settings.json"

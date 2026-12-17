@@ -4,6 +4,7 @@ TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without a
 
 
 class PluginTrustTests(PluginSwitchCase):
+    # Why: #545
     def test_only_a_plugin_the_project_file_turns_on_gets_the_trust_sentence(self):
         other = {"permissions": {"defaultMode": "default"}}
         cases = (("project", None, True), ("user", None, False), ("user", other, False))

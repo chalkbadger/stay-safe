@@ -7,6 +7,7 @@ from tests.split_parts_support import BASE, KeepOrChangeCase
 
 
 class KeepOrChangeTests(KeepOrChangeCase):
+    # Why: #10
     def test_removing_one_of_two_overlapping_saved_approvals_leaves_the_other_finding(self):
         broad = 'prefix_rule(pattern=["git"], decision="allow")\n'
         narrow = 'prefix_rule(pattern=["git","status"], decision="allow")\n'
@@ -18,6 +19,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
                     self.assertIn("another rule can still allow", block)
                     self.assertIn("outside the sandbox", block)
 
+    # Why: #10
     def test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance(self):
         rules = ['Bash', 'Bash(git status)', 'WebFetch(domain:*)', 'WebFetch(domain:example.invalid)']
         for allow in (rules, rules[1:], rules[1:2] + rules[3:]):
@@ -30,6 +32,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
                 self.assertIn("without asking", block)
                 self.assertNotIn("example.invalid", block)
 
+    # Why: #10
     def test_removing_one_ssh_connection_keeps_the_other_connection_command(self):
         connections = [{'id':str(i), 'name':'private-connection', 'command':'private-helper'} for i in (1, 2)]
         for remaining in (connections, connections[1:], []):

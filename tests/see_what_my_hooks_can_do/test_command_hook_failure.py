@@ -31,6 +31,7 @@ class CommandHookFailure(ConfigCase):
             self.assertIn("Code Mode", part)
             self.assertIn("2.1.295", part)
 
+    # Why: #587
     def test_only_valid_foreground_pretooluse_hooks_get_failure_advice(self):
         for event, fields, other, status, listed in (
                 ("PostToolUse", {}, {}, 0, "on `PostToolUse` (matcher group 1, hook 1)"),
@@ -45,6 +46,7 @@ class CommandHookFailure(ConfigCase):
                 self.assertNotIn("if this hook fails or times out", run.stdout)
                 self.assertNotIn("usually continues", run.stdout)
 
+    # Why: #587
     def test_a_background_hook_beside_a_foreground_hook_gets_no_failure_advice(self):
         run = self.scan([{}, {"async": True, "onFailure": "block"}])
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -55,6 +57,7 @@ class CommandHookFailure(ConfigCase):
         self.assertIn("usually continues", foreground[0])
         self.assertNotIn("if this hook fails or times out", background[0])
 
+    # Why: #587
     def test_an_exec_form_hook_gets_no_windows_shell_exception(self):
         run = self.scan([{"args": ["private-arg"]}, {}])
         self.assertEqual(run.returncode, 0, run.stderr)

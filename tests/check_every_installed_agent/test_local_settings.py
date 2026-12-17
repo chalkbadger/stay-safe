@@ -42,6 +42,7 @@ class LocalSettingsTests(ConfigCase):
             self.assertTrue(any(role in gap and "settings.local.json" in gap for gap in gaps), gaps)
         return gaps
 
+    # Why: #331
     def test_subfolder_discovery_names_both_root_and_starting_copies(self):
         self.git(self.repo, "init", "-q")
         self.local(self.repo)
@@ -50,6 +51,7 @@ class LocalSettingsTests(ConfigCase):
         self.check(self.sub, "repository root", "is present and was not inspected")
         self.check(self.repo, "was not inspected")
 
+    # Why: #331
     def test_worktree_discovery_reports_the_unread_main_checkout_file_privately(self):
         self.git(self.repo, "init", "-q")
         self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
@@ -85,12 +87,14 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         (wt / ".git").unlink()
         self.check(wt)
 
+    # Why: #331
     def test_uncertain_location_keeps_the_starting_copy_visible(self):
         (self.repo / ".git").write_text("gitdir: missing\n")
         self.check(self.sub, "could not")
         self.local(self.sub)
         self.check(self.sub, "could not", "was not inspected")
 
+    # Why: #331
     def test_an_unresolved_git_marker_alone_keeps_the_default_codex_report(self):
         (self.repo / ".git").write_text("gitdir: missing\n")
         empty_home = self.root / "empty-home"
@@ -99,6 +103,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.assertEqual(run.returncode, 2)
         self.assertEqual(json.loads(run.stdout)["harness"], "Codex")
 
+    # Why: #331
     def test_outside_git_and_home_root_ignore_a_parent_copy(self):
         self.local(self.repo)
         self.check(self.sub)

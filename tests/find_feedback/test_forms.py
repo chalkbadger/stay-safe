@@ -30,6 +30,7 @@ class FeedbackFormTests(unittest.TestCase):
                 self.assertIn("Do not include credentials, raw private configuration", guidance)
                 self.assertIn("names", guidance)
 
+    # Why: #156
     def test_finding_field_explains_how_to_share_a_warning_with_private_names(self):
         form = json.loads((ROOT / ".github/ISSUE_TEMPLATE/challenge.yml").read_text())
         finding = next(field for field in form["body"] if field.get("id") == "finding")

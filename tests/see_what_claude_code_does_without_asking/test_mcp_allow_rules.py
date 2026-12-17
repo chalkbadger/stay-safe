@@ -20,6 +20,7 @@ class McpAllowRules(ConfigCase):
         text = render(report, "markdown")
         return report, [risk for risk in report["risks"] if risk["rule"] == RULE], text
 
+    # Why: #727
     def test_whole_server_rules_say_every_tool_on_the_server(self):
         report, risks, text = self.scan({"allow": ["mcp__stripe__*", "mcp__github"]})
         self.assertEqual(report["inspection_gaps"], [])
@@ -43,6 +44,7 @@ class McpAllowRules(ConfigCase):
         self.assertIn(f"- Allow rule 1: MCP server `stripe`, {EVERY}", setup)
         self.assertIn(f"- Allow rule 2: MCP server `github`, {EVERY}", setup)
 
+    # Why: #727
     def test_a_single_tool_rule_names_its_tool(self):
         report, risks, text = self.scan({"allow": ["mcp__github__get_issue"]})
         risk, = risks
@@ -54,6 +56,7 @@ class McpAllowRules(ConfigCase):
                       "`permissions.ask`.", section(text, "Claude Code findings"))
         self.assertIn("- Allow rule 1: MCP server `github`, tool `get_issue`", section(text, "Claude Code setup"))
 
+    # Why: #727
     def test_a_server_name_containing_double_underscores_is_read_in_the_wildcard_form(self):
         report, (risk,), _ = self.scan({"allow": ["mcp__reports__v2__*"]})
         self.assertEqual((report["inspection_gaps"], risk["configured_evidence"]),
@@ -68,6 +71,7 @@ class McpAllowRules(ConfigCase):
         _, (risk,), _ = self.scan({"allow": ["mcp__reports__v2__*"], "deny": ["mcp__reports__v3"]})
         self.assertEqual(risk["configured_evidence"], ["server: reports__v2", EVERY])
 
+    # Why: #727
     def test_a_withheld_allowance_withholds_the_competing_rule_text_too(self):
         for allow, competing, note in (
                 ("mcp__github__ghp_private-tool", {"deny": ["mcp__github"]}, "blocked by deny rule 1"),
@@ -82,6 +86,7 @@ class McpAllowRules(ConfigCase):
                     for private in PRIVATE:
                         self.assertNotIn(private, output)
 
+    # Why: #727
     def test_the_summary_heading_says_connected_tools(self):
         _, _, text = self.scan({"allow": ["mcp__github"]})
         self.assertIn("**Connected tools**\n\n1. [", text)
@@ -89,6 +94,7 @@ class McpAllowRules(ConfigCase):
         _, _, text = self.scan({"allow": ["mcp__github", "WebFetch"]})
         self.assertIn("**Network access and connected tools**\n\n1. [", text)
 
+    # Why: #727
     def test_a_name_outside_the_shareable_rule_is_withheld(self):
         allow = ["mcp__sk-private-server__*", "mcp__github__ghp_private-tool", "mcp__sk-private-server__get_issue",
                  "mcp__sk-private-server"]
@@ -107,6 +113,7 @@ class McpAllowRules(ConfigCase):
         self.assertIn("- Allow rule 2: MCP server (name withheld), one tool (name withheld)",
                       section(text, "Claude Code setup"))
 
+    # Why: #727
     def test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance(self):
         cases = (
             ({"deny": ["mcp__github__delete_repo"]}, "mcp__github",
@@ -140,6 +147,7 @@ class McpAllowRules(ConfigCase):
                       "rule 1 from `permissions.allow` without lifting the block.", findings)
         self.assertNotIn(WHY, findings)
 
+    # Why: #727
     def test_rules_for_another_server_tool_or_file_are_not_named(self):
         _, (risk,), _ = self.scan({"allow": ["mcp__github__get_issue"],
                                    "deny": ["mcp__stripe", "mcp__github__create_issue", "Bash", "Read"],
@@ -155,6 +163,7 @@ class McpAllowRules(ConfigCase):
         risk, = risks
         self.assertEqual(risk["configured_evidence"], ["server: github", EVERY])
 
+    # Why: #727
     def test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked(self):
         _, (risk,), _ = self.scan({"allow": ["mcp__github"], "deny": ["mcp__*"], "ask": ["mcp__github__get_*"]})
         self.assertEqual(risk["configured_evidence"],
@@ -162,6 +171,7 @@ class McpAllowRules(ConfigCase):
         self.assertIn("stay-safe didn't check whether rule 1 in `permissions.deny` and rule 1 in `permissions.ask` "
                       "match these tools.", risk["explanation"])
 
+    # Why: #727
     def test_the_coverage_gap_goes_only_when_every_allow_rule_is_read(self):
         report, risks, text = self.scan({"allow": ["mcp__stripe__*", "mcp__github__get_issue", "mcp__github"]})
         self.assertEqual((len(risks), report["inspection_gaps"]), (3, []))
@@ -173,6 +183,7 @@ class McpAllowRules(ConfigCase):
                 self.assertEqual((len(risks), report["inspection_gaps"]), (1, [GAP]))
                 self.assertIn("Not checked: some allow rules", text)
 
+    # Why: #727
     def test_my_story_narrowing_to_read_only_tools_lists_each_tool(self):
         home = agent_home(self.root, claude=json.dumps(
             {"permissions": {"defaultMode": "default", "allow": ["mcp__stripe__*", "mcp__github"]}}))

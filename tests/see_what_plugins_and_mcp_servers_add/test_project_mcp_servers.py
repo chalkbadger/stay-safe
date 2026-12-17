@@ -65,6 +65,7 @@ class ProjectMcpServerTests(ConfigCase):
     def explanations(self, report):
         return {risk["entry"]: risk["explanation"] for risk in report["risks"]}
 
+    # Why: #632
     def test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format(self):
         home, folder = self.project({"files": STDIO, "remote": HTTP})
         shown = self.scan(home, folder)
@@ -91,6 +92,7 @@ class ProjectMcpServerTests(ConfigCase):
         for output in outputs:
             self.assertNotIn("seed", output)
 
+    # Why: #632
     def test_without_approval_settings_an_interactive_session_asks_and_claude_p_does_not(self):
         home, folder = self.project({"files": STDIO, "remote": HTTP})
         _, report = self.report(home, folder)
@@ -135,6 +137,7 @@ class ProjectMcpServerTests(ConfigCase):
                 else:
                     self.assertNotIn(BYPASS_OBSERVATION, markdown)
 
+    # Why: #632
     def test_enable_all_approves_after_trust_in_project_settings_and_without_it_in_user_settings(self):
         cases = (("project", {}, {"enableAllProjectMcpServers": True}, PROJECT_APPROVAL),
                  ("user", {"enableAllProjectMcpServers": True}, {}, USER_APPROVAL),
@@ -155,6 +158,7 @@ class ProjectMcpServerTests(ConfigCase):
                 self.assertFalse([other for other in others if other in explanation])
                 self.assertNotIn("Settings outside reader coverage", json.dumps(report["inspection_gaps"]))
 
+    # Why: #632
     def test_enabled_mcpjson_servers_approves_only_the_named_server(self):
         home, folder = self.project({"files": STDIO, "other": STDIO}, project={"enabledMcpjsonServers": ["files"]})
         _, report = self.report(home, folder)
@@ -164,6 +168,7 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertIn(ASKS, explanations["mcp-1:mcpServers.other"])
         self.assertNotIn("approves it", explanations["mcp-1:mcpServers.other"])
 
+    # Why: #632
     def test_a_rejected_server_has_no_finding_even_when_every_server_is_approved(self):
         for label, user, project, file in (
                 ("user", {"disabledMcpjsonServers": ["files"]}, {}, "~/.claude/settings.json"),
@@ -179,6 +184,7 @@ class ProjectMcpServerTests(ConfigCase):
                 self.assertIn(f"- MCP server `files`: stdio, starts `npx`, rejected by `disabledMcpjsonServers` in "
                               f"`{file}`", shown)
 
+    # Why: #632
     def test_only_an_exact_program_list_word_is_named(self):
         commands = {"npx": "npx", "/usr/bin/npx": None, "Npx": None, "./run.sh": None, "npx -y": None}
         servers = {f"s{number}": {"command": command} for number, command in enumerate(commands, 1)}
@@ -191,6 +197,7 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertNotIn("/usr/bin", json.dumps(report))
         self.assertNotIn("run.sh", json.dumps(report))
 
+    # Why: #632
     def test_a_server_name_outside_the_shareable_rule_is_withheld(self):
         home, folder = self.project({"seed private name": STDIO})
         run, report = self.report(home, folder)
@@ -199,6 +206,7 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertEqual(entry["name"], "mcpServers.#1")
         self.assertIn("MCP server 1 (name withheld)", self.scan(home, folder).stdout)
 
+    # Why: #632
     def test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked(self):
         cases = {
             "not json": ("{", ".mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
@@ -222,6 +230,7 @@ class ProjectMcpServerTests(ConfigCase):
                                 report["inspection_gaps"])
                 self.assertNotIn("seed", run.stdout + self.scan(home, folder).stdout)
 
+    # Why: #632
     def test_a_symlinked_mcp_json_is_not_followed(self):
         home, folder = self.project(None)
         target = self.root / "target.json"
@@ -233,6 +242,7 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertIn("mcp-1: .mcp.json should be a regular file holding a JSON object of at most 1 MiB, opened "
                       "without a symbolic link; stay-safe listed none of its servers.", report["inspection_gaps"])
 
+    # Why: #632
     def test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0(self):
         home, folder = self.project({"demo": {"command": "demo-server"}})
         run = self.scan(home, folder)
@@ -241,6 +251,7 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertNotIn("Not checked: `.mcp.json`", run.stdout)
         self.assertNotIn("`.mcp.json`, managed settings", run.stdout)
 
+    # Why: #632
     def test_the_scan_starts_no_process_and_opens_no_connection(self):
         home, folder = self.project({"files": STDIO, "remote": HTTP}, project={"enableAllProjectMcpServers": True})
         script = """
@@ -274,6 +285,7 @@ finally:
         report = json.loads(run.stdout)
         self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.files"])
 
+    # Why: #632
     def test_wrong_type_approval_settings_are_not_checked_and_approve_nothing(self):
         home, folder = self.project({"files": STDIO}, project={"enableAllProjectMcpServers": "true",
                                                               "enabledMcpjsonServers": "files",
@@ -289,6 +301,7 @@ finally:
         self.assertIn("**Not checked: `enableAllProjectMcpServers`.** It should be `true` or `false`.", shown)
         self.assertIn("**Not checked: `enabledMcpjsonServers`.** It should be a list of server names.", shown)
 
+    # Why: #632
     def test_the_advice_names_the_user_file_claude_config_dir_selects(self):
         home, folder = self.project({"files": STDIO})
         config = self.root / "config"
@@ -300,6 +313,7 @@ finally:
         default = self.scan(home, folder).stdout
         self.assertIn("add its name to `disabledMcpjsonServers` in `~/.claude/settings.json`", default)
 
+    # Why: #632
     def test_shared_sentences_appear_once_in_a_report_with_three_servers(self):
         home, folder = self.project({"files": STDIO, "other": STDIO, "third": STDIO})
         shown = self.scan(home, folder).stdout
@@ -313,6 +327,7 @@ finally:
         self.assertIn(f"- {WITHOUT_ASKING}\n- MCP server `remote`: http", listed)
         self.assertEqual(self.scan(remote, where, "--format", "json").stdout.count(WITHOUT_ASKING), 1)
 
+    # Why: #632
     def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
         home, folder = self.project({"files": STDIO, "db": {"command": "./run.sh"}})
         shown = self.scan(home, folder).stdout

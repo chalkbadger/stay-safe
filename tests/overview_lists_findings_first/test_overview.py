@@ -99,6 +99,7 @@ class Targets(HTMLParser):
 
 
 class OverviewTests(OverviewCase):
+    # Why: #351
     def test_claude_command_titles_name_the_source_and_trigger(self):
         settings = {"permissions": {"defaultMode": "default"}, "apiKeyHelper": "private-helper",
                     "fileSuggestion": {"type": "command", "command": "private-suggest"},
@@ -132,6 +133,7 @@ class OverviewTests(OverviewCase):
                 ])
                 self.assertNotIn("private-", run.stdout)
 
+    # Why: #163
     def test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html(self):
         path = self.config(json.dumps({"permissions": {"defaultMode": "default",
                                                       "allow": ["Bash", "Bash(git status)", "WebFetch"]}}))
@@ -207,6 +209,7 @@ class OverviewTests(OverviewCase):
                          [(GROUP_1, 1, f"[{SANDBOX_OFF}](#finding-1)"),
                           (GROUP_1, 2, f"[{MOST_COMMANDS}](#finding-2)")])
 
+    # Why: #432
     def test_saved_overview_links_reach_each_agents_own_finding_details(self):
         home = agent_home(self.root, codex=SANDBOX_ONLY,
                           claude=json.dumps({"permissions": {"defaultMode": "default", "allow": ["Bash"]}}))
@@ -232,6 +235,7 @@ class OverviewTests(OverviewCase):
                     self.assertEqual(ids.count(target), 1, href)
                     self.assertIn(f"setting {settings[title]} =", page.text.get(target, ""))
 
+    # Why: #153
     def test_network_credentials_and_tools_group_uses_topic_and_count(self):
         network = QUIET.replace("read-only", "workspace-write") + "[sandbox_workspace_write]\nnetwork_access = true\n"
         cases = [

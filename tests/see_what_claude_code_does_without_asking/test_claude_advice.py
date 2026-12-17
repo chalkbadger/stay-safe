@@ -5,6 +5,7 @@ from tests.split_parts_support import without_fallback, without_read_risks
 
 
 class ClaudeAdviceTests(ConfigCase):
+    # Why: #271
     def test_switching_mode_explains_the_sandbox_approval_left_in_each_file(self):
         home = agent_home(self.root)
         args = ["--agent", "claude"]
@@ -53,6 +54,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(e["name"], e["observations"]) for e in after["catalog"]])
 
+    # Why: #271
     def test_discovery_names_the_sandbox_setting_that_survives_a_bypass_mode_edit(self):
         mode = {"permissions": {"defaultMode": "bypassPermissions"}}
         sandbox = {"enabled": True, "autoAllowBashIfSandboxed": True}
@@ -125,6 +127,7 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertNotIn("can still run without a prompt", explanation)
             self.assertEqual("so it can't tell whether eligible sandboxed Bash commands" in explanation, unread)
 
+    # Why: #555
     def test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open(self):
         mode = {"permissions": {"defaultMode": "bypassPermissions"}}
         home = agent_home(self.root, claude=json.dumps({**mode, "sandbox": {"enabled": True}}))
@@ -203,6 +206,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertTrue(risk["explanation"].endswith(
             unread("sandbox.enabled", "this file") + " Check where this snapshot applies in settings precedence."))
 
+    # Why: #271
     def test_auto_mode_advice_identifies_bash_auto_approval_that_survives_the_edit(self):
         home = agent_home(self.root)
         settings = {"permissions": {"defaultMode": "auto"},
@@ -235,6 +239,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(entry["name"], entry["observations"]) for entry in report["catalog"]])
 
+    # Why: #271
     def test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude/settings.json"
@@ -280,6 +285,7 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
                     self.assertNotIn("in .claude/settings.json", output)
 
+    # Why: #271
     def test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude/settings.json"
@@ -343,6 +349,7 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertIn("Check .claude/settings.json first", output)
             self.assertNotIn("set that sandbox option in ~/.claude/settings.json", output)
 
+    # Why: #271
     def test_project_bypass_advice_checks_the_version_and_applicable_mode_source(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}}')
         user = home / ".claude/settings.json"
@@ -407,6 +414,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(project_risk["entry"], "settings-1:permissions.defaultMode")
         self.assertEqual(project_risk["explanation"], risk["explanation"])
 
+    # Why: #163
     def test_auto_mode_edit_is_conditional_on_user_settings(self):
         settings = '{"permissions":{"defaultMode":"auto"}}'
         home = agent_home(self.root, claude=settings)

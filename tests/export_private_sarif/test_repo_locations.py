@@ -44,6 +44,7 @@ class RepoLocationTests(ConfigCase):
         return {item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] + "/" + item["ruleId"]:
                 item["locations"][0].get("physicalLocation") for item in run["results"]}
 
+    # Why: #206
     def test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line(self):
         sub = self.repo / "sub" / "nested"
         sub.mkdir(parents=True)
@@ -62,6 +63,7 @@ class RepoLocationTests(ConfigCase):
             with self.subTest(version=version):
                 self.assertEqual(self.export("--config", self.sample)[APPROVAL], LOCATION)
 
+    # Why: #206
     def test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private(self):
         outside = self.root.resolve() / "private.toml"
         outside.write_bytes(self.sample.read_bytes())
@@ -118,6 +120,7 @@ class RepoLocationTests(ConfigCase):
         (self.repo / ".git" / "index").write_bytes(b"truncated")
         self.assertIsNone(self.export("--config", self.sample)[APPROVAL])
 
+    # Why: #206
     def test_dirty_content_warns_without_a_path_and_reverting_restores_the_line(self):
         clean = self.sample.read_bytes()
         self.sample.write_bytes(b"\n\n\n" + clean)
@@ -137,6 +140,7 @@ class RepoLocationTests(ConfigCase):
         self.sample.write_bytes(clean)
         self.assertEqual(self.export("--config", self.sample)[APPROVAL], LOCATION)
 
+    # Why: #206
     def test_one_of_two_findings_without_a_line_is_identified_in_the_warning(self):
         self.sample.write_text('approval_policy="never"\nsandbox_mode="read-only"\n')
         self.git("add", "--", self.sample.name)
@@ -170,6 +174,7 @@ class RepoLocationTests(ConfigCase):
         self.assertEqual(run["results"], [])
         self.assertEqual(run["invocations"][0]["toolExecutionNotifications"], [])
 
+    # Why: #206
     def test_head_verification_is_per_path_and_rejects_staged_additions_and_edits(self):
         same_blob = self.repo / "staged-only.toml"
         same_blob.write_bytes(self.sample.read_bytes())

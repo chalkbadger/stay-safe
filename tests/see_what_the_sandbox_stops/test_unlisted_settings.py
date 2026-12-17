@@ -51,6 +51,7 @@ class UnlistedSettingTests(ConfigCase):
                 self.assertEqual(risks(report), expected_risks)
                 self.assertEqual(report["inspection_gaps"], [])
 
+    # Why: #35
     def test_active_writable_roots_give_a_gap_and_no_entry_or_risk(self):
         writable = ("config-1: sandbox_workspace_write.writable_roots lists extra folders commands may write, "
                     "some possibly outside the workspace. Their paths are withheld. "

@@ -8,6 +8,7 @@ BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environmen
 
 
 class ProfileTests(ConfigCase):
+    # Why: #21
     def test_selector_and_named_tables_report_different_loading_conditions(self):
         checkout = copy_checkout(self.root / "checkout")
         named = '[profiles.private-name]\nsandbox_mode="danger-full-access"\n'
@@ -40,6 +41,7 @@ class ProfileTests(ConfigCase):
                     self.assertNotIn("private-name", run.stdout)
                     self.assertNotIn("other-private", run.stdout)
 
+    # Why: #21
     def test_migrated_profile_can_be_inspected_separately_from_the_main_config(self):
         checkout = copy_checkout(self.root / "checkout")
         main = self.config(BASE)
@@ -58,6 +60,7 @@ class ProfileTests(ConfigCase):
         affected = [risk["entry"] for risk in report["risks"] if risk["rule"] == "unrestricted_filesystem"]
         self.assertEqual(affected, ["config-2:sandbox_mode"])
 
+    # Why: #21
     def test_each_snapshot_keeps_its_own_profile_message_and_settings(self):
         checkout = copy_checkout(self.root / "checkout")
         one = self.config(BASE + 'profile="example"\nnotify=["example-program"]\n', "one.toml")
@@ -75,6 +78,7 @@ class ProfileTests(ConfigCase):
         for run in (human, machine):
             self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
 
+    # Why: #21
     def test_selector_does_not_hide_a_malformed_profiles_value(self):
         checkout = copy_checkout(self.root / "checkout")
         table = "config-1: profiles must be a table."
@@ -98,6 +102,7 @@ class ProfileTests(ConfigCase):
         valid = run_checkout(checkout, "--config", both, "--format", "json", cwd=self.root)
         self.assertEqual(json.loads(valid.stdout)["inspection_gaps"], ["config-1: " + SELECTOR_GAP])
 
+    # Why: #21
     def test_project_file_explains_why_its_selector_can_be_ignored(self):
         checkout = copy_checkout(self.root / "checkout")
         project = self.root / "project"

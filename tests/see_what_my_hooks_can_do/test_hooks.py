@@ -63,6 +63,7 @@ class HookProgramTests(ConfigCase):
             with self.subTest(handlers=handlers):
                 self.assert_hook(f'[[hooks.PostToolUse]]\nmatcher="shell"\nhooks=[{handlers}]\n', [])
 
+    # Why: #143
     def test_windows_command_alone_reports_program(self):
         for handler in [
             '{type="command", command="", commandWindows="private-windows"}',

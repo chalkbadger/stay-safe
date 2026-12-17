@@ -56,6 +56,7 @@ class RuledOutTests(ConfigCase):
     def findings(self, report):
         return sorted((risk["rule"], risk["entry"]) for risk in report["risks"])
 
+    # Why: #312
     def test_on_request_with_a_restricted_sandbox_rules_out_commands_without_prompts(self):
         for sandbox in ("read-only", "workspace-write"):
             with self.subTest(sandbox=sandbox):
@@ -69,6 +70,7 @@ class RuledOutTests(ConfigCase):
                 self.assertIn(("commands_without_prompts", "config-1:approval_policy"), self.findings(report))
                 self.assertFalse([item for item in self.ruled_out(report) if "`commands_without_prompts`" in item])
 
+    # Why: #312
     def test_a_restricted_sandbox_rules_out_unrestricted_filesystem(self):
         for sandbox in ("read-only", "workspace-write"):
             with self.subTest(sandbox=sandbox):
@@ -79,6 +81,7 @@ class RuledOutTests(ConfigCase):
         self.assertIn(("unrestricted_filesystem", "config-1:sandbox_mode"), self.findings(report))
         self.assertFalse([item for item in self.ruled_out(report) if "`unrestricted_filesystem`" in item])
 
+    # Why: #312
     def test_a_prompting_mcp_server_rules_out_automatic_tools(self):
         base = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
         report = self.report(base + RELAY.format("prompt"))
@@ -113,6 +116,7 @@ class RuledOutTests(ConfigCase):
             line(COMMANDS_USER.format("workspace-write"), "commands_without_prompts", "config-1:approval_policy"),
             line(TOOLS_USER.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"), sandbox]))
 
+    # Why: #312
     def test_any_gap_in_a_file_blocks_every_statement_for_it(self):
         on_request = 'approval_policy = "on-request"\n'
         read_only = 'sandbox_mode = "read-only"\n'
@@ -158,6 +162,7 @@ class RuledOutTests(ConfigCase):
                 self.assertIn(f"config-1: {gap}", report["inspection_gaps"])
                 self.assertEqual((self.ruled_out(report), report["ruled_out"]), ([], []))
 
+    # Why: #312
     def test_a_hooks_json_found_beside_the_config_blocks_its_statements(self):
         home = self.root / "home" / ".codex"
         home.mkdir(parents=True)
@@ -176,6 +181,7 @@ class RuledOutTests(ConfigCase):
         self.assertEqual((report["inspection_gaps"], report["ruled_out"]),
                          (["Codex home: hooks.json exists and was not inspected."], []))
 
+    # Why: #312
     def test_gaps_about_stay_safe_itself_leave_the_statements(self):
         path = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
                            + RELAY.format("prompt"))
@@ -189,6 +195,7 @@ class RuledOutTests(ConfigCase):
         self.assertEqual(len(self.ruled_out(report)), 3)
         self.assertEqual(len(report["ruled_out"]), 3)
 
+    # Why: #312
     def test_markdown_plain_and_json_give_the_same_statements_without_withheld_values(self):
         report = self.report('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
                              + RELAY.format("prompt"))
@@ -208,6 +215,7 @@ class RuledOutTests(ConfigCase):
             with self.subTest(format_name=format_name):
                 self.assertNotIn("seed-relay-host", render(report, format_name))
 
+    # Why: #312
     def test_a_clean_report_keeps_its_caution_and_scope(self):
         path = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
                            + RELAY.format("prompt"))

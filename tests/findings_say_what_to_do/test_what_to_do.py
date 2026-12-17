@@ -16,6 +16,7 @@ class WhatToDoTests(WhatToDoCase):
             with self.subTest(rule=key[0], entry=key[1]):
                 self.assertEqual(found[key], expected)
 
+    # Why: #139
     def test_app_template_findings_cover_apps_the_file_does_not_name(self):
         text = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
                 '[apps._default]\ndefault_tools_approval_mode = "approve"\ndestructive_enabled = true\n')
@@ -40,6 +41,7 @@ class WhatToDoTests(WhatToDoCase):
                       markdown)
         self.assertNotIn("`_default` app", markdown)
 
+    # Why: #30
     def test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy(self):
         never = 'approval_policy = "never"\n'
         on_request = 'approval_policy = "on-request"\n'

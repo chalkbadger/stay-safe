@@ -64,6 +64,7 @@ class AutoModeSetup(ConfigCase):
             self.assertIn(words, findings)
         self.assertNotIn("autoMode entries", section(markdown, "Claude Code not checked"))
 
+    # Why: #656
     def test_the_setup_draft_in_user_settings_shows_each_item_and_the_fix_clears_them(self):
         run = self.discovered(DRAFT)
         self.assertEqual(run.returncode, 2, run.stderr)
@@ -74,6 +75,7 @@ class AutoModeSetup(ConfigCase):
             for words in (REPLACES, EVERYWHERE, "Trusted repo", "Source control", f"`{PUSHES}`", "not evaluated"):
                 self.assertNotIn(words, markdown)
 
+    # Why: #656
     def test_defaults_beside_another_slot_gives_no_list_or_trust_item(self):
         report = self.selected({"autoMode": {"environment": ["$defaults", "Trusted cloud buckets: s3://secret-block"]}})
         line, = setup_lines(report, "autoMode.environment")
@@ -81,6 +83,7 @@ class AutoModeSetup(ConfigCase):
             self.assertNotIn(words, line)
         self.assertEqual([gap for gap in report["inspection_gaps"] if "autoMode" in gap], [])
 
+    # Why: #656
     def test_deny_lists_without_defaults_say_the_built_in_blocks_are_gone(self):
         for key in ("soft_deny", "hard_deny"):
             with self.subTest(key=key):
@@ -93,6 +96,7 @@ class AutoModeSetup(ConfigCase):
                 self.assertNotIn(BLOCKS, line)
                 self.assertNotIn(REPLACES, line)
 
+    # Why: #656
     def test_slot_labels_match_only_at_the_start_of_user_level_environment_entries(self):
         report = self.selected({"autoMode": {"environment": [
             "$defaults", "Organization: secret-org", "  source control: secret-org", "Key internal services: Trusted repo",
@@ -103,6 +107,7 @@ class AutoModeSetup(ConfigCase):
         for words in ("entry 2", "entry 4", "entry 5", "entry 6", REPLACES):
             self.assertNotIn(words, line)
 
+    # Why: #656
     def test_list_notes_state_the_effect_for_user_settings_and_qualify_it_for_a_selected_file(self):
         project = {"autoMode": {"environment": ["Trusted repo: secret-checkout"], "soft_deny": ["Never touch secret-block"]}}
         (self.root / "proj" / ".claude").mkdir(parents=True)
@@ -121,6 +126,7 @@ class AutoModeSetup(ConfigCase):
                 self.assertIn(f'- `{name}`: has no `"$defaults"`, so it replaces', line)
                 self.assertNotIn("If this file", line.split("Add")[0])
 
+    # Why: #656
     def test_auto_mode_only_in_project_settings_has_no_effect_and_nothing_else(self):
         project = {"autoMode": {**DRAFT["autoMode"], "soft_deny": ["Never touch secret-block"],
                                 "classifyAllShell": True, "secret-unknown": 1}}
@@ -141,6 +147,7 @@ class AutoModeSetup(ConfigCase):
         user = self.selected({"autoMode": {"environment": ["Trusted repo: secret-checkout"]}})
         self.assertNotIn(NO_EFFECT, render(user, "markdown"))
 
+    # Why: #656
     def test_entry_text_stays_private_in_every_format(self):
         settings = {**DRAFT, "autoMode": {**DRAFT["autoMode"], "soft_deny": ["Never touch secret-block"],
                                           "hard_deny": "secret-block", "secret-unknown": ["secret-unknown"]}}
@@ -152,6 +159,7 @@ class AutoModeSetup(ConfigCase):
                     for secret in SECRETS:
                         self.assertNotIn(secret, text)
 
+    # Why: #656
     def test_lists_of_the_wrong_shape_and_unread_keys_are_not_checked(self):
         report = self.selected({"autoMode": {"hard_deny": "secret-block", "secret-unknown": True}})
         gaps = [gap for gap in report["inspection_gaps"] if "autoMode" in gap]
@@ -159,6 +167,7 @@ class AutoModeSetup(ConfigCase):
         self.assertTrue(any("were not evaluated" in gap for gap in gaps), gaps)
         self.assertEqual(setup_lines(report, "autoMode.hard_deny"), [])
 
+    # Why: #656
     def test_disabled_auto_mode_stays_not_checked_and_has_no_push_warning(self):
         for disabled in ({"disableAutoMode": "disable"}, {"permissions": {"disableAutoMode": "disable"}}):
             with self.subTest(disabled=disabled):

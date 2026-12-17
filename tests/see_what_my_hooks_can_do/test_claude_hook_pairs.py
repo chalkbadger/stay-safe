@@ -89,6 +89,7 @@ class ClaudeHookPairTests(ConfigCase):
         self.assertTrue(any("PreSkillShellCommand" in note for note in notes))
         self.assertFalse(any(SKILL in note for note in notes))
 
+    # Why: #262
     def test_an_http_hook_on_session_start_keeps_its_place_without_a_network_finding(self):
         run, report = self.run_hooks("session-start", {"SessionStart": [{"hooks": [self.hook("http")]}]})
         self.assertEqual((run.returncode, report["risks"], report["inspection_gaps"]), (0, [], []))
@@ -101,6 +102,7 @@ class ClaudeHookPairTests(ConfigCase):
                 run, report = self.run_hooks(f"setup-{kind}", {"Setup": [{"hooks": [self.hook(kind)]}]})
                 self.assertEqual((report["risks"], report["inspection_gaps"]), ([], []))
 
+    # Why: #262
     def test_a_supported_http_hook_keeps_its_finding_beside_an_unsupported_one(self):
         hooks = {"SessionStart": [{"hooks": [self.hook("http")]}], "PostToolUse": [{"hooks": [self.hook("http")]}]}
         run, report = self.run_hooks("mixed", hooks)
@@ -124,6 +126,7 @@ class ClaudeHookPairTests(ConfigCase):
         self.assertFalse(any(SKILL in note for note in self.notes(report)))
         self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
 
+    # Why: #262
     def test_a_command_hook_on_pre_skill_shell_command_is_recognized_with_its_version_and_filter(self):
         plain = {"hooks": [self.hook("command")]}
         filtered = {"hooks": [{**self.hook("command"), "if": "Bash(seed-rule)"}]}

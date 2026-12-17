@@ -16,6 +16,7 @@ class ScopeTests(ConfigCase):
             with self.subTest(limit=line):
                 self.assertIn(" ".join(line.split()), full)
 
+    # Why: #272
     def test_permission_scope_distinguishes_discovery_from_explicit_files(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
         expected = ("Discovery checks user and project settings together. Files selected with --config are "
@@ -28,6 +29,7 @@ class ScopeTests(ConfigCase):
                 markdown = run_home(home, *args, "--format", "markdown").stdout
                 self.assertIn("- " + expected, markdown)
 
+    # Why: #119
     def test_selected_rules_file_is_named_when_it_has_no_saved_approvals(self):
         checkout = copy_checkout(self.root / "checkout")
         cleared = self.config("", "cleared.rules")
