@@ -19,6 +19,8 @@ NOTES = {
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
     'saved_approval': {'rules': [], 'incidents': [], 'external': [('/chalkbadger/stay-safe/issues/690', '')]},
     'unrestricted_filesystem': {'rules': [], 'incidents': [], 'external': [
+        (CODEX + 'protocol/src/models.rs', 'L415-L422'),
+        (CODEX + 'core/src/config/permissions.rs', 'L94-L121'),
         ('/openai/codex/issues/61669', ''),
         ('/openai/codex/issues/61669', 'issuecomment-7776971549')]},
     'sandbox_fallback': {'rules': [], 'incidents': ['I11'], 'external': [

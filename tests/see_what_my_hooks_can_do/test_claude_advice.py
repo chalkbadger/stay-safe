@@ -1,18 +1,4 @@
-import json
-import re
-
 from tests.support import ConfigCase, agent_home, items, run_home, section
-
-SETTINGS = ('{"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash(*)", "Bash(git push:*)", '
-            '"WebFetch(domain:seed-host.example)"]}, "sandbox": {"enabled": false}}')
-
-
-def without_fallback(risks):
-    return [risk for risk in risks if risk["rule"] != "sandbox_fallback"]
-
-
-def without_read_risks(risks):
-    return [risk for risk in without_fallback(risks) if risk["rule"] != "unsandboxed_reads"]
 
 
 class ClaudeAdviceTests(ConfigCase):
@@ -43,6 +29,10 @@ class ClaudeAdviceTests(ConfigCase):
              f"*Change it:* in `.claude/settings.json`, remove {project} using a text editor.",
              "*Check:* In `.claude/settings.json`, this hook's `command` is what it runs. "
              + script.format("`.claude/settings.json`")
-             + " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."],
+             + " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
+             + " Before you check out a branch or pull request you didn't write in an agent session, read its changes "
+             "to `.claude/` and to the scripts these hooks run. Or review it with project hooks off: set "
+             "`\"disableAllHooks\": true` in `.claude/settings.local.json`, or pass "
+             "`--settings '{\"disableAllHooks\": true}'` to `claude -p`."],
         ])
         self.assertNotIn("seed", run.stdout)
