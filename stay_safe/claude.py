@@ -685,14 +685,24 @@ MCP_SERVER_GAPS = {
 MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
 MCP_ALIASES = {"streamable-http": "http"}
 ACCOUNT_KEYS = ("mcpServers",)
+PROJECT_KEYS = ("mcpServers",)
 ACCOUNT_MAX_BYTES = 16 * 1024 * 1024
 USER_MCP_SOURCE = "user-mcp"
 USER_SCOPE = "user scope"
 PRIVATE_ADDRESS = "loopback or private address"
 USER_MCP_UNREAD = ("{} should be a regular file holding a JSON object of at most 16 MiB, opened without a symbolic "
-                   "link; stay-safe listed none of its user-scope MCP servers.")
+                   "link; stay-safe listed none of its user-scope or local-scope MCP servers.")
 USER_MCP_NOT_AN_OBJECT = "stay-safe listed none of the user-scope MCP servers in {}. Its mcpServers should be an object."
 USER_MCP_GAPS = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
+LOCAL_MCP_SOURCE = "local-mcp"
+LOCAL_SCOPE = "local scope for this project"
+LOCAL_HELPER = "headersHelper withheld"
+LOCAL_MCP_COUNT = "MCP server count"
+LOCAL_MCP_OTHERS = "{} local-scope MCP server{} in other projects"
+LOCAL_MCP_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects`, this "
+                      "project's entry there and that entry's `mcpServers` should each be an object.")
+LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's local-scope MCP servers in {}. It couldn't read this "
+                    "folder's git metadata, which tells it which `projects` entry is this project's.")
 MCP_ASKS = "an interactive session asks first"
 MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
 MCP_APPROVED = "approved by {} in {}"
@@ -1984,7 +1994,8 @@ def tool_observations(tool):
     return [first, f"pin: {tool['pin']}"]
 
 
-def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts=False, **plugin):
+def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts=False, helper_finding=False,
+                **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
         label = name if named else f"{position} (name withheld)"
@@ -1997,7 +2008,7 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
             continue
         transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
-        program, word, tool = False, None, None
+        program, word, tool, helper = False, None, None, False
         if transport == "stdio":
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
@@ -2013,7 +2024,10 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
             observations.append(ADDRESS)
             if private_hosts and private_host(server.get("url")):
                 observations.append(PRIVATE_ADDRESS)
-            if "headersHelper" in server:
+            if "headersHelper" in server and helper_finding:
+                observations.append(LOCAL_HELPER)
+                program = helper = True
+            elif "headersHelper" in server:
                 reader.gap(gaps["helper"].format(label))
         decided = decide(name)
         decision, approval = decided or (None, None)
@@ -2026,7 +2040,8 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
                                **({"tool": tool} if tool else {}),
                                "facts": {"configured_program": program and not rejected, "mcp_label": label,
                                          "mcp_named": named, "mcp_approval": approval,
-                                         "mcp_program": word, "mcp_tool": tool, **plugin}})
+                                         "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
+                                         **plugin}})
 
 
 def short_ipv4(host):
@@ -2084,20 +2099,54 @@ def read_account_file(path):
         return None, False
     except (OSError, RecursionError, ValueError):
         return None, True
-    return {key: data[key] for key in ACCOUNT_KEYS if key in data}, False
+    kept = {key: data[key] for key in ACCOUNT_KEYS if key in data}
+    if "projects" in data:
+        kept["projects"] = project_entries(data["projects"])
+    return kept, False
 
 
-def read_user_mcp(path, label):
+def project_entries(projects):
+    if not isinstance(projects, dict):
+        return None
+    return {folder: {key: entry[key] for key in PROJECT_KEYS if key in entry} if isinstance(entry, dict) else None
+            for folder, entry in projects.items()}
+
+
+def read_user_mcp(path, label, project=None):
     reader = SettingsReader(USER_MCP_SOURCE)
     kept, unread = read_account_file(path)
     if unread:
         reader.gap(USER_MCP_UNREAD.format(label))
     if kept is None:
         return [], sorted(reader.gaps), False
+    local = SettingsReader(LOCAL_MCP_SOURCE)
+    if project is None:
+        local.gap(LOCAL_MCP_NO_KEY.format(label))
+    else:
+        read_local_mcp(local, kept.get("projects", {}), project, label)
     servers = kept.get("mcpServers", {})
     if not isinstance(servers, dict):
         reader.gap(USER_MCP_NOT_AN_OBJECT.format(label))
-        return [], sorted(reader.gaps), True
-    mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, lambda name: (USER_SCOPE, None), private_hosts=True,
-                user_scope=label)
-    return reader.entries, sorted(reader.gaps), True
+    else:
+        mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, lambda name: (USER_SCOPE, None),
+                    private_hosts=True, user_scope=label)
+    return reader.entries + local.entries, sorted(reader.gaps) + sorted(local.gaps), True
+
+
+def read_local_mcp(reader, projects, project, label):
+    if projects is None or projects.get(project, {}) is None:
+        reader.gap(LOCAL_MCP_UNUSABLE.format(label))
+        return
+    servers = projects.get(project, {}).get("mcpServers", {})
+    if not isinstance(servers, dict):
+        reader.gap(LOCAL_MCP_UNUSABLE.format(label))
+    else:
+        mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, lambda name: (LOCAL_SCOPE, None),
+                    private_hosts=True, helper_finding=True, local_scope=label)
+    others = sum(len(entry["mcpServers"]) for folder, entry in projects.items()
+                 if folder != project and entry is not None and isinstance(entry.get("mcpServers"), dict))
+    if others:
+        reader.entries.append({"id": f"{LOCAL_MCP_SOURCE}:otherProjects", "source": LOCAL_MCP_SOURCE,
+                               "name": "otherProjects", "kind": LOCAL_MCP_COUNT,
+                               "observations": [LOCAL_MCP_OTHERS.format(others, "" if others == 1 else "s")],
+                               "facts": {}})

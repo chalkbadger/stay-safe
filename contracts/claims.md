@@ -1567,6 +1567,17 @@ Tests: [test_user_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/
 - I add a malformed user-scope server or one with `headersHelper`, and I get a gap naming the server and `~/.claude.json`. <!-- test_user_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_a_gap_naming_the_server_and_the_file -->
 - I scan with user-scope servers, and stay-safe starts no process and opens no connection. <!-- test_user_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->
 
+### Claude Code MCP servers at local scope in `~/.claude.json`
+Tests: [test_local_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_servers.py)
+
+- I scan a repository root, its subfolder, a linked worktree or a folder outside a repository, and its local servers are listed as local scope for this project. <!-- test_local_mcp_servers.py::test_a_root_subfolder_linked_worktree_or_outside_folder_lists_local_servers_for_this_project -->
+- I scan a project with no entry in `~/.claude.json`, and I get no local servers and no gap. <!-- test_local_mcp_servers.py::test_a_project_with_no_entry_lists_no_local_servers_and_gives_no_gap -->
+- I add a stdio server at local scope, and I get a finding that it starts a program in this project. <!-- test_local_mcp_servers.py::test_a_stdio_local_server_is_a_finding_that_it_starts_a_program_in_this_project -->
+- I set `headersHelper` on a local server, and I get a finding naming the server, with the same text trusted or not. <!-- test_local_mcp_servers.py::test_a_headers_helper_on_a_local_server_is_a_finding_naming_the_server_with_the_same_text_trusted_or_not -->
+- I add local servers in other projects, and Markdown and JSON show only their count, with no path or server name in Markdown, JSON or SARIF. <!-- test_local_mcp_servers.py::test_other_projects_servers_appear_only_as_a_count -->
+- I make `projects`, this project's entry or its `mcpServers` something other than an object, and I get one gap and no local servers. <!-- test_local_mcp_servers.py::test_an_unusable_projects_value_or_project_entry_gives_one_gap_and_no_local_servers -->
+- I remove `.git/HEAD` from a repository, and I get one `local-mcp` gap naming its git metadata and no local servers. <!-- test_local_mcp_servers.py::test_unreadable_git_metadata_gives_one_gap_naming_it_and_no_local_servers -->
+
 ### Names a Claude Code plugin's `bin/` adds to PATH
 Tests: [test_plugin_programs.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_programs.py)
 
@@ -1621,6 +1632,7 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A pinned and an unpinned `bunx`, `uvx`, `pipx run` and `docker run` server each show their tool ID and pin. <!-- test_mcp_packages.py::test_each_runner_gets_an_id_and_pin_for_a_pinned_and_an_unpinned_package -->
 - A plugin's MCP server shows the same tool ID as a project's. <!-- test_mcp_packages.py::test_a_plugin_server_gets_the_same_tool_id_as_a_project_server -->
 - A user-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_user_scope_server_gets_the_same_tool_id_as_a_project_server -->
+- A local-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_local_scope_server_gets_the_same_tool_id_as_a_project_server -->
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
 - An image on another registry host, a package name or version starting with a known token prefix such as `ghp_`, or an uppercase npm package name, shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
@@ -1782,7 +1794,7 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
-- I keep my account email, user ID and tokens in `~/.claude.json`, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
+- I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 
 ### Names to check before sharing a report
