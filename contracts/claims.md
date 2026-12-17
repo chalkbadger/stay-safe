@@ -1088,6 +1088,12 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - A prompt or agent hook on `Stop` with an invalid `timeout` gets no keep-working claim. <!-- test_claude_hook_effects.py::test_an_invalid_prompt_or_agent_hook_makes_no_effect_claim -->
 - A `Stop` command hook with an invalid `timeout`, `async` or `matcher` gets no such claim. <!-- test_claude_hook_effects.py::test_a_hook_with_an_invalid_field_makes_no_effect_claim -->
 - `async` or `asyncRewake` set to text removes that hook's claim on all five events. <!-- test_claude_hook_effects.py::test_a_wait_field_set_to_text_makes_no_effect_claim_on_any_of_the_five_events -->
+- I scan a command or HTTP hook Claude Code waits for on `Stop`, `SubagentStop` or `TeammateIdle` and see I52 in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
+- I scan such a hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
+- I read why that finding cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
+- I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I turn off a `Stop` command hook with `disableAllHooks` and see no I52 in Markdown. <!-- test_claude_hook_effects.py::test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop -->
+- I save the page for a `Stop` command hook and see the related case citing I52. <!-- test_claude_hook_effects.py::test_the_saved_page_cites_the_goal_loop_for_a_stop_hook -->
 
 ### Advice for Claude Code startup hooks such as `true` and `pwd`
 Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_startup_hook_choices.py)

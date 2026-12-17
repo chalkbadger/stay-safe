@@ -162,6 +162,10 @@ BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write
                 "`\"disableAllHooks\": true` in `.claude/settings.local.json`, or pass "
                 "`--settings '{\"disableAllHooks\": true}'` to `claude -p`.")
 BRANCH_INCIDENT = "I69"
+GOAL_INCIDENT = "I52"
+GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a settings file, sent Claude back to work "
+             "574 times in one session, which the user reported as 85% of that day's usage.")
+KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
                    "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
@@ -740,6 +744,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if from_branch(risk["rule"], entry["facts"], cloud):
                 risk["incidents"].append(BRANCH_INCIDENT)
+            if keeps_working(entry["facts"]):
+                risk["incidents"].append(GOAL_INCIDENT)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
@@ -1122,6 +1128,10 @@ def hook_trust(running, details, cloud, *, named=0):
 def from_branch(rule, details, cloud):
     return (rule == "configured_program" and details["project"] and not cloud and "from_plugin" not in details
             and any(runs(record) for record in details["handlers"]))
+
+
+def keeps_working(details):
+    return any(record["event"] in KEEP_WORKING and effect(record, False) for record in details["handlers"])
 
 
 def branch_notes(rule, details, cloud):
@@ -2057,6 +2067,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             f"*What to do:* {risk['advice']}",
             "*Check:* In `.mcp.json`, this server's `command` and `args` are what it runs. If they name a script, "
             "check that file too. In a git repository, `git log -p -- .mcp.json` shows who changed it."]))
+    how = FINDINGS[rule]["how"]
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
         if from_branch(rule, details, cloud):
@@ -2086,8 +2097,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 check += (" Preview the edit before saving. Remove only the chosen handler and leave the other hooks and "
                           "permissions in place. To undo, restore that handler in its original position. "
                           "Rerun stay-safe to check the result.")
+        how += GOAL_LOOP if keeps_working(details) else ""
         if "from_plugin" in details:
-            return (title, f"{lead} {why}", FINDINGS[rule]["how"],
+            return (title, f"{lead} {why}", how,
                     "\n\n".join(filter(None, [f"*What to do:* {details['plugin_advice']}", change])))
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
@@ -2204,7 +2216,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             why = "Claude Code checks deny rules before allow rules, so this allow rule has no effect while that deny rule stays."
         elif "advice" in risk:
             what = risk["advice"]
-    return (title, f"{lead} {why}", FINDINGS[rule]["how"],
+    return (title, f"{lead} {why}", how,
             "\n\n".join([f"*What to do:* {what}", change, check]))
 
 
