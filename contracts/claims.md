@@ -185,6 +185,9 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 - When my settings leave the sandbox off, the opening says to set `sandbox.enabled` to `true`. <!-- test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit -->
 - If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
 - With several `--config` files, the sandbox-off sentence names only files setting `sandbox.enabled` to `false`. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
+- When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
+- When I scan on native Windows with an `unsandboxed_reads` finding, the opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
+- When I scan on macOS or Linux, the sandbox-off opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_macos_and_linux_the_opening_leaves_out_the_windows_note -->
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
