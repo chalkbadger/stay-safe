@@ -109,7 +109,8 @@ class WhatToDoTests(WhatToDoCase):
                 setting, value, _, _, status = [part.strip() for part in line.strip("|").split("|")]
                 rows[(setting.strip("`"), value.strip("`"))] = status
         found = dict(self.findings(*self.explicit()))
-        variants = [('approval_policy = "never"\nsandbox_mode = "read-only"\n',),
+        variants = [('approval_policy = "never"\napprovals_reviewer = "auto_review"\nsandbox_mode = "danger-full-access"\n',),
+                    ('approval_policy = "never"\nsandbox_mode = "read-only"\n',),
                     ('approval_policy = "never"\nsandbox_mode = "workspace-write"\n',),
                     ('approval_policy = "never"\ndefault_permissions = "work"\n',),
                     (USER_READ_ONLY, 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n')]
