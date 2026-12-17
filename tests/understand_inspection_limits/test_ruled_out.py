@@ -253,7 +253,10 @@ class RuledOutTests(ConfigCase):
                          "path to that file to check its settings.")
         for name, files, gaps, items in (
                 ("named", {"work.config.toml": full}, [work_gap], [work_item]),
-                ("withheld", {"sk-private-marker.config.toml": full}, [withheld_gap], [withheld_item])):
+                ("withheld", {"sk-private-marker.config.toml": full}, [withheld_gap], [withheld_item]),
+                ("mixed-case suffix", {"Work.Config.toml": full},
+                 ["Codex home: Work.Config.toml is a profile file that was not inspected."],
+                 [work_item.replace("work.config.toml", "Work.Config.toml").replace("--profile work", "--profile Work")])):
             with self.subTest(name=name):
                 self.setUp()
                 home = self.root / "home" / ".codex"
@@ -300,6 +303,14 @@ class RuledOutTests(ConfigCase):
                                  sorted((r, plain_words(s)) for r, _, s in expected))
                 if reviewer:
                     self.assertNotIn("`approvals_reviewer` left out", render(report, "markdown"))
+        user = self.config(base + 'approvals_reviewer = "user"\n', "u.toml")
+        left_out = self.config(base, "n.toml")
+        lines = self.ruled_out(inspect([user, left_out]))
+        asking = [entry for entry in lines if "`commands_without_prompts`" in entry]
+        self.assertEqual(asking, [line(COMMANDS_USER.format("read-only"), "commands_without_prompts",
+                                       "config-1:approval_policy"),
+                                  line(COMMANDS.format("read-only"), "commands_without_prompts",
+                                       "config-2:approval_policy")])
 
     def test_two_selected_files_are_called_separate_snapshots_when_one_cannot_be_read(self):
         snapshots = ("- These files are read as separate snapshots, not combined: Codex may apply several of them "

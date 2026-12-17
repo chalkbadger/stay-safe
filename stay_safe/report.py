@@ -1158,7 +1158,7 @@ def lookup(table, message):
             found = re.fullmatch(pattern, message)
             if found:
                 values = found.groupdict()
-                return text.format(**values, profile=(values.get("label") or "").removesuffix(".config.toml"))
+                return text.format(**values, profile=(values.get("label") or "")[:-len(".config.toml")])
     return None
 
 

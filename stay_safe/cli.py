@@ -185,7 +185,7 @@ def profile_files(home):
     except OSError:
         return ["Codex home: Could not check for profile files. Check that you can open your Codex folder."]
     shown = [f"Codex home: {name} is a profile file that was not inspected." for name in names
-             if public_name(name.removesuffix(".config.toml")) and not name.startswith(".")]
+             if public_name(name[:-len(".config.toml")]) and not name.startswith(".")]
     if len(shown) < len(names):
         shown.append("Codex home: A profile file whose name was withheld was not inspected.")
     return shown
