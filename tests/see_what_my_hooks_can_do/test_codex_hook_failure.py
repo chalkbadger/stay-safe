@@ -5,17 +5,17 @@ from tests.support import ConfigCase, ReportRuns, finding_items, gap_items, sect
 FAILS = ("fails to start, exits with an error, times out, or answers in a form Codex doesn't accept, such as "
          '`"permissionDecision": "ask"` or exit code 2 with nothing on stderr')
 RUNS = (f"When a hook here {FAILS}, Codex runs the tool call anyway. To stop the call instead, set "
-        '`onFailure = "block"` on each hook you rely on (Codex 0.173.0 or later).')
-STOPS = f'When a hook here {FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure = "block"` asks.'
-MIXED = (f'When a hook here without `onFailure = "block"` {FAILS}, Codex runs the tool call anyway; hooks with it '
-         'stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.')
+        '`onFailure` to `"block"` on each hook you rely on (Codex 0.173.0 or later).')
+STOPS = f'When a hook here {FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure` set to `"block"` asks.'
+MIXED = (f'When a hook here without `onFailure` set to `"block"` {FAILS}, Codex runs the tool call anyway; hooks with it '
+         'stop the call (Codex 0.173.0 or later). Set `onFailure` to `"block"` on each hook you rely on.')
 BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it if it "
-              'also sets `onFailure = "block"`.')
+              'also sets `onFailure` to `"block"`.')
 SETUP_BACKGROUND = "hooks with `async = true` can't stop the tool call"
 SKIPPED = "A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't apply to it."
-SETUP_RUNS = 'when a hook fails, Codex runs the tool call anyway (`onFailure = "block"` stops it)'
-SETUP_STOPS = 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure = "block"`)'
-SETUP_MIXED = 'when a hook without `onFailure = "block"` fails, Codex runs the tool call anyway'
+SETUP_RUNS = 'when a hook fails, Codex runs the tool call anyway (`onFailure` set to `"block"` stops it)'
+SETUP_STOPS = 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure` set to `"block"`)'
+SETUP_MIXED = 'when a hook without `onFailure` set to `"block"` fails, Codex runs the tool call anyway'
 UNKNOWN_TITLE = "**Not checked: a `PreToolUse` hook's `onFailure` value.**"
 BASE = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
 
@@ -117,7 +117,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
                 markdown, report = self.scan(text)
                 found = [item for item in gap_items(markdown) if item.startswith(UNKNOWN_TITLE)]
                 self.assertEqual(len(found), 1, gap_items(markdown))
-                self.assertIn('`onFailure = "block"`', found[0])
+                self.assertIn('`onFailure` to `"block"`', found[0])
                 self.assertNotIn(RUNS, markdown)
                 self.assertNotIn(STOPS, markdown)
                 self.assertNotIn("Codex runs the tool call anyway", self.setup_line(markdown))
