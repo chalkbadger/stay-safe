@@ -177,6 +177,8 @@ CONDITIONAL_INCIDENTS = {
 
 
 def cite(risk, incident):
+    if incident not in CONDITIONAL_INCIDENTS.get(risk["rule"], ()):
+        raise ValueError(f"{risk['rule']} cites {incident} in some cases, but CONDITIONAL_INCIDENTS doesn't list it")
     if incident not in risk["incidents"]:
         risk["incidents"].append(incident)
 
