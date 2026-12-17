@@ -379,7 +379,7 @@ class ParentMcpServerTests(ConfigCase):
         self.assertIn(far, explanations["mcp-2:mcpServers.far"])
         self.assertEqual(report["inspection_gaps"], [])
         self.assertIn("Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved "
-                      "path. It found `../.mcp.json` and `../../../.mcp.json`.", report["scope"])
+                      "path. It found `../.mcp.json` (`mcp-1`) and `../../../.mcp.json` (`mcp-2`).", report["scope"])
         sarif = json.loads(self.scan(folder, "--format", "sarif").stdout)
         messages = {r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]: r["message"]["text"]
                     for r in sarif["runs"][0]["results"]}
@@ -401,6 +401,13 @@ class ParentMcpServerTests(ConfigCase):
         self.assertNotIn("above", here)
         self.assertIn("- MCP server `above`: http, address withheld", above)
         self.assertEqual(shown.stdout.count(WITHOUT_ASKING), 1)
+        report = json.loads(self.scan(folder, "--format", "json").stdout)
+        self.assertIn("Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved "
+                      "path. It found `.mcp.json` (`mcp-1`) and `../.mcp.json` (`mcp-2`).", report["scope"])
+        remote, = [entry for entry in report["catalog"] if entry["name"] == "mcpServers.above"]
+        self.assertEqual((remote["id"], remote["observations"][:2]),
+                         ("mcp-2:mcpServers.above", ["transport: http", "address withheld"]))
+        self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.here"])
 
     def test_deleting_the_parent_file_gives_the_report_of_a_project_without_one(self):
         folder = self.work("a")
@@ -438,7 +445,7 @@ class ParentMcpServerTests(ConfigCase):
 
     def test_an_unreadable_parent_file_and_a_malformed_parent_server_are_named_by_relative_path(self):
         cases = (("not json", "{", "**Not checked: `../.mcp.json`.** stay-safe reads it only as a regular file",
-                  "mcp-1: .mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+                  "mcp-1: ../.mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
                  ("no command", json.dumps({"mcpServers": {"files": {"args": ["seed"]}}}),
                   "**Not checked: an MCP server in `../.mcp.json`.** Server files should have its command written as text",
                   "mcp-1: Server files should have its command written as text"))
@@ -453,6 +460,8 @@ class ParentMcpServerTests(ConfigCase):
                 report = json.loads(self.scan(folder, "--format", "json").stdout)
                 self.assertTrue([item for item in report["inspection_gaps"] if item.startswith(gap)],
                                 report["inspection_gaps"])
+                self.assertIn("Discovery also looks for `.mcp.json` in each folder above the current one, following "
+                              "its resolved path. It found `../.mcp.json` (`mcp-1`).", report["scope"])
                 self.assertNotIn("seed", shown.stdout)
 
     def test_user_bypass_with_the_skip_setting_qualifies_a_parent_server_too(self):
