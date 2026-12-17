@@ -247,6 +247,8 @@ class RuledOutTests(ConfigCase):
         work_item = ("**Not checked: your `work.config.toml` profile file.** Codex applies it on top of `config.toml` "
                      "when you start Codex with `--profile work`. stay-safe doesn't read it.\n\n*What to do:* Run "
                      "stay-safe with `--config` and the path to `work.config.toml` to check its settings.")
+        unselected_item = ("**Not checked: your `{0}` profile file.** stay-safe doesn't read it.\n\n*What to do:* "
+                           "Run stay-safe with `--config` and the path to `{0}` to check its settings.")
         withheld_item = ("**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe "
                          "withheld. Codex applies it on top of `config.toml` when you start Codex with `--profile` and "
                          "that name. stay-safe doesn't read it.\n\n*What to do:* Run stay-safe with `--config` and the "
@@ -256,7 +258,10 @@ class RuledOutTests(ConfigCase):
                 ("withheld", {"sk-private-marker.config.toml": full}, [withheld_gap], [withheld_item]),
                 ("mixed-case suffix", {"Work.Config.toml": full},
                  ["Codex home: Work.Config.toml is a profile file that was not inspected."],
-                 [work_item.replace("work.config.toml", "Work.Config.toml").replace("--profile work", "--profile Work")])):
+                 [unselected_item.format("Work.Config.toml")]),
+                ("upper-case suffix", {"Work.Config.TOML": full},
+                 ["Codex home: Work.Config.TOML is a profile file that was not inspected."],
+                 [unselected_item.format("Work.Config.TOML")])):
             with self.subTest(name=name):
                 self.setUp()
                 home = self.root / "home" / ".codex"
@@ -276,6 +281,8 @@ class RuledOutTests(ConfigCase):
                 self.assertNotIn("stay-safe checked every setting it supports", markdown)
                 for item in items:
                     self.assertIn(item, section(markdown, "Not checked"))
+                if name.endswith("case suffix"):
+                    self.assertNotIn("--profile Work", markdown)
                 self.assertNotIn("private-marker", markdown + text)
         with self.subTest(name="only config.toml and a file that isn't a profile"):
             self.setUp()
