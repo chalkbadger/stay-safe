@@ -1,6 +1,7 @@
 import json
 
 from stay_safe.claude_report import inspect
+from stay_safe import report as codex
 from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, run_home
 
@@ -9,6 +10,11 @@ QUIET = {"permissions": {"defaultMode": "default"}}
 SECRETS = {"ANTHROPIC_API_KEY": "sk-ant-api03-value-that-must-stay-private",
            "DATABASE_URL": "postgres://admin:hunter2@prod.example.com/main"}
 ENV_GAP = "Settings outside reader coverage were not evaluated: env."
+ENV_ITEM = "**Not checked: other names in `env`.** stay-safe checked `env` only for credential names it recognizes."
+ENV_STEP = "Review the other names in `env` yourself."
+GENERIC = "doesn't yet read these settings"
+I23 = ("A user reported that an agent that could read a production database URL dropped all 22 production tables "
+       "with a migration command.")
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
 
 
@@ -20,7 +26,8 @@ class EnvCredentials(ConfigCase):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
     def env_unchecked(self, report):
-        return any(gap.endswith(ENV_GAP) for gap in report["inspection_gaps"])
+        text = render(report, "markdown")
+        return any(gap.endswith(ENV_GAP) for gap in report["inspection_gaps"]) or ENV_ITEM in text
 
     def test_credential_names_in_env_warn_in_all_five_formats_without_their_values(self):
         for env, names in (({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, ["ANTHROPIC_API_KEY"]),
@@ -160,3 +167,63 @@ class EnvCredentials(ConfigCase):
                 self.assertIn("unless its credential scrub recognizes it", risk["explanation"])
                 self.assertIn(f"removes `{name}` only when it recognizes it", risk["advice"])
                 self.assertFalse(self.env_unchecked(report))
+
+    def test_other_names_get_their_own_env_item_that_names_none_of_them(self):
+        for env, finding in (({"DATABASE_URL": SECRETS["DATABASE_URL"], "MY_SERVICE_FLAG": "1"}, True),
+                             ({"MY_SERVICE_FLAG": "1"}, False)):
+            with self.subTest(env=sorted(env)):
+                report = self.scan(env)
+                self.assertEqual(len(self.found(report)), int(finding))
+                markdown = render(report, "markdown")
+                not_checked = markdown.split("## Claude Code not checked", 1)[1].split("\n## ", 1)[0]
+                self.assertIn(f"{ENV_ITEM}\n\n*What to do:* {ENV_STEP}", not_checked)
+                self.assertNotIn(GENERIC, markdown)
+                for output in FORMATS:
+                    with self.subTest(output=output):
+                        text = render(report, output)
+                        self.assertNotIn("MY_SERVICE_FLAG", text)
+                        self.assertNotIn("not evaluated: env", text)
+                        if output in ("plain", "html"):
+                            self.assertIn("checked `env` only for credential names it recognizes"
+                                          if output == "plain" else
+                                          "checked <code>env</code> only for credential names it recognizes", text)
+        other = render(inspect([self.config(json.dumps({**QUIET, "worktree": {"a": 1},
+                                                        "env": {"MY_SERVICE_FLAG": "1"}}), "settings.json")]),
+                       "markdown")
+        self.assertIn(ENV_ITEM, other)
+        self.assertIn(f"{GENERIC}: worktree.", other)
+        self.assertNotIn("MY_SERVICE_FLAG", other)
+
+    def test_credential_names_in_another_case_warn_by_the_name_as_written(self):
+        for env, names in (({"database_url": "a"}, ["database_url"]),
+                           ({"openai_api_key": "a", "Gh_Token": "b"}, ["Gh_Token", "openai_api_key"])):
+            with self.subTest(env=sorted(env)):
+                report = self.scan(env)
+                found = self.found(report)
+                self.assertEqual(len(found), 1)
+                risk = found[0]
+                self.assertEqual(risk["configured_evidence"], [f"names: {', '.join(names)}"])
+                for name in names:
+                    self.assertIn(f"`{name}`", risk["explanation"])
+                self.assertFalse(self.env_unchecked(report))
+
+    def test_the_scrub_leaves_out_only_exactly_named_keys_and_its_switch_matches_exactly(self):
+        found = self.found(self.scan({"anthropic_api_key": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
+        self.assertEqual(len(found), 1)
+        risk = found[0]
+        self.assertIn("`anthropic_api_key`", risk["explanation"])
+        self.assertIn("unless its credential scrub recognizes it", risk["explanation"])
+        self.assertIn("removes `anthropic_api_key` only when it recognizes it", risk["advice"])
+        kept, = self.found(self.scan({"gh_token": "a", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
+        self.assertIn("unless its credential scrub recognizes it", kept["explanation"])
+        lower = self.scan({"DATABASE_URL": "a", "claude_code_subprocess_env_scrub": "1"})
+        off, = self.found(lower)
+        self.assertNotIn("is on", off["explanation"] + " " + off["advice"])
+        self.assertTrue(self.env_unchecked(lower))
+
+    def test_both_database_incident_sentences_say_a_user_reported_them(self):
+        claude = render(self.scan({"DATABASE_URL": "a"}), "markdown")
+        self.assertIn(f"*How it has gone wrong:* A user reported that Claude ran about 192 paid image calls with a "
+                      f"Gemini key it found in its commands' environment, without asking. {I23} [I36]", claude)
+        codex_report = render(codex.inspect([self.config("", "config.toml")]), "markdown")
+        self.assertIn(f"*How it has gone wrong:* {I23} [I23]", codex_report)

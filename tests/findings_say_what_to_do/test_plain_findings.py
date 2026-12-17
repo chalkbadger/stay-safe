@@ -33,8 +33,8 @@ HOW = {
                       "read them.",
     "self_described_tools": "Instructions hidden in public GitHub issues and issue comments could take over agents "
                             "that read them.",
-    "environment_inheritance": "An agent that could read a production database URL dropped all 22 production tables "
-                               "with a migration command.",
+    "environment_inheritance": "A user reported that an agent that could read a production database URL dropped all "
+                               "22 production tables with a migration command.",
 }
 
 RULES = 'prefix_rule(pattern=["git", "seed-rule-word"], decision="allow")\n'
