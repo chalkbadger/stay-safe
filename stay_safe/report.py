@@ -13,8 +13,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
-                    WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ADVICE,
-                    UNTRUSTED_SKILLS_ISSUE, UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
+                    WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
+                    UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
@@ -661,11 +661,11 @@ GAPS = {
     "projects contains {label} recognized trusted declarations; project settings were not inspected.":
         "**Not checked: project settings.** Projects marked as trusted in your file: {label}. "
         "Their settings were not inspected.",
-    **dict.fromkeys((UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ADVICE),
+    UNTRUSTED_PROJECT_SKILLS:
         "**Not checked: skills in projects you marked untrusted.** Codex is reported to still load an untrusted "
         "project's `.codex/skills` and `.agents/skills` as instructions, so marking a project untrusted may not keep "
         f"out what its skills tell the agent ([openai/codex#68473]({UNTRUSTED_SKILLS_ISSUE}), reported for "
-        f"{UNTRUSTED_SKILLS_VERSION}, not verified)."),
+        f"{UNTRUSTED_SKILLS_VERSION}, not verified).",
     "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
         "**Not checked: some project declarations.** The project declarations could not be fully assessed. "
         "Some data is malformed or unsupported, so a reported count covers only recognized declarations.",
@@ -962,8 +962,6 @@ STEPS = {
     "projects contains {label} recognized trusted declarations; project settings were not inspected.":
         "Review the `projects` section in your selected file and the settings for projects you trust.",
     UNTRUSTED_PROJECT_SKILLS:
-        "This file already requests a read-only sandbox. Review the project's skills before you use them.",
-    UNTRUSTED_SKILLS_ADVICE:
         "Open repositories you don't trust with `--sandbox read-only`, or set `sandbox_mode = \"read-only\"`. "
         "A read-only sandbox limits what a repository's skills can make commands do.",
     "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
@@ -1330,6 +1328,8 @@ def gap(text, absent, files, contexts=None):
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
+    if message == UNTRUSTED_PROJECT_SKILLS and contexts and contexts.get(source, {}).get("sandbox") == "read-only":
+        step = "This file already requests a read-only sandbox. Review the project's skills before you use them."
     if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
         step = CACHED_FULL_ACCESS_PROFILE_STEP
     if message == MISSING_SANDBOX and contexts:

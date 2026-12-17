@@ -101,9 +101,8 @@ UNTRUSTED_SKILLS_ISSUE = "https://github.com/openai/codex/issues/68473"
 UNTRUSTED_SKILLS_VERSION = "codex-cli 0.167.0"
 UNTRUSTED_PROJECT_SKILLS = ("projects marks a project untrusted, and Codex is reported to still load its .codex/skills "
                             f"and .agents/skills as instructions ({UNTRUSTED_SKILLS_ISSUE}; reported for "
-                            f"{UNTRUSTED_SKILLS_VERSION}, not verified).")
-UNTRUSTED_SKILLS_ADVICE = (UNTRUSTED_PROJECT_SKILLS + ' sandbox_mode = "read-only" or --sandbox read-only limits '
-                           "what those instructions can make commands do.")
+                            f"{UNTRUSTED_SKILLS_VERSION}, not verified). sandbox_mode = \"read-only\" or --sandbox "
+                            "read-only limits what those instructions can make commands do.")
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
@@ -710,7 +709,7 @@ class Reader:
         return (f"apps not named in this file: destructive tools {'enabled' if destructive else 'disabled'} "
                 "by apps._default.destructive_enabled")
 
-    def projects(self, projects, sandbox_mode):
+    def projects(self, projects):
         count = 0
         incomplete = not isinstance(projects, dict)
         if isinstance(projects, dict):
@@ -721,7 +720,7 @@ class Reader:
                 trust = project.get("trust_level")
                 count += trust == "trusted"
                 if trust == "untrusted":
-                    self.gap(UNTRUSTED_PROJECT_SKILLS if sandbox_mode == "read-only" else UNTRUSTED_SKILLS_ADVICE)
+                    self.gap(UNTRUSTED_PROJECT_SKILLS)
                 if not isinstance(trust, str) or trust not in {"trusted", "untrusted"} or project.keys() - {"trust_level"}:
                     incomplete = True
             self.gap(f"projects contains {count} recognized trusted declarations; project settings were not inspected.")
@@ -789,7 +788,7 @@ class Reader:
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
         self.settings = ("projects",)
         if "projects" in data:
-            self.projects(data["projects"], data.get("sandbox_mode"))
+            self.projects(data["projects"])
         self.profiles(data)
         self.settings = ("approval_policy",)
         self.approval(data)

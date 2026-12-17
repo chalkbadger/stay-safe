@@ -55,12 +55,18 @@ class UntrustedProjectSkillsTests(ConfigCase, ReportRuns):
     # Why: #887
     def test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice(self):
         markdown, report, notices = self.scan(ISSUE_CONFIG.replace("workspace-write", "read-only"))
-        for items in (gap_items(markdown), report["inspection_gaps"], notices):
-            item, = [item for item in items if ISSUE in item]
-            for term in ("still load", ".codex/skills", ".agents/skills", "codex-cli 0.167.0", "not verified"):
-                self.assertIn(term, item)
-            self.assertNotIn("--sandbox read-only", item)
-            self.assertNotIn("sandbox_mode", item)
+        item, = [item for item in gap_items(markdown) if ISSUE in item]
+        for term in ("still load", ".codex/skills", ".agents/skills", "codex-cli 0.167.0", "not verified"):
+            self.assertIn(term, item)
+        self.assertNotIn("--sandbox read-only", item)
+        self.assertNotIn("sandbox_mode", item)
+        self.assertIn("*What to do:* This file already requests a read-only sandbox.", item)
+        for gaps in (report["inspection_gaps"], notices):
+            warning, = [gap for gap in gaps if ISSUE in gap]
+            self.assertEqual(warning, "config-1: projects marks a project untrusted, and Codex is reported to still "
+                             f"load its .codex/skills and .agents/skills as instructions ({ISSUE}; reported for "
+                             'codex-cli 0.167.0, not verified). sandbox_mode = "read-only" or --sandbox read-only '
+                             "limits what those instructions can make commands do.")
 
     def test_a_trusted_project_gives_no_untrusted_skills_item(self):
         markdown, report, notices = self.scan(ISSUE_CONFIG.replace('"untrusted"', '"trusted"'))
