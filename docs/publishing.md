@@ -18,7 +18,8 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
    [the hosted acceptance cases](https://github.com/chalkbadger/stay-safe/issues/300).
 3. Write `release-notes/vX.Y.Z.md`. Write `RELEASE_COMMIT` wherever the notes name
    or link the source commit; the workflow replaces it with the tagged commit.
-4. Open a pull request with those changes and merge it. `tests/test_version_pins.py`
+4. Open a pull request. Get [README approval](../CONTRIBUTING.md#readme-approval)
+   from @weiks on the final revision before merging. `tests/test_version_pins.py`
    fails if any install command names another version.
 
 ## Release
