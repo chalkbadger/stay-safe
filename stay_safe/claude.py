@@ -1570,6 +1570,15 @@ def edit_if_may_skip_write(event, matcher, handler):
     return sees_write and bool(EDIT_RULE.fullmatch(handler["if"].strip()))
 
 
+EXACT_MATCHER = re.compile(r"[A-Za-z0-9_\- ,|]*")
+
+
+def mcp_matchable(matcher):
+    if not isinstance(matcher, str) or matcher.strip() in ("", "*") or not EXACT_MATCHER.fullmatch(matcher):
+        return True
+    return any(name.strip().startswith("mcp__") for name in re.split(r"[|,]", matcher))
+
+
 def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
     kind = handler["type"]
     if "if" not in handler:
@@ -1584,6 +1593,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
+            "mcp_match": mcp_matchable(matcher),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
             "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
             and EXIT_2.search(handler["command"]) is not None}

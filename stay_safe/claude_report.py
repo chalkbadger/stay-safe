@@ -551,7 +551,8 @@ GRANT_LOCAL = " `.claude/settings.local.json`, which stay-safe didn't read, can 
 
 def granting_hook(entry):
     return entry["kind"] == "hook" and not disabled_hook(entry) and any(
-        record["event"] == "PermissionRequest" and decides(record) for record in entry["facts"].get("handlers", ()))
+        record["event"] == "PermissionRequest" and decides(record) and record.get("mcp_match", True)
+        for record in entry["facts"].get("handlers", ()))
 
 
 def mcp_allow_text(facts, granted=(False, False)):
