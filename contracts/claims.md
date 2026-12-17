@@ -1140,8 +1140,8 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 - With `never` and AI review, my command edit pairs `on-request` with `approvals_reviewer = "user"`. <!-- test_codex_sandbox_advice.py::test_command_edits_switch_ai_review_to_user_and_preserve_sandbox_limits -->
 - With AI review and `never`, my command edit keeps or tightens my sandbox. <!-- test_codex_sandbox_advice.py::test_command_edits_switch_ai_review_to_user_and_preserve_sandbox_limits -->
 - With AI review and `never`, my full-access tool edit pairs `on-request` with `approvals_reviewer = "user"`. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
-- With those settings, I can also keep prompts off and restrict the sandbox. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
-- When I scan two files, command and tool edits follow each file’s reviewer. <!-- test_codex_sandbox_advice.py::test_advice_uses_the_reviewer_from_the_file_with_the_finding -->
+- With AI review and full access, I see how to keep prompts off by restricting the sandbox. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
+- When I scan two files, command and tool edits follow each file's reviewer. <!-- test_codex_sandbox_advice.py::test_advice_uses_the_reviewer_from_the_file_with_the_finding -->
 - With AI review and `never`, full-access tool warnings recommend `on-request` and `user` in JSON and SARIF. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
 - With prompts off and no sandbox mode, the advice lists `read-only` first. <!-- test_codex_sandbox_advice.py::test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off -->
 - When one file selects a permission profile, the advice asks me to review it. <!-- test_codex_sandbox_advice.py::test_profile_in_either_file_preserves_approval_and_gap_advice -->
