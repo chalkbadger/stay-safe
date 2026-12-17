@@ -1184,6 +1184,14 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - I scan such a hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
 - I read why that finding cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_hook_that_can_keep_work_going_cites_the_goal_loop_as_a_related_case -->
 - I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan an `asyncRewake` `Stop` command hook and see it can wake Claude after Claude stops. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan that hook and see it still can't block, approve or rewrite the call. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan that hook and see I52 in Markdown and JSON, and the `/goal` case in Markdown. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan that hook from a plugin and see the same wake sentence and I52. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- I scan an `asyncRewake` `Stop` hook beside another and see its own entry say it can wake Claude. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_beside_another_gets_an_entry_saying_it_can_wake_claude -->
+- I scan an `asyncRewake` `SubagentStop` or `TeammateIdle` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan an `asyncRewake` `Stop` command hook with an invalid `timeout` or an `if` rule and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan an `asyncRewake` `SubagentStop` or `TeammateIdle` command hook and see no claim it can wake Claude. <!-- test_claude_hook_effects.py::test_an_async_rewake_hook_on_subagent_stop_or_teammate_idle_says_nothing_about_waking -->
 - I turn off a `Stop` command hook with `disableAllHooks` and see no I52 in Markdown. <!-- test_claude_hook_effects.py::test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop -->
 - I save the page for a `Stop` command hook and see the related case citing I52. <!-- test_claude_hook_effects.py::test_the_saved_page_cites_the_goal_loop_for_a_stop_hook -->
 - I scan a prompt or agent hook that can keep work going and see I52, linked, in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->

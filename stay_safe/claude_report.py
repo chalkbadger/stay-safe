@@ -169,6 +169,7 @@ GOAL_INCIDENT = "I52"
 GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a settings file, sent Claude back to work "
              "574 times in one session, which the user reported as 85% of that day's usage.")
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
+WAKES = "can wake Claude after Claude stops, which starts another turn."
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
 INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
                    "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
@@ -1102,6 +1103,7 @@ def hook_entry(record, label, short, path, plugin=False):
         stop = f"To stop it, delete {short}."
         if record["background"]:
             text = f"**{label} runs in the background{on}.** It can't block, approve or rewrite the call."
+            text += f" It {WAKES}" if wakes(record) else ""
         elif record["if_state"] == "filters":
             text = f"**{label} runs{on} only for tool calls that match its `if` rule.**"
         elif kind == "http":
@@ -1211,8 +1213,13 @@ def from_branch(rule, details, cloud):
             and any(runs(record) for record in details["handlers"]))
 
 
+def wakes(record):
+    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
+
+
 def keeps_working(details, disabled=False):
-    return any(record["event"] in KEEP_WORKING and effect(record, disabled) for record in details["handlers"])
+    return any((record["event"] in KEEP_WORKING and effect(record, disabled)) or wakes(record)
+               for record in details["handlers"])
 
 
 def branch_notes(rule, details, cloud):
@@ -1261,6 +1268,7 @@ def hook_headline(rule, facts, cloud):
             continue
         if record["background"] and runs(record):
             lead += f" {subject(record)} runs in the background, so it can't block, approve or rewrite the call."
+            lead += f" It {WAKES}" if wakes(record) else ""
         if record["if_state"] == "filters":
             lead += f" {subject(record)} runs only for tool calls that match its `if` rule. " + skips_write(record)
             lead = lead.rstrip()
