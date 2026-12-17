@@ -908,8 +908,7 @@ GAPS = {
     "Could not check ~/.agents/skills because the home folder could not be determined.":
         "**Not checked: your Codex skills.** Could not find your home folder, so `~/.agents/skills` wasn't checked.",
     "Codex home: {label} is a profile file that was not inspected.":
-        "**Not checked: your `{label}` profile file.** Codex applies it on top of `config.toml` when you start Codex "
-        "with `--profile {profile}`. stay-safe doesn't read it.",
+        "**Not checked: your `{label}` profile file.** {selection}stay-safe doesn't read it.",
     "Codex home: A profile file whose name was withheld was not inspected.":
         "**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe withheld. Codex "
         "applies it on top of `config.toml` when you start Codex with `--profile` and that name. stay-safe doesn't "
@@ -1158,7 +1157,10 @@ def lookup(table, message):
             found = re.fullmatch(pattern, message)
             if found:
                 values = found.groupdict()
-                return text.format(**values, profile=(values.get("label") or "")[:-len(".config.toml")])
+                label = values.get("label") or ""
+                selection = (f"Codex applies it on top of `config.toml` when you start Codex with "
+                             f"`--profile {label[:-len('.config.toml')]}`. " if label.endswith(".config.toml") else "")
+                return text.format(**values, selection=selection)
     return None
 
 
