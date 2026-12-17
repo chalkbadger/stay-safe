@@ -94,14 +94,18 @@ class ApprovalsReviewerTests(ConfigCase):
 
     def test_another_reviewer_value_is_not_checked_by_name(self):
         for value in ('"human"', '"Auto_Review"', "1", "true", '["user"]'):
-            with self.subTest(value=value):
-                report = self.report(BASE + f"approvals_reviewer = {value}\n")
-                self.assertEqual(report["inspection_gaps"], [f"config-1: {INVALID}"])
-                self.assertIsNone(self.reviewer(report))
-                self.assertEqual(report["top_level_settings"]["config-1"],
-                                 {"interpreted": 3, "not_checked": 1, "not_recognized": 0})
-                not_checked = section(render(report, "markdown"), "Not checked")
-                self.assertIn("`approvals_reviewer`", not_checked)
-                if value == '"human"':
-                    self.assertNotIn("human", render(report, "markdown"))
-                self.assertIn(INVALID, render(report, "sarif"))
+            for base in (BASE, BASE.replace("on-request", "never")):
+                with self.subTest(value=value, base=base):
+                    self.check_invalid_value(base, value)
+
+    def check_invalid_value(self, base, value):
+        report = self.report(base + f"approvals_reviewer = {value}\n")
+        self.assertEqual(report["inspection_gaps"], [f"config-1: {INVALID}"])
+        self.assertIsNone(self.reviewer(report))
+        self.assertEqual(report["top_level_settings"]["config-1"],
+                         {"interpreted": 3, "not_checked": 1, "not_recognized": 0})
+        not_checked = section(render(report, "markdown"), "Not checked")
+        self.assertIn("`approvals_reviewer`", not_checked)
+        if value == '"human"':
+            self.assertNotIn("human", render(report, "markdown"))
+        self.assertIn(INVALID, render(report, "sarif"))

@@ -228,7 +228,7 @@ Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/te
 - With `on-request` and `user`, the reviewer line says Codex asks me, without a desktop-app note. <!-- test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
 - With `on-request` and no reviewer set, the reviewer line explains the desktop app's AI default and links its docs. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_desktop_default -->
 - With `never` and `auto_review`, `user` or no reviewer, the report doesn't say who answers requests. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
-- An unsupported `approvals_reviewer` value, such as `"human"` or `1`, appears under "Not checked" by name. <!-- test_approvals_reviewer.py::test_another_reviewer_value_is_not_checked_by_name -->
+- With `approvals_reviewer = "human"` or `1`, "Not checked" names `approvals_reviewer` and withholds the value. <!-- test_approvals_reviewer.py::test_another_reviewer_value_is_not_checked_by_name -->
 
 ### Codex ChatGPT Apps: which apps are on and which approval applies
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_chatgpt_apps.py](../tests/see_every_connection_and_setting/test_chatgpt_apps.py), [test_reserved_apps_server.py](../tests/see_every_connection_and_setting/test_reserved_apps_server.py), [test_named_app_validation.py](../tests/see_every_connection_and_setting/test_named_app_validation.py)
