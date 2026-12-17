@@ -1,5 +1,8 @@
+import json
+import subprocess
+
 from tests.nothing_in_my_setup_changes.process_support import setup_with_programs, trapped_run
-from tests.support import REPORT, ConfigCase
+from tests.support import FIRST, REPORT, ConfigCase
 
 CODEX = ("Your `PreToolUse` hooks can start a program on your computer.",
          "Your `github` MCP server can start a program on your computer.",
@@ -7,6 +10,27 @@ CODEX = ("Your `PreToolUse` hooks can start a program on your computer.",
 CLAUDE = ("The `files` MCP server in `.mcp.json` starts a program on your computer.",
           "runs a command hook on your computer: on `SessionStart`",
           "can run the command from your user settings to update your status line.")
+TOKEN_SERVER = '\n[mcp_servers.tracker]\nurl = "https://seed-tracker-host.example/mcp"\n' \
+               'http_headers = { Authorization = "Bearer seed-token" }\n'
+WORKSPACE = ('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\nnotify = ["seed-notify-program"]\n'
+             '[sandbox_workspace_write]\nwritable_roots = [%s]\n')
+PROGRAM_ENTRIES = {"config-1:hooks.PreToolUse", "config-1:mcp_servers.github", "config-1:notify"}
+NOTIFY_LINE = {"artifactLocation": {"uri": "team.toml"}, "region": {"startLine": 3}}
+
+
+def markdown(*texts):
+    return lambda output: [text for text in texts if text not in output]
+
+
+def json_programs(output):
+    entries = {risk["entry"] for risk in json.loads(output)["risks"] if risk["rule"] == "configured_program"}
+    return sorted(PROGRAM_ENTRIES - entries)
+
+
+def sarif_notify_line(output):
+    results = json.loads(output)["runs"][0]["results"]
+    found = [item["locations"][0].get("physicalLocation") for item in results if item["ruleId"] == "configured_program"]
+    return [] if NOTIFY_LINE in found else [found]
 
 
 class StartsNoProgramTests(ConfigCase):
@@ -28,3 +52,32 @@ class StartsNoProgramTests(ConfigCase):
                 for text in shown:
                     self.assertIn(text, run.stdout)
         self.assertTrue((checkout / REPORT).is_file())
+
+    def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
+        self.require_no_system_folder()
+        home, project, _, checkout = setup_with_programs(self.root)
+        (project / "team.toml").write_text(FIRST + TOKEN_SERVER, encoding="utf-8")
+        (project / "workspace.toml").write_text(WORKSPACE % json.dumps(str(project / ".codex")), encoding="utf-8")
+        for args in (["init", "-q"], ["add", "--", "team.toml"],
+                     ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture"]):
+            subprocess.run(["git", *args], cwd=project, check=True, capture_output=True, timeout=10)
+        claude_user = home / ".claude" / "settings.json"
+        cases = [
+            ("Codex file", ["--config", "team.toml"], 2, markdown(*CODEX)),
+            ("Claude Code file", ["--agent", "claude", "--config", str(claude_user)], 2,
+             markdown("Hook 1 can block or change a matching tool call",
+                      "Claude Code can run the selected file’s command to update your status line.")),
+            ("workspace", ["--config", "workspace.toml", "--workspace", str(project)], 2,
+             markdown("Your config lists the project's `.codex` directory as writable.",
+                      "Your `notify` setting can start a program on your computer.")),
+            ("header check", ["--config", "team.toml", "--check-header-credentials"], 2,
+             markdown("Sharing this file would also share the bearer token configured for `tracker`.", *CODEX)),
+            ("JSON", ["--agent", "codex", "--format", "json"], 2, json_programs),
+            ("SARIF with repository locations",
+             ["--config", "team.toml", "--format", "sarif", "--sarif-repo-locations"], 2, sarif_notify_line),
+        ]
+        for number, (name, args, status, missing) in enumerate(cases):
+            with self.subTest(run=name):
+                run, record = trapped_run(checkout, home, project, self.root / f"options-{number}.json", *args)
+                self.assertEqual(record, {"started": [], "status": status}, run.stderr)
+                self.assertEqual(missing(run.stdout), [])
