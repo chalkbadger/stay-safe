@@ -492,11 +492,18 @@ def from_mcp_file(text):
 
 
 def parent_note(labels):
-    above = [f"`{label}`" for label in labels.values() if label != MCP_FILE]
-    if not above:
+    if all(label == MCP_FILE for label in labels.values()):
         return []
+    found = [f"`{label}` (`{source}`)" for source, label in labels.items()]
     return [f"Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved path. "
-            f"It found {series(above, ' and ')}."]
+            f"It found {series(found, ' and ')}."]
+
+
+def named_gap(gap, label):
+    source, _, message = gap.partition(": ")
+    if label == MCP_FILE or message not in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
+        return gap
+    return f"{source}: " + message.replace(MCP_FILE, label, 1)
 
 
 MCP_WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
@@ -779,7 +786,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         for server in servers:
             server["facts"]["mcp_file"] = label
         entries.extend(servers)
-        gaps.extend(missing)
+        gaps.extend(named_gap(gap, label) for gap in missing)
         mcp_labels[source] = label
         if read:
             mcp_read.append(source)
@@ -2679,6 +2686,9 @@ def gap(text, files, entries, gaps):
     if not (separator and (source.startswith(("settings-", "plugin-")) or from_mcp_file(source))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
+    label = files.get(source) if source is not None and from_mcp_file(source) else None
+    if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
+        message = message.replace(label, MCP_FILE, 1)
     lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
     if message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
@@ -2741,7 +2751,6 @@ def gap(text, files, entries, gaps):
                      "can start the servers in a `.mcp.json` in any folder above the current one.",
                      "Check whether this file exists. If it does, check each server's `command` and `args`, `url` and "
                      "`headersHelper` before using Claude Code here.")
-    label = files.get(source) if source is not None and from_mcp_file(source) else None
     if lead_step and label and label != MCP_FILE:
         lead_step = tuple(text.replace("`.mcp.json`", f"`{label}`") for text in lead_step)
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
