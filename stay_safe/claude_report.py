@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .claude import (WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
+                     MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs,
                      BYPASS_DISABLE_INVALID)
@@ -57,10 +57,12 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
                       "Repository metadata or the settings folder was inaccessible or invalid.")
 LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 SCOPE = [
-    "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
+    "Discovery reads the user settings file, the top-level `mcpServers` of your `.claude.json`, and "
+    "`.claude/settings.json` and `.mcp.json` in the current folder. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
-    "It does not read account files or extension folders, or `.claude/settings.local.json`, managed settings and "
+    "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders, or "
+    "`.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
@@ -602,6 +604,26 @@ def plugin_mcp_headline(facts):
     return f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer.", PLUGIN_MCP_STARTS
 
 
+USER_MCP_LOADS = ("{} records it, and Claude Code loads user-scope servers with no approval step. A `/mcp` toggle, "
+                  "which stay-safe doesn't read, can turn it off for one project.")
+
+
+def user_mcp_headline(facts):
+    label, file = facts["mcp_label"], facts["user_scope"]
+    subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
+    program = facts["mcp_program"]
+    starts = f"starts `{program}`" if program else "starts a program"
+    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project.",
+            USER_MCP_LOADS.format(f"`{file}`"))
+
+
+def user_mcp_advice(facts):
+    name = facts["mcp_label"] if facts["mcp_named"] else "<name>"
+    return (f"Keep it if you use its tools and trust what it runs. To remove it, run "
+            f"`claude mcp remove {name} --scope user`" + ("." if facts["mcp_named"] else
+                                                          ", with the server's name in place of `<name>`."))
+
+
 def match_installs(turned_on, records, home, label, origins):
     try:
         folder = without_trailing_slash(str(Path(".").resolve(strict=True)))
@@ -711,7 +733,7 @@ def goal_loop_hooks(entries):
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
-            plugin_home=None, mcp_json=None, hosted=False, instructions_folder=None):
+            plugin_home=None, mcp_json=None, hosted=False, instructions_folder=None, account_file=None):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -755,6 +777,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if mcp_json is not None:
         settings = [entry for entry in entries if entry["source"].startswith("settings-")]
         servers, missing, mcp_read = read_mcp_json(mcp_json, settings, discovered_files, source_scopes)
+        entries.extend(servers)
+        gaps.extend(missing)
+    user_mcp_read = False
+    if account_file is not None:
+        servers, missing, user_mcp_read = read_user_mcp(*account_file)
         entries.extend(servers)
         gaps.extend(missing)
     instruction_files = {}
@@ -819,6 +846,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
             risk["advice"] = entry["facts"]["plugin_advice"]
+        elif entry["kind"] == "MCP server" and "user_scope" in entry["facts"]:
+            risk["explanation"] = " ".join(user_mcp_headline(entry["facts"]))
+            risk["advice"] = user_mcp_advice(entry["facts"])
         elif entry["kind"] == "MCP server" and "from_plugin" in entry["facts"]:
             risk["explanation"] = " ".join(plugin_mcp_headline(entry["facts"]))
             risk["advice"] = entry["facts"]["plugin_advice"]
@@ -931,6 +961,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         discovered_files[MCP_SOURCE] = MCP_FILE
         if mcp_read:
             sources_read.append(MCP_SOURCE)
+    if account_file is not None:
+        discovered_files[USER_MCP_SOURCE] = account_file[1]
+        if user_mcp_read:
+            sources_read.append(USER_MCP_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
     goal_loop_hooks(entries)
     if discovered_files is not None:
@@ -2463,6 +2497,13 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"**{title}** {PLUGIN_MCP_STARTS} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `.mcp.json`, this server's `command` and `args` are what it runs."]))
+    if risk["entry"].startswith(f"{USER_MCP_SOURCE}:"):
+        title, _, loads = risk["explanation"].partition(" in every project. ")
+        title += " in every project."
+        return (title, f"**{title}** {loads} {why}", FINDINGS[rule]["how"], "\n\n".join([
+            f"*What to do:* {risk['advice']}",
+            f"*Check:* Under the top-level `mcpServers` in {path}, this server's `command` and `args` are what it "
+            "runs. If they name a script, check that file too."]))
     if risk["entry"].startswith(f"{MCP_SOURCE}:"):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
@@ -2661,7 +2702,7 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
 
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
-    if not (separator and source.startswith(("settings-", "plugin-", MCP_SOURCE))):
+    if not (separator and source.startswith(("settings-", "plugin-", MCP_SOURCE, USER_MCP_SOURCE))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
     lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
@@ -2716,10 +2757,19 @@ def gap(text, files, entries, gaps):
         step = matcher_step(event) if field == "matcher" else f"Set `{field}` to {FIELD_TABLE[field].expected}, or remove it."
         lead_step = (f"**Not checked: `{field}`.** `{field}` {place} {reason}",
                      "Review the `hooks` block yourself." if plugin else step + " Use a text editor.")
+    user_file = files.get(USER_MCP_SOURCE, "~/.claude.json") if source == USER_MCP_SOURCE else None
     for key, pattern in MCP_SERVER_PATTERNS.items():
         if pattern.fullmatch(message):
-            step = "Check this server in the plugin's cached `.mcp.json` yourself." if plugin else MCP_SERVER_STEPS[key]
-            lead_step = (f"**Not checked: an MCP server in `.mcp.json`.** {message}", step)
+            if user_file:
+                step = f"Check this server under the top-level `mcpServers` in `{user_file}` yourself."
+            else:
+                step = "Check this server in the plugin's cached `.mcp.json` yourself." if plugin else MCP_SERVER_STEPS[key]
+            lead_step = (f"**Not checked: an MCP server in `{user_file or '.mcp.json'}`.** {message}", step)
+    if user_file and message in (USER_MCP_UNREAD.format(user_file), USER_MCP_NOT_AN_OBJECT.format(user_file)):
+        lead_step = (f"**Not checked: user-scope MCP servers in `{user_file}`.** {message} Claude Code loads these "
+                     "servers in every project.",
+                     f"Check the top-level `mcpServers` in `{user_file}` yourself. Keep it a regular JSON file, not a "
+                     "symbolic link, so stay-safe can read it.")
     if plugin and message.startswith(PLUGIN_OWN_GAPS):
         source = None
     lead, step = lead_step or (UNKNOWN[0].format(message), UNKNOWN[1])
@@ -2918,7 +2968,7 @@ def markdown(report, files=None):
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
-        kind = ("Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE
+        kind = ("Plugin" if source.startswith("plugin-") else "MCP" if source in (MCP_SOURCE, USER_MCP_SOURCE)
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format("")) else "Settings")
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:

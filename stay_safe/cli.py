@@ -211,6 +211,14 @@ def claude_home():
     return home, label, status
 
 
+def account_file():
+    override = os.environ.get("CLAUDE_CONFIG_DIR")
+    if override:
+        return Path(override) / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json"
+    account = user_home()
+    return (account / ".claude.json", "~/.claude.json") if account is not None else None
+
+
 def repository_local_gap(local_gaps):
     if sys.platform == "win32":
         return None
@@ -317,7 +325,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_json=Path(".mcp.json") if has_mcp else None,
-                                 instructions_folder=Path(".")), files
+                                 instructions_folder=Path("."), account_file=account_file()), files
 
 
 def discover_runs(args, agents):

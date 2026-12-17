@@ -80,6 +80,7 @@ class PluginReadTests(ConfigCase):
         under_test = {path.relative_to(real).as_posix() for path in opened if real in path.parents}
         self.assertEqual(under_test, {
             "home/.claude/settings.json",
+            "home/.claude.json",
             "project/.claude/settings.json",
             "home/.claude/plugins/installed_plugins.json",
         })
