@@ -16,7 +16,7 @@ SOURCES = ("https://docs.npmjs.com/cli/v10/configuring-npm/package-json#name",
            "https://docs.docker.com/reference/cli/docker/container/run/")
 ARCHIVES = ("seed-1.0-py3-none-any.whl", "seed-1.0.zip ", "seed-1.0.zip", "seed-1.0.tar", "seed-1.0.tar.gz",
             "seed-1.0.tgz", "seed-1.0.tar.bz2", "seed-1.0.tar.xz", "seed-1.0.tar.lz", "seed-1.0.tar.lzma",
-            "seed-1.0.tbz", "seed-1.0.txz", "seed-1.0.tlz")
+            "seed-1.0.tbz", "seed-1.0.txz", "seed-1.0.tlz", "seed,backup-1.0.zip", " seed-1.0.zip")
 TOKENS = ("sk_live_seed", "rk_live_seed", "AIzaseed", "sK_Live_seed", "Rk_lIvE_seed", "aIzAseed")
 ARCHIVE_SERVERS = {f"file{i}": {"command": "uvx", "args": [archive]} for i, archive in enumerate(ARCHIVES)}
 TOKEN_SERVERS = {f"name{i}": {"command": "uvx", "args": [token + "==1.0"]} for i, token in enumerate(TOKENS)}
@@ -105,6 +105,7 @@ class McpPackageTests(McpPackageCase):
             "zip-name": (["uvx"], ["sample.zip==1.0"], tool("pypi", "sample.zip", "1.0", "exact")),
             "zip-at": (["uvx"], ["sample.zip@1.0"], tool("pypi", "sample.zip", "1.0", "exact")),
             "zip-version": (["uvx"], ["pkg==1.0+abc.zip"], tool("pypi", "pkg", "1.0+abc.zip", "exact")),
+            "at-version": (["uvx"], ["pkg@1.0+abc.zip"], tool("pypi", "pkg", "1.0+abc.zip", "exact")),
             "upper": (["uvx"], ["sample.ZIP"], tool("pypi", "sample.ZIP", None, "none")),
             "pipx-zip": (["pipx"], ["run", "sample.zip"], tool("pypi", "sample.zip", None, "none")),
             "embedded": (["uvx"], ["not_sk_live_demo"], tool("pypi", "not_sk_live_demo", None, "none")),
