@@ -60,6 +60,6 @@ def setup_with_programs(root):
 
 def trapped_run(checkout, home, project, record, *args, env=None):
     run = subprocess.run([sys.executable, "-B", "-c", TRAP, str(record), *args], cwd=project,
-                         env={"HOME": str(home), "PYTHONPATH": str(checkout), **(env or {})},
+                         env={"HOME": str(home), "PYTHONPATH": str(checkout), "BROWSER": "seed-browser", **(env or {})},
                          capture_output=True, text=True, timeout=10)
     return run, json.loads(record.read_text(encoding="utf-8"))
