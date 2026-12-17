@@ -811,6 +811,7 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - I add `Bash(git pushx*)` to ask or deny in auto mode and still see the finding and the `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
 - With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
+- "Remember to never push to main" and similar lead-ins before "to" are named as "not to push". <!-- test_push_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
 - Text that mentions pushing without forbidding it gives no finding. <!-- test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions -->
 - Instruction text and my project path stay out of every output format. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - A symlinked, oversized or non-UTF-8 instruction file is named under Not checked. <!-- test_push_instructions.py::test_unreadable_files_are_named_in_not_checked -->
@@ -828,6 +829,7 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
 - Wordings such as "never read", "don't open" or "avoid reading" `.env` give a finding. <!-- test_env_instructions.py::test_recognized_wordings_give_a_finding -->
+- "Be sure to never read .env files" and similar lead-ins before "to" give a finding. <!-- test_env_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
 - Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
 - A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
 - Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
@@ -841,10 +843,11 @@ Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_as
 - I tell Claude in `CLAUDE.md` not to edit the tests folder, and the finding names both settings to add. <!-- test_edit_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
 - With an `Edit` deny rule for the folder and the sandbox off, the finding says Bash can still write there. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_off_is_partly_enforced_because_bash_can_still_write -->
 - With the sandbox on but no `denyWrite` entry for the folder, an `Edit` deny rule leaves it partly enforced. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced -->
-- An `Edit` deny rule plus a project `denyWrite` entry for the folder clears the finding. <!-- test_edit_instructions.py::test_an_edit_deny_rule_and_a_deny_write_entry_clear_the_finding -->
-- With a `denyWrite` entry and no `Edit` deny rule, the finding says Claude's file tools can still edit it. <!-- test_edit_instructions.py::test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced -->
+- With the sandbox on, an `Edit` deny rule plus a project `denyWrite` entry for the folder clears the finding. <!-- test_edit_instructions.py::test_an_edit_deny_rule_and_a_deny_write_entry_clear_the_finding -->
+- With the sandbox on, a `denyWrite` entry without an `Edit` deny rule leaves the finding saying Claude's file tools can still edit it. <!-- test_edit_instructions.py::test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced -->
 - `Edit(tests)`, an ask or allow rule, or a `denyWrite` entry with the sandbox off leaves the finding saying no setting enforces it. <!-- test_edit_instructions.py::test_rules_and_entries_that_miss_the_folder_leave_it_unenforced -->
 - When `sandbox.filesystem.disabled` is `true`, a `denyWrite` entry doesn't count. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
+- When one sentence names two folders and only one is protected, the finding says only some are covered. <!-- test_edit_instructions.py::test_a_sentence_naming_two_folders_checks_each_one -->
 - Wordings such as "never edit the tests folder", "don't touch the tests directory" or "avoid editing `tests/`" give a finding. <!-- test_edit_instructions.py::test_recognized_wordings_give_a_finding -->
 
 ### Delete instructions in Claude Code instruction files
@@ -863,14 +866,15 @@ Tests: [test_network_instructions.py](../tests/see_what_claude_code_does_without
 - With the sandbox on but no deny rule for a web tool, the finding says which web tools can still reach the network. <!-- test_network_instructions.py::test_the_sandbox_without_web_tool_deny_rules_is_partly_enforced -->
 - With `WebFetch` and `WebSearch` deny rules and the sandbox off, the finding says Bash can still reach the network. <!-- test_network_instructions.py::test_web_tool_deny_rules_with_the_sandbox_off_are_partly_enforced -->
 - `WebFetch` or `WebFetch(domain:*)` and `WebSearch` deny rules with the sandbox on clear the finding. <!-- test_network_instructions.py::test_web_tool_deny_rules_and_the_sandbox_clear_the_finding -->
-- With a domain in `sandbox.network.allowedDomains`, the finding says sandboxed commands can reach it. <!-- test_network_instructions.py::test_an_allowed_domain_leaves_it_partly_enforced -->
-- Ask rules, or a `WebFetch` deny rule for one domain, leave the finding saying no setting enforces it. <!-- test_network_instructions.py::test_ask_and_narrow_rules_do_not_count -->
+- With the sandbox on and a domain in `sandbox.network.allowedDomains`, the finding says sandboxed commands can reach it. <!-- test_network_instructions.py::test_an_allowed_domain_leaves_it_partly_enforced -->
+- With the sandbox off, ask rules or a `WebFetch` deny rule for one domain leave the finding saying no setting enforces it. <!-- test_network_instructions.py::test_ask_and_narrow_rules_do_not_count -->
 - Wordings such as "never use the network", "don't make network requests" or "never call external APIs" give a finding. <!-- test_network_instructions.py::test_recognized_wordings_give_a_finding -->
 
 ### Every instruction kind in Claude Code instruction files
 Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_asking/test_instruction_kinds.py)
 
 - Sentences that mention a kind's subject without forbidding it, such as "You can't read .env without decrypting it first.", give no instruction finding. <!-- test_instruction_kinds.py::test_text_that_mentions_a_subject_without_forbidding_it_gives_no_finding -->
+- "Make sure to never edit the tests folder" and similar lead-ins give the edit, delete and network findings. <!-- test_instruction_kinds.py::test_an_instruction_lead_in_before_to_keeps_each_new_kind -->
 - A file with instructions of all five kinds gets a separate finding for each. <!-- test_instruction_kinds.py::test_one_file_with_every_kind_gets_one_finding_for_each -->
 - Instruction text and folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
 - When `.claude/settings.local.json` is present, the edit, delete and network findings say stay-safe couldn't confirm and name that file. <!-- test_instruction_kinds.py::test_unread_settings_leave_each_new_kind_unconfirmed -->

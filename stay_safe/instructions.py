@@ -18,6 +18,8 @@ NEGATION = r"(?:never|don't|dont|do not|must not|mustn't|should not|shouldn't|ma
 SPEAKERS = (r"(?:you|we|i|claude|agents?|please|and|or|but|so|then|also|always|must|should|will|shall|can|may|"
             r"just|simply|still|absolutely|important|note|rule|ever)")
 DESCRIBED = re.compile(rf"(?<![\w'-])(?!{SPEAKERS}\b)[a-z][\w'-]*\s*$", re.I)
+LEAD_IN = re.compile(r"\b(?:remember|sure|important|try|careful|essential|crucial|critical|vital|best|need|want|"
+                     r"certain)\s+to\s*$", re.I)
 CONDITIONAL = re.compile(r"^\s*(?:without|unless|until|except)\b", re.I)
 ELSEWHERE = re.compile(r"\b(?:outside\b|(?:in|from|under|inside|of|at)\s+(?:(?:the|an?|any|your|my|our)\s+)?"
                        r"(?:other|another|parent|different|sibling)\b|(?:in|from|under|inside|of|at)\s+(?:~|/|\.\./))",
@@ -44,8 +46,12 @@ EDIT_FILLER = r"(?:the|any|anything|files?|code|contents|of|in|inside|under|with
 SEGMENT = r"(?!\.\.?(?![\w-]))[\w.-]+"
 NOT_NAMES = ("the|a|an|this|that|these|those|any|every|each|your|my|our|its|their|project|current|root|working|home|"
              "parent|other|another|same|whole|entire|new|some|which|whose")
-FOLDER = (rf"(?:\./)?(?P<folder>(?!(?:{NOT_NAMES})(?:\s|/|$)){SEGMENT}(?:/{SEGMENT})*)"
-          rf"(?:/(?=\s|$|[,;:)])|\s+(?:folder|directory|dir)\b)")
+FOLDER_WORD = r"(?:folder|directory|dir)\b"
+ONE_FOLDER = (rf"(?:\./)?({{}}(?!(?:{NOT_NAMES})(?:\s|/|$)){SEGMENT}(?:/{SEGMENT})*)"
+              rf"(?:/(?:\s+{FOLDER_WORD}|(?=\s|$|[,;:)]))|\s+{FOLDER_WORD})")
+FOLDER_ITEM = ONE_FOLDER.format("")
+MORE_FOLDERS = rf"(?:(?:\s*,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)(?:the\s+)?{FOLDER_ITEM})*"
+FOLDER = ONE_FOLDER.format("?P<folder>") + rf"(?P<more>{MORE_FOLDERS})"
 
 DELETE_VERB = r"(?:delete|deleting|remove|removing|rm(?:\s+-\w+)?|erase|erasing|wipe|wiping)"
 DELETE_FILLER = r"(?:any|anything|files?|folders?|directories|data|things|stuff|the|of|or)"
@@ -70,7 +76,7 @@ class Wording:
     def found(self, sentence):
         for match in self.pattern.finditer(sentence):
             before, after = sentence[:match.start()], sentence[match.end():]
-            if DESCRIBED.search(before):
+            if DESCRIBED.search(before) and not LEAD_IN.search(before):
                 continue
             if self.not_before and self.not_before.search(before):
                 continue
@@ -102,7 +108,11 @@ def push_result(matches):
 
 
 def folders(matches):
-    return tuple(sorted({match["folder"] for match in matches}))
+    found = set()
+    for match in matches:
+        found.add(match["folder"])
+        found.update(re.findall(FOLDER_ITEM, match["more"], re.I))
+    return tuple(sorted(found))
 
 
 def env_text(text):
