@@ -187,5 +187,5 @@ class LocalMcpServerTests(LocalMcpCase):
         self.assertIn("**Not checked: local-scope MCP servers for this project in `~/.claude.json`.**", markdown)
         head.write_text(saved, encoding="utf-8")
         run, report = self.report(home, folder)
-        self.assertEqual(self.servers(report), {"mcpServers.evil": ["program: bash", SCOPE]})
+        self.assertEqual(self.servers(report), {"mcpServers.evil": ["transport: stdio", "program: bash", SCOPE]})
         self.assertEqual(self.local_gaps(report), [])

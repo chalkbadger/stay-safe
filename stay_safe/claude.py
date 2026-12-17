@@ -701,6 +701,8 @@ LOCAL_MCP_COUNT = "MCP server count"
 LOCAL_MCP_OTHERS = "{} local-scope MCP server{} in other projects"
 LOCAL_MCP_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects`, this "
                       "project's entry there and that entry's `mcpServers` should each be an object.")
+LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's local-scope MCP servers in {}. It couldn't read this "
+                    "folder's git metadata, which tells it which `projects` entry is this project's.")
 MCP_ASKS = "an interactive session asks first"
 MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
 MCP_APPROVED = "approved by {} in {}"
@@ -2118,7 +2120,9 @@ def read_user_mcp(path, label, project=None):
     if kept is None:
         return [], sorted(reader.gaps), False
     local = SettingsReader(LOCAL_MCP_SOURCE)
-    if project is not None:
+    if project is None:
+        local.gap(LOCAL_MCP_NO_KEY.format(label))
+    else:
         read_local_mcp(local, kept.get("projects", {}), project, label)
     servers = kept.get("mcpServers", {})
     if not isinstance(servers, dict):
