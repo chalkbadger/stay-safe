@@ -53,8 +53,8 @@ class LocalMcpCase(ConfigCase):
 
 
 class LocalMcpServerTests(LocalMcpCase):
-    def test_a_repository_root_a_subfolder_and_a_folder_outside_a_repository_list_local_servers_for_this_project(self):
-        for label, repository in (("root", True), ("subfolder", True), ("outside", False)):
+    def test_a_root_subfolder_linked_worktree_or_outside_folder_lists_local_servers_for_this_project(self):
+        for label, repository in (("root", True), ("subfolder", True), ("worktree", True), ("outside", False)):
             with self.subTest(label):
                 home, project = self.local_case(label, {None: {"mcpServers": {"stripe": STRIPE}}},
                                                 repository=repository)
@@ -62,6 +62,12 @@ class LocalMcpServerTests(LocalMcpCase):
                 if label == "subfolder":
                     folder = project / "seed-sub" / "dir"
                     folder.mkdir(parents=True)
+                if label == "worktree":
+                    git = ["git", "-C", str(project), "-c", "user.email=seed@example.com", "-c", "user.name=seed"]
+                    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+                    folder = project.parent / "linked"
+                    subprocess.run([*git, "worktree", "add", "-q", str(folder)], check=True)
+                if folder != project:
                     claude = json.loads((home / ".claude.json").read_text(encoding="utf-8"))
                     claude["projects"][str(folder.resolve())] = {"mcpServers": {"decoy": STRIPE}}
                     (home / ".claude.json").write_text(json.dumps(claude), encoding="utf-8")
