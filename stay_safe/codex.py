@@ -17,6 +17,15 @@ DEFAULT_CONFIG_UNREADABLE = "Default config file could not be read. " + CONFIG_R
 SELECTED_CONFIG_UNREADABLE = "Selected config file could not be read. " + CONFIG_READ_ACTION
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
+REVIEWERS = ("user", *AUTO_REVIEW_VALUES)
+AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
+AI_REVIEWER_ANSWERS = "an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval"
+USER_REVIEWER = "Codex asks you"
+NO_APPROVAL_REQUESTS = "with approval_policy never, Codex sends no approval requests"
+DESKTOP_REVIEWER_DEFAULT = ("the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
+                            f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})")
+INVALID_REVIEWER = ("Codex cannot load this configuration file because approvals_reviewer is not "
+                    "user, auto_review or guardian_subagent.")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
                          "A policy can require human review. The effective reviewer was not checked.")
 PROFILE_LOADER_VERSION = "0.172.0"
@@ -101,7 +110,7 @@ UNCHECKED_SECTIONS = {"plugins", "marketplaces", "desktop"}
 TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
     "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
     "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
-    "profiles", "features"}
+    "profiles", "features", "approvals_reviewer"}
 
 
 def full_access_profile(data):
@@ -306,6 +315,19 @@ class Reader:
             self.gap("approval_policy has a known but unhandled value; its behavior is not evaluated.")
         else:
             self.gap("approval_policy is unsupported or invalid; its value was withheld.")
+
+    def reviewer(self, data):
+        value = data.get("approvals_reviewer", "not set")
+        if value != "not set" and not (isinstance(value, str) and value in REVIEWERS):
+            self.gap(INVALID_REVIEWER)
+            return
+        if data.get("approval_policy") == "never":
+            meaning = NO_APPROVAL_REQUESTS
+        elif value == "not set":
+            meaning = DESKTOP_REVIEWER_DEFAULT
+        else:
+            meaning = USER_REVIEWER if value == "user" else AI_REVIEWER_ANSWERS
+        self.add(["approvals_reviewer"], "permission", [value, meaning])
 
     def writable_roots(self, roots, selected_profile):
         if self.workspace is None:
@@ -765,6 +787,8 @@ class Reader:
         self.profiles(data)
         self.settings = ("approval_policy",)
         self.approval(data)
+        self.settings = ("approvals_reviewer",)
+        self.reviewer(data)
         self.sandbox(data)
         windows = self.windows_read_limits(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
@@ -842,13 +866,14 @@ class Reader:
     def rule_out(self, data):
         restricted = data.get("sandbox_mode") in ("read-only", "workspace-write")
         on_request = data.get("approval_policy") == "on-request"
+        asks_you = data.get("approvals_reviewer") not in AUTO_REVIEW_VALUES
         for entry in self.entries:
             facts, ruled_out = entry["facts"], []
-            if entry["name"] == "approval_policy" and on_request and restricted:
+            if entry["name"] == "approval_policy" and on_request and restricted and asks_you:
                 ruled_out.append("commands_without_prompts")
             if entry["name"] == "sandbox_mode" and restricted:
                 ruled_out.append("unrestricted_filesystem")
-            if entry["kind"] == "MCP server" and on_request and facts.get("asks_each_call"):
+            if entry["kind"] == "MCP server" and on_request and asks_you and facts.get("asks_each_call"):
                 ruled_out.append("automatic_tools")
             if ruled_out:
                 facts["ruled_out"] = ruled_out

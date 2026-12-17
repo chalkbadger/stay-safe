@@ -6,6 +6,8 @@ import re
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOOKS_FILE_INVALID, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    AUTO_REVIEW_DOCS, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
+                    NO_APPROVAL_REQUESTS, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
@@ -680,6 +682,10 @@ GAPS = {
     "approval_policy has a known but unhandled value; its behavior is not evaluated.":
         "**Not checked: your approval setting.** stay-safe recognizes your `approval_policy` value but doesn't "
         "assess it, so it can't tell when Codex asks before running commands.",
+    INVALID_REVIEWER:
+        "**Not checked: who answers approval requests.** Your `approvals_reviewer` value isn't `\"user\"`, "
+        "`\"auto_review\"` or `\"guardian_subagent\"`, so Codex can't load this file and stay-safe can't tell "
+        f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
     "approval_policy is unsupported or invalid; its value was withheld.":
         "**Not checked: your approval setting.** Your `approval_policy` value isn't one stay-safe supports, so it "
         f"can't tell whether Codex asks before running commands. {WITHHELD}",
@@ -960,6 +966,7 @@ STEPS = {
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess.",
     "approval_policy is unsupported or invalid; its value was withheld.":
         "Set it to a supported value such as `\"on-request\"`.",
+    INVALID_REVIEWER: 'Set `approvals_reviewer = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.',
     MISSING_SANDBOX: SANDBOX_CHOICE.format(first="workspace-write", second="read-only"),
     ROOTS_NO_WORKSPACE: REVIEW_ROOTS,
     ROOTS_SCOPE: REVIEW_ROOTS,
@@ -1316,7 +1323,7 @@ def gap_file(source, message, files):
     return None if any(re.fullmatch(pattern, message) for pattern in withheld) else file
 
 
-SETUP_LABELS = {("approval_policy",): "Approval", ("sandbox_mode",): "Sandbox",
+SETUP_LABELS = {("approval_policy",): "Approval", ("approvals_reviewer",): "Approval reviewer", ("sandbox_mode",): "Sandbox",
                 ("default_permissions",): "Permission profile",
                 ("sandbox_workspace_write", "network_access"): "Network access for commands",
                 ("sandbox_workspace_write", "writable_roots"): "Extra writable folders",
@@ -1359,6 +1366,10 @@ SETUP_WORDS = {
     "features.apps = false turns it off": "`features.apps = false` turns it off",
     "applies to apps not named in this file": "applies to apps your file doesn't name",
     "broad: one-token prefix": "covers every use of that program",
+    NO_APPROVAL_REQUESTS: 'with `approval_policy = "never"`, Codex sends no approval requests',
+    DESKTOP_REVIEWER_DEFAULT: ("(the Codex desktop app picks an AI reviewer by default for accounts with no approval "
+                               'setting or policy; `approvals_reviewer = "user"` keeps the decision with you, see '
+                               f"[Auto-review]({AUTO_REVIEW_DOCS}))"),
     "never": "`never` (doesn't ask before commands)", "on-request": "`on-request` (Codex can ask before commands)",
     "with danger-full-access, ordinary commands can run without asking":
         "but with `danger-full-access` ordinary commands can run without asking",
@@ -1380,6 +1391,8 @@ ORIGIN = {"explicit": "you set this", "default": "default"}
 def setup_words(keys, observation):
     if keys == ["web_search"]:
         return f"`{observation}`" if observation in WEB_SEARCH_MODES else f"({cell(observation)})"
+    if keys == ["approvals_reviewer"] and observation in REVIEWERS:
+        return f"`{observation}`"
     if keys == ["apps", "_default"] and observation == "disabled":
         return "off (this doesn't turn off your named apps)"
     if observation in SETUP_WORDS:

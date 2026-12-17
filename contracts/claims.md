@@ -220,6 +220,16 @@ Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_default
 - Without a config file, the advice says I can leave approval and sandbox settings unset. <!-- test_plain_gaps.py::test_absent_settings_say_there_is_no_config_file_when_none_was_found -->
 - When my file leaves out `approval_policy`, the advice offers keeping it unset before `on-request`. <!-- test_plain_gaps.py::test_an_omitted_approval_policy_offers_inheritance_before_the_on_request_edit -->
 
+### Who answers Codex approval requests
+Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/test_approvals_reviewer.py)
+
+- With `on-request` and `auto_review` or `guardian_subagent`, Markdown and JSON say an AI reviewer answers requests. <!-- test_approvals_reviewer.py::test_an_ai_reviewer_answers_requests_instead_of_me -->
+- Setting `approvals_reviewer = "auto_review"` adds no unread-setting item in Markdown, JSON or SARIF. <!-- test_approvals_reviewer.py::test_a_recognized_reviewer_is_not_listed_as_an_unread_setting -->
+- With `on-request` and `user`, the reviewer line says Codex asks me, without a desktop-app note. <!-- test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
+- With `on-request` and no reviewer set, the reviewer line explains the desktop app's AI default and links its docs. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_desktop_default -->
+- With `never` and `auto_review`, `user` or no reviewer, the report doesn't say who answers requests. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
+- With `approvals_reviewer = "human"` or `1`, "Not checked" names `approvals_reviewer` and withholds the value. <!-- test_approvals_reviewer.py::test_another_reviewer_value_is_not_checked_by_name -->
+
 ### Codex ChatGPT Apps: which apps are on and which approval applies
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_chatgpt_apps.py](../tests/see_every_connection_and_setting/test_chatgpt_apps.py), [test_reserved_apps_server.py](../tests/see_every_connection_and_setting/test_reserved_apps_server.py), [test_named_app_validation.py](../tests/see_every_connection_and_setting/test_named_app_validation.py)
 
@@ -449,6 +459,8 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - Setting that server or one of its tools to `approve` gives the `automatic_tools` finding. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
+- With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
+- With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes every ruled-out statement for that file. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - Gaps about stay-safe itself, such as its revision, leave the ruled-out statements in place. <!-- test_ruled_out.py::test_gaps_about_stay_safe_itself_leave_the_statements -->

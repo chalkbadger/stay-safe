@@ -2,9 +2,9 @@ import json
 import unittest
 
 from stay_safe.report import inspect
-from tests.support import CHATGPT_APPS, ConfigCase
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET, ConfigCase
 
-DEFAULTS = {"shell_environment_policy": ["inherit: all (default)", "ignore_default_excludes: true (default)"],
+DEFAULTS = {"approvals_reviewer": REVIEWER_UNSET, "shell_environment_policy": ["inherit: all (default)", "ignore_default_excludes: true (default)"],
             "features.apps": CHATGPT_APPS}
 SHELL_RISK = ("environment_inheritance", "config-1:shell_environment_policy")
 ON_REQUEST = 'approval_policy="on-request"\n'

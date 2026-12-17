@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from tests.support import closing_line
-from tests.support import CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items, run_home
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET, ConfigCase, ROOT, items, section, gap_items, run_home
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
 
@@ -60,6 +60,8 @@ class DefaultConfigTests(ConfigCase):
                     self.assertEqual(report['file_inspection'], 'incomplete')
                     self.assertCountEqual(report['inspection_gaps'], GAPS)
                     self.assertEqual(report['catalog'], [
+                        {'id': 'config-1:approvals_reviewer', 'source': 'config-1', 'name': 'approvals_reviewer',
+                         'kind': 'permission', 'observations': REVIEWER_UNSET},
                         {'id': 'config-1:config', 'source': 'config-1', 'name': 'config',
                          'kind': 'configuration file', 'observations': [NOTICE]},
                         {'id': 'config-1:features.apps', 'source': 'config-1', 'name': 'features.apps',

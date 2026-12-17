@@ -95,6 +95,20 @@ class RuledOutTests(ConfigCase):
                 self.assertNotIn(("automatic_tools", "config-1:mcp_servers.relay"), self.findings(report))
                 self.assertFalse([item for item in self.ruled_out(report) if "`automatic_tools`" in item])
 
+    def test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks(self):
+        base = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n' + QUIET
+        sandbox = line(SANDBOX.format("workspace-write"), "unrestricted_filesystem", "config-1:sandbox_mode")
+        for reviewer in ("auto_review", "guardian_subagent"):
+            with self.subTest(reviewer=reviewer):
+                report = self.report(base + f'approvals_reviewer = "{reviewer}"\n' + RELAY.format("prompt"))
+                self.assertEqual((report["inspection_gaps"], self.findings(report)), ([], []))
+                self.assertEqual(self.ruled_out(report), [sandbox])
+                self.assertEqual([item["rule"] for item in report["ruled_out"]], ["unrestricted_filesystem"])
+        report = self.report(base + 'approvals_reviewer = "user"\n' + RELAY.format("prompt"))
+        self.assertEqual(sorted(self.ruled_out(report)), sorted([
+            line(COMMANDS.format("workspace-write"), "commands_without_prompts", "config-1:approval_policy"),
+            line(TOOLS.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"), sandbox]))
+
     def test_any_gap_in_a_file_blocks_every_statement_for_it(self):
         on_request = 'approval_policy = "on-request"\n'
         read_only = 'sandbox_mode = "read-only"\n'
@@ -122,8 +136,11 @@ class RuledOutTests(ConfigCase):
              "sandbox_workspace_write.writable_roots lists extra folders commands may write, some possibly outside "
              "the workspace. Their paths are withheld. No --workspace was supplied to check project .codex. "
              "The folders' other effects were not assessed."),
-            (on_request + read_only + 'approvals_reviewer = "auto_review"\n' + prompting,
+            (on_request + read_only + 'unread_setting = true\n' + prompting,
              "Configuration contains fields outside reader coverage; their values were withheld."),
+            (on_request + read_only + 'approvals_reviewer = "human"\n' + prompting,
+             "Codex cannot load this configuration file because approvals_reviewer is not user, auto_review or "
+             "guardian_subagent."),
             (on_request + read_only + prompting + "[features]\nexperimental_x = true\n",
              "features contains fields outside reader coverage; their values were withheld."),
             (on_request + read_only + "features = 1\n" + prompting, "features must be a table."),
