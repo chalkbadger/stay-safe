@@ -287,3 +287,33 @@ class McpAllowRules(ConfigCase):
                 self.assertEqual(risk["configured_evidence"][2:], [evidence])
                 self.assertIn(f"- Allow rule 1: MCP server `github`, tool `get_issue`, {evidence}",
                               section(render(report, "markdown"), "Claude Code setup"))
+
+    # Why: #905, #903
+    def test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld(self):
+        self.require_no_system_folder()
+        rules = ["mcp__off", "mcp__local__*", "mcp__sk-private-server__write", "mcp__rejected",
+                 "mcp__on__ghp_private-tool", "mcp__sk-private-active", "mcp__unknown", "mcp__computer-use"]
+        settings = {"permissions": {"defaultMode": "default", "allow": rules}, "disabledMcpjsonServers": ["rejected"]}
+        home = agent_home(self.root, claude=json.dumps(settings))
+        folder = self.root / "work"
+        folder.mkdir()
+        server = {"type": "http", "url": "https://seed.example"}
+        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {"rejected": server}}), encoding="utf-8")
+        servers = dict.fromkeys(("off", "sk-private-server", "on", "sk-private-active", "computer-use"), server)
+        for enabled, expected in (([], [5, 6, 7]), (["computer-use"], [5, 6, 7, 8]), ("invalid", [5, 6, 7, 8])):
+            with self.subTest(enabled=enabled):
+                project = {"mcpServers": {"local": server}, "enabledMcpServers": enabled,
+                           "disabledMcpServers": ["off", "local", "sk-private-server", "unknown"]}
+                data = {"mcpServers": servers, "projects": {str(folder.resolve()): project}}
+                (home / ".claude.json").write_text(json.dumps(data), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                for secret in (*PRIVATE, "sk-private-active"):
+                    self.assertNotIn(secret, run.stdout)
+                ids = [f"settings-1:permissions.allow.{number}" for number in range(1, len(rules) + 1)]
+                self.assertEqual([e["id"] for e in report["catalog"] if e["kind"] == "allow rule"], ids)
+                self.assertEqual([risk["entry"] for risk in report["risks"] if risk["rule"] == RULE],
+                                 [ids[number - 1] for number in expected])
+        selected = run_home(home, "--agent", "claude", "--config", str(home / ".claude/settings.json"),
+                            "--format", "json", cwd=folder)
+        self.assertEqual([r["entry"] for r in json.loads(selected.stdout)["risks"] if r["rule"] == RULE], ids)

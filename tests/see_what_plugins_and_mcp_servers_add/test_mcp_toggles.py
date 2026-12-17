@@ -171,3 +171,53 @@ class McpToggleTests(McpToggleCase):
                 self.assertEqual(self.program_findings(report), sorted(SERVER_ENTRIES.values()))
                 self.assertNotIn(COMPUTER_USE, self.catalog(report))
                 self.assertIn(f"`{key}`", self.scan(home, folder).stdout)
+
+    # Why: #905, #903
+    def test_only_active_user_and_plugin_servers_get_header_command_gaps(self):
+        for off in ([], ["vault", "plugin:convex:db"]):
+            with self.subTest(off=off):
+                home, folder = self.toggle_case("off" if off else "on", disabledMcpServers=off)
+                account = home / ".claude.json"
+                data = json.loads(account.read_text("utf-8"))
+                data["mcpServers"] = {"vault": VAULT, "active": VAULT}
+                data["projects"][str(folder.resolve())]["mcpServers"] = {}
+                account.write_text(json.dumps(data), encoding="utf-8")
+                plugin, = (home / ".claude/plugins/cache").rglob(".mcp.json")
+                plugin.write_text(json.dumps({"db": VAULT}), encoding="utf-8")
+                run, report = self.report(home, folder)
+                self.assertEqual(run.returncode, 2)
+                gaps = [gap for gap in report["inspection_gaps"] if "headersHelper" in gap]
+                self.assertTrue(any("Server active sets headersHelper" in gap for gap in gaps))
+                for name, entry in (("vault", "user-mcp:mcpServers.vault"), ("db", SERVER_ENTRIES["plugin"])):
+                    self.assertEqual(DISABLED in self.catalog(report)[entry], bool(off))
+                    self.assertEqual(any(f"Server {name} sets headersHelper" in gap for gap in gaps), not off)
+                self.assertNotIn("seed-get-token", run.stdout)
+
+    # Why: #905, #903
+    def test_claude_skips_configured_computer_use_even_when_the_builtin_is_on(self):
+        for scope in ("user", "local", "project"):
+            for enabled in (False, True):
+                with self.subTest(scope=scope, enabled=enabled):
+                    home, folder = self.toggle_case(f"{scope}-{enabled}",
+                                                    enabledMcpServers=["computer-use"] if enabled else [])
+                    account = home / ".claude.json"
+                    data = json.loads(account.read_text("utf-8"))
+                    configured = {"computer-use": USER_SERVER}
+                    if scope == "project":
+                        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": configured}), encoding="utf-8")
+                    else:
+                        owner = data if scope == "user" else data["projects"][str(folder.resolve())]
+                        owner["mcpServers"].update(configured)
+                        account.write_text(json.dumps(data), encoding="utf-8")
+                    _, report = self.report(home, folder)
+                    source = "mcp-1" if scope == "project" else f"{scope}-mcp"
+                    key = f"{source}:mcpServers.computer-use"
+                    self.assertNotIn(key, self.program_findings(report))
+                    self.assertIn(SERVER_ENTRIES["user"], self.program_findings(report))
+                    self.assertRegex(" ".join(self.catalog(report)[key]), "skips.*reserved")
+                    self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "computer_use"],
+                                     [COMPUTER_USE] if enabled else [])
+                    text = self.scan(home, folder).stdout
+                    self.assertRegex(text, r"MCP server `computer-use`: .*skips.*reserved")
+                    self.assertNotIn("MCP server `computer-use`: stdio, starts", text)
+                    self.assertNotIn("start the servers in `.mcp.json` without asking", text)

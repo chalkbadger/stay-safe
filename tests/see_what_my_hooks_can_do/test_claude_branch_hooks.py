@@ -172,3 +172,23 @@ class BranchHookTests(ClaudeHookReportCase):
                 for output in (run.stdout, markdown, sarif):
                     self.assertNotIn("reject your prompt", output)
                 self.assertIn(BRANCH, report["risks"][0]["explanation"])
+
+    # Why: #905
+    def test_a_skipped_hook_keeps_its_repair_but_only_a_working_hook_gets_the_branch_warning(self):
+        command = {"type": "command", "command": "seed-guard"}
+        for working in (False, True):
+            with self.subTest(working=working):
+                hooks = [{**command, "timeout": "x"}] + ([command] if working else [])
+                project = {"hooks": {"PreToolUse": [{"hooks": hooks}]}}
+                run, report, markdown, sarif = self.outputs(*self.case(str(working), project=project))
+                self.assertEqual(run.returncode, 2)
+                self.assertIn("timeout under hooks.PreToolUse in matcher group 1, hook 1", str(report["inspection_gaps"]))
+                entry, = [item for item in report["catalog"] if item["name"] == "hooks"]
+                self.assertIn("hook 1; invalid `timeout`: Claude Code skipped", str(entry["observations"]))
+                self.assertIn("set `timeout` to a number of seconds above 0", markdown)
+                risk, = report["risks"]
+                self.assertEqual("I69" in risk["incidents"], working)
+                self.assertEqual(BRANCH_CHECK in markdown, working)
+                for text in (risk["explanation"], markdown, " ".join(self.sarif_text(sarif))):
+                    self.assertEqual(BRANCH in text, working)
+                    self.assertNotIn("seed-guard", text)

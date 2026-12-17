@@ -67,6 +67,18 @@ class ProjectMcpServerTests(ConfigCase):
     def explanations(self, report):
         return {risk["entry"]: risk["explanation"] for risk in report["risks"]}
 
+    # Why: #905
+    def test_a_rejected_or_reserved_server_has_no_header_command_gap(self):
+        server = {**HTTP, "headersHelper": "seed-helper"}
+        home, folder = self.project({"rejected": server, "computer-use": server},
+                                    user={"disabledMcpjsonServers": ["rejected"]})
+        run, report = self.report(home, folder)
+        self.assertIn("rejected by disabledMcpjsonServers", str(self.server(report, "rejected")["observations"]))
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("reserved", str(self.server(report, "computer-use")["observations"]))
+        self.assertNotIn(WITHOUT_ASKING, self.scan(home, folder).stdout)
+
     # Why: #632
     def test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format(self):
         home, folder = self.project({"files": STDIO, "remote": HTTP})
