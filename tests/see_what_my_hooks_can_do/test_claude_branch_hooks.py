@@ -57,7 +57,7 @@ class BranchHookTests(ClaudeHookReportCase):
                          (0, "", "Claude Code", [("settings-2:hooks", "configured_program")], []))
         risk = report["risks"][0]
         self.assertIn(BRANCH + REJECTS, risk["explanation"])
-        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33", "I69"])
+        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33", "I69", "I52"])
         self.assertIn(BRANCH + REJECTS, markdown)
         self.assertIn(BRANCH_CHECK, markdown)
         self.assertIn("[I69](", markdown)
@@ -77,7 +77,7 @@ class BranchHookTests(ClaudeHookReportCase):
         self.assertIn(BRANCH, self.sarif_text(sarif)[0])
         for output in (risk["explanation"], markdown, sarif):
             self.assertNotIn("reject your prompt", output)
-        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33", "I69"])
+        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33", "I69", "I52"])
         self.assert_withheld(run.stdout, markdown, sarif)
 
     def test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word(self):
@@ -122,7 +122,7 @@ class BranchHookTests(ClaudeHookReportCase):
         for output in (risk["explanation"], markdown, sarif):
             self.assertNotIn("checked out", output)
         self.assertNotIn(BRANCH_CHECK, markdown)
-        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33"])
+        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33", "I52"])
         self.assert_withheld(run.stdout, markdown, sarif)
 
     def test_a_hosted_scan_gets_no_branch_text(self):
