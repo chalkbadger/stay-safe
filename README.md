@@ -37,11 +37,9 @@ Each claim says what you see, and links the tests that show it.
 
 What stay-safe doesn't do:
 
-- It reads your settings files and never runs anything.
+- It only reads your agent's settings and the files they use. It never runs anything.
 - It doesn't watch your agent while it works, so it can't see what the agent actually does.
 - It can't see or limit what you spend.
-
-The only script Stay Safe reads is `.claude/setup.mjs`, and only when a project’s startup hook runs it the way a known worm does.
 
 ## Ask Codex or Claude Code
 
@@ -74,8 +72,7 @@ With uv, run `uvx --python 3.11 stay-safe@0.3.3` instead. Without pipx or uv, or
 
 <a name="run-it-yourself"></a>
 
-<details>
-<summary>Run it yourself in a terminal</summary>
+## Run it yourself in a terminal
 
 On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project you want to check, run:
 
@@ -84,8 +81,6 @@ python3 -I -B "$HOME/Downloads/stay-safe-0.3.3/stay_safe"
 ```
 
 [Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
-
-</details>
 
 ## For agent builders
 
