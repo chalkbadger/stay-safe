@@ -320,23 +320,18 @@ def read_plugin_monitors(folder, source, plugin):
     return reader.entries, sorted(reader.gaps)
 
 
-def read_plugin_mcp(folder, source, plugin):
+def read_plugin_mcp(folder, source, plugin, coverage):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
     data, unread = plugin_json(folder, None, MCP_FILE)
-    if unread:
+    servers = data.get("mcpServers", data) if data is not None else {}
+    if unread or not isinstance(servers, dict):
         reader.gap(PLUGIN_MCP_UNREAD.format(label))
-    elif data is not None:
-        servers = data.get("mcpServers", data)
-        if not isinstance(servers, dict):
-            reader.gap(PLUGIN_MCP_UNREAD.format(label))
-        else:
-            gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
-            mcp_servers(reader, source, servers, gaps, hide=label == PLUGIN_WITHHELD,
-                        from_plugin=label)
-            for server in reader.entries:
-                facts = server["facts"]
-                facts["mcp_toggle_name"] = f"plugin:{plugin.partition('@')[0]}:{facts['mcp_toggle_name']}"
+        coverage.unread_plugin(plugin)
+    else:
+        gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
+        mcp_servers(reader, source, servers, gaps, coverage, hide=label == PLUGIN_WITHHELD,
+                    prefix=plugin_prefix(plugin), from_plugin=label)
     return reader.entries, sorted(reader.gaps)
 
 
@@ -1880,7 +1875,7 @@ def mcp_decision(name, settings, files, scopes):
     return note, (approver["name"], label(approver["source"]), project, None), True
 
 
-def read_mcp_json(path, settings, files, scopes, source=MCP_SOURCE):
+def read_mcp_json(path, settings, files, scopes, coverage, source=MCP_SOURCE):
     reader = SettingsReader(source)
     try:
         fd = open_input(path)
@@ -1894,13 +1889,15 @@ def read_mcp_json(path, settings, files, scopes, source=MCP_SOURCE):
         if not isinstance(data, dict):
             raise ValueError("not an object")
     except (OSError, RecursionError, ValueError):
+        coverage.unread = True
         reader.gap(MCP_UNREAD)
         return [], sorted(reader.gaps), False
     servers = data.get("mcpServers", {})
     if not isinstance(servers, dict):
+        coverage.unread = True
         reader.gap(MCP_NOT_AN_OBJECT)
         return [], sorted(reader.gaps), True
-    mcp_servers(reader, source, servers, MCP_SERVER_GAPS,
+    mcp_servers(reader, source, servers, MCP_SERVER_GAPS, coverage,
                 lambda name: mcp_decision(name, settings, files, scopes))
     return reader.entries, sorted(reader.gaps), True
 
@@ -2030,17 +2027,42 @@ def tool_observations(tool):
     return [first, f"pin: {tool['pin']}"]
 
 
-def mcp_servers(reader, source, servers, gaps, decide=None, hide=False, scope=None, helper_finding=False,
-                **plugin):
+def plugin_prefix(plugin):
+    return f"plugin:{plugin.partition('@')[0]}:"
+
+
+def mcp_tool_name(name):
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+class McpCoverage:
+    def __init__(self, unread):
+        self.unread = unread
+        self.unread_prefixes = set()
+        self.skipped = set()
+
+    def unread_plugin(self, plugin):
+        self.unread_prefixes.add(mcp_tool_name(plugin_prefix(plugin)))
+
+    def uncertain(self, name):
+        if name == COMPUTER_USE:
+            return False
+        return self.unread or name in self.skipped or any(name.startswith(prefix) for prefix in self.unread_prefixes)
+
+
+def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False, scope=None, helper_finding=False,
+                prefix="", **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
         label = name if named else f"{position} (name withheld)"
         if not isinstance(server, dict):
             reader.gap(gaps["object"].format(label))
+            coverage.skipped.add(mcp_tool_name(prefix + name))
             continue
         transport = server.get("type", "stdio")
         if transport not in MCP_TRANSPORTS:
             reader.gap(gaps["type"].format(label))
+            coverage.skipped.add(mcp_tool_name(prefix + name))
             continue
         transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
@@ -2050,6 +2072,7 @@ def mcp_servers(reader, source, servers, gaps, decide=None, hide=False, scope=No
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
                 reader.gap(gaps["command"].format(label))
+                coverage.skipped.add(mcp_tool_name(prefix + name))
                 continue
             tool = package_tool(command, server.get("args"), hide)
             word = command if command in PROGRAMS or tool else None
@@ -2069,7 +2092,7 @@ def mcp_servers(reader, source, servers, gaps, decide=None, hide=False, scope=No
         if scope:
             observations.append(scope)
         approval, active = None, True
-        if name == COMPUTER_USE and "from_plugin" not in plugin:
+        if name == COMPUTER_USE and not prefix:
             observations.append(MCP_RESERVED)
             active = False
         elif decide:
@@ -2080,7 +2103,7 @@ def mcp_servers(reader, source, servers, gaps, decide=None, hide=False, scope=No
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
                                **({"tool": tool} if tool else {}),
                                "facts": {"mcp_active": active, "mcp_label": label, "mcp_has_program": program,
-                                         "mcp_toggle_name": name, "mcp_helper_gap": helper_gap,
+                                         "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          **plugin}})
@@ -2155,23 +2178,26 @@ def project_entries(projects, project=None):
             for folder, entry in projects.items()}
 
 
-def read_user_mcp(path, label, project=None, plugin_servers=()):
+def read_user_mcp(path, label, project=None, *, coverage, plugin_servers=()):
     reader = SettingsReader(USER_MCP_SOURCE)
     kept, unread = read_account_file(path, project)
     if unread:
+        coverage.unread = True
         reader.gap(USER_MCP_UNREAD.format(label))
     if kept is None:
         return [], sorted(reader.gaps), False, None if unread or project is None else False
     local = SettingsReader(LOCAL_MCP_SOURCE)
     if project is None:
+        coverage.unread = True
         local.gap(LOCAL_MCP_NO_KEY.format(label))
     else:
-        read_local_mcp(local, kept.get("projects", {}), project, label)
+        read_local_mcp(local, kept.get("projects", {}), project, label, coverage)
     servers = kept.get("mcpServers", {})
     if not isinstance(servers, dict):
+        coverage.unread = True
         reader.gap(USER_MCP_NOT_AN_OBJECT.format(label))
     else:
-        mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, scope=USER_SCOPE, user_scope=label)
+        mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, coverage, scope=USER_SCOPE, user_scope=label)
     projects = kept.get("projects", {})
     entry = projects.get(project, {}) if project is not None and projects is not None else None
     computer_use = None
@@ -2220,13 +2246,13 @@ def mcp_toggles(reader, entry, listed, label):
     return COMPUTER_USE in enabled if TOGGLE_KEYS[0] in lists else None
 
 
-def resolve_mcp(entries, computer_use):
+def resolve_mcp(entries, computer_use, coverage):
     active, inactive, gaps = set(), set(), []
     for entry in entries:
         if entry["kind"] != "MCP server":
             continue
         facts = entry["facts"]
-        name = re.sub(r"[^A-Za-z0-9_-]", "_", facts["mcp_toggle_name"])
+        name = mcp_tool_name(facts["mcp_toggle_name"])
         facts["configured_program"] = facts["mcp_active"] and facts["mcp_has_program"]
         if facts["mcp_active"]:
             active.add(name)
@@ -2240,19 +2266,21 @@ def resolve_mcp(entries, computer_use):
         facts = entry["facts"]
         if "mcp_allow_name" in facts:
             name = facts["mcp_allow_name"]
-            facts["approved_mcp_tools"] = name in active or name not in inactive
+            facts["approved_mcp_tools"] = name in active or name not in inactive or coverage.uncertain(name)
     return gaps
 
 
-def read_local_mcp(reader, projects, project, label):
+def read_local_mcp(reader, projects, project, label, coverage):
     if projects is None or projects.get(project, {}) is None:
+        coverage.unread = True
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))
         return
     servers = projects.get(project, {}).get("mcpServers", {})
     if not isinstance(servers, dict):
+        coverage.unread = True
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))
     else:
-        mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, scope=LOCAL_SCOPE,
+        mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, coverage, scope=LOCAL_SCOPE,
                     helper_finding=True, local_scope=label)
     others = sum(len(entry["mcpServers"]) for folder, entry in projects.items()
                  if folder != project and entry is not None and isinstance(entry.get("mcpServers"), dict))

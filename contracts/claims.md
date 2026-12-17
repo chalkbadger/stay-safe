@@ -724,6 +724,10 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 - When I disable `plugin:convex:db`, the warning for `mcp__plugin_convex_db__query` goes away. <!-- test_mcp_allow_rules.py::test_switches_match_configured_names_and_allowances_match_tool_names -->
 - I still see my allow rule when I turn off its server. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
 - I get no tool warning for a disabled server even when its name stays private. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
+- When a project's or parent's server file is unreadable, I still see the tool warning. <!-- test_mcp_allow_rules.py::test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server -->
+- With no project servers configured, I get no tool warning for my disabled user server. <!-- test_mcp_allow_rules.py::test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server -->
+- When stay-safe cannot read my account file, a project rejection leaves the tool warning visible. <!-- test_mcp_allow_rules.py::test_an_unread_account_can_supply_a_server_rejected_only_in_the_project_file -->
+- An unread plugin server file keeps the warning for that plugin's tools. <!-- test_mcp_allow_rules.py::test_an_unread_plugin_can_supply_only_its_own_scoped_tools -->
 - I still get the tool warning when stay-safe cannot tell whether the server runs. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
 - In `mcp__<server>__*`, a server name containing `__` is read as one whole name. <!-- test_mcp_allow_rules.py::test_a_server_name_containing_double_underscores_is_read_in_the_wildcard_form -->
 - A deny or ask rule for that server or tool is named beside the allowance. <!-- test_mcp_allow_rules.py::test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance -->
