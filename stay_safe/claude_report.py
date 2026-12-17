@@ -1901,6 +1901,9 @@ def edit_state(folders, markers, sandbox):
                     + ", so sandboxed commands can't write there.")
     if not any(ruled) and not any(blocked):
         return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
+    if sandbox["on"] and sandbox["files_off"] and all(
+            any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders):
+        block_advice = f"To make your `denyWrite` entry count, {FILES_ON}."
     if all(ruled):
         gap = ("with the sandbox off, Bash commands can still write there" if not sandbox["on"] else
                "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there")

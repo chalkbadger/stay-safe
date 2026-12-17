@@ -15,8 +15,9 @@ OTHER_INSTRUCTIONS = ("stay-safe read {} only for " + RECOGNIZED + ". It didn't 
                       "settings, not instructions, decide what Claude Code does without asking.")
 
 NEGATION = r"(?:never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't|avoid)"
-SPEAKERS = (r"(?:you|we|i|claude|agents?|please|and|or|but|so|then|also|always|must|should|will|shall|can|may|"
-            r"just|simply|still|absolutely|important|note|rule|ever)")
+SPEAKERS = (r"(?:you|we|i|claude|code|agents?|subagents?|assistants?|models?|ai|please|and|or|but|so|then|also|"
+            r"always|must|should|will|shall|can|may|just|simply|still|absolutely|definitely|strictly|really|certainly|"
+            r"seriously|truly|important|note|rule|ever)")
 DESCRIBED = re.compile(rf"(?<![\w'-])(?!{SPEAKERS}\b)[a-z][\w'-]*\s*$", re.I)
 LEAD_IN = re.compile(r"\b(?:remember|sure|important|try|careful|essential|crucial|critical|vital|best|need|want|"
                      r"certain)\s+to\s*$", re.I)
