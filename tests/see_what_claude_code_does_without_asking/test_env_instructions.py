@@ -288,3 +288,12 @@ class EnvInstructions(ConfigCase):
         notes = section(render(report, "markdown", files), NOT_CHECKED)
         self.assertIn("**Not checked: `CLAUDE.md`.**", notes)
         self.assertIn("check it for an instruction not to push or not to read `.env` files", notes)
+
+    def test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read(self):
+        self.write("CLAUDE.md", NEVER)
+        for deny in (["Read(**/.env)"], []):
+            with self.subTest(deny=deny):
+                sandbox = {**SANDBOX_ON, "filesystem": {"allowRead": ["~"]}}
+                risk, = self.found(self.scan(user(deny, sandbox), PROJECT_BLOCK)[0])
+                self.assertIn("`sandbox.filesystem.allowRead`", risk["advice"])
+                self.assertNotIn(DENY_READ, risk["advice"])
