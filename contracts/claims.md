@@ -900,6 +900,21 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 - `never` with `read-only` warns, but `on-request` with `read-only` or `workspace-write` doesn't. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
 - With `danger-full-access`, `on-request` lets ordinary commands run without asking, and `never` lets tool calls. <!-- test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking -->
 
+### Codex `default_permissions = ":danger-full-access"`
+Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)
+
+- Setting `default_permissions = ":danger-full-access"` at the top level gives the sandbox-off warning on that setting. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
+- That warning advises `":workspace"`, or `":read-only"` for an untrusted repository, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_full_access_profile_gets_the_sandbox_off_finding_naming_default_permissions -->
+- Changing it to `":workspace"` or `":read-only"` clears the warning and keeps the profile under Not checked. <!-- test_permission_profile.py::test_following_the_advice_clears_the_finding_and_keeps_the_not_checked_item -->
+- With the full-access profile and `sandbox_mode` in one file, I get no sandbox warning; Not checked names the conflict. <!-- test_permission_profile.py::test_both_selectors_in_one_file_stay_not_checked -->
+- Under `[tui]` or a `[profiles.<name>]` table, the full-access profile gives no sandbox warning. <!-- test_permission_profile.py::test_the_profile_under_a_table_gets_no_finding -->
+- With `on-request`, the full-access profile also warns that ordinary commands can run without asking. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- That command warning advises `default_permissions = ":workspace"` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never`, the full-access profile's command warning advises `on-request` and `default_permissions = ":workspace"`, not `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `never` and an MCP server, the full-access tool warning names `default_permissions` and advises `":workspace"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+- With `web_search = "cached"` and the full-access profile, the live-search Not checked item advises `default_permissions = ":read-only"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
+
 ### Codex advice that keeps or tightens the sandbox
 Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_codex_sandbox_advice.py)
 
@@ -1102,6 +1117,27 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - With `disableAllHooks` set to `true`, the warning doesn't say Claude Code runs the hook. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
+
+### Claude Code project hooks after a branch checkout
+Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
+
+- I scan a command hook in my project's `.claude/settings.json` and see it comes from the checked-out branch, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- I scan Prismor's hooks and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- I scan Prismor's hooks and the Markdown Check says to read a branch's `.claude/` and hook-script changes, or review it with project hooks off. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- I scan in a hosted session and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_gets_no_branch_text -->
+- I select a file with `--config` and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
+- I put a hook in my user settings and don't see "the branch that's checked out". <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
+- I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+
+### Claude Code prompt hooks that can reject my prompt
+Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
+
+- I scan Prismor's hooks from before their fix and see the prompt hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- I scan Prismor's hooks after their fix and don't see that a hook can reject my prompt. <!-- test_claude_branch_hooks.py::test_prismor_after_the_fix_keeps_the_branch_text_without_the_rejected_prompt_text -->
+- I add `exit 2` as separate words to a `UserPromptSubmit` hook and see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
+- I use `exit 20`, `myexit 2` or `exit 1` in that hook instead and don't see that. <!-- test_claude_branch_hooks.py::test_a_prompt_hook_rejects_prompts_only_with_exit_2_as_its_own_word -->
+- I put `exit 2` in a background `UserPromptSubmit` hook or a `PreToolUse` hook and don't see that. <!-- test_claude_branch_hooks.py::test_a_background_or_other_event_hook_with_exit_2_gets_no_rejected_prompt_text -->
+- I put a `UserPromptSubmit` hook with `exit 2` in my user settings and see it can reject my prompt. <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 
 ### Claude Code hooks that run in the background or never run
 Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py)

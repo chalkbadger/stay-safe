@@ -11,6 +11,10 @@ OUTPUT = (" When this hook exits with code 0, what it prints as plain text is ad
           "settings.")
 TRUST = (" Claude Code runs {} from a project's settings in a `claude -p` run, or when you trusted a parent folder "
          "whose trust extends to this folder, without asking you to trust this folder.")
+BRANCH = (" The hooks in this file, and any project script they run, come from the branch that's checked out. "
+          "When you check out another branch or a pull request, Claude Code runs that branch's versions with your "
+          "permissions at the next matching event. Claude Code saves trust per folder, and a reported test found "
+          "it didn't ask again after a pull added a hook.")
 INVALID = "settings-2: hooks contains a handler that is not a valid hook; it was not evaluated."
 UNREAD = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
           "--settings were not read and could turn them back on.")
@@ -47,8 +51,8 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-2:hooks", "configured_program")], []))
-        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT + TRUST.format("it"))
-        self.assertEqual(report["risks"][0]["incidents"], ["I13", "I14", "I19", "I33"])
+        self.assertEqual(report["risks"][0]["explanation"], START + OUTPUT + TRUST.format("it") + BRANCH)
+        self.assertEqual(report["risks"][0]["incidents"], ["I13", "I14", "I19", "I33", "I69"])
 
         markdown = run_home(home, "--format", "markdown", cwd=folder).stdout
         self.assertIn("**Programs Claude Code starts**\n\n1. [" + START, markdown)
@@ -74,7 +78,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
             {"type": "command", "command": "seed-approver"}]}]}})
         run, report = self.run_json(home, folder)
         self.assertEqual(report["risks"][0]["explanation"],
-                         TOOL_LEAD + APPROVES + TRUST.format("it"))
+                         TOOL_LEAD + APPROVES + TRUST.format("it") + BRANCH)
         self.assertNotIn("seed", run.stdout)
 
     def test_an_http_hook_is_a_network_finding_with_its_address_withheld(self):
@@ -269,7 +273,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(report["risks"][0]["explanation"],
                          "This file's `hooks` setting runs a command hook on your computer: on `Stop` (matcher group "
                          "1, hook 1). The `Stop` hook at matcher group 1, hook 1 can block stopping and keep Claude "
-                         "working." + TRUST.format("it"))
+                         "working." + TRUST.format("it") + BRANCH)
         markdown = run_home(home, cwd=folder).stdout
         self.assertIn("**Hook 1 can keep Claude working when it would otherwise stop.** If you want to stop this check "
                       "from sending Claude back to work, delete hook 1.\n\n**Where to edit:** `.claude/settings.json`, "
@@ -361,7 +365,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          "This file's `hooks` setting runs a command hook on your computer: on `Stop` (matcher group "
                          "1, hook 1). The `Stop` hook at matcher group 1, hook 1 can block stopping and keep Claude working. "
                          "The `SessionStart` hook at matcher group 1, hook 1 has an `if` rule on an event "
-                         "without tool calls, so it never runs." + TRUST.format("it"))
+                         "without tool calls, so it never runs." + TRUST.format("it") + BRANCH)
         self.assertNotIn("seed", run.stdout)
 
     def test_a_skipped_async_hook_is_never_described_as_running_in_the_background(self):
@@ -380,7 +384,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                  {"settings-2": ["command withheld", LINE, skipped, "project settings"]})
                 self.assertEqual(report["risks"][0]["explanation"],
                                  START + OUTPUT + " The `SessionStart` hook at matcher group 1, hook 2 has an `if` rule on an "
-                                 "event without tool calls, so it never runs." + TRUST.format("it"))
+                                 "event without tool calls, so it never runs." + TRUST.format("it") + BRANCH)
                 self.assertIn("**Settings file `.claude/settings.json` (`settings-2`)**\n- `hooks`: command withheld, "
                               f"{LINE}, {skipped}, project settings\n", markdown.stdout)
                 for output in (run.stdout, markdown.stdout):
@@ -407,7 +411,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(run.returncode, 0)
                 self.assertEqual(self.catalog(report, "hooks"),
                                  {"settings-2": ["command withheld", *lines, "project settings"]})
-                self.assertEqual(report["risks"][0]["explanation"], lead + TRUST.format("it"))
+                self.assertEqual(report["risks"][0]["explanation"], lead + TRUST.format("it") + BRANCH)
                 self.assertNotIn("seed", run.stdout)
 
     def test_a_disabled_hook_states_its_effects_only_as_what_it_would_do_if_enabled(self):

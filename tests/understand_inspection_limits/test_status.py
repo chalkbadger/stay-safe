@@ -3,11 +3,8 @@ import json
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from stay_safe.report import inspect, render
 from tests.support import FEEDBACK, closing_line, ConfigCase, copy_checkout, run_checkout, section
-
-
-COMPLETE = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+from tests.split_parts_support import COMPLETE
 
 
 class StatusTests(ConfigCase):

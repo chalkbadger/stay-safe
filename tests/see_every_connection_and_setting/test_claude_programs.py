@@ -6,37 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import closing_line, ConfigCase, agent_home, run_home
-
-HOOK = {"SessionStart": [{"hooks": [{"type": "command", "command": "seed-hook-command --token sk-seed"}]}]}
-DECIDES = "can approve or change tool calls"
-PRE_TOOL_DECIDES = "can block, change or approve tool calls"
-EFFECTS = {"Stop": "can block stopping and keep Claude working", "SubagentStop": "can block the subagent from stopping",
-           "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
-           "TaskCreated": "can cancel the task"}
-NEVER = "never runs: if is set on an event without tool calls"
-MCP = "MCP tool hook; server and tool withheld"
-UNKNOWN = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
-           "evaluated.")
-EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolBatch",
-          "SubagentStart", "SubagentStop", "TaskCreated", "TaskCompleted", "Stop", "SessionEnd")
+from tests.support import closing_line, agent_home, run_home
+from tests.split_parts_support import ClaudeProgramSettingsCase, HOOK
 
 
-def read_file(*args, **kwargs):
-    from stay_safe import claude
-    return claude.read_file(*args, **kwargs)
-
-
-class ClaudeProgramSettingsTests(ConfigCase):
-    def read(self, settings, scope=None):
-        path = self.config(json.dumps(settings), "settings.json")
-        return read_file(path, "settings-1", **({"scope": scope} if scope else {}))
-
-    def hooks(self, entries):
-        return {entry["name"]: (entry["observations"],
-                                entry["facts"].get("configured_program", entry["facts"].get("network_access")))
-                for entry in entries if entry["kind"] == "hook"}
-
+class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
     def test_unreadable_project_folder_is_a_named_gap(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}}')
         project = self.root / "repo"

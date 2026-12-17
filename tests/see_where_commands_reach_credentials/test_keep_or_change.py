@@ -1,20 +1,11 @@
 import json
 
-from stay_safe import claude_report
-from stay_safe.report import inspect, render
-from tests.support import ConfigCase, finding_items, section
+from stay_safe.report import render
+from tests.support import finding_items
+from tests.split_parts_support import BASE, BUNDLE, KeepOrChangeCase, NOTIFY, SERVER
 
 
-BASE = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[features]\napps=false\n[shell_environment_policy]\ninherit="core"\n'
-SERVER = '[mcp_servers.node_repl]\ncommand="{}"\nargs=["private-argument"]\n'
-BUNDLE = '/Applications/Codex.app/Contents/Resources/private-program'
-NOTIFY = 'notify=["/private/notification-helper"]\n'
-
-
-class KeepOrChangeTests(ConfigCase):
-    def codex(self, text, **options):
-        return inspect([self.config(text)], **options)
-
+class KeepOrChangeTests(KeepOrChangeCase):
     def test_helper_location_does_not_identify_its_purpose_or_publisher(self):
         for path, inside in ((BUNDLE, True), ('/private/other-program', False),
                              ('/Applications/Codex.app-copy/Contents/private-program', False),

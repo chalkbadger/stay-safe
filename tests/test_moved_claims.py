@@ -65,14 +65,7 @@ CLAIMS_ON_2026_12_16 = (
 
 def claims():
     text = (ROOT / "contracts/claims.md").read_text(encoding="utf-8")
-    found, current = {}, None
-    for line in text.splitlines():
-        if heading := re.fullmatch(r"## \[([^\]]+)\] .*", line):
-            current = heading[1]
-            found[current] = set()
-        elif current and (group := re.fullmatch(r"### (.*)", line)):
-            found[current].add(group[1])
-    return found
+    return set(re.findall(r"^## \[([^\]]+)\] .*$", text, re.M))
 
 
 def moved():

@@ -1448,6 +1448,9 @@ def shell_words(command):
 STARTERS = {"\n", ";", "&&", "||", "|", "&", "(", ")", "{", "!", "then", "do", "else", "elif", "if", "while", "until"}
 
 
+EXIT_2 = re.compile(r"(?:^|(?<=[\s;&|(){}'\"]))exit[ \t]+2(?=$|[\s;&|(){}'\"])")
+
+
 def zero_ending(handler):
     command = handler.get("command")
     if handler.get("type") != "command" or "args" in handler or handler.get("shell", "bash") != "bash":
@@ -1492,7 +1495,9 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
-            "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler)}
+            "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
+            "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
+            and EXIT_2.search(handler["command"]) is not None}
 
 
 def supported(record):
