@@ -10,6 +10,8 @@ ACCOUNT = {
     "customApiKeyResponses": {"approved": ["seed-approved-key"]},
     "email": "seed-other@seed-mail.example",
     "projects": {"/seed-project-path": {"allowedTools": ["seed-tool"], "lastSessionId": "seed-session",
+                                        "enabledMcpServers": ["seed-other-enabled"],
+                                        "disabledMcpServers": ["seed-other-disabled"],
                                         "mcpServers": {"seed-other-server": {
                                             "command": "npx", "env": {"API_TOKEN": "seed-other-token"}}}}},
     "mcpServers": {"github": {"command": "npx", "args": ["-y", "./seed-package"],
@@ -19,10 +21,12 @@ VALUES = ("seed-account-uuid", "seed-person@seed-mail.example", "seed-org-uuid",
           "seed-user-id-0123456789abcdef", "sk-ant-seed-api-key", "seed-approved-key", "seed-other@seed-mail.example",
           "seed-project-path", "seed-session", "seed-mcp-token", "seed-package", "seed-mail", "seed-tool",
           "seed-other-server", "seed-other-token", "seed-this-session", "seed-this-account@seed-mail.example",
-          "seed-local-host", "seed-local-token", "seed-history-prompt")
+          "seed-local-host", "seed-local-token", "seed-history-prompt", "seed-other-enabled", "seed-other-disabled",
+          "seed-this-disabled")
 THIS_PROJECT = {"allowedTools": ["seed-tool"], "lastSessionId": "seed-this-session",
                 "history": [{"display": "seed-history-prompt"}],
                 "oauthAccount": {"emailAddress": "seed-this-account@seed-mail.example"},
+                "enabledMcpServers": ["computer-use"], "disabledMcpServers": ["seed-this-disabled"],
                 "mcpServers": {"local": {"type": "http", "url": "https://seed-local-host.example/mcp",
                                          "headers": {"Authorization": "Bearer seed-local-token"}}}}
 
@@ -44,6 +48,7 @@ class AccountFileTests(ConfigCase):
                           and entry["kind"] == "MCP server"], ["mcpServers.github"])
         self.assertEqual([entry["name"] for entry in report["catalog"] if entry["source"] == "local-mcp"
                           and entry["kind"] == "MCP server"], ["mcpServers.local"])
+        self.assertIn("local-mcp:computer-use", [risk["entry"] for risk in report["risks"]])
         checkout = copy_checkout(self.root / "checkout")
         saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
         page = (checkout / REPORT).read_text(encoding="utf-8")
