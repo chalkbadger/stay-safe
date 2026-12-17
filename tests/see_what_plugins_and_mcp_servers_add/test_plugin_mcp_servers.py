@@ -72,7 +72,8 @@ class PluginMcpServerTests(PluginMcpCase):
 
     # Why: #871, #899
     def test_project_and_plugin_servers_mark_loopback_and_private_hosts_and_withhold_addresses(self):
-        hosts = {"loop": "127.0.0.1", "lan": "192.168.1.7", "zero": "0x", "public": "8.8.8.8"}
+        hosts = {"loop": "127.0.0.1", "lan": "192.168.1.7", "zero": "0x", "public": "8.8.8.8",
+                 "invalid": "9" * 4301}
 
         def servers(prefix):
             return {"mcpServers": {prefix + name: {"type": "http", "url": f"http://{host}/seed-path"}
@@ -81,7 +82,9 @@ class PluginMcpServerTests(PluginMcpCase):
         home, folder, _ = self.mcp_case("hosts", servers("plugin"))
         (folder / ".mcp.json").write_text(json.dumps(servers("project")), encoding="utf-8")
         run, report, _ = self.scan(home, folder)
-        self.assertEqual((report["risks"], report["inspection_gaps"]), ([], []))
+        self.assertEqual(report["risks"], [])
+        gap, = report["inspection_gaps"]
+        self.assertTrue(gap.startswith("settings-1: This scan checks supported hooks in your plugins"), gap)
         listed = {(source, name): notes for source, name, _, notes in self.servers(report)}
         markdown = run_home(home, "--agent", "claude", cwd=folder).stdout
         for prefix, source in (("project", "mcp-1"), ("plugin", "plugin-1-mcp")):
@@ -89,11 +92,11 @@ class PluginMcpServerTests(PluginMcpCase):
                 with self.subTest(prefix=prefix, name=name):
                     notes = listed[source, "mcpServers." + prefix + name]
                     self.assertIn("address withheld", notes)
-                    self.assertEqual("loopback or private address" in notes, name != "public")
+                    self.assertEqual("loopback or private address" in notes, name in ("loop", "lan", "zero"))
                     start = f"- MCP server `{prefix}{name}`:"
                     line, = [line for line in markdown.splitlines() if line.startswith(start)]
                     self.assertIn("address withheld", line)
-                    self.assertEqual("loopback or private address" in line, name != "public")
+                    self.assertEqual("loopback or private address" in line, name in ("loop", "lan", "zero"))
         sarif = run_home(home, "--agent", "claude", "--format", "sarif", cwd=folder).stdout
         for text in (*hosts.values(), "seed-path"):
             self.assertNotIn(text, run.stdout + markdown + sarif)
