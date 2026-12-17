@@ -200,6 +200,10 @@ class McpPackageTests(McpPackageCase):
                    "key-version": {"command": "npx", "args": ["mcp-tool@AKIASEED0123456789"]},
                    "key-name": {"command": "uvx", "args": ["AKIASEED0123456789"]},
                    "python-word-version": {"command": "uvx", "args": ["mcp-tool@seedword"]},
+                   "leading": {"command": "uvx", "args": [" seed==2.0+local.zip"]},
+                   "trailing": {"command": "uvx", "args": ["seed==2.0+local.zip "]},
+                   "padded-at": {"command": "uvx", "args": ["seed@2.0+local.zip "]},
+                   "extras": {"command": "uvx", "args": ["seed[extra]==2.0+local.zip"]},
                    "python-newline-spec": {"command": "uvx", "args": ["mcp-tool>=1,\n<2"]}}
         home, folder = self.project(servers)
         report = self.report(home, folder)
@@ -211,6 +215,8 @@ class McpPackageTests(McpPackageCase):
                     "python-odd-version": withheld("pypi", "range or tag"),
                     "key-version": withheld("npm", "range or tag"), "key-name": withheld("pypi", "none"),
                     "python-word-version": withheld("pypi", "range or tag"),
+                    "leading": withheld("pypi", "range or tag"), "trailing": withheld("pypi", "range or tag"),
+                    "padded-at": withheld("pypi", "range or tag"), "extras": withheld("pypi", "exact"),
                     "python-newline-spec": withheld("pypi", "range or tag")}
         markdown = self.scan(home, folder).stdout
         words = {"docker": "Docker", "npm": "npm", "pypi": "PyPI"}
