@@ -3156,7 +3156,7 @@ def markdown(report, files=None):
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
     if sources:
-        names = series([f"`{files.get(s) or s}`" for s in sources], " and ")
+        names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
     else:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
