@@ -5,7 +5,9 @@ from stay_safe.report import GROUPS
 from stay_safe.rules import RULES
 from tests.support import ROOT
 
-INCIDENT = re.compile(r'\[(I\d+|[a-z]+-[0-9a-f]{6})\]\(')
+INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
+INCIDENT = re.compile(rf'\[({INCIDENT_ID})\]\(')
+LINK = re.compile(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)')
 
 
 def table_rows(text):
@@ -19,8 +21,14 @@ def table_rows(text):
         if len(lists) != len(rules):
             raise AssertionError(f'Row for {", ".join(rules)} has {len(lists)} incident lists')
         for rule, incidents in zip(rules, lists):
-            rows.append((rule, INCIDENT.findall(incidents.split(';', 1)[0])))
+            rows.append((rule, INCIDENT.findall(incidents.split(';', 1)[0]), LINK.findall(incidents)))
     return rows
+
+
+def incident_links():
+    headings = re.findall(rf'^## ({INCIDENT_ID})\. (.+)$', (ROOT / 'incidents.md').read_text(encoding='utf-8'), re.M)
+    return {incident: '../incidents.md#' + re.sub(r'[^\w\- ]', '', f'{incident}. {title}'.lower()).replace(' ', '-')
+            for incident, title in headings}
 
 
 class ReportOrderTableTests(unittest.TestCase):
@@ -28,12 +36,21 @@ class ReportOrderTableTests(unittest.TestCase):
 
     def test_order_table_lists_every_rule_in_report_order_with_its_incidents(self):
         rows = table_rows((ROOT / 'docs/report.md').read_text(encoding='utf-8'))
-        listed = [rule for rule, _ in rows]
+        listed = [rule for rule, _, _ in rows]
         order = [rule for _, _, rules in GROUPS for rule in rules]
-        incidents = dict(rows)
+        incidents = {rule: cited for rule, cited, _ in rows}
         for rule in RULES:
             with self.subTest(rule=rule.id):
                 self.assertEqual(listed.count(rule.id), 1, f'{rule.id} needs exactly one row')
                 self.assertEqual(incidents.get(rule.id), list(rule.incidents),
                                  f'{rule.id} row incidents differ from the rule')
         self.assertEqual(listed, order, 'Rows follow the report order')
+
+    def test_order_table_links_each_incident_to_its_own_entry(self):
+        rows = table_rows((ROOT / 'docs/report.md').read_text(encoding='utf-8'))
+        targets = incident_links()
+        for rule, _, links in rows:
+            with self.subTest(rule=rule):
+                self.assertTrue(links, f'{rule} row links no incidents')
+                for incident, link in links:
+                    self.assertEqual(link, targets.get(incident), f'{rule} row links {incident} elsewhere')

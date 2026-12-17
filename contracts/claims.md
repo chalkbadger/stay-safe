@@ -510,8 +510,9 @@ Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 ### The order of findings in `docs/report.md`
 Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py)
 
-- Every rule has one row, in the order the report shows findings. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
-- Each row lists exactly the incidents its rule cites, not counting notes after a semicolon. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+- I read the table under "The order of findings" in `docs/report.md`, and I see every rule in one row, in the order the report shows findings. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+- I read a rule's row in that table, and I see exactly the incidents the rule cites, not counting notes after a semicolon. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
+- I follow an incident link in that table, and it leads to that incident's own entry in `incidents.md`. <!-- test_report_order.py::test_order_table_links_each_incident_to_its_own_entry -->
 
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
