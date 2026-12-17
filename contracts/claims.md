@@ -613,6 +613,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - The `unsandboxed_reads` docs say the rule covers writes and list the delete incidents. <!-- test_claude_unsandboxed_reads.py::test_the_rule_docs_list_the_delete_incidents_and_pin_where_the_sandbox_limits_writes -->
 - When I scan on native Windows, the finding says to run Claude Code in WSL2 for the sandbox, in Markdown, JSON and SARIF. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - When I scan on native Windows, the finding says `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
+- When I scan on native Windows, the finding's advice starts with "In WSL2," in Markdown and JSON. <!-- test_claude_unsandboxed_reads.py::test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format -->
 - When I scan on macOS or Linux, the finding leaves out the Windows note. <!-- test_claude_unsandboxed_reads.py::test_on_macos_and_linux_the_report_leaves_out_the_windows_note -->
 
 ### Which Claude Code permission modes get the credential-read finding

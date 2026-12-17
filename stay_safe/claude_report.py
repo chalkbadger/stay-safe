@@ -242,14 +242,18 @@ SELECTED_READ_CHECK = ("Check which permission mode your session starts in and w
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
             "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
             "such as a local web server. The sandbox applies these rules to the files commands open.")
-WINDOWS_SANDBOX = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
-                   "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, "
-                   "run Claude Code in WSL2 (https://github.com/pleaseai/claude-code-docs/blob/"
-                   "cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L13).")
+SANDBOXING = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md"
+WINDOWS_SANDBOX = (f"Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows ({SANDBOXING}#L13), "
+                   "where `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting "
+                   f"({SANDBOXING}#L748). To get the sandbox, run Claude Code in WSL2.")
 
 
 def read_why():
     return f"{READ_WHY} {WINDOWS_SANDBOX}" if sys.platform == "win32" else READ_WHY
+
+
+def read_what():
+    return f"In WSL2, s{READ_WHAT[1:]}" if sys.platform == "win32" else READ_WHAT
 READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
              "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
              "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
@@ -1945,7 +1949,7 @@ def selected_default_risks(entries, gaps, competing_rules):
         gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
         if state:
             risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
-                          "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": READ_WHAT,
+                          "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": read_what(),
                           "check": SELECTED_READ_CHECK})
             risks += process_risks(entry, (source,), competing_rules)
         risks += pushes
@@ -1998,7 +2002,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             notes.append(READ_CHECKS.get(state, ""))
             risk = {"rule": READS, "entry": entry["id"], "incidents": list(READ_INCIDENTS),
                     "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {read_why()}",
-                    "advice": READ_WHAT}
+                    "advice": read_what()}
             if any(notes):
                 risk["check"] = " ".join(filter(None, notes))
             risks.append(risk)
