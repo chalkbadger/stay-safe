@@ -104,7 +104,7 @@ WHAT_TO_DO_SETTINGS = {
                   "enabled = false": "app tool off"},
     ("shell_environment_policy", 1): {'inherit = "core"': "inherit core", 'inherit = "none"': "inherit none"},
     ("sandbox_workspace_write", 2): {"network_access = false": "network off"},
-    ("hooks", 2): {'onFailure = "block"': "hook block", "onFailure": "hook block"},
+    ("hooks", 2): {'onFailure = "block"': "hook block", "onFailure": "hook block", '"block"': "hook block"},
 }
 NOT_SETTINGS = {"HOME", "PATH", "set", "pattern", '["git", "status"]', '["git"]', "notify",
                 "default_permissions", "sandbox_mode", '"permissionDecision": "ask"'}
@@ -297,7 +297,7 @@ def notify(file=FILE, where=WHERE):
 
 HOOK_FAILS_OPEN = ("When a hook here fails to start, exits with an error, times out, or answers in a form Codex "
                    "doesn't accept, such as `\"permissionDecision\": \"ask\"` or exit code 2 with nothing on stderr, "
-                   'Codex runs the tool call anyway. To stop the call instead, set `onFailure = "block"` on each hook '
+                   'Codex runs the tool call anyway. To stop the call instead, set `onFailure` to `"block"` on each hook '
                    "you rely on (Codex 0.173.0 or later). A hook Codex skips, such as an untrusted project hook, doesn't "
                    "run at all, so `onFailure` doesn't apply to it.")
 
@@ -306,10 +306,9 @@ def hooks(event, file=FILE, where=WHERE, failure=""):
     return block(
         f"Keep these hooks if you rely on their automation at {event}. Removing them stops the commands "
         "configured for that event here. Hooks for other events stay in place." + (" " + failure if failure else ""),
-        f"delete each `[[hooks.{event}]]` section with everything under it, including its `[[hooks.{event}.hooks]]` "
-        "sections",
+        f"delete the `{event}` entry under `hooks`, with every hook in it",
         f"Edit {file} to remove my `{event}` hooks",
-        f"Read the command or script in each `[[hooks.{event}.hooks]]` entry before deciding which to keep.")
+        "Read the command or script in each of these hooks before deciding which to keep.")
 
 
 RULES = 'prefix_rule(pattern=["git", "seed-rule-word"], decision="allow")\n'

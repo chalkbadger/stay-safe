@@ -1,6 +1,7 @@
 import json
 
-from tests.support import ConfigCase, ReportRuns, agent_home, finding_items, run_home
+from tests.codex_hook_support import BRANCH, BRANCH_CHECK, INCIDENTS, CodexHookOutputs
+from tests.support import ConfigCase, ReportRuns, agent_home, run_home
 
 BASE = 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
 COMMAND_HOOK = (BASE + '\n[[hooks.PreToolUse]]\nmatcher = "Bash"\n\n[[hooks.PreToolUse.hooks]]\n'
@@ -8,56 +9,15 @@ COMMAND_HOOK = (BASE + '\n[[hooks.PreToolUse]]\nmatcher = "Bash"\n\n[[hooks.PreT
 MCP_HOOK = (BASE + '\n[[hooks.PreToolUse]]\nmatcher = "Bash"\n\n[[hooks.PreToolUse.hooks]]\n'
             'type = "mcp_tool"\nserver = "private-server"\ntool = "check"\n'
             '\n[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = "prompt"\n')
-BRANCH = (" The hooks in this file, and any project script they run, come from the branch that's checked out. "
-          "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
-          "script that command runs. So when you check out a branch or pull request that changes the script and "
-          "leaves the hook's entry as it was, Codex runs the new script under your earlier approval, without asking "
-          "you again.")
-BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write in an agent session, read its "
-                "changes to `.codex/` and to the scripts these hooks run.")
-INCIDENTS = ["I13", "I14", "I19", "I33"]
 
 
-class CodexBranchHookTests(ConfigCase, ReportRuns):
+class CodexBranchHookTests(CodexHookOutputs, ConfigCase, ReportRuns):
     def project(self, text, name="project"):
         folder = self.root / name
         (folder / ".codex").mkdir(parents=True)
         path = folder / ".codex" / "config.toml"
         path.write_text(text, encoding="utf-8")
         return folder, path
-
-    def outputs(self, *args):
-        data = self.run_cli("--agent", "codex", *args, "--format", "json")
-        markdown = self.run_cli("--agent", "codex", *args)
-        sarif = self.run_cli("--agent", "codex", *args, "--format", "sarif")
-        self.assertEqual((markdown.returncode, sarif.returncode), (data.returncode, data.returncode))
-        return data.stdout, markdown.stdout, sarif.stdout
-
-    def hook_risk(self, data):
-        found = [risk for risk in json.loads(data)["risks"] if risk["entry"].endswith(":hooks.PreToolUse")]
-        self.assertEqual(len(found), 1, data)
-        self.assertEqual(found[0]["rule"], "configured_program")
-        return found[0]
-
-    def hook_finding(self, markdown):
-        found = [item for item in finding_items(markdown) if "Your `PreToolUse` hooks can start a program" in item]
-        self.assertEqual(len(found), 1, markdown)
-        return found[0]
-
-    def sarif_text(self, sarif):
-        found = [result["message"]["text"] for result in json.loads(sarif)["runs"][0]["results"]
-                 if result["ruleId"] == "configured_program"]
-        self.assertEqual(len(found), 1, sarif)
-        return found[0]
-
-    def assert_no_branch_text(self, data, markdown, sarif):
-        risk = self.hook_risk(data)
-        self.assertEqual(risk["incidents"], INCIDENTS)
-        self.assertNotIn("branch_note", risk)
-        for output in (data, markdown, sarif):
-            self.assertNotIn("checked out", output)
-            self.assertNotIn("I69", output)
-        self.assertNotIn(BRANCH_CHECK, markdown)
 
     def test_my_project_hook_says_its_script_comes_from_the_checked_out_branch(self):
         folder, path = self.project(COMMAND_HOOK)
@@ -69,8 +29,8 @@ class CodexBranchHookTests(ConfigCase, ReportRuns):
         finding = self.hook_finding(markdown)
         self.assertIn("you didn't intend." + BRANCH + "\n\n", finding)
         self.assertIn("[I69](", finding)
-        self.assertIn("*Check:* Read the command or script in each `[[hooks.PreToolUse.hooks]]` entry before "
-                      "deciding which to keep." + BRANCH_CHECK, finding)
+        self.assertIn("*Check:* Read the command or script in each of these hooks before deciding which to keep."
+                      + BRANCH_CHECK, finding)
         self.assertNotIn("disableAllHooks", markdown)
         self.assertTrue(self.sarif_text(sarif).endswith(BRANCH), sarif)
         for output in (data, markdown, sarif):
