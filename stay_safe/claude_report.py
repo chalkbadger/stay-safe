@@ -2,14 +2,14 @@ import os
 import re
 from pathlib import Path
 
-from .claude import (LOADER_STATES, WORM_FILES, ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_SOURCE, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, read_instructions
-from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
+from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_ENV_READS, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
                     evaluate)
 
 HARNESS = "Claude Code"
@@ -56,7 +56,8 @@ LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), 
 SCOPE = [
     "Discovery reads the user settings file, and `.claude/settings.json` and `.mcp.json` in the current folder. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
-    "`.claude/AGENTS.md` only for an instruction not to push, and no instruction files above it. "
+    "`.claude/AGENTS.md` only for an instruction not to push or not to read `.env` files, and no instruction files "
+    "above it. "
     "It does not read account files or extension folders, or `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config.",
@@ -157,8 +158,14 @@ PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run wi
 INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
                    "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
                    "applies when Claude Code loads this file.")
+ENV_INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules. A `Read` deny rule "
+                       "stops Claude's file tools and the commands Claude Code recognizes as reading a file. With the "
+                       "sandbox on, `sandbox.filesystem.denyRead` stops sandboxed commands from reading it. stay-safe "
+                       "counts only the deny rules `Read`, `Read(.env)`, `Read(**/.env)`, `Read(./**/.env)` and "
+                       "`Read(//**/.env)` in the settings it read. This applies when Claude Code loads this file.")
 WHY = {
     INSTRUCTED_PUSHES.id: INSTRUCTION_WHY,
+    INSTRUCTED_ENV_READS.id: ENV_INSTRUCTION_WHY,
     PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
@@ -679,12 +686,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if instructions_folder is not None:
         read, missing = read_instructions(instructions_folder)
         gaps.extend(missing)
-        for position, (name, kind) in enumerate(read, 1):
+        for position, (name, kind, env) in enumerate(read, 1):
             source = INSTRUCTION_SOURCE.format(position)
             instruction_files[source] = name
             entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
                             "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
                             "facts": {"push_instruction": kind}})
+            entries.append({"id": f"{source}:env", "source": source, "name": "env", "kind": "instruction file",
+                            "observations": [ENV_OBSERVED if env else NO_ENV_OBSERVED],
+                            "facts": {"env_instruction": env}})
     names = [f"`{name}`" for name in instruction_files.values()]
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
@@ -692,6 +702,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     risks += instruction_risks(instruction_files, by_id, competing_rules)
+    if instruction_files:
+        sandbox_on = sandbox_setting("enabled", list(discovered_files or ()), by_id, gaps)[0] == "true"
+        blocked = sandbox_blocks_project_env(discovered_files, by_id, gaps, sources_read)
+        risks += env_instruction_risks(instruction_files, by_id, competing_rules, sandbox_on, blocked)
     if discovered_files:
         enabled, source = sandbox_setting("enabled", discovered_files, by_id, gaps)
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
@@ -713,7 +727,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, INSTRUCTED_ENV_READS.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, FALLBACK.id):
             continue
         if entry["kind"] == "monitor":
@@ -1473,12 +1487,31 @@ def read_kind(kind, denies, placed, unplaced):
     return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
 
 
-def read_block_sentence(subject, facts, place=None):
-    kinds = READ_KINDS if place else READ_KINDS[:3]
+def read_lists(facts):
     denies = [deny for fact in facts for deny in fact["deny"]]
     allows = [path for fact in facts for path in fact["allow"]]
     placed = [path for path in allows if not path.startswith("?")]
     unplaced = list(dict.fromkeys(path[1:] for path in allows if path.startswith("?")))
+    return denies, placed, unplaced
+
+
+def sandbox_blocks_project_env(discovered_files, entries, gaps, sources_read):
+    if not discovered_files or any(source not in sources_read for source in discovered_files):
+        return False
+    if any(gap in LOCAL_GAPS for gap in gaps):
+        return False
+    sources = list(discovered_files)
+    if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+        return False
+    facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
+    if any(fact["disabled"] is not False and not fact["project"] for fact in facts):
+        return False
+    return project_kind(facts, *read_lists(facts), project_place())[0] == "blocked"
+
+
+def read_block_sentence(subject, facts, place=None):
+    kinds = READ_KINDS if place else READ_KINDS[:3]
+    denies, placed, unplaced = read_lists(facts)
     disabled = [fact["disabled"] for fact in facts if fact["disabled"] is not False and not fact["project"]]
     names = [label for _, label, _ in kinds]
     start = f"{subject} the Bash sandbox on, "
@@ -1655,6 +1688,45 @@ def instruction_risks(files, entries, competing_rules):
                           "incidents": list(INSTRUCTED_PUSHES.incidents),
                           "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
                           "advice": advice})
+    return risks
+
+
+ENV_INSTRUCTION = "asks Claude not to read `.env` files"
+ENV_OBSERVED = "asks Claude not to read .env files"
+NO_ENV_OBSERVED = "no instruction not to read .env files recognized"
+ENV_LINES = {ENV_OBSERVED: ENV_INSTRUCTION, NO_ENV_OBSERVED: "no instruction not to read `.env` files recognized"}
+ENV_RULE_ADVICE = (f"Add `{ENV_READ}` to `permissions.deny`, which stops Claude's file tools and the commands Claude "
+                   "Code recognizes as reading a file.")
+
+
+def env_sandbox_advice(sandbox_on):
+    turn_on = "" if sandbox_on else ", and set `sandbox.enabled` to `true`"
+    return (f"Add `**/.env` to `sandbox.filesystem.denyRead` in the project's `.claude/settings.json`{turn_on}, so the "
+            "sandbox stops sandboxed commands from reading `.env` files in this project.")
+
+
+def env_instruction_risks(files, entries, competing_rules, sandbox_on, blocked):
+    denied = any(ENV_READ in rules[2] for rules in competing_rules.values())
+    if denied and blocked:
+        return []
+    risks = []
+    for source, name in files.items():
+        if not entries[f"{source}:env"]["facts"]["env_instruction"]:
+            continue
+        lead = f"`{name}` {ENV_INSTRUCTION}, but stay-safe found"
+        if denied:
+            explanation = (f"{lead} it only partly enforced: a `Read` deny rule covers `.env` files in this project, "
+                           "but a command Claude Code doesn't recognize as reading `.env` can still read it.")
+            advice = env_sandbox_advice(sandbox_on)
+        elif blocked:
+            explanation = (f"{lead} it only partly enforced: the sandbox blocks sandboxed commands from reading `.env` "
+                           "files in this project, but Claude's file tools can still read them.")
+            advice = ENV_RULE_ADVICE
+        else:
+            explanation = f"{lead} no setting that enforces it."
+            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on)}"
+        risks.append({"rule": INSTRUCTED_ENV_READS.id, "entry": f"{source}:env",
+                      "incidents": list(INSTRUCTED_ENV_READS.incidents), "explanation": explanation, "advice": advice})
     return risks
 
 
@@ -2112,6 +2184,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         check = ("*Check:* Review `permissions.ask` and `permissions.deny` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold rules stay-safe "
                  "doesn't read.")
+    elif rule == INSTRUCTED_ENV_READS.id:
+        change = ("*Change it:* Add the settings to `.claude/settings.json` to cover everyone who uses this project. "
+                  "Keep any existing entries.")
+        check = ("*Check:* Review `permissions.deny` and `sandbox` in your settings files, then scan again. "
+                 "`.claude/settings.local.json`, `--settings` and managed settings can also hold settings stay-safe "
+                 "doesn't read.")
     elif rule == HOSTS.id:
         change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
         check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
@@ -2242,7 +2320,8 @@ def gap(text, files, entries, gaps):
     unread = INSTRUCTION_GAP.fullmatch(message)
     if unread:
         lead_step = (f"**Not checked: `{unread[1]}`.** It should be a regular UTF-8 file of at most 1 MiB, opened "
-                     "without a symbolic link, so stay-safe didn't read it or check it for an instruction not to push.",
+                     "without a symbolic link, so stay-safe didn't read it or check it for an instruction not to push or "
+                     "not to read `.env` files.",
                      "Read this instruction file yourself.")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
@@ -2313,6 +2392,8 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["kind"] == "MCP file":
         return f"- {entry['observations'][0]}"
     if entry["kind"] == "instruction file":
+        if entry["name"] == "env":
+            return f"- `.env` instruction: {ENV_LINES[entry['observations'][0]]}"
         return f"- Push instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]

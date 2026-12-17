@@ -59,6 +59,13 @@ INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          ("I67",))
 
 
+INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
+                            "An instruction file asks Claude not to read `.env` files, but stay-safe recognized no `Read` "
+                            "deny rule and sandbox read block that together cover this project's `.env` files; Claude "
+                            "Code treats instructions as context, not enforced rules.",
+                            ("I9", "I75"))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -88,6 +95,7 @@ RULES = (
     PROCESSES,
     PUSHES,
     INSTRUCTED_PUSHES,
+    INSTRUCTED_ENV_READS,
     PEERS,
     HOSTS,
     CREDENTIALS,

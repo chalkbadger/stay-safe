@@ -9,7 +9,8 @@ INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENT
 INSTRUCTION_SOURCE = "instructions-{}"
 INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opened without a symbolic link; "
                       "stay-safe didn't read it.")
-OTHER_INSTRUCTIONS = ("stay-safe read {} only for an instruction not to push. It didn't check what else {} Claude "
+OTHER_INSTRUCTIONS = ("stay-safe read {} only for an instruction not to push or not to read `.env` files. It didn't "
+                      "check what else {} Claude "
                       "to do; settings, not instructions, decide what Claude Code does without asking.")
 
 NEGATION = r"(?:never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't|avoid)"
@@ -24,14 +25,25 @@ BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
 TOLD_NOT_TO = re.compile(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})")
 NO_FORCE = re.compile(rf"\bno\s+({FORCE_PUSH})")
 ASK_FIRST = re.compile(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})")
+ENV_NEGATION = rf"(?:{NEGATION}|no)"
+ENV_BETWEEN = r"(?:ever|or|and|edit|modify|write|change|delete)"
+READ_VERB = r"(?:read(?:ing)?|open(?:ing)?|cat|access(?:ing)?|view(?:ing)?|inspect(?:ing)?|look(?:ing)?\s+(?:at|in|inside|into))"
+OTHER_VERB = r"(?:edit|modify|write|change|delete|print|show|display|output|copy|log|commit)\w*"
+ENV_FILLER = r"(?:the|any|a|your|our|my|from|in|contents|of|values|secrets|keys|variables|file|files|named|called)"
+ENV_FILE = r"(?:\.?/)?(?:[\w.-]+/)*\.env(?![\w-]|\.\w)"
+TOLD_NOT_TO_READ = re.compile(rf"\b{ENV_NEGATION}(?:\s+{ENV_BETWEEN})*\s+{READ_VERB}(?:\s+(?:or|and)\s+{OTHER_VERB})?"
+                              rf"(?:\s+{ENV_FILLER})*\s+{ENV_FILE}")
 BREAK = re.compile(r"\n\s*\n|\n\s*(?:[-*+]|\d+[.)]|#+)\s|(?<=[.!?;])\s+")
 
 
-def push_kind(text):
+def sentences(text):
     text = text.replace("’", "'").replace("`", " ").replace("*", " ").replace("_", " ").lower()
+    return [re.sub(r"\s+", " ", sentence).strip(" .!?;") for sentence in BREAK.split(text)]
+
+
+def push_kind(text):
     found = set()
-    for sentence in BREAK.split(text):
-        sentence = re.sub(r"\s+", " ", sentence).strip(" .!?;")
+    for sentence in sentences(text):
         found.update(match[1] for match in TOLD_NOT_TO.finditer(sentence))
         found.update(match[1] for match in NO_FORCE.finditer(sentence))
         found.update(match[1] for match in ASK_FIRST.finditer(sentence)
@@ -39,6 +51,10 @@ def push_kind(text):
     if not found:
         return None
     return "force-push" if all(re.fullmatch(FORCE_PUSH, push) for push in found) else "push"
+
+
+def env_kind(text):
+    return any(TOLD_NOT_TO_READ.search(sentence) for sentence in sentences(text))
 
 
 def read_instruction(name, folder):
@@ -85,5 +101,5 @@ def read_instructions(folder="."):
         if isinstance(text, Exception):
             gaps.append(INSTRUCTION_UNREAD.format(name))
             continue
-        read.append((name, push_kind(text)))
+        read.append((name, push_kind(text), env_kind(text)))
     return read, gaps

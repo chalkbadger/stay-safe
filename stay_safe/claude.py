@@ -696,6 +696,8 @@ AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default c
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
 PROJECT_ENV = ("**/.env", "./**/.env")
+ENV_READ = "Read(**/.env)"
+ENV_READ_DENIES = (None, ".env", "**/.env", "./**/.env", "//**/.env")
 READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
 
@@ -900,6 +902,8 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
+                    if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
+                        covered.add(ENV_READ)
                     if found[2] is None and (tool.startswith("mcp__") or
                                              "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
                         self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
