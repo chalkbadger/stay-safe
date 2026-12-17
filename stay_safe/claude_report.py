@@ -1008,12 +1008,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
-    plugin_sources = set(plugin_files)
+    granting_sources = {entry["source"] for entry in entries if granting_hook(entry)}
+    shared_grant = bool(granting_sources & (set(discovered_files or ()) | set(plugin_files)))
     local_unread = bool(discovered_files) and any(gap in LOCAL_GAPS for gap in gaps)
-    if local_unread:
-        for entry in entries:
-            if entry["kind"] == "hook":
-                entry["facts"]["local_off"] = True
+    for entry in entries:
+        if local_unread and entry["kind"] == "hook":
+            entry["facts"]["local_off"] = True
+        if "mcp_allow" in entry["facts"]:
+            granted = (shared_grant or entry["source"] in granting_sources, local_unread)
+            entry["facts"]["mcp_granted"] = granted
+            if any(granted):
+                entry["observations"] = [granted_note(note) for note in entry["observations"]]
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -1054,13 +1059,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
-            snapshot = (set(discovered_files) if discovered_files else {entry["source"]}) | plugin_sources
-            granted = (any(granting_hook(other) for other in entries if other["source"] in snapshot),
-                       local_unread)
-            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"], granted)
-            if any(granted):
-                risk["configured_evidence"] = [granted_note(note) for note in risk["configured_evidence"]]
-                entry["observations"] = [granted_note(note) for note in entry["observations"]]
+            facts = entry["facts"]
+            risk["explanation"], risk["advice"] = mcp_allow_text(facts["mcp_allow"], facts["mcp_granted"])
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
         elif cloud and risk["rule"] == "configured_program":
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "

@@ -737,6 +737,7 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 - With a `PermissionRequest` hook in my user or project settings, an MCP ask rule says the hook can grant permission first. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - With an unread `.claude/settings.local.json`, an MCP ask rule says that file can add such a hook. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - In those cases, the ask rule's evidence says a `PermissionRequest` hook can grant the call. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- When I disable the server, its listed ask rule still explains the permission hook exception. <!-- test_mcp_allow_rules.py::test_disabling_a_server_keeps_the_ask_rules_hook_exception_in_setup -->
 - A turned-off hook, a hook in another `--config` file, or no hook leaves the ask rule saying Claude Code asks. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - Beside such a hook, a deny rule still says it blocks the tools. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - A `PermissionRequest` hook with matcher `Bash`, `Bash|Edit` or `Bash, Edit` leaves the ask rule saying Claude Code asks. <!-- test_mcp_allow_rules.py::test_a_permission_request_hook_counts_only_when_its_matcher_can_match_an_mcp_tool -->
