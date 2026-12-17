@@ -22,9 +22,9 @@ RETRIED_WRITES = ("A command retried outside the sandbox can also delete or chan
                   "including your home directory.")
 INCIDENTS = ["I34", "I35", "I55", "I57", "I59"]
 DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/"
-WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
-           "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
-           f"Claude Code in WSL2 ({DOCS}sandboxing.md#L13).")
+WINDOWS = (f"Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows ({DOCS}sandboxing.md#L13), "
+           "where `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting "
+           f"({DOCS}sandboxing.md#L748). To get the sandbox, run Claude Code in WSL2.")
 AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
 
 
@@ -403,13 +403,15 @@ class UnsandboxedReads(ConfigCase):
                 block = self.finding(runs["markdown"])
                 self.assertEqual(block.count(WINDOWS), 1, block)
                 self.assertNotIn(WINDOWS, block.split("*What to do:*", 1)[1])
+                self.assertTrue(block.split("*What to do:* ", 1)[1].startswith("In WSL2, set `sandbox.enabled` to `true`"))
                 risk, = [risk for risk in json.loads(runs["json"].stdout)["risks"] if risk["rule"] == RULE]
                 self.assertTrue(risk["explanation"].endswith(f"{SHELL_PATHS} {WINDOWS}"), risk["explanation"])
+                self.assertTrue(risk["advice"].startswith("In WSL2, set `sandbox.enabled` to `true`"), risk["advice"])
                 result, = [result for result in json.loads(runs["sarif"].stdout)["runs"][0]["results"]
                            if result["ruleId"] == RULE]
                 self.assertTrue(result["message"]["text"].endswith(f"{SHELL_PATHS} {WINDOWS}"), result)
                 for output, run in runs.items():
-                    self.assertEqual(run.stdout.count("WSL2"), 2, output)
+                    self.assertEqual(run.stdout.count("WSL2"), 2 if output == "sarif" else 3, output)
         rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("issue 729", rules)
 
