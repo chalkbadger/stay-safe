@@ -1,0 +1,293 @@
+import json
+import re
+import subprocess
+import sys
+import tempfile
+
+from tests.support import ROOT, ConfigCase, agent_home, run_home
+
+BYPASS = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
+ALLOW = {"permissions": {"allow": ["Bash(ls *)"]}}
+SERVERS = {"mcpServers": {"demo": {"command": "demo-server"}}}
+ENTRY = "settings-1:permissions.defaultMode"
+RELIES = "This project relies on permission prompts, and your user settings turn them off."
+NOTHING = "Nothing in your user or project settings blocks or asks about a command."
+RELIES_ON_RULES = ("This project relies on the {} in your user and project settings, and your user settings turn "
+                   "permission prompts off.")
+ONLY_RULES = ("They are the only rules left there. stay-safe didn't check what "
+              "they cover.")
+ALLOW_ROW = "The project's allow rules don't limit Claude Code in this mode."
+SERVER_ROW = "The servers in `.mcp.json` can start without asking once you trust the folder."
+ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "
+          "`claude --permission-mode default`, or open it in a container.")
+INCIDENTS = ("I13", "I14", "I18", "I33")
+HOOK = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "guard.sh"}]}]}}
+CALLS_SAFE = re.compile(r"(?i)\b(?:is|are|looks|seems) safe\b")
+
+
+class ProjectReliesOnPrompts(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.require_no_system_folder()
+
+    def project(self, user=BYPASS, project=ALLOW, servers=SERVERS):
+        home = agent_home(self.root, claude=json.dumps(user))
+        folder = self.root / "work"
+        folder.mkdir()
+        if project is not None:
+            (folder / ".claude").mkdir()
+            (folder / ".claude" / "settings.json").write_text(json.dumps(project), encoding="utf-8")
+        if servers is not None:
+            (folder / ".mcp.json").write_text(json.dumps(servers), encoding="utf-8")
+        return home, folder
+
+    def scan(self, home, folder, *arguments):
+        json_run = run_home(home, "--agent", "claude", "--format", "json", *arguments, cwd=folder)
+        markdown = run_home(home, "--agent", "claude", "--format", "markdown", *arguments, cwd=folder)
+        self.assertEqual(json_run.stderr.count("Traceback"), 0, json_run.stderr)
+        self.assertEqual(markdown.stderr.count("Traceback"), 0, markdown.stderr)
+        report = json.loads(json_run.stdout)
+        self.assertNotRegex(markdown.stdout, CALLS_SAFE)
+        return report, markdown.stdout
+
+    def bypass(self, report):
+        risk, = [risk for risk in report["risks"]
+                 if risk["entry"] == ENTRY and risk["rule"] == "commands_without_prompts"]
+        return risk
+
+    def finding_block(self, markdown):
+        blocks = [block for block in markdown.split("### Claude Code finding ")[1:]
+                  if f"setting `{ENTRY}` = `bypassPermissions`*" in block
+                  and "commands_without_prompts" in block]
+        block, = blocks
+        return block.split("\n## ")[0]
+
+    def assert_absent(self, report, markdown):
+        for text in (RELIES, NOTHING, ALLOW_ROW, SERVER_ROW, ADVICE, "This project relies on"):
+            self.assertNotIn(text, json.dumps(report))
+            self.assertNotIn(text, markdown)
+        for risk in report["risks"]:
+            self.assertNotIn("project_reliance", risk)
+            if risk["rule"] == "commands_without_prompts":
+                self.assertFalse(set(INCIDENTS) & set(risk["incidents"]), risk)
+
+    def test_the_issue_files_give_one_combined_statement_in_markdown_and_json(self):
+        report, markdown = self.scan(*self.project())
+        statement = " ".join([RELIES, NOTHING, ALLOW_ROW, SERVER_ROW, ADVICE])
+        risk = self.bypass(report)
+        self.assertEqual(risk["project_reliance"], statement)
+        self.assertNotIn(RELIES, risk["explanation"])
+        self.assertEqual(json.dumps(report).count(RELIES), 1)
+        for identifier in INCIDENTS:
+            self.assertIn(identifier, risk["incidents"])
+            self.assertIn(identifier, report["incident_links"])
+        block = self.finding_block(markdown)
+        self.assertIn(statement, block)
+        self.assertEqual(markdown.count(RELIES), 1)
+        for identifier in INCIDENTS:
+            self.assertIn(f"[{identifier}]({report['incident_links'][identifier]})", block)
+        for other in report["risks"]:
+            if other is not risk:
+                self.assertNotIn("project_reliance", other)
+
+    def test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row(self):
+        cases = {"deny rules": {"permissions": {"deny": ["Bash(rm *)"]}},
+                 "ask rules": {"permissions": {"ask": ["Bash(touch *)"]}},
+                 "`PreToolUse` hooks": HOOK}
+        for kinds, added in cases.items():
+            for where in ("user", "project"):
+                with self.subTest(kinds=kinds, where=where):
+                    self.setUp()
+                    user = {**BYPASS, "permissions": {**BYPASS["permissions"], **added.get("permissions", {})},
+                            **({"hooks": added["hooks"]} if "hooks" in added else {})} if where == "user" else BYPASS
+                    project = ({"permissions": {**ALLOW["permissions"], **added.get("permissions", {})},
+                                **({"hooks": added["hooks"]} if "hooks" in added else {})}
+                               if where == "project" else ALLOW)
+                    report, markdown = self.scan(*self.project(user=user, project=project))
+                    explanation = self.bypass(report)["project_reliance"]
+                    expected = " ".join([RELIES_ON_RULES.format(kinds), ONLY_RULES, ALLOW_ROW, SERVER_ROW, ADVICE])
+                    self.assertEqual(explanation, expected)
+                    self.assertNotIn(NOTHING, explanation)
+                    self.assertNotIn(RELIES, explanation)
+                    self.assertIn(expected, self.finding_block(markdown))
+
+    def test_several_kinds_of_rule_are_named_together(self):
+        user = {**BYPASS, "permissions": {**BYPASS["permissions"], "deny": ["Bash(rm *)"]}}
+        project = {"permissions": {"allow": ["Bash(ls *)"], "ask": ["Bash(touch *)"]}, **HOOK}
+        report, _ = self.scan(*self.project(user=user, project=project))
+        self.assertIn(RELIES_ON_RULES.format("deny rules, ask rules and `PreToolUse` hooks"),
+                      self.bypass(report)["project_reliance"])
+
+    def test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named(self):
+        for where in ("user", "project"):
+            with self.subTest(where=where):
+                self.setUp()
+                user = {**BYPASS, "disableAllHooks": True} if where == "user" else BYPASS
+                project = {**ALLOW, **HOOK, **({"disableAllHooks": True} if where == "project" else {})}
+                report, markdown = self.scan(*self.project(user=user, project=project))
+                statement = " ".join([RELIES, NOTHING, ALLOW_ROW, SERVER_ROW, ADVICE])
+                self.assertEqual(self.bypass(report)["project_reliance"], statement)
+                self.assertIn(statement, self.finding_block(markdown))
+                self.assertIn("disableAllHooks", markdown)
+
+    def test_with_user_mode_default_the_statement_is_absent(self):
+        user = {**BYPASS, "permissions": {"defaultMode": "default"}}
+        self.assert_absent(*self.scan(*self.project(user=user)))
+
+    def test_with_no_project_settings_or_mcp_json_the_statement_is_absent(self):
+        report, markdown = self.scan(*self.project(project=None, servers=None))
+        self.bypass(report)
+        self.assert_absent(report, markdown)
+
+    def test_rows_follow_what_the_project_has(self):
+        report, _ = self.scan(*self.project(project=None))
+        self.assertEqual(self.bypass(report)["project_reliance"], " ".join([RELIES, NOTHING, SERVER_ROW, ADVICE]))
+        self.setUp()
+        report, _ = self.scan(*self.project(project={"permissions": {"deny": []}}, servers=None))
+        self.assertEqual(self.bypass(report)["project_reliance"], " ".join([RELIES, NOTHING, ADVICE]))
+        self.setUp()
+        user = {**BYPASS, "permissions": {**BYPASS["permissions"], "allow": ["Bash(ls *)"]}}
+        report, _ = self.scan(*self.project(user=user, project={"permissions": {"deny": []}}))
+        self.assertEqual(self.bypass(report)["project_reliance"], " ".join([RELIES, NOTHING, SERVER_ROW, ADVICE]))
+
+    def test_a_post_tool_use_hook_alone_leaves_nothing_that_blocks_or_asks(self):
+        hook = {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "log.sh"}]}]}}
+        for where in ("user", "project"):
+            with self.subTest(where=where):
+                self.setUp()
+                user = {**BYPASS, **hook} if where == "user" else BYPASS
+                project = {**ALLOW, **hook} if where == "project" else ALLOW
+                report, _ = self.scan(*self.project(user=user, project=project))
+                self.assertEqual(self.bypass(report)["project_reliance"],
+                                 " ".join([RELIES, NOTHING, ALLOW_ROW, SERVER_ROW, ADVICE]))
+
+    def test_a_project_mode_removes_the_statement(self):
+        for mode in ("plan", "default", "bypassPermissions", "not-a-mode"):
+            with self.subTest(mode=mode):
+                self.setUp()
+                project = {"permissions": {**ALLOW["permissions"], "defaultMode": mode}}
+                report, markdown = self.scan(*self.project(project=project))
+                self.bypass(report)
+                self.assert_absent(report, markdown)
+
+    def test_disable_bypass_permissions_mode_in_either_file_removes_the_statement(self):
+        disable = {"disableBypassPermissionsMode": "disable"}
+        for where in ("user", "project"):
+            with self.subTest(where=where):
+                self.setUp()
+                user = ({**BYPASS, "permissions": {**BYPASS["permissions"], **disable}} if where == "user"
+                        else BYPASS)
+                project = {"permissions": {**ALLOW["permissions"], **disable}} if where == "project" else ALLOW
+                report, markdown = self.scan(*self.project(user=user, project=project))
+                self.assert_absent(report, markdown)
+                source = "settings-1" if where == "user" else "settings-2"
+                entry, = [entry for entry in report["catalog"]
+                          if entry["id"] == f"{source}:permissions.disableBypassPermissionsMode"]
+                self.assertEqual(entry["observations"], ["disable"])
+                self.assertIn("- Bypass mode: turned off by `permissions.disableBypassPermissionsMode`", markdown)
+                self.assertNotIn("disableBypassPermissionsMode", " ".join(report["inspection_gaps"]))
+
+    def test_without_skip_prompt_true_in_user_settings_servers_are_not_said_to_start_without_asking(self):
+        for user, project in (({"permissions": BYPASS["permissions"]}, ALLOW),
+                              ({**BYPASS, "skipDangerousModePermissionPrompt": False}, ALLOW),
+                              ({"permissions": BYPASS["permissions"]},
+                               {**ALLOW, "skipDangerousModePermissionPrompt": True})):
+            with self.subTest(user=user, project=project):
+                self.setUp()
+                report, markdown = self.scan(*self.project(user=user, project=project))
+                explanation = self.bypass(report)["project_reliance"]
+                self.assertEqual(explanation, " ".join([RELIES, NOTHING, ALLOW_ROW, ADVICE]))
+                self.assertNotIn(SERVER_ROW, markdown)
+                self.assertNotIn("start without asking once you trust", markdown)
+                if "skipDangerousModePermissionPrompt" in project:
+                    self.assertIn("settings-2: Settings outside reader coverage were not evaluated: "
+                                  "skipDangerousModePermissionPrompt.", report["inspection_gaps"])
+                    self.assertNotIn("settings-2:skipDangerousModePermissionPrompt",
+                                     [entry["id"] for entry in report["catalog"]])
+
+    def test_skip_prompt_in_user_settings_is_read_and_listed(self):
+        report, markdown = self.scan(*self.project())
+        entry, = [entry for entry in report["catalog"] if entry["id"] == "settings-1:skipDangerousModePermissionPrompt"]
+        self.assertEqual(entry["observations"], ["true"])
+        self.assertIn("- Skip the bypass warning (`skipDangerousModePermissionPrompt`): on", markdown)
+        self.assertNotIn("skipDangerousModePermissionPrompt", " ".join(report["inspection_gaps"]))
+
+    def test_files_selected_with_config_get_no_combined_statement(self):
+        home, folder = self.project()
+        user, project = home / ".claude" / "settings.json", folder / ".claude" / "settings.json"
+        report, markdown = self.scan(home, folder, "--config", str(user), "--config", str(project))
+        self.assertIn("commands_without_prompts", [risk["rule"] for risk in report["risks"]])
+        self.assert_absent(report, markdown)
+
+    def test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection(self):
+        home, folder = self.project()
+        script = """
+import json
+import sys
+from stay_safe.cli import main
+
+seen, opened = [], []
+FORBIDDEN = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty",
+             "socket.connect", "socket.getaddrinfo", "socket.sendto", "socket.bind")
+
+def guard(event, args):
+    if event in FORBIDDEN:
+        seen.append(event)
+        raise RuntimeError(event)
+    if event == "open" and str(args[0]).endswith(".mcp.json"):
+        opened.append(str(args[0]))
+
+sys.addaudithook(guard)
+try:
+    main(["--agent", "claude", "--format", "json"])
+finally:
+    with open(sys.argv[1], "w", encoding="utf-8") as file:
+        file.write(json.dumps({"seen": seen, "opened": len(opened)}))
+"""
+        record = self.root / "record.json"
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
+                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
+                             capture_output=True, text=True, timeout=10)
+        self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"seen": [], "opened": 1}, run.stderr)
+        self.assertTrue(self.bypass(json.loads(run.stdout))["project_reliance"].startswith(RELIES))
+
+    def test_settings_stay_safe_could_not_read_remove_the_statement(self):
+        cases = (("deny not a list", BYPASS, {"permissions": {"deny": "Bash(rm *)"}}),
+                 ("hooks not an object", BYPASS, {**ALLOW, "hooks": []}),
+                 ("unknown disable value", {**BYPASS, "permissions": {**BYPASS["permissions"],
+                                                                      "disableBypassPermissionsMode": "yes"}}, ALLOW),
+                 ("project deny rule not text", BYPASS, {"permissions": {"allow": ["Bash(ls *)"], "deny": [1]}}),
+                 ("project ask rule not in tool form", BYPASS, {"permissions": {"allow": ["Bash(ls *)"],
+                                                                                "ask": ["Bash(touch"]}}),
+                 ("user deny rule blank", {**BYPASS, "permissions": {**BYPASS["permissions"], "deny": [""]}}, ALLOW),
+                 ("user ask rule not text", {**BYPASS, "permissions": {**BYPASS["permissions"], "ask": [2]}}, ALLOW))
+        for name, user, project in cases:
+            with self.subTest(name=name):
+                self.setUp()
+                report, markdown = self.scan(*self.project(user=user, project=project))
+                self.bypass(report)
+                self.assert_absent(report, markdown)
+                self.assertTrue(report["inspection_gaps"])
+
+    def test_an_unread_local_settings_file_removes_the_statement(self):
+        local = {"plan mode": {"permissions": {"defaultMode": "plan"}},
+                 "deny rule": {"permissions": {"deny": ["Bash(touch *)"]}},
+                 "bypass turned off": {"permissions": {"disableBypassPermissionsMode": "disable"}},
+                 "allow rule only": {"permissions": {"allow": ["Bash(ls *)"]}}}
+        for name, settings in local.items():
+            with self.subTest(name=name):
+                self.setUp()
+                home, folder = self.project()
+                (folder / ".claude" / "settings.local.json").write_text(json.dumps(settings), encoding="utf-8")
+                report, markdown = self.scan(home, folder)
+                self.bypass(report)
+                self.assert_absent(report, markdown)
+                self.assertIn(".claude/settings.local.json is present and was not inspected. It can override "
+                              "settings in the user and shared project files.", report["inspection_gaps"])
+
+    def test_a_rejected_server_is_not_said_to_start(self):
+        user = {**BYPASS, "disabledMcpjsonServers": ["demo"]}
+        report, _ = self.scan(*self.project(user=user))
+        self.assertEqual(self.bypass(report)["project_reliance"], " ".join([RELIES, NOTHING, ALLOW_ROW, ADVICE]))
