@@ -73,7 +73,7 @@ class McpToggleTests(McpToggleCase):
         self.assertNotIn(COMPUTER_USE, catalog)
         for entry in SERVER_ENTRIES.values():
             self.assertNotIn(DISABLED, catalog[entry])
-        self.assertNotIn("disabledMcpServers", self.scan(home, folder).stdout)
+        self.assertNotIn("disabled for this project", self.scan(home, folder).stdout)
 
     # Why: #482
     def test_computer_use_in_enabled_mcp_servers_is_a_finding_in_markdown_and_json(self):
