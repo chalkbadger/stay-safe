@@ -343,6 +343,63 @@ class ClaudeHookEffectTests(ConfigCase):
         self.assertIn(RELATED, text)
         self.assertIn(f"{RELATED} I13, I14, I19, I33, I52 (reported, not verified).", text)
 
+    def scan_setup(self, home):
+        report = json.loads(run_home(home, "--agent", "claude", "--format", "json", cwd=home).stdout)
+        markdown = run_home(home, "--agent", "claude", cwd=home).stdout
+        return report, markdown.partition("## Claude Code setup")[2].partition("## Claude Code sources")[0]
+
+    def test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop(self):
+        cases = [(event, kind, where) for event in ("Stop", "SubagentStop", "TeammateIdle")
+                 for kind in ("prompt", "agent") for where in ("settings", "plugin")]
+        for event, kind, where in cases:
+            with self.subTest(event=event, kind=kind, where=where):
+                hook = {**self.hook(kind), **({"continueOnBlock": True} if (event, kind) == ("TeammateIdle", "prompt")
+                                              else {})}
+                hooks = {event: [{"hooks": [hook]}]}
+                folder = self.root / f"model-related-{event}-{kind}-{where}"
+                folder.mkdir()
+                home = (agent_home(folder, claude=json.dumps({**BASE, "hooks": hooks})) if where == "settings"
+                        else plugin_home(folder, BASE, hooks))
+                report, setup = self.scan_setup(home)
+                self.assertEqual(report["risks"], [])
+                entries = [entry for entry in report["catalog"] if entry["name"] == f"hooks.{kind}"]
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0]["incidents"], ["I52"])
+                link = report["incident_links"]["I52"]
+                self.assertIn("#i52-unattended-goal-loop-used-most-of-a-days-usage", link)
+                lines = setup.splitlines()
+                effect = next(number for number, line in enumerate(lines)
+                              if line.startswith(f"  - **The `{event}` hook at matcher group 1, hook 1 "))
+                how = f"    *How it has gone wrong:* {RELATED} [I52]({link}) (reported, not verified)."
+                self.assertEqual([line for line in lines if "/goal" in line], [how])
+                self.assertGreater(lines.index(how), effect)
+                self.assertNotIn("seed prompt", setup)
+
+    def test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop(self):
+        cases = {"PreToolUse prompt": ({"PreToolUse": [{"hooks": [self.hook("prompt")]}]}, False, "hooks.prompt"),
+                 "PreToolUse agent": ({"PreToolUse": [{"hooks": [self.hook("agent")]}]}, False, "hooks.agent"),
+                 "TaskCompleted prompt": ({"TaskCompleted": [{"hooks": [self.hook("prompt")]}]}, False,
+                                          "hooks.prompt"),
+                 "TaskCompleted agent": ({"TaskCompleted": [{"hooks": [self.hook("agent")]}]}, False, "hooks.agent"),
+                 "TeammateIdle prompt": ({"TeammateIdle": [{"hooks": [self.hook("prompt")]}]}, False,
+                                         "hooks.prompt"),
+                 "disabled Stop prompt": ({"Stop": [{"hooks": [self.hook("prompt")]}]}, True, "hooks.prompt")}
+        for name, (hooks, disabled, entry_name) in cases.items():
+            with self.subTest(case=name):
+                folder = self.root / f"model-unrelated-{name.replace(' ', '-')}"
+                folder.mkdir()
+                settings = {**BASE, **({"disableAllHooks": True} if disabled else {}), "hooks": hooks}
+                report, setup = self.scan_setup(agent_home(folder, claude=json.dumps(settings)))
+                entries = [entry for entry in report["catalog"] if entry["name"] == entry_name]
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(any("turned off by disableAllHooks" in note for note in entries[0]["observations"]),
+                                 disabled)
+                self.assertIn(f"- `{entry_name}`:", setup)
+                self.assertNotIn("incidents", entries[0])
+                self.assertNotIn("I52", report["incident_links"])
+                self.assertNotIn("I52", setup)
+                self.assertNotIn("/goal", setup)
+
 
 def how_lines(markdown):
     return [line for line in markdown.splitlines() if line.startswith("*How it has gone wrong:*")]
