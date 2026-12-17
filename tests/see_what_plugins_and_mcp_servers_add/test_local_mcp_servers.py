@@ -152,6 +152,27 @@ class LocalMcpServerTests(LocalMcpCase):
             self.assertNotIn("seed-", output)
             self.assertNotIn(str(folder.resolve()), output)
 
+    # Why: #894
+    def test_a_malformed_current_entry_keeps_the_count_from_other_projects(self):
+        projects = {None: False, "/seed-other": {"mcpServers": {"seed-one": GITHUB, "seed-two": STRIPE}},
+                    "/seed-invalid": None, "/seed-broken": {"mcpServers": ["seed-three"]}}
+        home, folder = self.local_case("malformed", projects)
+        run, report = self.report(home, folder)
+        self.assertEqual((run.returncode, self.servers(report), report["risks"]), (2, {}, []))
+        gap, = report["inspection_gaps"]
+        self.assertIn("local-mcp: stay-safe listed none of this project's local-scope MCP servers in "
+                      "~/.claude.json", gap)
+        counts = [entry["observations"] for entry in report["catalog"] if entry["kind"] == "MCP server count"]
+        self.assertEqual(counts, [["2 local-scope MCP servers in other projects"]])
+        markdown = self.scan(home, folder).stdout
+        self.assertIn("**Not checked: local-scope MCP servers for this project in `~/.claude.json`.**", markdown)
+        self.assertIn("- Other projects: 2 local-scope MCP servers\n", markdown)
+        scope = "Discovery counts the entries in other projects' `mcpServers`"
+        self.assertIn(scope, " ".join(report["scope"]))
+        self.assertIn(scope, markdown)
+        for output in (run.stdout, markdown, self.scan(home, folder, "--format", "sarif").stdout):
+            self.assertNotIn("seed-", output)
+
     def test_an_unusable_projects_value_or_project_entry_gives_one_gap_and_no_local_servers(self):
         cases = {"projects not an object": json.dumps({"projects": ["seed-server"]}),
                  "entry not an object": {None: "seed-server"},

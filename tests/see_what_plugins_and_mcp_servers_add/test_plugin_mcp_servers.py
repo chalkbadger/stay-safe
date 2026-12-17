@@ -70,6 +70,34 @@ class PluginMcpServerTests(PluginMcpCase):
         self.assertIn("- MCP server `remote`: http, address withheld", markdown)
         self.assertNotIn("without asking, approved or not", markdown)
 
+    # Why: #871, #899
+    def test_project_and_plugin_servers_mark_loopback_and_private_hosts_and_withhold_addresses(self):
+        hosts = {"loop": "127.0.0.1", "lan": "192.168.1.7", "zero": "0x", "public": "8.8.8.8"}
+
+        def servers(prefix):
+            return {"mcpServers": {prefix + name: {"type": "http", "url": f"http://{host}/seed-path"}
+                                   for name, host in hosts.items()}}
+
+        home, folder, _ = self.mcp_case("hosts", servers("plugin"))
+        (folder / ".mcp.json").write_text(json.dumps(servers("project")), encoding="utf-8")
+        run, report, _ = self.scan(home, folder)
+        self.assertEqual((report["risks"], report["inspection_gaps"]), ([], []))
+        listed = {(source, name): notes for source, name, _, notes in self.servers(report)}
+        markdown = run_home(home, "--agent", "claude", cwd=folder).stdout
+        for prefix, source in (("project", "mcp-1"), ("plugin", "plugin-1-mcp")):
+            for name in hosts:
+                with self.subTest(prefix=prefix, name=name):
+                    notes = listed[source, "mcpServers." + prefix + name]
+                    self.assertIn("address withheld", notes)
+                    self.assertEqual("loopback or private address" in notes, name != "public")
+                    start = f"- MCP server `{prefix}{name}`:"
+                    line, = [line for line in markdown.splitlines() if line.startswith(start)]
+                    self.assertIn("address withheld", line)
+                    self.assertEqual("loopback or private address" in line, name != "public")
+        sarif = run_home(home, "--agent", "claude", "--format", "sarif", cwd=folder).stdout
+        for text in (*hosts.values(), "seed-path"):
+            self.assertNotIn(text, run.stdout + markdown + sarif)
+
     # Why: #468
     def test_a_file_without_the_mcp_servers_wrapper_gives_the_same_result(self):
         home, folder, _ = self.mcp_case("wrapped", {"mcpServers": SERVERS})

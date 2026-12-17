@@ -88,6 +88,18 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
                     self.assertNotIn("TOML", output)
                     self.assertNotIn("checked out", output)
 
+    # Why: #866
+    def test_a_non_object_hooks_value_in_hooks_json_calls_for_a_json_object(self):
+        folder, path = self.hooks_file({"hooks": []})
+        data, markdown, sarif = self.outputs("--config", str(path), "--workspace", str(folder))
+        item, = [item for item in gap_items(markdown) if "`hooks`" in item]
+        self.assertIn("*What to do:* Write `hooks` as a JSON object", item)
+        self.assertIn(POLICY_GAP, json.loads(data)["inspection_gaps"])
+        for output in (data, markdown, sarif):
+            self.assertIn("JSON object", output)
+            for wrong in ("[section]", "TOML", "must be a table"):
+                self.assertNotIn(wrong, output)
+
     def test_fields_stay_safe_does_not_read_in_a_hooks_json_are_not_checked(self):
         content = {**HOOKS, "version": 1, "hooks": {**HOOKS["hooks"], "state": {"private-key": {"enabled": True}}}}
         folder, path = self.hooks_file(content)
