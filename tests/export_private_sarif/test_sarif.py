@@ -107,7 +107,6 @@ class SarifTests(ConfigCase):
         self.assertTrue(all(incidents for run in expected for _, incidents in run))
         self.assertEqual([[(r["ruleId"], r.get("properties", {}).get("incidents")) for r in run["results"]]
                           for run in runs], expected)
-        # docs/rules.md#unsandboxed_reads cites these incidents, in this order.
         self.assertEqual(expected[1][1], ("unsandboxed_reads", ["I34", "I35", "I55", "I57", "I59"]))
 
     def test_private_inputs_stay_withheld_throughout_the_document(self):

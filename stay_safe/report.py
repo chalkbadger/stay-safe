@@ -1855,7 +1855,7 @@ def sarif_run(report, repo_locations=False):
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
         results.append({"ruleId": rule, "level": "warning", "message": {"text": risk["explanation"]},
-                        "locations": [location]})
+                        "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notifications = [{"level": "warning", "message": {"text": gap}} for gap in report["inspection_gaps"]]
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:
