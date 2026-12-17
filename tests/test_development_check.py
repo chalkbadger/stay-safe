@@ -98,7 +98,7 @@ class NoCommentsTests(unittest.TestCase):
             (root / 'tests' / 'test_not_cited.py').write_text(
                 '# Why: #9\nvalue = 1\nother = 2  # Why: #9\n\n\n# Why: #9\n\ndef test_gap():\n    pass\n\n\n'
                 '# Why: #9 and #10\ndef test_text():\n    pass\n\n\n# Why: #9,#10\ndef test_spacing():\n    pass\n\n\n'
-                '# Why: #9\nclass Later:\n    pass\n')
+                '# Why: #9\nclass Later:\n    pass\n\n\nthird = 3  # Why: #9\ndef test_inline():\n    pass\n')
             (root / 'stay_safe' / 'code.py').write_text('# Why: #9\ndef run():\n    pass\n')
             subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
             subprocess.run(['git', 'add', '--', '*.py'], cwd=root, check=True)
@@ -108,6 +108,7 @@ class NoCommentsTests(unittest.TestCase):
                 'tests/test_not_cited.py:17: comment',
                 'tests/test_not_cited.py:1: comment',
                 'tests/test_not_cited.py:22: comment',
+                'tests/test_not_cited.py:27: comment',
                 'tests/test_not_cited.py:3: comment',
                 'tests/test_not_cited.py:6: comment',
             ])
