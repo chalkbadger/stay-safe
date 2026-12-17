@@ -1,11 +1,102 @@
 import json
 
+from stay_safe.report import inspect, render
 from tests.split_parts_support import (COMMANDS_KEY, FILE, ORDINARY, SAVED_STILL, TOP, WHERE, WhatToDoCase, block,
                                        commands, full_access_tools, passed, sandbox, what_to_do)
 from tests.support import finding_items, section
 
 
+NEVER = 'approval_policy = "never"\n'
+FULL = 'sandbox_mode = "danger-full-access"'
+PROFILE = 'default_permissions = ":danger-full-access"'
+SERVER = '[mcp_servers.git]\nurl = "https://example.invalid"\ndefault_tools_approval_mode = "prompt"\n'
+REVIEWERS = "https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/protocol/src/config_types.rs#L190-L203"
+BOTH = '`approval_policy = "on-request"` and `approvals_reviewer = "user"`'
+TOOL_EDIT = (f"To receive requests when a tool needs approval, set {BOTH} at the top of the file. "
+             "This leaves the filesystem sandbox off.")
+
+
 class CodexSandboxAdviceTests(WhatToDoCase):
+    # Why: #906
+    def test_command_edits_switch_ai_review_to_user_and_preserve_sandbox_limits(self):
+        for reviewer in ("auto_review", "guardian_subagent"):
+            for setting, limit, edit in [
+                ('sandbox_mode = "read-only"', 'keep `sandbox_mode = "read-only"`', 'without changing `sandbox_mode`'),
+                ('sandbox_mode = "workspace-write"', 'keep `sandbox_mode = "workspace-write"`', 'without changing `sandbox_mode`'),
+                ("", '`sandbox_mode = "read-only"`', 'and `sandbox_mode = "read-only"`'),
+                (FULL, '`sandbox_mode = "workspace-write"`', 'and `sandbox_mode = "workspace-write"`'),
+                ('default_permissions = "work"', 'check that any profile you use blocks writes', 'without changing `sandbox_mode`'),
+                (PROFILE, '`default_permissions = ":workspace"`', 'and `default_permissions = ":workspace"`'),
+            ]:
+                with self.subTest(reviewer=reviewer, setting=setting):
+                    report = inspect([self.config(f'{NEVER}approvals_reviewer = "{reviewer}"\n{setting}\n')])
+                    item = next(item for item in finding_items(render(report, "markdown"))
+                                if "Rule `commands_without_prompts`" in item)
+                    what, change, check = what_to_do(item).split("\n\n")
+                    self.assertIn(f"To receive approval requests for some commands Codex currently blocks, choose {BOTH}", what, REVIEWERS)
+                    self.assertIn(limit, what)
+                    self.assertIn(ORDINARY, what)
+                    self.assertIn(SAVED_STILL, what)
+                    self.assertIn(f'Edit {FILE} to set {BOTH} {edit}; show only what you change.', change)
+                    if setting == PROFILE:
+                        self.assertNotIn("sandbox_mode", item)
+                    if setting == 'default_permissions = "work"':
+                        self.assertIn("Review `default_permissions` in `config-1` and any profile it names.", check)
+
+    # Why: #906
+    def test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox(self):
+        for reviewer in ("auto_review", "guardian_subagent"):
+            for setting, key, restriction in [(FULL, "sandbox_mode", "workspace-write"),
+                                              (PROFILE, "default_permissions", ":workspace")]:
+                with self.subTest(reviewer=reviewer, setting=setting):
+                    report = inspect([self.config(f'{NEVER}approvals_reviewer = "{reviewer}"\n{setting}\n{SERVER}')])
+                    item = next(item for item in finding_items(render(report, "markdown"))
+                                if "Rule `automatic_tools`" in item)
+                    what, change, alternative = what_to_do(item).split("\n\n")
+                    self.assertIn(TOOL_EDIT, what, REVIEWERS)
+                    self.assertIn(f'Edit {FILE} to set {BOTH} without changing `{key}`; show only what you change.', change)
+                    self.assertIn('Keep `approval_policy = "never"` and restrict the sandbox', alternative)
+                    self.assertIn(f'Set `{key} = "{restriction}"`', alternative)
+                    if setting == PROFILE:
+                        self.assertNotIn("sandbox_mode", item)
+                    risks = json.loads(render(report, "json"))["risks"]
+                    results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                    self.assertIn(TOOL_EDIT.replace("`", ""), next(r["explanation"] for r in risks if r["rule"] == "automatic_tools"))
+                    self.assertIn(TOOL_EDIT.replace("`", ""), next(r["message"]["text"] for r in results if r["ruleId"] == "automatic_tools"))
+
+    # Why: #906
+    def test_advice_uses_the_reviewer_from_the_file_with_the_finding(self):
+        for reviewer, control in (("auto_review", ""), ("guardian_subagent", 'approvals_reviewer = "user"\n')):
+            ai = f'approvals_reviewer = "{reviewer}"\n'
+            for pair in ((control, ai), (ai, control)):
+                paths = [self.config(f"{NEVER}{value}{FULL}\n{SERVER}", f"{i}.toml") for i, value in enumerate(pair)]
+                report = inspect(paths)
+                markdown = finding_items(render(report, "markdown"))
+                risks = json.loads(render(report, "json"))["risks"]
+                results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                for i, value in enumerate(pair, 1):
+                    source = f"config-{i}"
+                    entry = source + ":approval_policy"
+                    file = passed(source)
+                    with self.subTest(pair=pair, source=source, format="markdown"):
+                        for rule, normal in (("commands_without_prompts", commands("danger-full-access", file, file)),
+                                             ("automatic_tools", full_access_tools(file))):
+                            item = next(item for item in markdown if f"Rule `{rule}` · setting `{entry}`" in item)
+                            if value == ai:
+                                self.assertIn(BOTH, what_to_do(item).split("\n\n")[0])
+                                self.assertIn(f"Edit {file} to set {BOTH}", what_to_do(item).split("\n\n")[1])
+                            else:
+                                self.assertEqual(what_to_do(item), normal)
+                    explanation = next(r["explanation"] for r in risks if r["rule"] == "automatic_tools" and r["entry"] == entry)
+                    message = next(r["message"]["text"] for r in results if r["ruleId"] == "automatic_tools"
+                                   and r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == entry)
+                    expected = TOOL_EDIT if value == ai else full_access_tools(file).split("\n\n")[0].removeprefix("*What to do:* ")
+                    for name, text in (("json", explanation), ("sarif", message)):
+                        with self.subTest(pair=pair, source=source, format=name):
+                            self.assertTrue(text.endswith(expected.replace("`", "")), text)
+                            if value != ai:
+                                self.assertNotIn("approvals_reviewer", text)
+
     # Why: #117
     def test_profile_in_either_file_preserves_approval_and_gap_advice(self):
         profile = 'default_permissions=":read-only"\napproval_policy="on-request"\n'
@@ -67,9 +158,9 @@ class CodexSandboxAdviceTests(WhatToDoCase):
             "`sandbox_mode` " + TOP,
             f'Edit {FILE} to set `sandbox_mode = "workspace-write"` without changing `approval_policy`',
             f"Look for `approval_policy` and `sandbox_mode` in {WHERE}."))
-        self.assertIn("**With these settings, Codex runs most commands without asking you.** With "
+        self.assertIn("**With these settings, Codex runs most commands without approval.** With "
                       '`sandbox_mode = "danger-full-access"`, ordinary commands can run without asking, including ones '
-                      "that delete or change files. For commands without a matching rule, Codex asks first only if it "
+                      "that delete or change files. For commands without a matching rule, Codex requires approval only if it "
                       "flags the command as dangerous, such as a forced `rm`.", self.run_cli(*args).stdout)
 
     # Why: #374
