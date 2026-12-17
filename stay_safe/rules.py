@@ -11,8 +11,8 @@ class Rule:
 SANDBOX_OFF_EXPLANATION = (
     "A mistaken command could damage files outside your project. "
     "A command could also change Codex’s own settings, saved approvals, or instructions if your account can edit "
-    "those files. A later Codex run could then follow different instructions or run a command it would otherwise "
-    "ask you to approve."
+    "those files. A later Codex run could then follow different instructions or run a command without "
+    "the approval it would otherwise need."
 )
 
 
