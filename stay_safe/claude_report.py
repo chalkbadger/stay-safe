@@ -7,7 +7,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
-                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs,
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
                      BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
@@ -60,6 +60,7 @@ SCOPE = [
     "Discovery reads the user settings file, the top-level `mcpServers` of your `.claude.json` and this project's "
     "`mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and "
     "`.claude/settings.json` and `.mcp.json` in the current folder. "
+    "Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
     "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders, or "
@@ -1481,10 +1482,6 @@ def hook_trust(running, details, cloud, *, named=0):
 def from_branch(rule, details, cloud):
     return (rule == "configured_program" and details["project"] and not cloud and "from_plugin" not in details
             and any(runs(record) for record in details["handlers"]))
-
-
-def wakes(record):
-    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
 
 
 def keeps_working(details, disabled=False):
