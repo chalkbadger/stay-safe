@@ -329,7 +329,7 @@ PARENT_SOURCE = ("Claude Code is reported to start the servers in a `.mcp.json` 
                  "in, following the resolved path: https://github.com/anthropics/claude-code/issues/118055 "
                  "(reported, not verified by stay-safe).")
 PARENT_UNCHECKED = ("**Not checked: `../.mcp.json`.** stay-safe couldn't check whether this file exists. Claude Code "
-                    "can start the servers in a `.mcp.json` in any folder above this one.")
+                    "can start the servers in a `.mcp.json` in any folder above the current one.")
 
 
 class ParentMcpServerTests(ConfigCase):
@@ -378,6 +378,8 @@ class ParentMcpServerTests(ConfigCase):
         self.assertIn(near, explanations["mcp-1:mcpServers.near"])
         self.assertIn(far, explanations["mcp-2:mcpServers.far"])
         self.assertEqual(report["inspection_gaps"], [])
+        self.assertIn("Discovery also looks for `.mcp.json` in each folder above the current one, following its resolved "
+                      "path. It found `../.mcp.json` and `../../../.mcp.json`.", report["scope"])
         sarif = json.loads(self.scan(folder, "--format", "sarif").stdout)
         messages = {r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]: r["message"]["text"]
                     for r in sarif["runs"][0]["results"]}
@@ -434,6 +436,43 @@ class ParentMcpServerTests(ConfigCase):
         self.assertEqual(report["harness"], "Codex")
         self.assertNotIn("above", run.stdout)
 
+    def test_an_unreadable_parent_file_and_a_malformed_parent_server_are_named_by_relative_path(self):
+        cases = (("not json", "{", "**Not checked: `../.mcp.json`.** stay-safe reads it only as a regular file",
+                  "mcp-1: .mcp.json should be a regular file holding a JSON object of at most 1 MiB"),
+                 ("no command", json.dumps({"mcpServers": {"files": {"args": ["seed"]}}}),
+                  "**Not checked: an MCP server in `../.mcp.json`.** Server files should have its command written as text",
+                  "mcp-1: Server files should have its command written as text"))
+        for label, text, lead, gap in cases:
+            with self.subTest(label):
+                folder = self.work(label.replace(" ", "-"))
+                (folder.parent / ".mcp.json").write_text(text, encoding="utf-8")
+                shown = self.scan(folder)
+                self.assertEqual((shown.returncode, shown.stderr), (2, closing_line(shown.stdout)))
+                self.assertIn(lead, shown.stdout)
+                self.assertIn("*File `../.mcp.json`*", shown.stdout)
+                report = json.loads(self.scan(folder, "--format", "json").stdout)
+                self.assertTrue([item for item in report["inspection_gaps"] if item.startswith(gap)],
+                                report["inspection_gaps"])
+                self.assertNotIn("seed", shown.stdout)
+
+    def test_user_bypass_with_the_skip_setting_qualifies_a_parent_server_too(self):
+        user = self.root / "bypass-user"
+        user.mkdir()
+        home = agent_home(user, claude=json.dumps({"permissions": {"defaultMode": "bypassPermissions"},
+                                                   "skipDangerousModePermissionPrompt": True}))
+        folder = self.root / "tree" / "bypass" / "work"
+        folder.mkdir(parents=True)
+        self.write(folder.parent, {"files": STDIO})
+        report = json.loads(self.scan(folder, "--format", "json", home=home).stdout)
+        entry, = [entry for entry in report["catalog"] if entry["name"] == "mcpServers.files"]
+        self.assertEqual(entry["observations"][2:], [BYPASS_OBSERVATION])
+        explanation, = [risk["explanation"] for risk in report["risks"] if risk["entry"] == "mcp-1:mcpServers.files"]
+        self.assertIn("The `files` MCP server in `../.mcp.json` starts `npx` on your computer.", explanation)
+        self.assertIn(BYPASS_EXCEPTION, explanation)
+        unasked = "The servers in `.mcp.json` can start without asking once you trust the folder."
+        self.assertEqual([risk["entry"] for risk in report["risks"] if unasked in risk.get("project_reliance", "")],
+                         ["settings-1:permissions.defaultMode"])
+
     @unittest.skipIf(os.name != "posix" or os.geteuid() == 0, "needs a POSIX user that file permissions apply to")
     def test_a_parent_folder_that_cannot_be_checked_is_named_under_not_checked(self):
         folder = self.work("locked")
@@ -453,5 +492,5 @@ class ParentMcpServerTests(ConfigCase):
         self.assertIn(PARENT_UNCHECKED, shown.stdout)
         report = json.loads(raw.stdout)
         self.assertIn("stay-safe couldn't check whether ../.mcp.json exists. Claude Code can start the servers in a "
-                      ".mcp.json in any folder above this one.", report["inspection_gaps"])
+                      ".mcp.json in any folder above the current one.", report["inspection_gaps"])
         self.assertNotIn(str(self.root), shown.stdout + raw.stdout)
