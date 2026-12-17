@@ -214,12 +214,15 @@ See the [Codex meanings](../harnesses/codex.md) for the configured boundary.
 
 ## How files are found
 
-For a Codex report with no file arguments, the reader opens `config.toml` and `rules/default.rules`
+For a Codex report with no file arguments, the reader looks for `config.toml`, `hooks.json` and `rules/default.rules`
 under `$CODEX_HOME`. If the variable is unset or empty, the reader falls back to `~/.codex`.
 It uses the same fallback for invalid UTF-8 on Unix or an unpaired UTF-16 surrogate on Windows, as
-Codex does. Other `.rules` files in that `rules/` directory are not read; their
+Codex does. See [hooks in the Codex home](../contracts/claims.md#hooks-in-the-codex-home)
+and [limits on checking them](../contracts/claims.md#limits-on-checking-hooks-in-the-codex-home).
+
+Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).
-So are a `hooks.json` file, plugins in `plugins/cache`, user skills and an
+So are plugins in `plugins/cache`, user skills and an
 `environments.toml` file, which are not read, an `environments.toml` that is not a
 file, and a failure to check the last three. The default scan looks for visible user
 skills under `$CODEX_HOME/skills` and `~/.agents/skills`. It skips hidden folders, including the bundled

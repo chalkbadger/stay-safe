@@ -203,7 +203,8 @@ tell whether what it skipped changes the settings a rule reads. For example, a
 `PermissionRequest` hook can approve a command or MCP tool call without asking
 ([hook decision][permission-hook-decision], [tool calls][permission-hook-tools]).
 This covers the file's own gaps and, when stay-safe finds the file in the Codex
-folder, gaps about that folder, such as an uninspected `hooks.json`. Gaps about
+folder, gaps about that folder. A neighboring `hooks.json` also suppresses statements for
+`config.toml`, even when the hooks file contains just `{}`. Gaps about
 stay-safe itself, such as its revision or one of its own files, and gaps in a
 separate rules file don't block statements.
 
@@ -285,8 +286,8 @@ and [runtime sandbox handling][saved-runtime] establish the declared meaning.
 
 A run with no file arguments finds the Codex home as Codex does ([home][codex-home]): `$CODEX_HOME`, or
 `~/.codex` when it is unset or empty. A set `CODEX_HOME` must be an existing folder, or Codex refuses to start.
-Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the default rules
-file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
+Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the user's `hooks.json`,
+the default rules file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
 the reader does not read their contents; each one it finds is an inspection gap.
 
 - `hooks.json`: Codex loads hooks from `hooks.json` in each layer's config folder ([load][hooks-json],
@@ -294,7 +295,9 @@ the reader does not read their contents; each one it finds is an inspection gap.
   `/etc/codex` for the System layer. The User layer is added even without a `config.toml`
   ([missing file][user-layer-missing], [layer][user-layer]). Codex loads the file only when Rust's
   `Path::is_file` is true ([check][hooks-json-is-file]), which follows links and is true only for a regular
-  file ([Rust 1.99.1][rust-is-file], [toolchain][rust-toolchain]).
+  file ([Rust 1.99.1][rust-is-file], [toolchain][rust-toolchain]). Stay-safe checks the user file
+  with the [same reader as a selected hooks file](#codex-hooks-in-a-selected-hooksjson). A symlink to
+  a regular file gives a gap because stay-safe opens the file without following links.
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
   regular file whose extension is exactly `rules`. A missing folder gives none; any other listing error
   fails ([collect][collect-policy-files]).
@@ -365,9 +368,9 @@ Checked against openai/codex at `3d86e43b075adeba2193ec5c22ac92f55afd82e6` for [
 - Codex loads `hooks.json` from each config layer's folder ([load][hooks-json]). For the Project layer that folder is the project's `.codex/` ([folder][config-folder]), so a project can keep its hooks in `.codex/hooks.json` instead of `[hooks]` in `.codex/config.toml`. When a layer has hooks in both, Codex loads both and warns ([both][hooks-json-both]).
 - The file is a JSON object with two fields, `description` and `hooks`; Codex refuses any other field ([format][hooks-file]). `hooks` holds the same events, matcher groups and handlers as `[hooks]` in `config.toml` ([events][hook-events], [handlers][hook-handlers]), but no `state`: that table belongs to `config.toml` ([state][hooks-toml]). Codex skips a file it can't parse, with a warning ([parse][hooks-json-parse]).
 - Codex approves a hook from `hooks.json` by the same hash of its entry as one from `config.toml` ([hash][hook-hash-forms]), so [Codex project hooks after a checkout](#codex-project-hooks-after-a-checkout) applies to both files.
-- When a file selected with `--config` is named `hooks.json`, stay-safe reads it as JSON and its `hooks` with the same reader as `[hooks]` in `config.toml`, so the `hooks.*` and `hooks.PreToolUse` rows of the meanings table apply.
-- A selected `hooks.json` that isn't a JSON object is listed under "Not checked", with no TOML error. So are fields other than `description` and `hooks`, and keys under `hooks` other than the events, such as `state`. stay-safe still lists the hooks in a file with other top-level fields, though Codex refuses that file.
-- Out of scope: the Codex home's and `/etc/codex`'s `hooks.json` in a normal scan, which stay "Not checked" ([#858](https://github.com/chalkbadger/stay-safe/issues/858)). In a linked Git worktree, Codex reads project hooks, from either file, in the main checkout's matching `.codex/` ([folder][worktree-hooks-folder], [merge][worktree-hooks-merge]); stay-safe doesn't check whether the workspace is a linked worktree.
+- When stay-safe discovers the user’s `hooks.json` or you select a file named `hooks.json`, it reads the file as JSON and its `hooks` with the same reader as `[hooks]` in `config.toml`, so the `hooks.*` and `hooks.PreToolUse` rows of the meanings table apply.
+- A `hooks.json` that isn't a JSON object is listed under "Not checked", with no TOML error. So are fields other than `description` and `hooks`, and keys under `hooks` other than the events, such as `state`. stay-safe still lists the hooks in a file with other top-level fields, though Codex refuses that file.
+- Out of scope: system hooks in `/etc/codex`, which remain under "Not checked" ([#908](https://github.com/chalkbadger/stay-safe/issues/908)). In a linked Git worktree, Codex reads project hooks, from either file, in the main checkout's matching `.codex/` ([folder][worktree-hooks-folder], [merge][worktree-hooks-merge]); stay-safe doesn't check whether the workspace is a linked worktree.
 
 ## Facts behind the advice
 

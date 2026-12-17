@@ -1,5 +1,9 @@
+import io
 import json
+import os
+from unittest.mock import patch
 
+from stay_safe.cli import main
 from stay_safe.report import inspect, markdown, render
 from tests.support import ConfigCase, ReportRuns, gap_items
 
@@ -100,6 +104,47 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
         self.assertIn(counts("config-1", 0, 0, 0, 0), intro.split("\n\n"))
         for claim in ("all ", "every", "complete", "full", "whole", "entire"):
             self.assertNotIn(claim, intro.lower())
+
+    # Why: #313, #858
+    def test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads(self):
+        home = self.root / ".codex"
+        home.mkdir()
+        (home / "config.toml").write_text(BASE + 'shell_environment_policy.inherit="none"\n')
+        env = {"HOME": str(self.root), "CODEX_HOME": str(home)}
+        path = home / "hooks.json"
+        for content, status, expected in (("{}", 0, (0, 0)), ('{"description":"a"}', 0, (1, 0)),
+                                          ('{"hooks":{}}', 2, (0, 1)), ('{"hooks":{"Stop":[]}}', 2, (0, 1)),
+                                          (None, 2, None)):
+            if content is None:
+                path.unlink()
+                path.symlink_to(self.config("{}", "target.json"))
+            else:
+                path.write_text(content)
+            for fmt in ("json", "markdown", "plain"):
+                with self.subTest(content=content, fmt=fmt):
+                    out = io.StringIO()
+                    with patch.dict(os.environ, env, clear=True), patch("sys.stdout", out), \
+                            patch("sys.stderr", io.StringIO()), patch.object(out, "isatty", return_value=fmt == "plain"):
+                        self.assertEqual(main([] if fmt == "plain" else ["--format", fmt]), status)
+                    if fmt == "json":
+                        report = json.loads(out.getvalue())
+                        settings = {"config-1": {"interpreted": 3, "not_checked": 0, "not_recognized": 0}}
+                        if expected is not None:
+                            settings["config-2"] = {"interpreted": expected[0], "not_checked": expected[1],
+                                                    "not_recognized": 0}
+                        self.assertEqual(report["top_level_settings"], settings)
+                        self.assertEqual(report["ruled_out"], [])
+                    else:
+                        intro = introduction(out.getvalue()).replace("`", "")
+                        self.assertIn(counts("$CODEX_HOME/config.toml", 3, 3, 0, 0).replace("`", ""), intro)
+                        if expected is None:
+                            self.assertIn("stay-safe read one file: your Codex settings ($CODEX_HOME/config.toml)", intro)
+                            self.assertNotIn("$CODEX_HOME/hooks.json has", intro)
+                        else:
+                            self.assertIn("stay-safe read two files: your Codex settings ($CODEX_HOME/config.toml "
+                                          "and $CODEX_HOME/hooks.json)", intro)
+                            self.assertIn(counts("$CODEX_HOME/hooks.json", sum(expected), *expected, 0).replace("`", ""),
+                                          intro)
 
     # Why: #313
     def test_each_selected_file_gets_its_own_counts(self):

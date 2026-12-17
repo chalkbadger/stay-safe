@@ -125,6 +125,7 @@ the JSON report keeps its own order.
 
 Entry IDs are configuration keys, such as `mcp_servers.github`, prefixed with
 `config-1`, `config-2`, and so on in the order of `--config` arguments.
+In a normal Codex scan, `config-1` refers to `config.toml` or its defaults and `config-2` to `hooks.json`.
 In the text and Markdown reports, files found automatically are named by where Codex keeps them,
 such as `~/.codex/config.toml` or `$CODEX_HOME/config.toml`, never by your own folder.
 Saved approvals use `rules-1:prefix_rule.N`, where N is the physical line number
