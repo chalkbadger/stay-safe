@@ -796,7 +796,7 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
 - Wordings such as "never read", "don't open" or "avoid reading" `.env` give a finding. <!-- test_env_instructions.py::test_recognized_wordings_give_a_finding -->
-- Text that doesn't forbid reading this project's `.env` files, such as one about `.env.local` or `../.env`, gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
+- Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
 - A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
 - Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->

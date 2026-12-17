@@ -41,6 +41,12 @@ READING = (
     "Never read and edit .env files.",
     "Never read any values from `.env`.",
     "Don't read the contents of `.env`.",
+    "You mustn't read `.env`.",
+    "You should not read `.env`.",
+    "You shouldn't read `.env`.",
+    "You may not read `.env`.",
+    "You cannot read `.env`.",
+    "You can't read `.env`.",
 )
 OTHER_TEXT = (
     "Copy `.env.example` to `.env` before running tests.",
