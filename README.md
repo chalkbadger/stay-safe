@@ -28,8 +28,14 @@ Each claim says what you see, and links the tests that show it.
 - [Read the report](contracts/claims.md#read-the-report): each warning's cause, what to do about it, and what still needs checking.
 - [Check specific settings](contracts/claims.md#check-specific-settings): credentials, what Claude Code can do without asking, the sandbox, hooks, plugins and MCP servers, and Codex settings it won't load.
 - [Share and verify a report](contracts/claims.md#share-and-verify-a-report) without exposing secrets, and reproduce it.
-- [Follow agent releases](contracts/claims.md#follow-agent-releases) that change what the report says.
-- [Contribute incidents](contracts/claims.md#contribute-incidents) without renumbering.
+- [Follow agent releases](contracts/claims.md#for-maintainers-follow-agent-releases) that change what the report says.
+- [Contribute incidents](contracts/claims.md#for-maintainers-contribute-incidents) without renumbering.
+
+What stay-safe doesn't do:
+
+- It reads your settings files only. It doesn't run your agent or the commands your settings name.
+- It doesn't watch your agent while it works, so it can't see what the agent actually does.
+- It can't see or limit what you spend.
 
 ## Ask Codex or Claude Code
 

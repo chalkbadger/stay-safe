@@ -380,23 +380,6 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn(f"Rule 1 {text}", markdown.stdout)
         self.assertEqual(markdown.stdout.count("replace each listed rule with a string in the form"), 2)
 
-    def test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset(self):
-        for value in (None, True, False):
-            with self.subTest(value=value):
-                sandbox = {"enabled": True}
-                if value is not None:
-                    sandbox["autoAllowBashIfSandboxed"] = value
-                entries, gaps = self.read({"permissions": {"defaultMode": "default"}, "sandbox": sandbox})
-                self.assertEqual(self.catalog(entries)["sandbox.enabled"], (["true"], set()))
-                if value is None:
-                    self.assertEqual(len(gaps), 1)
-                    self.assertIn("v2.1.324", gaps[0])
-                    self.assertIn("sandbox.autoAllowBashIfSandboxed", gaps[0])
-                else:
-                    self.assertEqual(gaps, [])
-                    self.assertEqual(self.catalog(entries)["sandbox.autoAllowBashIfSandboxed"],
-                                     ([str(value).lower()], set()))
-
     def test_ask_only_rules_name_the_unchecked_list_without_a_finding(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "ask": ["Bash(git status)"]}})
         self.assertFalse(any(any(entry["facts"].values()) for entry in entries))

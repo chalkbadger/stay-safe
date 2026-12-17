@@ -417,3 +417,20 @@ class ClaudeAdviceTests(ConfigCase):
         project_risk, = json.loads(only.stdout)["risks"]
         self.assertEqual(project_risk["entry"], "settings-1:permissions.defaultMode")
         self.assertEqual(project_risk["explanation"], risk["explanation"])
+
+    def test_auto_mode_edit_is_conditional_on_user_settings(self):
+        settings = '{"permissions":{"defaultMode":"auto"}}'
+        home = agent_home(self.root, claude=settings)
+        project = self.root / "project" / ".claude"
+        project.mkdir(parents=True)
+        for name in ("settings.json", "settings.local.json"):
+            (project / name).write_text(settings)
+        for path in (home / ".claude/settings.json", project / "settings.json", project / "settings.local.json"):
+            with self.subTest(path=path):
+                run = run_home(home, "--agent", "claude", "--config", str(path))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                gap = section(run.stdout, "Claude Code not checked")
+                self.assertIn("ignores `auto` in project and project-local settings", gap)
+                advice = gap.split("*What to do:* ", 1)[1]
+                self.assertTrue(advice.startswith("If this is your user settings file, set `permissions.defaultMode` "
+                                                  "to `default`"), advice)
