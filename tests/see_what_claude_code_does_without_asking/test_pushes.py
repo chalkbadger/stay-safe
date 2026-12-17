@@ -135,6 +135,30 @@ class Pushes(ConfigCase):
                     self.assertIn("default branch", risk["explanation"])
                     self.assertNotIn("pull request", risk["explanation"])
 
+    def test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text(self):
+        for key in ("ask", "deny"):
+            with self.subTest(key=key, rule="Bash(git push*)"):
+                risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: ["Bash(git push*)"]}}))
+                self.assertIn(PR_ASK, risk["advice"])
+                self.assertNotIn(ASK, risk["advice"])
+                self.assertNotIn("default branch", risk["explanation"])
+            with self.subTest(key=key, rule="Bash(gh pr create*)"):
+                settings = {"permissions": {"defaultMode": "auto", key: ["Bash(gh pr create*)"]}}
+                risk, = self.pushes(self.selected(settings))
+                self.assertIn(ASK, risk["advice"])
+                self.assertNotIn(PR_ASK, risk["advice"])
+                self.assertNotIn("pull request", risk["explanation"])
+            with self.subTest(key=key, rules="both"):
+                settings = {"permissions": {"defaultMode": "auto", key: ["Bash(git push*)", "Bash(gh pr create*)"]}}
+                self.assertEqual(self.pushes(self.selected(settings)), [])
+
+    def test_a_trailing_star_after_other_text_leaves_the_warning(self):
+        for key in ("ask", "deny"):
+            for rule in ("Bash(git pushx*)", "Bash(git push --force*)"):
+                with self.subTest(key=key, rule=rule):
+                    risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
+                    self.assert_warning(risk)
+
     def test_discovery_combines_push_rules_across_files(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         (self.root / ".claude").mkdir()

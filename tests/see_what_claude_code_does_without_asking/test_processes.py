@@ -42,6 +42,18 @@ class Processes(ConfigCase):
                         self.assertTrue(any(f"permissions.{key}" in gap and "other commands" in gap
                                             for gap in report["inspection_gaps"]))
 
+    def test_a_trailing_star_without_a_space_covers_the_command_it_starts(self):
+        for key in ("ask", "deny"):
+            for rule, left in (("Bash(pkill*)", BOTH[1]), ("Bash(killall*)", BOTH[0])):
+                with self.subTest(key=key, rule=rule):
+                    risk, = [r for r in self.selected({"permissions": {key: [rule]}})["risks"] if r["rule"] == RULE]
+                    self.assertEqual([edit for edit in BOTH if edit in risk["advice"]], [left])
+            with self.subTest(key=key, rule="Bash(pkillx*)"):
+                report = self.selected({"permissions": {key: ["Bash(pkillx*)"]}})
+                risk, = [r for r in report["risks"] if r["rule"] == RULE]
+                for edit in BOTH:
+                    self.assertIn(edit, risk["advice"])
+
     def test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied(self):
         for rules in ({"deny": BOTH}, {"ask": BOTH}, {"ask": ["Bash"]}, {"ask": ["Bash(*)"]},
                       {"ask": [BOTH[0]], "deny": [BOTH[1]]}, {"deny": ["Bash"]}, {"deny": ["Bash(*)"]}):

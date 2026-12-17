@@ -708,9 +708,12 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - The push warning cites incidents I67 and I64. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
 - Ask or deny rules covering all of Bash, or both commands, clear the warning. <!-- test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning -->
 - A rule covering one command leaves a warning and ask rule for only the other. <!-- test_pushes.py::test_one_covered_command_leaves_advice_for_the_other -->
+- I add `Bash(git push*)` or `Bash(gh pr create*)` to ask or deny and see advice for only the other command. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
+- I add `Bash(git push*)` and `Bash(gh pr create*)` to ask or deny and see no push warning. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
 - Covering rules in my project file clear the warning from my user file's auto mode. <!-- test_pushes.py::test_discovery_combines_push_rules_across_files -->
 - A file that sets `disableAutoMode` or another mode gets no push warning. <!-- test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning -->
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
+- I add `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)
@@ -719,6 +722,8 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 - The warning says rules match commands as written, so a script can get around them. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - An ask or deny rule for one command leaves the edit for only the other. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
 - With one command covered, how my rules match other commands is under Not checked. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
+- I add `Bash(pkill*)` or `Bash(killall*)` to ask or deny and see the edit for only the other. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
+- I add `Bash(pkillx*)` to ask or deny and still see both edits. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
 - Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
 - Scanned separately, my user and project files each suggest their own missing rule. <!-- test_processes.py::test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice -->
 - An auto-mode file whose sandbox lets commands retry outside it gets the warning. <!-- test_processes.py::test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked -->
@@ -781,7 +786,10 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
 - An ask or deny rule covering all of Bash or `git push` clears the finding. <!-- test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding -->
 - An allow rule, a narrower push rule or a rewritten push leaves the finding. <!-- test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding -->
-- With the ask rule `Bash(git push*)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
+- I add `Bash(git push*)` to ask or deny in auto mode and the finding goes away. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
+- I add `Bash(git push*)` to ask or deny in auto mode and the push warning drops its `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
+- I add `Bash(git pushx*)` to ask or deny in auto mode and still see the finding and the `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
+- With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
 - Text that mentions pushing without forbidding it gives no finding. <!-- test_push_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_other_instructions -->
 - Instruction text and my project path stay out of every output format. <!-- test_push_instructions.py::test_report_withholds_instruction_text_and_paths -->
