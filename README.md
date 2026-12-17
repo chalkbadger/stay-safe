@@ -1,8 +1,12 @@
 # Stay safe
 
-**Discover: what can your agent do without asking you?**
+**What have I allowed my agent to do?**
 
-stay-safe reads your agent settings and project instruction files and explains what to keep or change. Starting with Claude Code and Codex. It doesn’t run your tools or change your settings. The only script it reads is `.claude/setup.mjs`, and only when a project’s startup hook runs it the way a known worm does. [Install it in a terminal](#install-from-pypi).
+Can Claude Code [push to my default branch without asking me](contracts/claims.md#check-whether-claude-code-could-push-or-open-pull-requests-without-asking)? Can Codex [change its own settings](contracts/claims.md#warning-causes-codex-sandbox-and-approval)? Can commands [read my credentials](contracts/claims.md#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)?
+
+Stay Safe reads your agent settings, saved approvals and project instructions. It shows you where that access comes from and what to change if it’s more than you want. It doesn’t run your tools or change your settings.
+
+[Explore the settings we check](contracts/claims.md#check-specific-settings) · [Install in a terminal](#install-from-pypi)
 
 ## Example finding
 
@@ -30,6 +34,8 @@ Each claim says what you see, and links the tests that show it.
 - [Share and verify a report](contracts/claims.md#share-and-verify-a-report) without exposing secrets, and reproduce it.
 - [Follow agent releases](contracts/claims.md#follow-agent-releases) that change what the report says.
 - [Contribute incidents](contracts/claims.md#contribute-incidents) without renumbering.
+
+The only script Stay Safe reads is `.claude/setup.mjs`, and only when a project’s startup hook runs it the way a known worm does.
 
 ## Ask Codex or Claude Code
 
