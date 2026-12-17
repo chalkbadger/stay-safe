@@ -315,3 +315,8 @@ class EnvInstructions(ConfigCase):
                 self.write("CLAUDE.md", text)
                 risk, = self.found(self.scan()[0])
                 self.assertIn(UNENFORCED, risk["explanation"])
+
+    def test_an_opening_phrase_before_the_negation_keeps_the_finding(self):
+        self.write("CLAUDE.md", "In production never read .env files.")
+        risk, = self.found(self.scan()[0])
+        self.assertIn(UNENFORCED, risk["explanation"])

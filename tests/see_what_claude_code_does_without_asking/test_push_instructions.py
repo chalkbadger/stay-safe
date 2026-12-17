@@ -280,3 +280,10 @@ class PushInstructions(ConfigCase):
                 self.write("CLAUDE.md", text)
                 risk, = self.found(self.scan()[0])
                 self.assertIn("asks Claude not to push", risk["explanation"])
+
+    def test_an_opening_phrase_before_the_negation_keeps_the_finding(self):
+        for text in ("In this repository never push to main.", "When in doubt never push to main."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                risk, = self.found(self.scan()[0])
+                self.assertIn("asks Claude not to push", risk["explanation"])
