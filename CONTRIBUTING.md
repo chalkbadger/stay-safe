@@ -46,6 +46,22 @@ the report beyond what the issue says, or would be hard to undo; when unsure,
 ask. The owner may object within five working days of a merge; after that, the
 change is accepted.
 
+### README approval
+
+Only [@weiks](https://github.com/weiks) can approve a change to the root
+`README.md`, including a version bump, link update, rename or deletion.
+Show the diff and get approval before merging. This takes precedence over
+delegated merges and the five-day objection period.
+
+- On another author's PR, @weiks approves the latest commit with a GitHub review.
+- On a PR opened under @weiks, the owner personally posts a comment containing
+  only `/approve-readme <full head SHA>`. The check prints the exact command.
+  Agents must never post it on the owner's behalf.
+
+A new commit requires fresh approval. If the check has already failed, re-run
+the failed jobs after approval. The required Linux Python 3.11 job checks
+approval on pull requests before they enter the merge queue.
+
 ## Development tests
 
 Git is required for the development tests. Run `python3 check_tests.py` in a

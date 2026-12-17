@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   test:
+    permissions:
+      contents: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
@@ -29,6 +32,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+      - name: Require README approval from @weiks
+        if: github.event_name == 'pull_request' && matrix.python == '3.11'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+          AUTHOR: ${{ github.event.pull_request.user.id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet --no-renames HEAD^1 HEAD -- README.md; then
+            exit 0
+          else
+            test "$?" = 1
+          fi
+          owner=1138526
+          if [ "$AUTHOR" = "$owner" ]; then
+            approval="/approve-readme $HEAD_SHA"
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" |
+              jq -e --argjson owner "$owner" --arg approval "$approval" '
+                any(.[][]; .user.id == $owner and .body == $approval and .performed_via_github_app == null)
+              ' && exit 0
+            echo "::error::@weiks must personally comment $approval on this PR, then re-run failed jobs."
+          else
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" |
+              jq -e --argjson owner "$owner" --arg sha "$HEAD_SHA" '
+                [.[][] | select(.user.id == $owner and .state != "COMMENTED" and .state != "PENDING")]
+                | last | .state == "APPROVED" and .commit_id == $sha
+              ' && exit 0
+            echo "::error::@weiks must approve the README on $HEAD_SHA. Then re-run failed jobs."
+          fi
+          exit 1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: ${{ matrix.python }}

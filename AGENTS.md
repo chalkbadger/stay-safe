@@ -1,3 +1,5 @@
+Get explicit approval from @weiks before editing the root README.md, including links and release pins. Show the proposed diff first. Follow CONTRIBUTING.md#readme-approval before merge. Never submit an approval for the owner, even when using the owner's account.
+
 To refine an issue, follow https://github.com/chalkbadger/wirth/blob/main/skills/wirth-refinement/SKILL.md.
 
 To implement an issue, follow https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md#claims-and-evidence and record results under https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md#record-execution-results; for this repository's own PRs, also follow CONTRIBUTING.md#development-and-review.
