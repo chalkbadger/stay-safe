@@ -441,7 +441,9 @@ finally:
     def test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception(self):
         skip = {"skipDangerousModePermissionPrompt": True}
         project = {"permissions": {"defaultMode": "bypassPermissions"}}
-        for user in (skip, {**skip, **DEFAULT_USER}, {**skip, "permissions": {"defaultMode": "acceptEdits"}}):
+        others = [{**skip, "permissions": {"defaultMode": mode}} for mode in ("default", "acceptEdits", "plan", "auto",
+                                                                             "dontAsk")]
+        for user in (skip, *others):
             with self.subTest(user=user):
                 self.setUp()
                 report, markdown = self.scan(*self.project(user=user, project=project))

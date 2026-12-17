@@ -465,11 +465,18 @@ RULED_OUT_INTRO = ("stay-safe checked these rules against your settings, and the
                    "what the file says, not what Codex does when it runs.")
 
 
+REVIEWER_LEFT_OUT = (" With `approvals_reviewer` left out, the Codex desktop app may send these requests to an AI "
+                     "reviewer instead of you.")
+
+
 def statement(item, entries):
     source, _, name = item["entry"].partition(":")
     sandbox = next((entry["observations"][0] for entry in entries
                     if entry["source"] == source and entry["name"] == "sandbox_mode"), None)
-    return RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
+    text = RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
+    reviewer_unset = any(entry["source"] == source and entry["name"] == "approvals_reviewer"
+                         and entry["observations"][0] == "not set" for entry in entries)
+    return text + REVIEWER_LEFT_OUT if item["rule"] != "unrestricted_filesystem" and reviewer_unset else text
 
 
 def plain_statement(item, entries):
@@ -900,6 +907,16 @@ GAPS = {
         "**Not checked: your Codex skills.** Could not check `~/.agents/skills`.",
     "Could not check ~/.agents/skills because the home folder could not be determined.":
         "**Not checked: your Codex skills.** Could not find your home folder, so `~/.agents/skills` wasn't checked.",
+    "Codex home: {label} is a profile file that was not inspected.":
+        "**Not checked: your `{label}` profile file.** Codex applies it on top of `config.toml` when you start Codex "
+        "with `--profile {profile}`. stay-safe doesn't read it.",
+    "Codex home: A profile file whose name was withheld was not inspected.":
+        "**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe withheld. Codex "
+        "applies it on top of `config.toml` when you start Codex with `--profile` and that name. stay-safe doesn't "
+        "read it.",
+    "Codex home: Could not check for profile files. Check that you can open your Codex folder.":
+        "**Not checked: your profile files.** stay-safe couldn't list your Codex folder to look for profile files "
+        "such as `work.config.toml`.",
     "Codex home: environments.toml exists and was not inspected.":
         "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` file, which "
         "stay-safe doesn't read.",
@@ -1096,6 +1113,12 @@ STEPS = {
         "Set `HOME` to your home folder and run stay-safe again.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "Check that you can open `skills` in your Codex folder.",
+    "Codex home: {label} is a profile file that was not inspected.":
+        "Run stay-safe with `--config` and the path to `{label}` to check its settings.",
+    "Codex home: A profile file whose name was withheld was not inspected.":
+        "Run stay-safe with `--config` and the path to that file to check its settings.",
+    "Codex home: Could not check for profile files. Check that you can open your Codex folder.":
+        "Check that you can open your Codex folder, then run stay-safe again.",
     "Codex home: environments.toml exists and was not inspected.":
         "Review the environments in `environments.toml` yourself.",
     "Codex home: Could not check environments.toml. Check that you can open environments.toml in your Codex folder.":
@@ -1134,7 +1157,8 @@ def lookup(table, message):
             pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)").replace(r"\{count\}", r"(?P<count>[0-9]+)")
             found = re.fullmatch(pattern, message)
             if found:
-                return text.format(**found.groupdict())
+                values = found.groupdict()
+                return text.format(**values, profile=(values.get("label") or "").removesuffix(".config.toml"))
     return None
 
 
@@ -1543,6 +1567,20 @@ def files_read(report, files):
                    if source.startswith("rules-") or source in listed), key=source_order)
 
 
+PROFILE_GAPS = (LEGACY_PROFILE_SELECTOR, INVALID_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES,
+                "profiles contains an entry that is not a table.", "profiles must be a table.")
+
+
+def profile_can_replace(report, source):
+    for text in report["inspection_gaps"]:
+        origin, _, message = text.partition(": ")
+        if origin == source and message in PROFILE_GAPS:
+            return True
+        if origin == "Codex home" and "profile file" in message:
+            return True
+    return False
+
+
 def command_summaries(report, labelled):
     modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
              if entry["name"] == "sandbox_mode" and len(entry["observations"]) == 1}
@@ -1553,7 +1591,7 @@ def command_summaries(report, labelled):
         source = risk["entry"].partition(":")[0]
         mode = modes.get(source)
         summary = "Permitted commands can run without asking."
-        if mode == "read-only":
+        if mode == "read-only" and not profile_can_replace(report, source):
             summary += " Commands in the read-only sandbox can't change files."
         elif mode == "workspace-write":
             summary += " Commands in the sandbox can change files in your workspace and other writable folders."
@@ -1772,7 +1810,9 @@ def markdown(report, files=None):
               "doesn't start Codex or contact any service. Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
-    if len(set(groups) - missing) > 1:
+    unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
+              if re.fullmatch(r"(config|rules)-\d+", text.partition(": ")[0])}
+    if len((set(groups) | unread) - missing) > 1:
         lines.append("- These files are read as separate snapshots, not combined: Codex may apply several of them "
                      "together, so a setting in one can change what another allows.")
     guide = source_link(revision, "docs/report.md")
