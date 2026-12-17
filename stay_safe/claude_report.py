@@ -2530,9 +2530,11 @@ def markdown(report, files=None):
     sources = report["sources_read"]
     lines = [f"# {HARNESS} configuration diagnostic", "",
              f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    for subject in report.get("_sandbox_off", []):
+    windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
+    for number, subject in enumerate(report.get("_sandbox_off", [])):
+        note = f" {WINDOWS_SANDBOX}" if windows and number == 0 else ""
         lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
-                  "To enable the Bash sandbox, set `sandbox.enabled` to `true`.", ""]
+                  f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
     for sentence in report.get("_sandbox_reads", []):
         lines += [sentence, ""]
     if sources:
