@@ -1859,6 +1859,131 @@ def read_mcp_json(path, settings, files, scopes, source=MCP_SOURCE):
     return reader.entries, sorted(reader.gaps), True
 
 
+RUNNERS = {"npx": ("npm", None, {"-y", "--yes", "-q", "--quiet"}, set()),
+           "bunx": ("npm", None, {"--bun"}, set()),
+           "uvx": ("pypi", None, {"-q", "--quiet", "--isolated"}, set()),
+           "pipx": ("pypi", "run", {"-q", "--quiet", "--no-cache"}, set()),
+           "docker": ("docker", "run", {"-i", "-t", "-it", "-ti", "-d", "--rm", "--init", "--interactive", "--tty",
+                                        "--detach", "--read-only"},
+                      {"-e", "--env", "--env-file", "-v", "--volume", "--mount", "--network", "--net", "--name",
+                       "-p", "--publish", "-w", "--workdir", "-u", "--user", "--platform", "--pull", "-l", "--label",
+                       "--entrypoint", "--add-host", "--cap-add", "--cap-drop", "--security-opt", "-m", "--memory",
+                       "--cpus"})}
+TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-", "akia", "asia")
+NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*\Z")
+NPM_EXACT = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z")
+NPM_PART = r"v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+NPM_COMPARATOR = rf"(?:[~^]|[<>]=?|=)?{NPM_PART}"
+NPM_SET = rf"(?:{NPM_PART} - {NPM_PART}|{NPM_COMPARATOR}(?: +{NPM_COMPARATOR})*)"
+NPM_RANGE = re.compile(rf"{NPM_SET}(?: *\|\| *{NPM_SET})*\Z")
+NPM_TAG = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,63}\Z")
+PYPI_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?\Z")
+PYPI_VERSION = (r"v?(?:\d+!)?\d+(?:\.\d+)*(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
+                r"(?:[-_.]?(?:post|rev|r)[-_.]?\d*)?(?:[-_.]?dev[-_.]?\d*)?(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?")
+PYPI_EXACT = re.compile(rf"(?i:{PYPI_VERSION})\Z")
+PYPI_CLAUSE = rf"(?:===?|~=|!=|<=|>=|<|>) *(?i:{PYPI_VERSION})(?:\.\*)?"
+PYPI_SPEC = re.compile(rf"{PYPI_CLAUSE}(?: *, *{PYPI_CLAUSE})*\Z")
+PYPI_SPLIT = re.compile(r"([^=<>!~@,\s]*)\s*(.*)\Z", re.S)
+DOCKER_REFERENCE = re.compile(r"((?:[^/@:\s]+(?::\d+)?/)?[^@:\s]+)(?::([^@:/\s]+))?(?:@(sha256:[0-9a-f]{64}))?\Z")
+DOCKER_HUB = re.compile(r"(?:[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*\Z")
+DOCKER_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\Z")
+SOURCE_START = (".", "/", "~", "\\")
+
+
+def package_argument(runner, args):
+    ecosystem, verb, flags, valued = RUNNERS[runner]
+    if not (isinstance(args, list) and all(isinstance(arg, str) for arg in args)):
+        return None
+    words = list(args)
+    if verb is not None:
+        if not words or words.pop(0) != verb:
+            return None
+    while words and words[0].startswith("-"):
+        word = words.pop(0)
+        if word in flags or word.partition("=")[0] in valued and "=" in word:
+            continue
+        if word in valued and words:
+            words.pop(0)
+            continue
+        return None
+    return words[0] if words and words[0] else None
+
+
+def token_like(value):
+    return value.lower().startswith(TOKEN_PREFIXES)
+
+
+def npm_package(argument):
+    if argument.startswith(SOURCE_START) or ":" in argument or argument.endswith((".tgz", ".tar.gz", ".tar")):
+        return None
+    scope = "@" if argument.startswith("@") else ""
+    name, at, version = argument[len(scope):].partition("@")
+    name = scope + name
+    if name.count("/") > (1 if scope else 0) or "/" in version:
+        return None
+    pin = "none" if not at else "exact" if NPM_EXACT.match(version.removeprefix("=").removeprefix("v")) else "range or tag"
+    fits = (len(name) <= 214 and NPM_NAME.match(name) and (not at or NPM_EXACT.match(version)
+                                                             or NPM_RANGE.match(version) or NPM_TAG.match(version)))
+    return name, version if at else None, pin, bool(fits)
+
+
+def pypi_package(argument):
+    if argument.startswith(SOURCE_START) or "/" in argument or ":" in argument or "\\" in argument:
+        return None
+    name, spec = PYPI_SPLIT.match(argument).groups()
+    if spec.startswith("@"):
+        version = spec[1:]
+        pin = "exact" if PYPI_EXACT.match(version) else "range or tag"
+        fits = bool(PYPI_EXACT.match(version) or version == "latest")
+    elif spec:
+        version = spec
+        exact = re.fullmatch(r"===? *(.*)", spec)
+        pin = "exact" if exact and PYPI_EXACT.match(exact[1]) else "range or tag"
+        fits = bool(PYPI_SPEC.match(spec))
+        if exact and fits and PYPI_EXACT.match(exact[1]):
+            version = exact[1]
+    else:
+        version, pin, fits = None, "none", True
+    return name, version, pin, fits and bool(PYPI_NAME.match(name))
+
+
+def docker_package(argument):
+    found = None if argument.startswith(SOURCE_START) else DOCKER_REFERENCE.match(argument)
+    if not found:
+        return None
+    name, tag, digest = found.groups()
+    pin = "exact" if digest else "range or tag" if tag else "none"
+    first, slash, _ = name.partition("/")
+    host = slash and ("." in first or ":" in first or first == "localhost")
+    fits = bool(not host and DOCKER_HUB.match(name) and len(name) <= 255 and (tag is None or DOCKER_TAG.match(tag)))
+    return name, digest or tag, pin, fits
+
+
+def package_tool(command, args, hide):
+    if command not in RUNNERS:
+        return None
+    argument = package_argument(command, args)
+    if argument is None:
+        return None
+    ecosystem = RUNNERS[command][0]
+    found = {"npm": npm_package, "pypi": pypi_package, "docker": docker_package}[ecosystem](argument)
+    if found is None:
+        return None
+    package, version, pin, fits = found
+    if hide or not fits or token_like(package) or version and token_like(version):
+        return {"id": None, "ecosystem": ecosystem, "package": None, "version": None, "pin": pin}
+    shown = f"{ecosystem}:{package}" + (f"@{version}" if version else "")
+    return {"id": shown, "ecosystem": ecosystem, "package": package, "version": version, "pin": pin}
+
+
+ECOSYSTEM_NAMES = {"npm": "npm", "pypi": "PyPI", "docker": "Docker"}
+
+
+def tool_observations(tool):
+    first = f"tool ID: {tool['id']}" if tool["id"] else f"{ECOSYSTEM_NAMES[tool['ecosystem']]} package withheld"
+    return [first, f"pin: {tool['pin']}"]
+
+
 def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts=False, **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
@@ -1872,14 +1997,17 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
             continue
         transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
-        program, word = False, None
+        program, word, tool = False, None, None
         if transport == "stdio":
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
                 reader.gap(gaps["command"].format(label))
                 continue
-            word = command if command in PROGRAMS else None
+            tool = package_tool(command, server.get("args"), hide)
+            word = command if command in PROGRAMS or tool else None
             observations.append(f"program: {word}" if word else COMMAND)
+            if tool:
+                observations += tool_observations(tool)
             program = True
         else:
             observations.append(ADDRESS)
@@ -1895,9 +2023,10 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
         key = name if named else f"#{position}"
         reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
+                               **({"tool": tool} if tool else {}),
                                "facts": {"configured_program": program and not rejected, "mcp_label": label,
                                          "mcp_named": named, "mcp_approval": approval,
-                                         "mcp_program": word, **plugin}})
+                                         "mcp_program": word, "mcp_tool": tool, **plugin}})
 
 
 def private_host(url):

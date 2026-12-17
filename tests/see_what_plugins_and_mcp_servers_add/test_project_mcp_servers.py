@@ -8,7 +8,7 @@ import unittest
 from tests.support import REPORT, ROOT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home
 
 USER = {"permissions": {"defaultMode": "default"}}
-STDIO = {"command": "npx", "args": ["-y", "seed-package@9.9.9", "/seed/private/path"],
+STDIO = {"command": "npx", "args": ["-y", "./seed-package", "/seed/private/path"],
          "env": {"SEED_KEY": "seed-env-secret"}}
 HTTP = {"type": "http", "url": "https://seed-host.example/seed-path",
         "headers": {"Authorization": "Bearer seed-header-secret"}}
