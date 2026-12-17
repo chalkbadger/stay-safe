@@ -30,7 +30,8 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
         data, markdown, sarif = self.outputs("--config", str(path))
         report = json.loads(data)
         self.assertEqual({entry["name"]: entry["observations"] for entry in report["catalog"]},
-                         {"hooks.PreToolUse": ["contents withheld"], "hooks.Stop": ["contents withheld"]})
+                         {"hooks.PreToolUse": ["contents withheld", "on failure: the tool call runs"],
+                          "hooks.Stop": ["contents withheld"]})
         self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                          [("configured_program", "config-1:hooks.PreToolUse")])
         self.assertEqual(report["inspection_gaps"], [POLICY_GAP])

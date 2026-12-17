@@ -191,7 +191,8 @@ python3 -m stay_safe --save
 ```
 
 Explicit `--config` and `--rules` options inspect only the selected files as
-independent snapshots. Select at most one rules file. The report goes to standard
+independent snapshots. A selected file named `hooks.json` is read as a Codex hooks file in JSON
+([Codex hooks in a selected `hooks.json`](../harnesses/codex.md#codex-hooks-in-a-selected-hooksjson)). Select at most one rules file. The report goes to standard
 output and nothing is written. Redirect it to a new file to share it; never redirect onto an input file.
 
 To check whether a Codex settings file explicitly grants sandboxed commands write access to a
