@@ -65,6 +65,12 @@ class FullAccessProfileTests(ConfigCase):
                                      f"{table}\n" + FULL)
                 self.assertNotIn("unrestricted_filesystem", [rule for rule, _ in self.risks(report)])
                 self.assertNotIn(SANDBOX_OFF, render(report, "markdown"))
+            with self.subTest(table=table, sandbox_mode=None):
+                report = self.report('approval_policy = "on-request"\n' + f"{table}\n" + FULL)
+                rules = [rule for rule, _ in self.risks(report)]
+                self.assertNotIn("unrestricted_filesystem", rules)
+                self.assertNotIn("commands_without_prompts", rules)
+                self.assertNotIn(SANDBOX_OFF, render(report, "markdown"))
 
     def test_the_profile_carries_the_full_access_approval_facts(self):
         server = '[mcp_servers.r]\nurl = "https://example.com"\n'
@@ -86,8 +92,21 @@ class FullAccessProfileTests(ConfigCase):
         self.assertIn('without changing `default_permissions`', tools)
         self.assertIn('Set `default_permissions = ":workspace"`', tools)
         self.assertNotIn("sandbox_mode", tools)
+        with self.subTest(approval="never", item="commands_without_prompts"):
+            never_commands = self.finding(render(self.report('approval_policy = "never"\n' + FULL), "markdown"),
+                                          "commands_without_prompts")
+            self.assertIn('`approval_policy = "on-request"`', never_commands)
+            self.assertIn('`default_permissions = ":workspace"`', never_commands)
+            self.assertIn('`default_permissions = ":read-only"`', never_commands)
+            self.assertIn("*Check:* Look for `approval_policy` and `default_permissions`", never_commands)
+            self.assertNotIn("sandbox_mode", never_commands)
         cached = self.report('approval_policy = "on-request"\n' + FULL + 'web_search = "cached"\n')
         self.assertIn("Codex can switch this preference to live search with full access",
                       next(e for e in cached["catalog"] if e["name"] == "web_search")["observations"])
         self.assertTrue(any(gap.startswith("config-1: With cached web search and full access")
                             for gap in json.loads(render(cached, "json"))["inspection_gaps"]))
+        with self.subTest(item="cached web search advice"):
+            live_search = render(cached, "markdown").split("**Not checked: whether Codex can use live search.**")[1]
+            live_search = live_search.split("\n## ")[0]
+            self.assertIn('`default_permissions = ":read-only"`', live_search)
+            self.assertNotIn("sandbox_mode", live_search)
