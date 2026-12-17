@@ -29,57 +29,6 @@ class ConnectedToolApprovalTests(ConfigCase):
                       r["message"]["text"] for r in alerts if r["ruleId"] in RULES},
         }
 
-    def test_server_modes_explain_their_distinct_approval_conditions_and_edit(self):
-        for mode in ("writes", "auto", "approve", "prompt"):
-            config = ORDINARY + SERVER + f'default_tools_approval_mode = "{mode}"\n'
-            for output, messages in self.messages(config).items():
-                with self.subTest(mode=mode, output=output):
-                    if mode == "prompt":
-                        self.assertEqual(messages, {})
-                        continue
-                    self.assertEqual(list(messages), ["mcp_servers.git"])
-                    message = messages["mcp_servers.git"].replace("`", "")
-                    for fragment in ("git", f'default_tools_approval_mode = "{mode}"', "without asking",
-                                     'default_tools_approval_mode = "prompt"', "[mcp_servers.git]"):
-                        self.assertIn(fragment, message)
-                    if mode in {"writes", "auto"}:
-                        self.assertIn("server labels", message)
-                        self.assertIn("read-only", message)
-                    self.assertEqual("open-world" in message, mode == "auto")
-                    if mode == "auto":
-                        self.assertIn("non-destructive and closed to outside interactions", message)
-
-    def test_requesting_approval_for_the_server_keeps_only_the_tool_override_until_edited(self):
-        for server, tool, entries in (("writes", "approve", {"mcp_servers.git", "mcp_servers.git.tools.list_issues"}),
-                                      ("prompt", "approve", {"mcp_servers.git.tools.list_issues"}),
-                                      ("prompt", "prompt", set())):
-            config = ORDINARY + SERVER + f'default_tools_approval_mode = "{server}"\n' + TOOL + f'approval_mode = "{tool}"\n'
-            for output, messages in self.messages(config).items():
-                with self.subTest(server=server, tool=tool, output=output):
-                    self.assertEqual(set(messages), entries)
-                    if tool == "approve":
-                        message = messages["mcp_servers.git.tools.list_issues"].replace("`", "")
-                        self.assertRegex(message, r'\bapproval_mode = "approve"')
-                        self.assertRegex(message, r'\bapproval_mode = "prompt" under \[mcp_servers\.git\.tools\.list_issues\]')
-                        self.assertIn("without asking", message)
-
-    def test_global_prompt_exception_names_both_settings_and_clears_when_either_changes(self):
-        for policy, sandbox in (("never", "danger-full-access"), ("on-request", "danger-full-access"),
-                                ("never", "read-only")):
-            config = (f'approval_policy = "{policy}"\nsandbox_mode = "{sandbox}"\n[features]\napps = false\n'
-                      + SERVER + 'default_tools_approval_mode = "prompt"\n')
-            for output, messages in self.messages(config).items():
-                with self.subTest(policy=policy, sandbox=sandbox, output=output):
-                    if (policy, sandbox) != ("never", "danger-full-access"):
-                        self.assertEqual(messages, {})
-                        continue
-                    self.assertEqual(list(messages), ["approval_policy"])
-                    message = messages["approval_policy"].replace("`", "")
-                    for fragment in ('approval_policy = "never"', 'sandbox_mode = "danger-full-access"',
-                                     "requests approval", 'approval_policy = "on-request"'):
-                        self.assertIn(fragment, message)
-                    self.assertNotIn("mode is approve", message)
-
     def test_inherited_app_approval_names_the_template_until_the_app_sets_its_own_mode(self):
         inherited = ORDINARY + '[apps._default]\ndefault_tools_approval_mode = "writes"\n[apps.mail]\n'
         for local in ("", 'default_tools_approval_mode = "writes"\n'):

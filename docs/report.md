@@ -14,9 +14,9 @@ one file, each list line ends with its file label, such as `config-2`. On the sa
 In a Markdown file rendered with heading anchors, each title also links to its details. GitHub issue and PR comments
 may omit heading anchors, so pasted reports use the matching finding numbers there.
 In the terminal, look for the same number, such as `Finding 3`.
-See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking).
+See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#what-a-report-says-it-covers).
 When stay-safe cannot read any selected file, the introduction points to Not checked for the reason. Multiple config labels share one description.
-For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking). The JSON report gives them as numbers under `top_level_settings`.
+For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#how-much-of-a-codex-file-the-report-interpreted). The JSON report gives them as numbers under `top_level_settings`.
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
@@ -33,7 +33,7 @@ and fingerprints in their original form.
 In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
 
 - `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
-- `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)).
+- `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
 
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
@@ -42,12 +42,12 @@ agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and 
 count it as a finding: findings cover what Claude Code can do without asking you, and this
 hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
 command, posts nothing to a URL and approves no tool call. In setup,
-[the entry says what the hook can do and where to delete it](../contracts/claims.md#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do).
+[the entry says what the hook can do and where to delete it](../contracts/claims.md#claude-code-hooks-that-keep-claude-a-subagent-or-a-teammate-working).
 
 Under your user settings file, a Claude Code setup line also says when Claude Code
 continues a task on its own after a usage limit resets. It isn't a finding either: the
 continued task still asks for permissions as usual. The line says
-[how to turn it off and cites I73](../contracts/claims.md#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me),
+[how to turn it off and cites I73](../contracts/claims.md#claude-code-continuing-a-task-after-a-usage-limit-autocontinueatusagelimit),
 and in the JSON report its catalog entry lists `I73` under `incidents`.
 
 ## Example finding
@@ -210,5 +210,6 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
 - The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.
+- stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.

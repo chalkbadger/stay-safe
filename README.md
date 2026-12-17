@@ -2,7 +2,7 @@
 
 **What have I allowed my agent to do?**
 
-Can Claude Code [push to my default branch without asking me](contracts/claims.md#check-whether-claude-code-could-push-or-open-pull-requests-without-asking)? Can Codex [change its own settings](contracts/claims.md#warning-causes-codex-sandbox-and-approval)? Can commands [read my credentials](contracts/claims.md#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)?
+Can Claude Code [push to my default branch without asking me](contracts/claims.md#whether-claude-code-in-auto-mode-could-push-or-open-pull-requests)? Can Codex [change its own settings](contracts/claims.md#codex-sandbox-and-approval-warnings)? Can commands [read my credentials](contracts/claims.md#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)?
 
 Stay Safe reads your agent settings, saved approvals and project instructions. It shows you where that access comes from and what to change if it’s more than you want. It doesn’t run your tools or change your settings.
 
@@ -32,10 +32,14 @@ Each claim says what you see, and links the tests that show it.
 - [Read the report](contracts/claims.md#read-the-report): each warning's cause, what to do about it, and what still needs checking.
 - [Check specific settings](contracts/claims.md#check-specific-settings): credentials, what Claude Code can do without asking, the sandbox, hooks, plugins and MCP servers, and Codex settings it won't load.
 - [Share and verify a report](contracts/claims.md#share-and-verify-a-report) without exposing secrets, and reproduce it.
-- [Follow agent releases](contracts/claims.md#follow-agent-releases) that change what the report says.
-- [Contribute incidents](contracts/claims.md#contribute-incidents) without renumbering.
+- [Follow agent releases](contracts/claims.md#for-maintainers-follow-agent-releases) that change what the report says.
+- [Contribute incidents](contracts/claims.md#for-maintainers-contribute-incidents) without renumbering.
 
-The only script Stay Safe reads is `.claude/setup.mjs`, and only when a project’s startup hook runs it the way a known worm does.
+What stay-safe doesn't do:
+
+- It reads the files related to your agent's settings. It never runs anything.
+- It doesn't watch your agent while it works, so it can't see what the agent actually does.
+- It can't see or limit what you spend.
 
 ## Ask Codex or Claude Code
 
@@ -68,8 +72,7 @@ With uv, run `uvx --python 3.11 stay-safe@0.3.3` instead. Without pipx or uv, or
 
 <a name="run-it-yourself"></a>
 
-<details>
-<summary>Run it yourself in a terminal</summary>
+## Run it yourself in a terminal
 
 On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project you want to check, run:
 
@@ -78,8 +81,6 @@ python3 -I -B "$HOME/Downloads/stay-safe-0.3.3/stay_safe"
 ```
 
 [Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
-
-</details>
 
 ## For agent builders
 
