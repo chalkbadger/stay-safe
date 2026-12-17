@@ -2008,7 +2008,7 @@ def package_tool(command, args, hide):
     if found is None:
         return None
     package, version, pin, fits = found
-    if command == "uvx" and version is None and package.endswith(UVX_ARCHIVES):
+    if command == "uvx" and argument.strip().endswith(UVX_ARCHIVES) and not (fits and version):
         return None
     if hide or not fits or token_like(package) or version and token_like(version):
         return {"id": None, "ecosystem": ecosystem, "package": None, "version": None, "pin": pin}
