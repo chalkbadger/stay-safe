@@ -17,8 +17,8 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
         self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", LINE, "project settings"]})
 
         claude = json.loads(run_home(home, "--agent", "claude", "--format", "json", cwd=folder).stdout)
-        self.assertEqual(claude["inspection_gaps"], ["Claude Code home: ~/.claude was not found; only the project's "
-                                                     ".claude/settings.json was inspected."])
+        self.assertEqual(claude["inspection_gaps"], ["Claude Code home: ~/.claude was not found; no files in it were "
+                                                     "inspected."])
         self.assertEqual(len(claude["risks"]), 1)
         self.assertNotIn("seed", json.dumps(claude) + run.stdout)
 
@@ -37,6 +37,7 @@ class ProjectAgentSelectionTests(ClaudeHookReportCase):
         reports = json.loads(run_home(home, "--format", "json", cwd=folder).stdout)["reports"]
         self.assertEqual([report["harness"] for report in reports], ["Codex", "Claude Code"])
 
+    # Why: #512
     def test_workspace_keeps_the_codex_report_beside_claude_code_settings(self):
         settings = '{"permissions":{"defaultMode":"default"}}'
         folder = self.root / "repo"

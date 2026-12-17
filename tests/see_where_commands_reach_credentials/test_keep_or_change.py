@@ -6,6 +6,7 @@ from tests.split_parts_support import BASE, BUNDLE, KeepOrChangeCase, NOTIFY, SE
 
 
 class KeepOrChangeTests(KeepOrChangeCase):
+    # Why: #10
     def test_helper_location_does_not_identify_its_purpose_or_publisher(self):
         for path, inside in ((BUNDLE, True), ('/private/other-program', False),
                              ('/Applications/Codex.app-copy/Contents/private-program', False),
@@ -28,6 +29,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
                     for private in (path, 'private-program', 'private-argument', 'other-program'):
                         self.assertNotIn(private, output)
 
+    # Why: #10
     def test_removing_the_notification_or_disabling_the_server_affects_only_that_helper(self):
         for notify, server, expected in (
                 (NOTIFY, '', {'notify', 'mcp_servers.node_repl'}),
@@ -46,6 +48,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
                     for phrase in phrases:
                         self.assertIn(phrase, block)
 
+    # Why: #10
     def test_moving_a_bearer_token_protects_future_copies_without_revoking_it(self):
         table = BASE + '[mcp_servers.docs]\nurl="https://example.invalid"\ndefault_tools_approval_mode="prompt"\n'
         for field, found in [('http_headers={Authorization="Bearer private-token"}', True),
@@ -58,6 +61,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
                     self.assertIn(phrase, block)
                 self.assertNotIn('private-token', render(report))
 
+    # Why: #10
     def test_http_header_helper_advice_distinguishes_authentication_from_disabling_tools(self):
         server = BASE + '[mcp_servers.docs]\nurl="https://example.invalid"\ndefault_tools_approval_mode="prompt"\n'
         before = self.codex(server + 'http_headers_helper="private-helper"\n')
@@ -71,6 +75,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
         self.assertNotIn('private-helper', block)
 
 
+    # Why: #10
     def test_disabling_the_server_leaves_a_notification_that_starts_the_same_program(self):
         shared = '/private/shared-program'
         cfg = 'notify=[' + json.dumps(shared) + ']\n' + BASE + SERVER.format(shared)
@@ -84,6 +89,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
         self.assertIn("last reply", notice)
         self.assertNotIn(shared, notice)
 
+    # Why: #10
     def test_a_server_in_an_unknown_environment_directs_the_check_to_its_actual_host(self):
         for location in ('', 'environment_id="private-remote"\n'):
             risk = self.codex(BASE + SERVER.format(BUNDLE) + location)

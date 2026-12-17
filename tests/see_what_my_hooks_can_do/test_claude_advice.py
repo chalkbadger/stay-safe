@@ -2,6 +2,7 @@ from tests.support import ConfigCase, agent_home, items, run_home, section
 
 
 class ClaudeAdviceTests(ConfigCase):
+    # Why: #163
     def test_program_settings_say_how_to_remove_them_and_where_to_look(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}, "hooks": {"PostToolUse": '
                                             '[{"matcher": "Edit", "hooks": [{"type": "command", "command": "seed-fmt"}]}]}}')

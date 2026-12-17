@@ -84,6 +84,7 @@ class ReadmeTests(unittest.TestCase):
                     self.assertEqual("Your `notify` setting" in run.stdout, "Codex" in headings)
                     self.assertEqual(run.returncode, 2 if "Codex" in headings else 0, run.stderr)
 
+    # Why: #339
     def test_git_and_zip_quickstarts_report_the_hook_in_my_project(self):
         readme = (ROOT / "README.md").read_text()
         usage = (ROOT / "docs/usage.md").read_text()
@@ -140,6 +141,7 @@ class ReadmeTests(unittest.TestCase):
                     self.assertEqual(run.returncode, 0, run.stderr)
                     self.assertEqual(set(home.rglob("*")), before)
 
+    # Why: #300
     def test_cloud_quickstart_distinguishes_stopped_setup_from_scanner_status(self):
         usage = (ROOT / "docs/usage.md").read_text()
         section = usage.split("## Claude Code Cloud\n", 1)[1].split("\n## ", 1)[0]

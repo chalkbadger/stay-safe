@@ -4,6 +4,7 @@ from tests.support import ConfigCase, agent_home, run_home
 
 
 class HostedClaudeTests(ConfigCase):
+    # Why: #300
     def test_cloud_discovery_identifies_the_project_hook_and_its_removal(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
         project = self.root / "checkout"

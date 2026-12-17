@@ -11,6 +11,7 @@ def connection(report):
 
 
 class AppTemplateSettingsTests(ConfigCase):
+    # Why: #139
     def test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap(self):
         base = CHATGPT_APPS[:3]
         for template, last, gap in [

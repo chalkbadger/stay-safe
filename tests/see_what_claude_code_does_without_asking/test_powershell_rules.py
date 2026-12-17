@@ -38,6 +38,7 @@ class PowerShellRules(ConfigCase):
     def auto(self, allow, **permissions):
         return self.selected({"permissions": {"defaultMode": "auto", "allow": allow, **permissions}})
 
+    # Why: #699
     def test_narrow_powershell_rule_warns_and_user_classify_all_shell_or_refuse_clears_it(self):
         report = self.selected({**PUSH, **ACCEPT})
         risk, = self.peers(report)
@@ -54,11 +55,13 @@ class PowerShellRules(ConfigCase):
         self.assertEqual(self.discovered({**PUSH, **ACCEPT, **CLASSIFY}), [])
         self.assertEqual(self.peers(self.selected({**PUSH, "crossSessionInbound": "refuse"})), [])
 
+    # Why: #699
     def test_bash_and_powershell_rules_are_named_together(self):
         risk, = self.peers(self.auto(["Bash(ls)", "Read", "PowerShell(Get-ChildItem)"]))
         self.assert_warning(risk, rules="rules 1 and 3 of `permissions.allow` in this file")
         self.assertIn("Bash and PowerShell allow rules", risk["explanation"])
 
+    # Why: #699
     def test_only_broad_powershell_rules_give_no_warning(self):
         for allow in (["PowerShell"], ["PowerShell(*)"], ["PowerShell(*)", "PowerShell", "Bash(*)"]):
             with self.subTest(allow=allow):
@@ -67,6 +70,7 @@ class PowerShellRules(ConfigCase):
         self.assert_warning(risk, rules="rule 2 of")
         self.assertNotIn("rule 1", risk["advice"])
 
+    # Why: #699
     def test_powershell_rules_of_unknown_scope_are_named_as_not_checked_and_not_warned_about(self):
         report = self.auto(["PowerShell( * )", "PowerShell()"])
         self.assertEqual(self.peers(report), [])
@@ -78,6 +82,7 @@ class PowerShellRules(ConfigCase):
         self.assert_warning(risk, rules="rule 2 of")
         self.assertNotIn("rule 1", risk["advice"])
 
+    # Why: #699
     def test_a_whole_bash_deny_clears_bash_rules_but_not_powershell_rules(self):
         for deny in (["Bash"], ["Bash(*)"]):
             with self.subTest(deny=deny):
@@ -88,6 +93,7 @@ class PowerShellRules(ConfigCase):
                 self.assertNotIn("rule 1", risk["advice"])
                 self.assertIn(ONLY_POWERSHELL, risk["explanation"])
 
+    # Why: #699
     def test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning(self):
         for allow, gaps in ((["PowerShell(private-marker *)"], [NOTE]),
                             (["PowerShell"], [NOTE]),

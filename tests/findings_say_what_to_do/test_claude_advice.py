@@ -6,6 +6,7 @@ from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
 
 class ClaudeAdviceTests(ConfigCase):
+    # Why: #351
     def test_command_edits_name_the_user_file_or_selected_snapshot(self):
         commands = {"apiKeyHelper": "private-key",
                     "fileSuggestion": {"type": "command", "command": "private-files"},
@@ -29,6 +30,7 @@ class ClaudeAdviceTests(ConfigCase):
                         self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
                 self.assertNotIn("private-", run.stdout)
 
+    # Why: #163
     def test_each_claude_code_finding_says_what_to_change_where_and_how_to_check(self):
         home = agent_home(self.root, claude=SETTINGS)
         run = run_home(home, "--agent", "claude")
@@ -74,6 +76,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertNotIn("seed-host", run.stdout)
         self.assertTrue(all(re.match(r"### Claude Code finding \d+\n\n", item) for item in found))
 
+    # Why: #163
     def test_all_domain_rule_gets_broad_advice_and_distinct_evidence(self):
         home = agent_home(self.root)
         for rule, scope in (("WebFetch", "every address"), ("WebFetch(domain:*)", "every domain"),
@@ -101,6 +104,7 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertIn("trust", advice)
                 self.assertNotIn("private.example", text)
 
+    # Why: #459
     def test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text(self):
         home = agent_home(self.root)
         rules = ["Bash(git:* seed-private-word)", "Bash(git seed-private-word:*)", "Bash(git:seed-private-word)",

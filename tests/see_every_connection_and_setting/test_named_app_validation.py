@@ -3,6 +3,7 @@ from tests.support import ConfigCase
 
 
 class NamedAppValidationTests(ConfigCase):
+    # Why: #184
     def test_app_and_tool_accept_each_codex_approval_mode(self):
         top = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[apps.cal]\n'
         for field in ("default_tools_approval_mode", "tools.delete.approval_mode"):

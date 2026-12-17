@@ -23,6 +23,7 @@ class PluginSwitchTests(PluginHookCase):
         notes = [e["observations"] for e in report["catalog"] if e["source"] == "plugin-1"]
         return report, notes, markdown
 
+    # Why: #545
     def test_disable_all_hooks_decides_whether_plugin_hooks_are_active(self):
         for name, user, project, decider in (
             ("on", {}, {}, None),
@@ -44,6 +45,7 @@ class PluginSwitchTests(PluginHookCase):
                 self.assertEqual("can set it back to `false`" in markdown, decider is not None)
                 self.assertEqual(len(report["inspection_gaps"]), 2 if decider else 1)
 
+    # Why: #545
     def test_the_plugin_switch_in_the_project_file_decides_whether_hooks_are_read(self):
         for name, user, project, read in (("project-off", True, False, False), ("project-on", False, True, True)):
             with self.subTest(name=name):
@@ -54,12 +56,14 @@ class PluginSwitchTests(PluginHookCase):
                 self.assertEqual(PLUGIN_FILE in markdown, read)
                 self.assertEqual("cached hooks file of " + LABEL in markdown, read)
 
+    # Why: #545
     def test_an_invalid_disable_all_hooks_is_named_and_leaves_plugin_hooks_active(self):
         report, notes, _ = self.run_case("invalid", {}, {"disableAllHooks": "yes"})
         self.assertTrue(report["risks"])
         self.assertIn("settings-2: disableAllHooks has an invalid boolean; its behavior is unknown.",
                       report["inspection_gaps"])
 
+    # Why: #545
     def test_disable_all_hooks_turns_off_a_hooks_module(self):
         both = {"hooks": HOOKS, "modules": ["./register.js"]}
         for name, hooks, project, off, gap_count in (

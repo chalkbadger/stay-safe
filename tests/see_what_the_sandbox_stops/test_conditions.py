@@ -47,6 +47,7 @@ class ConfiguredConditionTests(ConfigCase):
             'sandbox_mode': ['danger-full-access', 'permission-profile selection is uninspected'],
         }, PROFILE_GAPS)
 
+    # Why: #229
     def test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions(self):
         why = ("A mistaken command could damage files outside your project. "
                "A command could also change Codex’s own settings, saved approvals, or instructions if your account "
@@ -76,6 +77,7 @@ class ConfiguredConditionTests(ConfigCase):
                 self.assertNotIn(str(workspace), markdown)
                 self.assertNotIn(str(workspace), json.dumps(report))
 
+    # Why: #141
     def test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking(self):
         commands = "with danger-full-access, ordinary commands can run without asking"
         tools = "with danger-full-access, MCP and app tool calls can run without asking"

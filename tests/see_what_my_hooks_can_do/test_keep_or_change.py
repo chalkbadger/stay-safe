@@ -7,6 +7,7 @@ from tests.split_parts_support import KeepOrChangeCase
 
 
 class KeepOrChangeTests(KeepOrChangeCase):
+    # Why: #10
     def test_removing_one_of_two_hooks_keeps_the_other_call_at_the_same_event(self):
         cmd = {'type':'command', 'command':'/private/shared-program'}
         for count in (2, 1, 0):

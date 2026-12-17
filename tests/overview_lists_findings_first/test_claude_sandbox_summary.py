@@ -41,6 +41,7 @@ class SandboxSummary(ConfigCase):
         self.assertIn(run.returncode, (0, 2), run.stderr)
         return run.stdout.split("stay-safe read", 1)[0]
 
+    # Why: #588
     def test_count_is_followed_by_the_sandbox_consequence_and_edit(self):
         for user, project in (("{}", None), ('{"sandbox":{"enabled":false}}', "{}"),
                               ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}')):
@@ -53,6 +54,7 @@ class SandboxSummary(ConfigCase):
                 self.assertIn("which files it can change", opening)
                 self.assertIn("`sandbox.enabled` to `true`", opening)
 
+    # Why: #588
     def test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off(self):
         for user, project in (("{}", '{"sandbox":{"enabled":true}}'), ("{}", '{"sandbox":{"enabled":null}}'),
                               ("{}", "{broken"), (None, "{}"), ("{broken", "{}"), (None, None)):
@@ -68,6 +70,7 @@ class SandboxSummary(ConfigCase):
         self.assertIn("findings,", run.stdout)
         self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
+    # Why: #588
     def test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off(self):
         on = self.config(json.dumps({"sandbox": {"enabled": True}}), "first.json")
         off = self.config(json.dumps({"sandbox": {"enabled": False}}), "second.json")

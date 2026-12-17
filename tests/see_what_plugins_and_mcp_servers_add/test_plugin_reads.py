@@ -34,6 +34,7 @@ finally:
 
 
 class PluginReadTests(ConfigCase):
+    # Why: #545
     def test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process(self):
         enabled = {"decoy@market": True, "linked@market": True}
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"},

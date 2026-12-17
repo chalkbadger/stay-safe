@@ -46,6 +46,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
             (folder / ".claude" / "settings.json").write_text(json.dumps(project_settings), encoding="utf-8")
         return home, folder
 
+    # Why: #163
     def test_project_only_hook_is_reported_from_the_project_file_with_its_command_withheld(self):
         home, folder = self.case("project", {}, HOOK)
         run, report = self.run_json(home, folder)
@@ -62,6 +63,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                       f"{LINE}, project settings", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
+    # Why: #163
     def test_the_same_hook_in_user_settings_is_tied_to_the_user_file(self):
         home, folder = self.case("user", HOOK)
         run, report = self.run_json(home, folder)
@@ -73,6 +75,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                       "`hooks.SessionStart`", markdown)
         self.assertNotIn("git log", markdown)
 
+    # Why: #562
     def test_a_hook_that_can_approve_tool_calls_says_so_in_the_finding(self):
         home, folder = self.case("approve", {}, {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
             {"type": "command", "command": "seed-approver"}]}]}})
@@ -81,6 +84,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          TOOL_LEAD + APPROVES + TRUST.format("it") + BRANCH)
         self.assertNotIn("seed", run.stdout)
 
+    # Why: #163
     def test_an_http_hook_is_a_network_finding_with_its_address_withheld(self):
         home, folder = self.case("http", {}, HTTP_HOOK)
         run, report = self.run_json(home, folder)
@@ -96,6 +100,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertIn("*Check:* In `.claude/settings.json`, this hook's `url` is the address it sends to.", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
+    # Why: #163
     def test_a_handler_with_a_list_or_object_type_is_a_gap_beside_the_valid_hook(self):
         for number, kind in enumerate(([], {"seed": "x"})):
             with self.subTest(kind=kind):
@@ -106,6 +111,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                                             [("settings-2:hooks", "configured_program")], [INVALID]))
                 self.assertNotIn("seed", run.stdout)
 
+    # Why: #163
     def test_a_project_false_reenables_a_user_hook(self):
         home, folder = self.case("reenable", {**HOOK, "disableAllHooks": True}, {"disableAllHooks": False})
         run, report = self.run_json(home, folder)
@@ -117,6 +123,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          {"settings-1": ["true", "overridden by settings-2"], "settings-2": ["false"]})
         self.assertNotIn("seed", run.stdout)
 
+    # Why: #350
     def test_a_project_true_disables_a_user_hook_and_names_unread_overrides(self):
         home, folder = self.case("disable", HOOK, {"disableAllHooks": True})
         run, report = self.run_json(home, folder)
@@ -131,6 +138,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", LINE, DISABLED]})
         self.assertNotIn("seed", run.stdout)
 
+    # Why: #163
     def test_explicit_files_keep_their_own_disable_flag(self):
         home = agent_home(self.root)
         first = self.config(json.dumps({**USER, "disableAllHooks": True}), "first.json")
@@ -140,6 +148,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual(self.result(run, report),
                          (0, "", "Claude Code", [("settings-2:hooks", "configured_program")], []))
 
+    # Why: #163
     def test_an_invalid_project_flag_is_a_gap_and_the_hooks_still_count(self):
         home, folder = self.case("invalid", {**HOOK, "disableAllHooks": True}, {"disableAllHooks": "yes"})
         run, report = self.run_json(home, folder)
@@ -150,6 +159,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          {"settings-1": ["true", "overridden by settings-2"], "settings-2": ["not true or false"]})
         self.assertNotIn("seed", run.stdout)
 
+    # Why: #226
     def test_an_invalid_user_flag_under_a_project_true_says_the_hooks_are_off(self):
         user_gap = BAD_FLAG.replace("settings-2", "settings-1")
         on = "**Not checked: `disableAllHooks`.** It isn't `true` or `false`, so stay-safe treats your hooks as on."
@@ -177,6 +187,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertIn(on + step.replace("~/.claude/settings.json", ".claude/settings.json"), markdown)
         self.assertNotIn("treats your hooks as off", markdown)
 
+    # Why: #562
     def test_a_background_pre_tool_use_command_cannot_decide(self):
         line = "PreToolUse: matcher group 1, hook 1"
         background = (" The `PreToolUse` hook at matcher group 1, hook 1 runs in the background, so it can't block, "
@@ -196,6 +207,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", observation]})
                 self.assertNotIn("seed", run.stdout)
 
+    # Why: #163
     def test_prompt_and_agent_hooks_on_decision_events_state_their_effect(self):
         cases = {("prompt", "PreToolUse"): "can block the call or let it continue",
                  ("agent", "PreToolUse"): "can block the call or let it continue; can read and search files",
@@ -211,6 +223,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                     f"{kind} hook; prompt withheld", f"{event}: matcher group 1, hook 1; {effect}"]})
                 self.assertNotIn("seed", run.stdout)
 
+    # Why: #352
     def test_repeated_hook_numbers_name_the_group_that_can_decide(self):
         command = {"type": "command", "command": "private-command"}
         for flag in ("async", "asyncRewake"):
@@ -223,6 +236,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertIn("If you don’t want this program reviewing those calls, remove hook 1 "
                               "from group 2 under `hooks.PreToolUse`.", report)
 
+    # Why: #586
     def test_command_hooks_match_the_permission_explanation_to_triggers_and_edit_locations(self):
         command = {"type": "command", "command": "private-program"}
         group = {"hooks": [command, command]}
@@ -248,6 +262,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                     entry = entries[location]
                     self.assertIn(effect, entry)
 
+    # Why: #163
     def test_removing_one_of_two_command_hooks_keeps_the_other(self):
         stop = [{"hooks": [{"type": "command", "command": "seed-a"}]}]
         tool = [{"matcher": "Bash", "hooks": [{"type": "command", "command": "seed-b"}]}]
@@ -280,6 +295,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                       "under `hooks.Stop`, matcher group 1, hook 1.", markdown)
         self.assertNotIn("seed", markdown + run.stdout)
 
+    # Why: #163
     def test_turning_hooks_off_in_user_settings_does_not_override_the_project(self):
         home, folder = self.case("override", HOOK, {"disableAllHooks": False})
         run, report = self.run_json(home, folder)
@@ -295,6 +311,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         run, report = self.run_json(home, folder)
         self.assertEqual(self.result(run, report), (2, closing_line(run.stdout), "Claude Code", [], [UNREAD]))
 
+    # Why: #163
     def test_an_exec_form_hook_points_to_its_args(self):
         exec_hook = {"type": "command", "command": "node", "args": ["seed-check.js"]}
         home, folder = self.case("exec", {}, {"hooks": {"SessionStart": [{"hooks": [exec_hook]}]}})
@@ -304,6 +321,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertIn(f"- `hooks`: command withheld, {LINE}; exec form; arguments withheld, project settings", markdown)
         self.assertNotIn("seed", markdown)
 
+    # Why: #163
     def test_an_http_hook_names_the_allowlist_it_did_not_check(self):
         allow = {"allowedHttpHookUrls": ["https://seed-other.example/*"]}
         for name, user, project_settings, noted in (("user-list", allow, HTTP_HOOK, True),
@@ -328,6 +346,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                      "--format", "json").stdout)
         self.assertNotIn(ALLOWED, report["risks"][0]["explanation"])
 
+    # Why: #163
     def test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run(self):
         line = "Stop: matcher group 1, hook 1"
         cases = (("on", {}, MCP_HOOK, 2, [MCP_GAP], [MCP, line, "project settings"]),
@@ -343,6 +362,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(self.catalog(report, "hooks.mcp_tool"), {"settings-2": observations})
                 self.assertNotIn("seed", run.stdout)
 
+    # Why: #163
     def test_hooks_that_never_run_give_no_finding_or_gap(self):
         filtered = {"hooks": {
             "Stop": [{"hooks": [{"type": "mcp_tool", "server": "seed", "tool": "seed-tool", "if": "Bash(seed)"}]}],
@@ -368,6 +388,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          "without tool calls, so it never runs." + TRUST.format("it") + BRANCH)
         self.assertNotIn("seed", run.stdout)
 
+    # Why: #561
     def test_a_skipped_async_hook_is_never_described_as_running_in_the_background(self):
         second = {"type": "command", "command": "seed-second", "if": "Bash", "async": True}
         hooks = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "seed"}, second]}]}}
@@ -391,6 +412,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                     self.assertNotIn("runs in the background", output)
                     self.assertNotIn("async", output)
 
+    # Why: #561
     def test_an_eligible_async_hook_is_still_described_as_running_in_the_background(self):
         tool = "PreToolUse: matcher group 1, hook 1"
         cases = (("start", {"SessionStart": [{"hooks": [{"type": "command", "command": "seed", "async": True}]}]},
@@ -414,6 +436,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual(report["risks"][0]["explanation"], lead + TRUST.format("it") + BRANCH)
                 self.assertNotIn("seed", run.stdout)
 
+    # Why: #562
     def test_a_disabled_hook_states_its_effects_only_as_what_it_would_do_if_enabled(self):
         tool = {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed"},
                                           {"type": "command", "command": "seed", "async": True},

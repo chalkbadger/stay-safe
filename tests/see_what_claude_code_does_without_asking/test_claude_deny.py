@@ -23,6 +23,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         report = json.loads(data.stdout)
         return report, [risk["explanation"] for risk in report["risks"]], markdown.stdout
 
+    # Why: #387
     def test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block(self):
         for deny in ("Bash", "Bash(*)"):
             for allow, setup in (("Bash", "`Bash`, every command"), ("Bash(*)", "`Bash`, every command"),
@@ -47,6 +48,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         "- Sandbox: off",
                     ])
 
+    # Why: #387
     def test_a_whole_bash_deny_takes_precedence_over_sandbox_approval_advice(self):
         report, _, md = self.scan({"allow": ["Bash"], "deny": ["Bash"]},
                                   sandbox={"enabled": True, "autoAllowBashIfSandboxed": True})
@@ -55,12 +57,14 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertIn("without lifting the block", advice)
         self.assertIn(f"*What to do:* {advice}", section(md, "Claude Code findings"))
 
+    # Why: #387
     def test_removing_the_allowance_keeps_the_block_without_a_gap(self):
         report, leads, md = self.scan({"deny": ["Bash"]})
         self.assertEqual((report["inspection_gaps"], leads), ([], []))
         self.assertNotIn("Review this part of your setup yourself.", md)
         self.assertIn("\n- Deny rule 1: `Bash`, blocks Claude Code from using Bash\n", md)
 
+    # Why: #387
     def test_a_scoped_bash_deny_names_its_position_and_what_the_allowance_still_covers(self):
         for deny, note in (
                 ([f"Bash({PRIVATE} status)"],
@@ -75,6 +79,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 self.assertEqual(leads, [f"{BROAD} {note}"])
                 self.assertIn(f"1. [{BROAD} {note}]", md)
 
+    # Why: #387
     def test_scoped_rules_do_not_promise_that_other_calls_are_allowed(self):
         for rule in ("Bash(git status)", "WebFetch(domain:example.test)"):
             with self.subTest(rule=rule):
@@ -85,6 +90,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 self.assertNotIn("still covers the others", lead)
                 self.assertIn(lead, section(md, "Claude Code findings"))
 
+    # Why: #387
     def test_a_tool_wide_webfetch_deny_preserves_the_wildcard_sandbox_warning(self):
         _, (lead,), md = self.scan({"allow": ["WebFetch(domain:*)"], "deny": ["WebFetch"]})
         self.assertTrue(lead.startswith("This file blocks Claude Code from using WebFetch."))
@@ -94,6 +100,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertNotIn("has no effect", details)
         self.assertIn("without lifting the block", details)
 
+    # Why: #387
     def test_a_deny_rule_for_another_tool_leaves_the_bash_allowance_unchanged(self):
         report, leads, md = self.scan({"allow": ["Bash(*)"], "deny": ["WebFetch"]})
         self.assertEqual((report["inspection_gaps"], leads), ([], [BROAD]))
@@ -109,11 +116,13 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertIn("*What to do:* Leave `WebFetch` in `permissions.deny` to keep it blocked. You can remove "
                       "rule 2 from `permissions.allow` without lifting the block.", md)
 
+    # Why: #387
     def test_a_possible_credential_stays_named_when_bash_is_blocked(self):
         report, leads, md = self.scan({"allow": [f"Bash(mysql -p{PRIVATE})"], "deny": ["Bash"]})
         self.assertEqual((report["inspection_gaps"], leads), ([], [
             "Rule 1 in permissions.allow may contain a credential. This file blocks Claude Code from using Bash."]))
 
+    # Why: #387
     def test_a_same_file_ask_does_not_offer_approval_for_blocked_bash(self):
         rules = {"allow": ["Bash"], "ask": ["Bash"]}
         for deny in (["Bash"], []):
@@ -126,6 +135,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 else:
                     self.assertIn("ask rules that could require approval", lead)
 
+    # Why: #387
     def test_a_whole_bash_deny_keeps_the_literal_colon_explanation_and_pattern_edit(self):
         report, (lead,), md = self.scan({"allow": ["Bash(git:* fetch)"], "deny": ["Bash"]})
         self.assertTrue(lead.startswith("This file blocks Claude Code from using Bash."))
@@ -138,6 +148,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertNotIn("can still allow matching commands", advice)
         self.assertIn(f"*What to do:* {advice}", md)
 
+    # Why: #387
     def test_only_recognized_webfetch_deny_specifiers_are_called_blocks(self):
         unknown = f"WebFetch(unknown:{PRIVATE})"
         known = "WebFetch(domain:example.test)"
@@ -156,6 +167,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 else:
                     self.assertNotIn("blocks matching web fetches", lead)
 
+    # Why: #387
     def test_empty_or_padded_bash_denies_leave_command_coverage_unchecked(self):
         for rule in ("Bash()", "Bash( * )"):
             for allow, extra in ((rule, []), ("Bash(*)", ["Bash(git status)"])):
@@ -173,6 +185,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     if extra:
                         self.assertIn("Rule 2 in permissions.deny blocks matching Bash commands", lead)
 
+    # Why: #387
     def test_scoped_deny_advice_leaves_narrow_allowance_overlap_unchecked(self):
         for rule in ("Bash(git status)", "WebFetch(domain:example.test)"):
             with self.subTest(rule=rule):
@@ -187,6 +200,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 _, _, control = self.scan({"allow": [rule]})
                 self.assertIn("can still allow matching", section(control, "Claude Code findings"))
 
+    # Why: #387
     def test_changing_permission_mode_leaves_the_same_file_whole_bash_deny_in_place(self):
         for mode in ("bypassPermissions", "auto"):
             for deny, auto, blocked in ((["Bash"], True, True), (["Bash(*)"], None, True),
@@ -211,6 +225,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         else:
                             self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
 
+    # Why: #387
     def test_a_whole_bash_deny_in_one_selected_snapshot_does_not_change_another_mode_finding(self):
         paths = []
         for name, deny in (("blocked.json", ["Bash"]), ("control.json", [])):
@@ -242,6 +257,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         report = json.loads(data.stdout)
         return report, {risk["rule"]: risk for risk in report["risks"]}, markdown.stdout
 
+    # Why: #387
     def test_a_project_bash_deny_blocks_the_mode_advice_and_leaves_the_user_allowance(self):
         user = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash"]},
                 "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
@@ -263,6 +279,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)
 
+    # Why: #387
     def test_without_a_project_whole_bash_deny_the_sandbox_warning_stays(self):
         user = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash"]},
                 "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
@@ -275,6 +292,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                               risks["commands_without_prompts"]["explanation"])
                 self.assertNotIn("blocks Claude Code from using Bash", risks["saved_approval"]["explanation"])
 
+    # Why: #387
     def test_a_user_bash_deny_blocks_a_project_allowance(self):
         report, risks, md = self.discover("project-allow", {"permissions": {"defaultMode": "default", "deny": ["Bash"]}},
                                           {"permissions": {"allow": ["Bash(npm test)"]}})
@@ -288,6 +306,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                       "no effect while that deny rule stays.", findings)
         self.assertIn(f"*What to do:* {advice}", findings)
 
+    # Why: #387
     def test_a_bash_deny_in_the_other_file_leaves_a_webfetch_allowance_unchanged(self):
         wildcard = {"permissions": {"defaultMode": "default", "allow": ["WebFetch(domain:*)"]}}
         deny = {"permissions": {"defaultMode": "default", "deny": ["Bash"]}}
@@ -301,6 +320,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)
 
+    # Why: #387
     def test_an_invalid_sandbox_keeps_the_other_files_bash_deny_visible(self):
         mode = {"defaultMode": "bypassPermissions"}
         deny = {"permissions": {"deny": ["WebFetch", "Bash"]}}
@@ -322,6 +342,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertTrue(any(found.startswith(gap) and "sandbox" in found
                                         for found in report["inspection_gaps"]))
 
+    # Why: #387
     def test_a_deny_in_the_file_with_the_invalid_sandbox_leaves_the_result_uncertain(self):
         permissions = {"defaultMode": "bypassPermissions", "deny": ["Bash"]}
         for name, user, project in (

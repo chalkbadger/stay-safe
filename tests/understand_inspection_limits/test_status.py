@@ -8,6 +8,7 @@ from tests.split_parts_support import COMPLETE
 
 
 class StatusTests(ConfigCase):
+    # Why: #231
     def test_app_tool_ai_reviewer_is_named_and_explains_policy_limits(self):
         checkout = copy_checkout(self.root / "checkout")
         base = COMPLETE + '[apps.calendar.tools."events/read"]\n'
@@ -90,6 +91,7 @@ class StatusTests(ConfigCase):
                 self.assertIn(advice, unchecked)
                 self.assertNotIn("main reviewer", human.stdout)
 
+    # Why: #350
     def test_reports_with_gaps_exit_2_and_say_how_many_things_were_not_checked(self):
         checkout = copy_checkout(self.root / "checkout")
         one = self.config(COMPLETE + 'shell_environment_policy.inherit="none"\nprivate_key = "secret-value"\n',
@@ -135,6 +137,7 @@ class StatusTests(ConfigCase):
                 else:
                     self.assertIn(f"## {shown}", run.stdout)
 
+    # Why: #350
     def test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run(self):
         self.require_no_system_folder()
         checkout = copy_checkout(self.root / "checkout")
@@ -173,6 +176,7 @@ class StatusTests(ConfigCase):
                     self.assertIn(f"\n## Not checked ({counts[0]})\n", run.stdout)
                     self.assertIn("\n## Claude Code not checked\n", run.stdout)
 
+    # Why: #350
     def test_claude_code_closing_line_names_the_claude_code_not_checked_heading(self):
         checkout = copy_checkout(self.root / "checkout")
         config = self.root / "private-claude.json"
@@ -190,6 +194,7 @@ class StatusTests(ConfigCase):
                 self.assertNotIn("\n## Not checked", run.stdout)
                 self.assertNotIn("secret-value", run.stdout + run.stderr)
 
+    # Why: #350
     def test_complete_reports_get_no_closing_line(self):
         checkout = copy_checkout(self.root / "checkout")
         config = self.config(COMPLETE)
@@ -198,6 +203,7 @@ class StatusTests(ConfigCase):
                 run = run_checkout(checkout, "--config", str(config), "--format", format_name, cwd=self.root)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
 
+    # Why: #350
     def test_invalid_arguments_print_no_report_and_exit_1(self):
         checkout = copy_checkout(self.root / "checkout")
         config = str(self.config(COMPLETE))

@@ -25,6 +25,7 @@ class StartupHookChoicesTests(ConfigCase):
         self.settings.write_text(json.dumps(settings))
         return hooks, settings, self.report()
 
+    # Why: #565
     def test_the_overview_pairs_each_startup_purpose_with_its_hook_number(self):
         before = self.two_startup_hooks()[2]
         overview = before.split("## Claude Code findings", 1)[0]
@@ -32,12 +33,14 @@ class StartupHookChoicesTests(ConfigCase):
                       "`SessionStart` (matcher group 1, hook 2, working directory for Claude in a POSIX shell)",
                       overview)
 
+    # Why: #565
     def test_undo_restores_only_the_removed_handler(self):
         before = self.two_startup_hooks()[2]
         self.assertEqual(before.count("Remove only the chosen handler and leave the other hooks and permissions in place. "
                                       "To undo, restore that handler in its original position. "
                                       "Rerun stay-safe to check the result."), 1)
 
+    # Why: #304
     def test_removing_either_startup_hook_preserves_the_other_and_can_be_undone(self):
         hooks, settings, before = self.two_startup_hooks()
         original = json.dumps(settings)
@@ -67,6 +70,7 @@ class StartupHookChoicesTests(ConfigCase):
                 self.settings.write_text(json.dumps(edited))
                 self.assertEqual(self.report(), before)
 
+    # Why: #304
     def test_removing_one_of_two_directory_hooks_only_stops_that_hook_from_supplying_the_directory(self):
         hooks = [{"type": "command", "command": "pwd"} for _ in range(2)]
         settings = {"hooks": {"SessionStart": [{"hooks": hooks}]}}
@@ -80,6 +84,7 @@ class StartupHookChoicesTests(ConfigCase):
                     self.assertIn("Removing it stops this hook from supplying the directory.", line)
             hooks.pop(0)
 
+    # Why: #304
     def test_other_commands_and_disabled_hooks_do_not_get_a_placeholder_or_directory_recommendation(self):
         hooks = [{"type": "command", "command": "true && private-marker"},
                  {"type": "command", "command": "pwd", "args": ["private-marker"]},
@@ -101,6 +106,7 @@ class StartupHookChoicesTests(ConfigCase):
                 self.assertEqual("original position" in run.stdout, not disabled)
                 self.assertEqual("returns success without printing anything" in run.stdout, not disabled)
 
+    # Why: #304
     def test_an_unrecognized_startup_command_keeps_the_trust_advice_and_its_stricter_option(self):
         self.settings.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
             {"type": "command", "command": "./setup.sh private-marker"}]}]}}))
@@ -111,6 +117,7 @@ class StartupHookChoicesTests(ConfigCase):
         self.assertNotIn("Choose which startup action", report)
         self.assertNotIn("private-marker", report)
 
+    # Why: #304
     def test_a_single_startup_hook_is_not_offered_as_a_choice(self):
         self.settings.write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
             {"type": "command", "command": "true"}]}]}}))
@@ -118,6 +125,7 @@ class StartupHookChoicesTests(ConfigCase):
         self.assertIn("returns success without printing anything", report)
         self.assertNotIn("Choose which startup action", report)
 
+    # Why: #304
     def test_only_a_group_that_matches_startup_gets_the_session_start_explanation(self):
         matches_startup = {None: True, "": True, "*": True, "startup": True,
                            "compact": False, "resume": False, "clear": False, "fork": False}
@@ -132,6 +140,7 @@ class StartupHookChoicesTests(ConfigCase):
                 self.assertEqual("receive that directory at session start" in report, explained)
                 self.assertEqual("purpose is unknown. Keep it if you trust the command it runs." in report, not explained)
 
+    # Why: #304
     def test_the_explanation_says_it_may_not_hold_in_powershell(self):
         for command in ("true", "pwd"):
             with self.subTest(command=command):
@@ -142,6 +151,7 @@ class StartupHookChoicesTests(ConfigCase):
                 self.assertIn("PowerShell", report)
                 self.assertIn("POSIX shell", report.split("## Claude Code findings", 1)[0])
 
+    # Why: #304
     def test_a_neighbor_requiring_its_own_advice_preserves_the_startup_decision(self):
         for extra, expected in (({}, "can block or change a matching tool call"), ({"timeout": -1}, "invalid `timeout`")):
             with self.subTest(extra=extra):

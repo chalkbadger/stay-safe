@@ -47,6 +47,7 @@ class SkippedHookFields(ConfigCase):
     def hook(self, kind, **fields):
         return {"type": kind, **HOOKS[kind], **fields}
 
+    # Why: #263
     def test_each_invalid_field_names_its_hook_and_limits_skip_evidence_to_observed_types(self):
         for field, (kinds, invalid, valid, repair) in FIELDS.items():
             for kind in sorted(kinds):
@@ -67,6 +68,7 @@ class SkippedHookFields(ConfigCase):
                     for phrase in ("can approve", "can block", "can read and search", "call a tool on an MCP server"):
                         self.assertNotIn(phrase, json.dumps(report))
 
+    # Why: #263
     def test_repair_clears_only_the_field_gap_and_other_hook_types_ignore_the_field(self):
         for kind in HOOKS:
             permissions = {"allow": ["WebFetch(domain:example.org)"]}
@@ -88,6 +90,7 @@ class SkippedHookFields(ConfigCase):
                 _, invalid_report = self.scan([self.hook(kind, input="x")])
                 self.assertTrue(any("server" in gap and "MCP" in gap for gap in invalid_report["inspection_gaps"]))
 
+    # Why: #263
     def test_container_fields_check_members_and_allow_empty_containers(self):
         for field, invalid, valid in (("headers", {"X-Private": 2}, {}), ("allowedEnvVars", [2], [])):
             with self.subTest(field=field):
@@ -96,6 +99,7 @@ class SkippedHookFields(ConfigCase):
                 _, report = self.scan([self.hook("http", **{field: valid})])
                 self.assertFalse(any(f"{field} under hooks." in gap for gap in report["inspection_gaps"]))
 
+    # Why: #263
     def test_invalid_hook_is_configured_only_and_valid_sibling_keeps_its_effect_and_edit(self):
         hooks = [self.hook("command", shell="zsh", **{"async": True, "if": "Bash"}), self.hook("command")]
         for cloud in (False, True):
@@ -113,6 +117,7 @@ class SkippedHookFields(ConfigCase):
                                "is what it runs", "trust the command it runs"):
                     self.assertNotIn(phrase, report)
 
+    # Why: #263
     def test_removing_only_the_decision_hook_leaves_the_invalid_shell_to_fix(self):
         invalid = self.hook("command", shell="zsh")
         pair = self.scan([invalid, self.hook("command")], output="markdown")
@@ -128,6 +133,7 @@ class SkippedHookFields(ConfigCase):
         self.assertIn("Hook 1 has an invalid `shell`", after)
         self.assertIn("Not checked: `shell`", after)
 
+    # Why: #263
     def test_http_finding_and_mcp_gap_do_not_say_the_invalid_hook_sends_or_calls(self):
         for kind, fields in (("http", {"headers": 1}), ("mcp_tool", {"input": 1})):
             with self.subTest(kind=kind):
@@ -145,6 +151,7 @@ class SkippedHookFields(ConfigCase):
         self.assertIn("which configured addresses `allowedHttpHookUrls` permits", mixed)
         self.assertNotIn("Claude Code sends each matching event", mixed)
 
+    # Why: #263
     def test_disabled_hook_keeps_its_repair_without_a_runtime_note(self):
         report = self.scan([self.hook("agent", model=5)], disabled=True, output="markdown")
         self.assertIn("turned off by disableAllHooks", report)
@@ -152,6 +159,7 @@ class SkippedHookFields(ConfigCase):
         for phrase in ("skipped such a hook", "whether Claude Code runs it", "can block the call", "can read and search"):
             self.assertNotIn(phrase, report)
 
+    # Why: #263
     def test_one_hook_keeps_observed_and_unobserved_field_outcomes_separate(self):
         _, report = self.scan([self.hook("http", headers=2, once="yes")])
         entry = next(entry for entry in report["catalog"] if entry["kind"] == "hook")
@@ -163,6 +171,7 @@ class SkippedHookFields(ConfigCase):
         self.assertIn("invalid `once`", explanation)
         self.assertIn("can't tell whether Claude Code runs it", explanation)
 
+    # Why: #263
     def test_sarif_gap_distinguishes_a_recorded_prompt_skip_from_an_unverified_agent(self):
         hooks = [self.hook("prompt", model=5), self.hook("agent", model=5)]
         for disabled in (False, True):

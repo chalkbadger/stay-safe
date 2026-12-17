@@ -153,6 +153,7 @@ class WormHookTests(ConfigCase):
         self.assertEqual(len(risks), 1, [risk["rule"] for risk in report["risks"]])
         return risks[0]
 
+    # Why: #497
     def test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json(self):
         home, folder = self.project(startup(I19_COMMAND), LOADER)
         report, record = self.report(home, folder)
@@ -172,6 +173,7 @@ class WormHookTests(ConfigCase):
         for output in (shown.stdout, json.dumps(report)):
             self.assertNotIn("harmless stand-in", output)
 
+    # Why: #497
     def test_a_loader_with_the_published_sha256_is_named_and_another_is_not(self):
         cases = [(digest, LOADER, I19_MATCH) for digest in PUBLISHED]
         cases.append((PUBLISHED[0], OTHER, I19_UNRECOGNIZED.format(DIFFERENT)))
@@ -185,6 +187,7 @@ class WormHookTests(ConfigCase):
                 shown, _ = self.scan(home, folder, env=env)
                 self.assertIn(expected, shown.stdout)
 
+    # Why: #497
     def test_an_unrecognized_loader_gives_its_reason_and_no_match(self):
         def different(folder):
             (folder / ".claude" / "setup.mjs").write_bytes(OTHER)
@@ -224,6 +227,7 @@ class WormHookTests(ConfigCase):
                         self.assertNotIn(words, output)
                 self.assertIn(I19_UNRECOGNIZED.format(reason), shown.stdout)
 
+    # Why: #497
     def test_a_linked_claude_folder_is_not_followed_to_the_loader(self):
         home, folder = self.project(startup(I19_COMMAND), LOADER)
         (folder / ".claude").rename(folder / "real")
@@ -233,6 +237,7 @@ class WormHookTests(ConfigCase):
         reason = "it isn't a regular file, or it is reached through a symbolic link"
         self.assertTrue(risk["explanation"].startswith(I19_UNRECOGNIZED.format(reason)), risk["explanation"])
 
+    # Why: #497
     def test_the_ai_hulud_command_matches_without_opening_its_file(self):
         home, folder = self.project(startup(I69_COMMAND), LOADER)
         (folder / ".github").mkdir()
@@ -246,6 +251,7 @@ class WormHookTests(ConfigCase):
         self.assertIn("**Known worm commands**\n\n1. [" + I69_MATCH, shown.stdout)
         self.assertIn("`git log -p -- .claude/ .github/setup.js .vscode/`", shown.stdout)
 
+    # Why: #497
     def test_no_worm_warning_without_the_exact_project_startup_command(self):
         cases = (("unreferenced loader", startup("pwd"), None),
                  ("other command", startup("node .claude/setup.mjs --verbose"), None),
@@ -268,6 +274,7 @@ class WormHookTests(ConfigCase):
                 if label == "unreferenced loader":
                     self.assertFalse([path for path in record["opened"] if path.endswith("setup.mjs")])
 
+    # Why: #497
     def test_any_matcher_counts_including_the_published_star(self):
         for matcher in ("*", "resume", "startup"):
             with self.subTest(matcher):
@@ -277,6 +284,7 @@ class WormHookTests(ConfigCase):
                 self.assertTrue(risk["explanation"].startswith(I69_MATCH + " " + RUNS), risk["explanation"])
                 self.assertNotIn("configured_program", [risk["rule"] for risk in report["risks"]])
 
+    # Why: #497
     def test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice(self):
         home, folder = self.project(startup(I19_COMMAND), LOADER)
         env = {"CLAUDE_CODE_REMOTE": "true"}
@@ -291,6 +299,7 @@ class WormHookTests(ConfigCase):
         for words in ("on your computer", "settings.local.json", "user hooks", "before you start"):
             self.assertNotIn(words, item)
 
+    # Why: #497
     def test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running(self):
         home, folder = self.project(startup(I19_COMMAND, disableAllHooks=True), LOADER)
         report, _ = self.report(home, folder)
@@ -298,6 +307,7 @@ class WormHookTests(ConfigCase):
         self.assertTrue(risk["explanation"].startswith(I19_MATCH + " " + TURNED_OFF), risk["explanation"])
         self.assertNotIn(RUNS, risk["explanation"])
 
+    # Why: #497
     def test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked(self):
         home, folder = self.project(startup(I19_COMMAND), LOADER)
         report, record = self.report(home, folder, "--config", str(folder / ".claude" / "settings.json"))
@@ -351,6 +361,7 @@ class WormHookTests(ConfigCase):
                 self.assertIn(VSCODE_LOCAL, shown.stdout)
                 self.assertFalse([path for path in record["opened"] if ".vscode" in path], record["opened"])
 
+    # Why: #497
     def test_the_check_starts_nothing_and_opens_no_connection(self):
         for command in (I19_COMMAND, I69_COMMAND):
             with self.subTest(command):

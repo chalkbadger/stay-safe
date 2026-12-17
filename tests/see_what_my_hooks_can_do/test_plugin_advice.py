@@ -9,6 +9,7 @@ FIND = "set the plugin's entry under `enabledPlugins` to `false` in `{}`."
 
 
 class PluginAdviceTests(PluginSwitchCase):
+    # Why: #646
     def test_plugin_hook_advice_names_the_file_the_edit_and_what_turning_the_plugin_off_costs(self):
         for plugin, edit in ((SHOWN, SET), (HIDDEN, FIND)):
             for place, file in (("user", "~/.claude/settings.json"), ("project", ".claude/settings.json")):

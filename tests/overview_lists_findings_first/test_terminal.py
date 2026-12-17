@@ -52,6 +52,7 @@ class TerminalTests(ConfigCase):
                 os.close(slave)
             os.close(master)
 
+    # Why: #352
     def test_command_hook_overviews_count_only_hooks_that_can_decide(self):
         checkout = copy_checkout(self.root / "checkout")
         settings = checkout / ".claude/settings.json"
@@ -68,6 +69,7 @@ class TerminalTests(ConfigCase):
         self.assertIn(f'<a href="#claude-code-finding-1">{title}</a>', page)
         self.assertNotIn("private-", terminal + page)
 
+    # Why: #52
     def test_terminal_default_is_plain_with_links_and_private_values_withheld(self):
         path = self.config(SEEDED)
         checkout = copy_checkout(self.root / 'checkout')

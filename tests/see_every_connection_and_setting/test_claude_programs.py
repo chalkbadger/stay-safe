@@ -11,6 +11,7 @@ from tests.split_parts_support import ClaudeProgramSettingsCase, HOOK
 
 
 class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
+    # Why: #163
     def test_unreadable_project_folder_is_a_named_gap(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}}')
         project = self.root / "repo"
@@ -38,6 +39,7 @@ class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
         self.assertEqual(report["risks"], [])
         self.assertNotIn("seed", json.dumps(report))
 
+    # Why: #163
     def test_discovery_reads_the_project_file_in_the_current_folder_once(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}}')
         project = self.root / "repo"

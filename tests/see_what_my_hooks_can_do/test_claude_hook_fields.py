@@ -51,6 +51,7 @@ class ClaudeHookFieldTests(ConfigCase):
     def gaps(self, report):
         return [gap for gap in report["inspection_gaps"] if "under hooks." in gap]
 
+    # Why: #263
     def test_each_malformed_field_gives_one_gap_naming_the_field_event_group_and_hook(self):
         cases = {("timeout", "forever"): "is not a number of seconds above 0. " + TESTED,
                  ("timeout", True): "is not a number of seconds above 0. " + TESTED,
@@ -70,6 +71,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
                 self.assertNotIn("seed", run.stdout)
 
+    # Why: #263
     def test_a_timeout_of_zero_or_less_says_to_set_a_number_above_zero(self):
         for value in (0, -1, -0.5):
             with self.subTest(value=value):
@@ -81,6 +83,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertEqual(run.returncode, 2)
                 self.assertIn("Set `timeout` to a number of seconds above 0, or remove it. Use a text editor.", run.stdout)
 
+    # Why: #263
     def test_valid_field_values_give_no_gap(self):
         hook = self.command(timeout=30, **{"async": False, "asyncRewake": False, "onFailure": "block"})
         run, report = self.run_hooks("valid", {"PreToolUse": [{"matcher": "Bash", "hooks": [
@@ -88,12 +91,14 @@ class ClaudeHookFieldTests(ConfigCase):
             {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool", "onFailure": "block"}]}]})
         self.assertEqual(self.gaps(report), [])
 
+    # Why: #263
     def test_a_malformed_failure_setting_on_an_mcp_tool_hook_is_named(self):
         run, report = self.run_hooks("mcp", {"PostToolUse": [{"hooks": [
             {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool", "onFailure": 3}]}]})
         self.assertEqual(len(self.gaps(report)), 1)
         self.assertIn("onFailure under hooks.PostToolUse in matcher group 1, hook 1", self.gaps(report)[0])
 
+    # Why: #263
     def test_fields_a_hook_type_does_not_document_are_not_checked_on_it(self):
         run, report = self.run_hooks("undocumented", {"PreToolUse": [{"hooks": [
             {"type": "http", "url": "https://seed.example/x", "async": "true", "asyncRewake": "x"},
@@ -102,6 +107,7 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertEqual([risk["rule"] for risk in report["risks"]], ["network_access"])
         self.assertEqual(run.returncode, 0)
 
+    # Why: #263
     def test_each_field_gap_and_hook_entry_give_the_repair_for_that_field(self):
         repairs = {
             ("timeout", 0): ("Set `timeout` to a number of seconds above 0, or remove it. Use a text editor.",
@@ -118,6 +124,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertIn(step, markdown)
                 self.assertIn(f"If you want this hook to run, {fix}.", markdown)
 
+    # Why: #263
     def test_each_optional_field_gap_says_what_to_use_and_that_our_run_skipped_such_a_hook(self):
         hooks = {"command": self.command(), "http": {"type": "http", "url": "https://seed.example/x"},
                  "mcp_tool": {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool"},
@@ -135,6 +142,7 @@ class ClaudeHookFieldTests(ConfigCase):
                               f"hook 1 is invalid. Use {use}. Claude Code skipped such a hook in our test.", markdown)
                 self.assertIn(f"*What to do:* Set `{field}` to {use}, or remove it. Use a text editor.", markdown)
 
+    # Why: #263
     def test_one_hook_with_two_invalid_fields_gets_a_gap_for_each(self):
         run, report = self.run_hooks("two-fields", {"PreToolUse": [{"hooks": [
             self.command(timeout=0, onFailure="stop")]}]})
@@ -145,6 +153,7 @@ class ClaudeHookFieldTests(ConfigCase):
             self.assertEqual(len([gap for gap in gaps if expected in gap]), 1)
         self.assertEqual(run.returncode, 2)
 
+    # Why: #263
     def test_a_failure_setting_of_null_or_in_another_case_is_invalid(self):
         for value in (None, "Block", "CONTINUE"):
             with self.subTest(value=value):
@@ -154,6 +163,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertIn('onFailure under hooks.PreToolUse in matcher group 1, hook 1 is not "continue" or "block".',
                               self.gaps(report)[0])
 
+    # Why: #263
     def test_a_malformed_async_hook_keeps_its_finding_and_drops_the_decision_claim(self):
         run, report = self.run_hooks("async", {"PreToolUse": [{"hooks": [self.command(**{"async": "true"})]}]})
         self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
@@ -164,6 +174,7 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertIn(SKIPPED, " ".join(self.notes(report)))
         self.assertNotIn(APPROVES, " ".join(self.notes(report)))
 
+    # Why: #263
     def test_two_malformed_hooks_share_one_gap_and_the_valid_sibling_keeps_its_claim(self):
         run, report = self.run_hooks("repeat", {"PreToolUse": [{"hooks": [
             self.command(**{"async": "true"}), self.command(**{"async": "true"}), self.command()]}]})
@@ -176,6 +187,7 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertIn("The `PreToolUse` hook at matcher group 1, hook 3 can also block", report["risks"][0]["explanation"])
         self.assertNotIn("hook 1 can also block", report["risks"][0]["explanation"])
 
+    # Why: #263
     def test_a_malformed_matcher_marks_each_child_invalid_and_drops_its_approval_claim(self):
         hooks = [self.command(), {"type": "http", "url": "https://seed.example/x"}]
         run, report = self.run_hooks("matcher", {
@@ -193,6 +205,7 @@ class ClaudeHookFieldTests(ConfigCase):
         self.assertEqual([APPROVES in note for note in notes], [False, True, False])
         self.assertNotIn("seed", run.stdout)
 
+    # Why: #263
     def test_markdown_tells_the_reader_which_hooks_to_repair(self):
         root = self.root / "markdown"
         root.mkdir()
@@ -210,6 +223,7 @@ class ClaudeHookFieldTests(ConfigCase):
         home = agent_home(root, claude=json.dumps({"permissions": {"defaultMode": "default"}, "hooks": hooks}))
         return run_home(home, cwd=root).stdout
 
+    # Why: #263
     def test_each_documented_hook_type_gives_a_gap_for_a_malformed_failure_setting(self):
         hooks = {"command": self.command(), "http": {"type": "http", "url": "https://seed.example/x"},
                  "mcp_tool": {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool"}}
@@ -227,6 +241,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 ok = self.run_hooks(f"failure-ok-{kind}", {"PreToolUse": [{"hooks": [{**hook, "onFailure": "block"}]}]})
                 self.assertEqual(self.gaps(ok[1]), [])
 
+    # Why: #263
     def test_a_malformed_matcher_repair_fits_the_event(self):
         cases = {"PreToolUse": ("names the tool calls you mean", '`"Bash"`'),
                  "Notification": ("names the notification types you mean", '`"permission_prompt"`'),
@@ -242,6 +257,7 @@ class ClaudeHookFieldTests(ConfigCase):
                     self.assertNotIn("`\"Bash\"`", markdown)
                 self.assertNotIn("seed", markdown)
 
+    # Why: #263
     def test_an_event_without_matcher_support_says_claude_code_documents_none(self):
         for event in ("Stop", "UserPromptSubmit", "CwdChanged"):
             with self.subTest(event=event):
@@ -257,6 +273,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertIn(MATCHER_SKIPPED, " ".join(self.gaps(report)))
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
 
+    # Why: #263
     def test_every_event_gets_the_matcher_advice_the_pinned_table_gives_it(self):
         from stay_safe.claude import HOOK_EVENTS
         self.assertEqual(set(PINNED_MATCHES) | set(UNMATCHED), HOOK_EVENTS)
@@ -281,6 +298,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
                 self.assertNotIn("seed", markdown)
 
+    # Why: #263
     def test_a_disabled_hook_with_a_malformed_async_keeps_its_gap_and_drops_the_skip_note(self):
         for disabled in (True, False):
             with self.subTest(disable_all_hooks=disabled):
@@ -294,6 +312,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertEqual(any(SKIPPED in note for note in self.notes(report)), not disabled)
                 self.assertEqual(any("turned off by disableAllHooks" in note for note in self.notes(report)), disabled)
 
+    # Why: #263
     def test_every_malformed_field_drops_the_approval_claim_on_command_and_http_hooks(self):
         hooks = {"command": self.command(), "http": {"type": "http", "url": "https://seed.example/x"}}
         fields = {"command": {"timeout": "forever", "async": "true", "asyncRewake": 1, "onFailure": "blockish"},
@@ -310,6 +329,7 @@ class ClaudeHookFieldTests(ConfigCase):
                     self.assertNotIn(APPROVES, " ".join(self.notes(report)))
                     self.assertEqual(run.returncode, 2)
 
+    # Why: #263
     def test_an_untested_hook_type_gets_no_claim_about_the_live_run(self):
         run, report = self.run_hooks("untested", {"PostToolUse": [{"hooks": [
             {"type": "mcp_tool", "server": "seed-server", "tool": "seed-tool", "timeout": -1},
@@ -320,6 +340,7 @@ class ClaudeHookFieldTests(ConfigCase):
             self.assertIn("stay-safe can't tell whether Claude Code runs it", note)
             self.assertNotIn("in our test", note)
 
+    # Why: #263
     def test_the_two_hook_sample_gives_each_hook_its_own_entry(self):
         markdown = self.markdown("sample", {"PreToolUse": [{"matcher": "Bash", "hooks": [
             self.command(timeout=-1), self.command()]}]})

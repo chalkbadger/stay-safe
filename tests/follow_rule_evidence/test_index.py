@@ -35,6 +35,7 @@ FIELDS = ('- Settings:', '- Incidents:', '- Citations support:', '- Challenges:'
 
 
 class RuleIndexTests(ConfigCase):
+    # Why: #144
     def test_index_matches_rules_incidents_and_resolvable_links(self):
         index = ROOT / 'docs/rules.md'
         self.assertTrue(index.is_file(), 'The rule index is missing')
@@ -115,6 +116,7 @@ class RuleIndexTests(ConfigCase):
                         'template': ['challenge.yml'], 'finding': ['Rule ' + rule.id]}),
                 ] + note_sources)
 
+    # Why: #133
     def test_saved_approval_links_to_both_incident_entries_in_the_report_and_index(self):
         rules = self.config('prefix_rule(pattern=["synthetic"], decision="allow")\n', 'default.rules')
         report = inspect([], rules_path=rules)
@@ -129,6 +131,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertIn(f'[{incident}]({REPO}/blob/{revision}/{target})', output)
                 self.assertIn(f'[{incident}](../{target})', index)
 
+    # Why: #604
     def test_readable_rule_links_follow_revision_and_unknown_stays_plain(self):
         config = self.config('approval_policy="never"\nsandbox_mode="danger-full-access"\n'
                              'notify=["private-command"]\n[mcp_servers.example]\nurl="https://example.invalid"\n'
