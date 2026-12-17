@@ -257,3 +257,33 @@ class McpAllowRules(ConfigCase):
             risk, = [risk for risk in inspect([path])["risks"] if risk["rule"] == RULE]
             self.assertEqual(risk["explanation"],
                              "Rule 1 in `permissions.deny` (`mcp__github`) blocks the MCP tools that allow rule 1 covers.")
+
+    def test_a_permission_request_hook_counts_only_when_its_matcher_can_match_an_mcp_tool(self):
+        qualified = ("Rule 1 in `permissions.ask` (`mcp__github__*`) makes Claude Code ask before the MCP tools that "
+                     "allow rule 1 covers, unless a `PermissionRequest` hook grants the permission first. stay-safe "
+                     "found such a hook.")
+        plain = ("Rule 1 in `permissions.ask` (`mcp__github__*`) makes Claude Code ask before the MCP tools that allow "
+                 "rule 1 covers.")
+        note = "ask rule 1 (`mcp__github__*`) asks first"
+        for matcher, sentence, evidence in (("Bash", plain, note), ("Bash|Edit", plain, note),
+                                            ("Bash, Edit", plain, note),
+                                            ("*", qualified, note + " unless a PermissionRequest hook grants it"),
+                                            ("", qualified, note + " unless a PermissionRequest hook grants it"),
+                                            ("mcp__.*", qualified, note + " unless a PermissionRequest hook grants it"),
+                                            ("mcp__github__get_issue", qualified,
+                                             note + " unless a PermissionRequest hook grants it"),
+                                            (None, qualified, note + " unless a PermissionRequest hook grants it")):
+            with self.subTest(matcher=matcher):
+                group = {"hooks": [{"type": "command", "command": "private-marker"}]}
+                if matcher is not None:
+                    group["matcher"] = matcher
+                path = self.config(json.dumps({
+                    "permissions": {"defaultMode": "default", "allow": ["mcp__github__get_issue"],
+                                    "ask": ["mcp__github__*"]},
+                    "hooks": {"PermissionRequest": [group]}}), f"settings-{len(str(matcher))}.json")
+                report = inspect([path])
+                risk, = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual(risk["explanation"], sentence)
+                self.assertEqual(risk["configured_evidence"][2:], [evidence])
+                self.assertIn(f"- Allow rule 1: MCP server `github`, tool `get_issue`, {evidence}",
+                              section(render(report, "markdown"), "Claude Code setup"))
