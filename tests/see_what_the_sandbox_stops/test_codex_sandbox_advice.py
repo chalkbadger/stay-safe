@@ -1,8 +1,7 @@
 import json
 
-from tests.findings_say_what_to_do.test_what_to_do import (COMMANDS_KEY, FILE, ORDINARY, SAVED_STILL, TOP, WHERE,
-                                                          WhatToDoCase, block, commands, full_access_tools, passed,
-                                                          sandbox, what_to_do)
+from tests.split_parts_support import (COMMANDS_KEY, FILE, ORDINARY, SAVED_STILL, TOP, WHERE, WhatToDoCase, block,
+                                       commands, full_access_tools, passed, sandbox, what_to_do)
 from tests.support import finding_items, section
 
 

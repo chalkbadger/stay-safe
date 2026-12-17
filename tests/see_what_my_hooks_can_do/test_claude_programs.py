@@ -1,42 +1,10 @@
 import json
-import os
-from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
-from pathlib import Path
-from unittest.mock import patch
 
-from stay_safe.cli import main
-from tests.support import closing_line, ConfigCase, agent_home, run_home
-
-HOOK = {"SessionStart": [{"hooks": [{"type": "command", "command": "seed-hook-command --token sk-seed"}]}]}
-DECIDES = "can approve or change tool calls"
-PRE_TOOL_DECIDES = "can block, change or approve tool calls"
-EFFECTS = {"Stop": "can block stopping and keep Claude working", "SubagentStop": "can block the subagent from stopping",
-           "TeammateIdle": "can keep the teammate working", "TaskCompleted": "can keep the task open",
-           "TaskCreated": "can cancel the task"}
-NEVER = "never runs: if is set on an event without tool calls"
-MCP = "MCP tool hook; server and tool withheld"
-UNKNOWN = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
-           "evaluated.")
-EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolBatch",
-          "SubagentStart", "SubagentStop", "TaskCreated", "TaskCompleted", "Stop", "SessionEnd")
+from tests.split_parts_support import (
+    ClaudeProgramSettingsCase, DECIDES, EFFECTS, EVENTS, HOOK, MCP, NEVER, PRE_TOOL_DECIDES, UNKNOWN)
 
 
-def read_file(*args, **kwargs):
-    from stay_safe import claude
-    return claude.read_file(*args, **kwargs)
-
-
-class ClaudeProgramSettingsTests(ConfigCase):
-    def read(self, settings, scope=None):
-        path = self.config(json.dumps(settings), "settings.json")
-        return read_file(path, "settings-1", **({"scope": scope} if scope else {}))
-
-    def hooks(self, entries):
-        return {entry["name"]: (entry["observations"],
-                                entry["facts"].get("configured_program", entry["facts"].get("network_access")))
-                for entry in entries if entry["kind"] == "hook"}
-
+class ClaudeProgramSettingsTests(ClaudeProgramSettingsCase):
     def test_a_command_hook_on_any_event_is_listed_with_its_command_withheld(self):
         for event in EVENTS:
             with self.subTest(event=event):

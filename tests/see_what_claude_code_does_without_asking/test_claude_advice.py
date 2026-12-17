@@ -1,18 +1,7 @@
 import json
-import re
 
 from tests.support import ConfigCase, agent_home, items, run_home, section
-
-SETTINGS = ('{"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash(*)", "Bash(git push:*)", '
-            '"WebFetch(domain:seed-host.example)"]}, "sandbox": {"enabled": false}}')
-
-
-def without_fallback(risks):
-    return [risk for risk in risks if risk["rule"] != "sandbox_fallback"]
-
-
-def without_read_risks(risks):
-    return [risk for risk in without_fallback(risks) if risk["rule"] != "unsandboxed_reads"]
+from tests.split_parts_support import without_fallback, without_read_risks
 
 
 class ClaudeAdviceTests(ConfigCase):
