@@ -73,6 +73,8 @@ ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. 
                              "Aliases and other effects of extra folders are unassessed.")
 ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
                                      "file, so the direct grant with its legacy profile setting was not checked.")
+HOOKS_CONFIG_UNKNOWN = ("Stay-safe could not tell whether the selected file is the project's settings file, so it "
+                        "didn't say whether its hooks come from the checked-out branch.")
 ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-relative path but HOME is missing "
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
@@ -733,6 +735,8 @@ class Reader:
                     observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
                     if "background" in policies:
                         observations.append(BACKGROUND_HOOK)
+                if program and self.project_config is UNKNOWN:
+                    self.gap(HOOKS_CONFIG_UNKNOWN)
                 self.add(["hooks", name], "automation", observations,
                          {"configured_program": program, "from_branch": program and self.project_config is True})
             self.gap("Hook execution policy is outside reader coverage.")
