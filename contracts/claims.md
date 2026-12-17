@@ -1552,6 +1552,16 @@ Tests: [test_user_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/
 - I add a malformed user-scope server or one with `headersHelper`, and I get a gap naming the server and `~/.claude.json`. <!-- test_user_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_a_gap_naming_the_server_and_the_file -->
 - I scan with user-scope servers, and stay-safe starts no process and opens no connection. <!-- test_user_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->
 
+### Claude Code MCP servers at local scope in `~/.claude.json`
+Tests: [test_local_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_local_mcp_servers.py)
+
+- I scan a repository root, its subfolder or a folder outside a repository, and its local servers are listed as local scope for this project. <!-- test_local_mcp_servers.py::test_a_repository_root_a_subfolder_and_a_folder_outside_a_repository_list_local_servers_for_this_project -->
+- I scan a project with no entry in `~/.claude.json`, and I get no local servers and no gap. <!-- test_local_mcp_servers.py::test_a_project_with_no_entry_lists_no_local_servers_and_gives_no_gap -->
+- I add a stdio server at local scope, and I get a finding that it starts a program in this project. <!-- test_local_mcp_servers.py::test_a_stdio_local_server_is_a_finding_that_it_starts_a_program_in_this_project -->
+- I set `headersHelper` on a local server, and I get a finding naming the server, with the same text trusted or not. <!-- test_local_mcp_servers.py::test_a_headers_helper_on_a_local_server_is_a_finding_naming_the_server_with_the_same_text_trusted_or_not -->
+- I add local servers in other projects, and Markdown, JSON and SARIF show only their count, with no path or server name. <!-- test_local_mcp_servers.py::test_other_projects_servers_appear_only_as_a_count -->
+- I make `projects`, this project's entry or its `mcpServers` something other than an object, and I get one gap and no local servers. <!-- test_local_mcp_servers.py::test_an_unusable_projects_value_or_project_entry_gives_one_gap_and_no_local_servers -->
+
 ### Names a Claude Code plugin's `bin/` adds to PATH
 Tests: [test_plugin_programs.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_programs.py)
 
@@ -1743,7 +1753,7 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
-- I keep my account email, user ID and tokens in `~/.claude.json`, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
+- I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 
 ### Names to check before sharing a report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_page.py](../tests/share_without_exposing_secrets/test_page.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)
