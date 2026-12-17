@@ -1140,6 +1140,12 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
 - I turn off a `Stop` command hook with `disableAllHooks` and see no I52 in Markdown. <!-- test_claude_hook_effects.py::test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop -->
 - I save the page for a `Stop` command hook and see the related case citing I52. <!-- test_claude_hook_effects.py::test_the_saved_page_cites_the_goal_loop_for_a_stop_hook -->
+- I scan a prompt or agent hook that can keep work going and see I52 in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
+- I scan such a prompt or agent hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
+- I read why that setup entry cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
+- I scan a prompt or agent hook on `PreToolUse` or `TaskCompleted` and see no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan a `TeammateIdle` prompt hook without `continueOnBlock` and see no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I turn off a `Stop` prompt hook with `disableAllHooks` and still see it in setup, with no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
 
 ### Advice for Claude Code startup hooks such as `true` and `pwd`
 Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_startup_hook_choices.py)
