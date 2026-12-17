@@ -720,6 +720,8 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 
 - Allowing `mcp__<server>__*` or `mcp__<server>` gets a finding for every tool on that server. <!-- test_mcp_allow_rules.py::test_whole_server_rules_say_every_tool_on_the_server -->
 - Allowing `mcp__<server>__<tool>` gets a finding that names that one tool and its server. <!-- test_mcp_allow_rules.py::test_a_single_tool_rule_names_its_tool -->
+- When I disable `my_server`, I still see the tool warning for active `my.server`. <!-- test_mcp_allow_rules.py::test_switches_match_configured_names_and_allowances_match_tool_names -->
+- When I disable `plugin:convex:db`, the warning for `mcp__plugin_convex_db__query` goes away. <!-- test_mcp_allow_rules.py::test_switches_match_configured_names_and_allowances_match_tool_names -->
 - I still see my allow rule when I turn off its server. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
 - I get no tool warning for a disabled server even when its name stays private. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
 - I still get the tool warning when stay-safe cannot tell whether the server runs. <!-- test_mcp_allow_rules.py::test_only_known_inactive_servers_lose_tool_warnings_even_when_names_are_withheld -->
@@ -1358,6 +1360,9 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - A `.claude` folder that's a symbolic link gives "didn't recognize" with that reason. <!-- test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader -->
 - A missing, unreadable or oversized `.claude/setup.mjs` gets "didn't recognize" with the reason. <!-- test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match -->
 - A hook running `node .github/setup.js` matches the AI Hulud command (I69) without opening the file. <!-- test_worm_hooks.py::test_the_ai_hulud_command_matches_without_opening_its_file -->
+- When Claude Code skips my startup hook, I still see the matching worm command. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_without_claiming_it_runs -->
+- I see the skipped command as configured in local, hosted and selected-file reports. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_without_claiming_it_runs -->
+- Beside a skipped startup hook, I still see that the working hook runs. <!-- test_worm_hooks.py::test_only_the_working_sibling_runs_when_both_startup_commands_match -->
 - The worm command counts under the matchers `*`, `resume` and `startup`. <!-- test_worm_hooks.py::test_any_matcher_counts_including_the_published_star -->
 - The same command in my user settings or a plugin gets no worm warning. <!-- test_worm_hooks.py::test_no_worm_warning_without_the_exact_project_startup_command -->
 - In a hosted session, the warning says the file runs in the cloud workspace. <!-- test_worm_hooks.py::test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice -->

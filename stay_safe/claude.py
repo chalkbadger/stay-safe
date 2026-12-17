@@ -583,10 +583,10 @@ LOADER_STATES = {"match": "matches a known loader", "different": "differs from t
                  "not regular": "isn't a regular file, or it is reached through a symbolic link",
                  "too large": "is larger than 1 MiB", "unreadable": "couldn't be read"}
 SELECTED_WORM = {
-    "I19": ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
+    "I19": ("{} `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
             "know which project this file belongs to, so it couldn't check whether `.claude/setup.mjs` matches a known "
             "copy of the worm's loader."),
-    "I69": ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
+    "I69": ("{} `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
             "project this file belongs to, and it doesn't read `.github/setup.js`, so it can't confirm the file is the "
             "worm."),
 }
@@ -1328,7 +1328,7 @@ class SettingsReader(Reader):
                             if worm == "I19":
                                 record["loader"] = loader_state(self.folder)
                         elif worm and self.scope is None:
-                            self.gap(SELECTED_WORM[worm].format(subject_text(event, group, position)))
+                            self.gap(SELECTED_WORM[worm].format(worm_subject(record)))
                         found.append(record)
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
@@ -1460,8 +1460,9 @@ def read_path(item, scope):
     return "~" + rest, slash
 
 
-def subject_text(event, group, position):
-    return f"The `{event}` hook at matcher group {group}, hook {position}"
+def worm_subject(record):
+    action = "runs" if runs(record) else "is configured with"
+    return f"The `SessionStart` hook at matcher group {record['group']}, hook {record['position']} {action}"
 
 
 def loader_state(folder):
@@ -1710,7 +1711,8 @@ def handler_note(record, disabled):
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if "worm" in record:
-        notes.append(f"runs {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
+        action = "runs" if runs(record) else "configured with"
+        notes.append(f"{action} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
         notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
@@ -2224,7 +2226,7 @@ def resolve_mcp(entries, computer_use):
         if entry["kind"] != "MCP server":
             continue
         facts = entry["facts"]
-        name = facts["mcp_toggle_name"]
+        name = re.sub(r"[^A-Za-z0-9_-]", "_", facts["mcp_toggle_name"])
         facts["configured_program"] = facts["mcp_active"] and facts["mcp_has_program"]
         if facts["mcp_active"]:
             active.add(name)

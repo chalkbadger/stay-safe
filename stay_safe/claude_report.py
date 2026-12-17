@@ -7,7 +7,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
-                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, resolve_mcp, eligible, runs, uncertain_hook, MCP_RESERVED,
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, resolve_mcp, eligible, runs, uncertain_hook, worm_subject, MCP_RESERVED,
                      BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
@@ -1553,11 +1553,11 @@ def hook_headline(rule, facts, cloud):
     return lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 
-WORM_MATCH = ("{} runs `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
+WORM_MATCH = ("{} `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
               "worm's loader (I19).")
-WORM_UNRECOGNIZED = ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
+WORM_UNRECOGNIZED = ("{} `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
                      "didn't recognize `.claude/setup.mjs`: it {}.")
-WORM_COMMAND = ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't read "
+WORM_COMMAND = ("{} `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't read "
                 "`.github/setup.js`, so it can't confirm the file is the worm.")
 WORM_OFF = ("`disableAllHooks` turns {} off in the settings checked, but a higher-priority settings file can turn hooks "
             "back on.")
@@ -1566,7 +1566,7 @@ WORM_OFF = ("`disableAllHooks` turns {} off in the settings checked, but a highe
 SELECTED_WORM_GAP = re.compile(r"worm planted \(I(?:19|69)\)\. stay-safe doesn't know which project this file belongs to")
 SELECTED_WORM_STEP = ("If this is a project's `.claude/settings.json`, run stay-safe in that project's folder without "
                       "`--config` to check the hook there. Keep the project's hooks off until its maintainer has "
-                      "reviewed the hook and the file it runs.")
+                      "reviewed the hook and the file it {}.")
 
 
 def worm_headline(entry, cloud):
@@ -1574,22 +1574,24 @@ def worm_headline(entry, cloud):
     sentences = []
     for record in records:
         if record["worm"] == "I69":
-            sentences.append(WORM_COMMAND.format(subject(record)))
+            sentences.append(WORM_COMMAND.format(worm_subject(record)))
         elif record["loader"] == "match":
-            sentences.append(WORM_MATCH.format(subject(record)))
+            sentences.append(WORM_MATCH.format(worm_subject(record)))
         else:
-            sentences.append(WORM_UNRECOGNIZED.format(subject(record), LOADER_STATES[record["loader"]]))
+            sentences.append(WORM_UNRECOGNIZED.format(worm_subject(record), LOADER_STATES[record["loader"]]))
     pronoun = "it" if len(records) == 1 else "them"
-    if any(note.startswith("turned off by disableAllHooks") for note in entry["observations"]):
+    active = sum(runs(record) for record in records)
+    if entry["facts"]["turned_off"]:
         sentences.append(WORM_OFF.format(pronoun))
-    elif cloud:
-        sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
-                         "cloud workspace.")
-    elif all(runs(record) for record in records):
-        sentences.append(f"Claude Code runs {pronoun} when a session starts in this folder once you trust it."
-                         + TRUST.format(pronoun))
-    else:
-        sentences.append("Other fields of the hook may stop Claude Code from running it; see the setting below.")
+    elif active:
+        if active < len(records):
+            pronoun = "the valid hook" if active == 1 else "the valid hooks"
+        if cloud:
+            sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
+                             "cloud workspace.")
+        else:
+            sentences.append(f"Claude Code runs {pronoun} when a session starts in this folder once you trust it."
+                             + TRUST.format(pronoun))
     return " ".join(sentences)
 
 
@@ -1601,7 +1603,9 @@ def worm_finding(risk, path, details, cloud):
     title = risk["explanation"]
     verb = "runs" if len(files) == 1 else "run"
     where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
-    lead = f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
+    lead = f"**{title}**"
+    if all(runs(record) for record in records):
+        lead += f" When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
     places = series([where(record) for record in records], " and ")
     worms = "The worm also plants" if len(files) == 1 else "Both worms also plant"
     keeps = f"Removing {hooks}" if cloud else "`disableAllHooks`"
@@ -2952,7 +2956,8 @@ def gap(text, files, entries, gaps):
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and SELECTED_WORM_GAP.search(message):
-        lead_step = (f"**Not checked:** {message}", SELECTED_WORM_STEP)
+        step = SELECTED_WORM_STEP.format("names" if "is configured with" in message else "runs")
+        lead_step = (f"**Not checked:** {message}", step)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
         names = message.removeprefix("Settings outside reader coverage were not evaluated: ").removesuffix(".")
         lead_step = (f"**Not checked: other settings.** stay-safe doesn't yet read these settings: {names}.",
