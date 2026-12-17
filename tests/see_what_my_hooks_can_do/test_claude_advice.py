@@ -43,6 +43,10 @@ class ClaudeAdviceTests(ConfigCase):
              f"*Change it:* in `.claude/settings.json`, remove {project} using a text editor.",
              "*Check:* In `.claude/settings.json`, this hook's `command` is what it runs. "
              + script.format("`.claude/settings.json`")
-             + " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."],
+             + " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
+             + " Before you check out a branch or pull request you didn't write in an agent session, read its changes "
+             "to `.claude/` and to the scripts these hooks run. Or review it with project hooks off: set "
+             "`\"disableAllHooks\": true` in `.claude/settings.local.json`, or pass "
+             "`--settings '{\"disableAllHooks\": true}'` to `claude -p`."],
         ])
         self.assertNotIn("seed", run.stdout)
