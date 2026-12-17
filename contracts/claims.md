@@ -848,7 +848,8 @@ Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_as
 - With the sandbox on, an `Edit` deny rule plus a project `denyWrite` entry for the folder clears the finding. <!-- test_edit_instructions.py::test_an_edit_deny_rule_and_a_deny_write_entry_clear_the_finding -->
 - With the sandbox on, a `denyWrite` entry without an `Edit` deny rule leaves the finding saying Claude's file tools can still edit it. <!-- test_edit_instructions.py::test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced -->
 - `Edit(tests)`, an ask or allow rule, or a `denyWrite` entry with the sandbox off leaves the finding saying no setting enforces it. <!-- test_edit_instructions.py::test_rules_and_entries_that_miss_the_folder_leave_it_unenforced -->
-- When `sandbox.filesystem.disabled` is `true` in user settings, a `denyWrite` entry doesn't count and the advice says to remove `disabled`. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
+- When `sandbox.filesystem.disabled` is `true` in user settings, a `denyWrite` entry doesn't count. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
+- With `disabled` in user settings and the `denyWrite` entry present, the advice says to remove `disabled`. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
 - When one sentence names two folders and only one is protected, the finding says only some are covered. <!-- test_edit_instructions.py::test_a_sentence_naming_two_folders_checks_each_one -->
 - Wordings such as "never edit the tests folder", "don't touch the tests directory" or "avoid editing `tests/`" give a finding. <!-- test_edit_instructions.py::test_recognized_wordings_give_a_finding -->
 
