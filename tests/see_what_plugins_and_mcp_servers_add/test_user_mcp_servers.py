@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,10 @@ PRIVATE = ("@modelcontextprotocol/server-github", "--seed-flag", "seed-github-to
            "seed-header", "seed-public.example")
 TITLE = "The `github` MCP server at user scope in `~/.claude.json` starts `npx` on your computer in every project."
 LOOPBACK = "loopback or private address"
+
+
+def without_revisions(output):
+    return re.sub(r"[0-9a-f]{40,}", "", output)
 
 
 class UserMcpCase(ConfigCase):
@@ -63,7 +68,7 @@ class UserMcpServerTests(UserMcpCase):
         sarif = self.scan(home, folder, "--format", "sarif").stdout
         for output in (shown.stdout, run.stdout, sarif):
             for private in PRIVATE:
-                self.assertNotIn(private, output)
+                self.assertNotIn(private, without_revisions(output))
 
     def test_a_stdio_user_scope_server_is_a_finding_that_it_starts_a_program_in_every_project(self):
         home, folder = self.user_case("finding", {"mcpServers": {"github": GITHUB, "public": PUBLIC}})
@@ -100,7 +105,7 @@ class UserMcpServerTests(UserMcpCase):
                   "ipv6": "http://[::1]:9000/mcp", "private": "http://10.1.2.3/mcp", "lan": "https://192.168.0.4/mcp",
                   "short": "http://127.1/mcp", "hex": "http://0x7f000001/mcp", "dot": "http://localhost./mcp"}
         public = {"atlassian": "https://mcp.atlassian.com/v1/sse", "dns": "http://8.8.8.8/mcp",
-                  "lookalike": "https://localhost.seed.example/mcp"}
+                  "lookalike": "https://localhost.seed.example/mcp", "public_short": "http://8.8.2056/mcp"}
         servers = {name: {"type": "http", "url": url} for name, url in {**marked, **public}.items()}
         home, folder = self.user_case("hosts", {"mcpServers": servers})
         run, report = self.report(home, folder)
@@ -116,7 +121,7 @@ class UserMcpServerTests(UserMcpCase):
         self.assertIn(f"- MCP server `loopback`: http, address withheld, {LOOPBACK}, user scope\n", markdown)
         for output in (run.stdout, markdown):
             for host in ("127.0.0.1", "localhost:3000", "::1", "10.1.2.3", "192.168", "mcp.atlassian.com", "8.8.8.8",
-                         "localhost.seed", "127.1", "0x7f000001", "localhost./"):
+                         "localhost.seed", "127.1", "0x7f000001", "localhost./", "8.8.2056"):
                 self.assertNotIn(host, output)
 
     def test_claude_config_dir_reads_the_file_there_and_names_it(self):
