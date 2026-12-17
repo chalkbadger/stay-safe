@@ -87,6 +87,12 @@ WINDOWS_READ_LIMITS_REPLY = WINDOWS_READ_LIMITS_ISSUE + "#issuecomment-777697154
 WINDOWS_READ_LIMITS = ("Users report that the elevated Windows sandbox lets Codex read files that a permission profile's "
                        f"\"deny\" filesystem entries should block ({WINDOWS_READ_LIMITS_ISSUE}; reported, not verified; "
                        f"our reply: {WINDOWS_READ_LIMITS_REPLY}). Stay-safe did not check whether these read limits hold.")
+UNTRUSTED_SKILLS_ISSUE = "https://github.com/openai/codex/issues/68473"
+UNTRUSTED_SKILLS_VERSION = "codex-cli 0.167.0"
+UNTRUSTED_PROJECT_SKILLS = ("projects marks a project untrusted, and Codex is reported to still load its .codex/skills "
+                            f"and .agents/skills as instructions ({UNTRUSTED_SKILLS_ISSUE}; reported for "
+                            f"{UNTRUSTED_SKILLS_VERSION}, not verified). sandbox_mode = \"read-only\" or --sandbox "
+                            "read-only limits what those instructions can make commands do.")
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
@@ -690,6 +696,8 @@ class Reader:
                     continue
                 trust = project.get("trust_level")
                 count += trust == "trusted"
+                if trust == "untrusted":
+                    self.gap(UNTRUSTED_PROJECT_SKILLS)
                 if not isinstance(trust, str) or trust not in {"trusted", "untrusted"} or project.keys() - {"trust_level"}:
                     incomplete = True
             self.gap(f"projects contains {count} recognized trusted declarations; project settings were not inspected.")

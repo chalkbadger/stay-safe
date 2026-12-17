@@ -1,10 +1,12 @@
 import errno
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import stat
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
@@ -680,7 +682,17 @@ MCP_SERVER_GAPS = {
     "helper": ("Server {} sets headersHelper, a command Claude Code runs when it connects once you trust "
                "this folder. stay-safe withheld it."),
 }
-MCP_TRANSPORTS = ("stdio", "http", "sse", "ws")
+MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
+MCP_ALIASES = {"streamable-http": "http"}
+ACCOUNT_KEYS = ("mcpServers",)
+ACCOUNT_MAX_BYTES = 16 * 1024 * 1024
+USER_MCP_SOURCE = "user-mcp"
+USER_SCOPE = "user scope"
+PRIVATE_ADDRESS = "loopback or private address"
+USER_MCP_UNREAD = ("{} should be a regular file holding a JSON object of at most 16 MiB, opened without a symbolic "
+                   "link; stay-safe listed none of its user-scope MCP servers.")
+USER_MCP_NOT_AN_OBJECT = "stay-safe listed none of the user-scope MCP servers in {}. Its mcpServers should be an object."
+USER_MCP_GAPS = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
 MCP_ASKS = "an interactive session asks first"
 MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
 MCP_APPROVED = "approved by {} in {}"
@@ -1847,7 +1859,7 @@ def read_mcp_json(path, settings, files, scopes, source=MCP_SOURCE):
     return reader.entries, sorted(reader.gaps), True
 
 
-def mcp_servers(reader, source, servers, gaps, decide, hide=False, **plugin):
+def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts=False, **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
         label = name if named else f"{position} (name withheld)"
@@ -1858,6 +1870,7 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, **plugin):
         if transport not in MCP_TRANSPORTS:
             reader.gap(gaps["type"].format(label))
             continue
+        transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
         program, word = False, None
         if transport == "stdio":
@@ -1870,6 +1883,8 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, **plugin):
             program = True
         else:
             observations.append(ADDRESS)
+            if private_hosts and private_host(server.get("url")):
+                observations.append(PRIVATE_ADDRESS)
             if "headersHelper" in server:
                 reader.gap(gaps["helper"].format(label))
         decided = decide(name)
@@ -1883,3 +1898,53 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, **plugin):
                                "facts": {"configured_program": program and not rejected, "mcp_label": label,
                                          "mcp_named": named, "mcp_approval": approval,
                                          "mcp_program": word, **plugin}})
+
+
+def private_host(url):
+    try:
+        host = urlsplit(url).hostname if isinstance(url, str) else None
+    except ValueError:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host or "")
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
+
+
+def read_account_file(path):
+    try:
+        with os.fdopen(open_input(path), "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("not a regular file")
+            content = stream.read(ACCOUNT_MAX_BYTES + 1)
+        if len(content) > ACCOUNT_MAX_BYTES:
+            raise ValueError("too large")
+        if not content.strip():
+            return {}, False
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+    except (FileNotFoundError, NotADirectoryError):
+        return None, False
+    except (OSError, RecursionError, ValueError):
+        return None, True
+    return {key: data[key] for key in ACCOUNT_KEYS if key in data}, False
+
+
+def read_user_mcp(path, label):
+    reader = SettingsReader(USER_MCP_SOURCE)
+    kept, unread = read_account_file(path)
+    if unread:
+        reader.gap(USER_MCP_UNREAD.format(label))
+    if kept is None:
+        return [], sorted(reader.gaps), False
+    servers = kept.get("mcpServers", {})
+    if not isinstance(servers, dict):
+        reader.gap(USER_MCP_NOT_AN_OBJECT.format(label))
+        return [], sorted(reader.gaps), True
+    mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, lambda name: (USER_SCOPE, None), private_hosts=True,
+                user_scope=label)
+    return reader.entries, sorted(reader.gaps), True
