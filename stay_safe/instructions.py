@@ -9,11 +9,23 @@ INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENT
 INSTRUCTION_SOURCE = "instructions-{}"
 INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opened without a symbolic link; "
                       "stay-safe didn't read it.")
-OTHER_INSTRUCTIONS = ("stay-safe read {} only for an instruction not to push or not to read `.env` files. It didn't "
-                      "check what else {} Claude "
-                      "to do; settings, not instructions, decide what Claude Code does without asking.")
+RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
+              "network")
+OTHER_INSTRUCTIONS = ("stay-safe read {} only for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
+                      "settings, not instructions, decide what Claude Code does without asking.")
 
 NEGATION = r"(?:never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't|avoid)"
+SPEAKERS = (r"(?:you|we|i|claude|code|agents?|subagents?|assistants?|models?|ai|please|and|or|but|so|then|also|"
+            r"always|must|should|will|shall|can|may|just|simply|still|absolutely|definitely|strictly|really|certainly|"
+            r"seriously|truly|important|note|rule|ever)")
+DESCRIBED = re.compile(rf"(?<![\w'-])(?!{SPEAKERS}\b)[a-z][\w'-]*\s*$", re.I)
+LEAD_IN = re.compile(r"\b(?:remember|sure|important|try|careful|essential|crucial|critical|vital|best|need|want|"
+                     r"certain)\s+to\s*$", re.I)
+CONDITIONAL = re.compile(r"^\s*(?:without|unless|until|except)\b", re.I)
+ELSEWHERE = re.compile(r"\b(?:outside\b|(?:in|from|under|inside|of|at)\s+(?:(?:the|an?|any|your|my|our)\s+)?"
+                       r"(?:other|another|parent|different|sibling)\b|(?:in|from|under|inside|of|at)\s+(?:~|/|\.\./))",
+                       re.I)
+
 FORCE_PUSH = r"(?:force[- ]?push(?:es|ed|ing)?\b|(?:git\s+)?push(?:es|ing)?\s+(?:--force\S*|-f\b))"
 GIT_PUSH = r"git\s+push\b"
 PUSH_OBJECT = (r"(?:to\b|any\w*\b|directly\b|upstream\b|origin\b|main\b|master\b|without\b|unless\b|until\b|"
@@ -22,39 +34,136 @@ PUSH_OBJECT = (r"(?:to\b|any\w*\b|directly\b|upstream\b|origin\b|main\b|master\b
 BARE_PUSH = rf"push(?:es|ing)?(?=\s*$|\s*[,:)]|\s+{PUSH_OBJECT})"
 PUSH = rf"(?:{FORCE_PUSH}|{GIT_PUSH}|{BARE_PUSH})"
 BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
-TOLD_NOT_TO = re.compile(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})")
-NO_FORCE = re.compile(rf"\bno\s+({FORCE_PUSH})")
-ASK_FIRST = re.compile(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})")
+
 READ_VERB = r"(?:read|reading|open|cat|access|look\s+at)"
 OTHER_VERB = r"(?:edit|modify|print)"
 ENV_FILLER = r"(?:the|any|values|from|contents|of|secrets|in)"
-ENV_FILE = r"(?:\./)?(?:(?!\.\.?/)[\w.-]+/)*\.env(?![\w.-])"
-TOLD_NOT_TO_READ = re.compile(rf"\b{NEGATION}(?:\s+ever)?\s+{READ_VERB}(?:\s+(?:or|and)\s+{OTHER_VERB})?"
-                              rf"(?:\s+{ENV_FILLER})*\s+{ENV_FILE}")
-OTHER_ENV = re.compile(r"\.env(?=[\w*-]|\.\S)")
+ENV_FILE = r"(?:\./)?(?:(?!\.\.?/)[\w.-]+/)*\.env(?![\w./-])"
+OTHER_ENV = re.compile(r"\.env(?=[\w*-]|\.\S)|(?<=\*)\.env", re.I)
+
+EDIT_VERB = r"(?:edit|editing|modify|modifying|change|changing|touch|touching|write\s+(?:to|in|into))"
+EDIT_OTHER = r"(?:edit|modify|change|delete|remove|rename|move|touch)"
+EDIT_FILLER = r"(?:the|any|anything|files?|code|contents|of|in|inside|under|within|everything)"
+SEGMENT = r"(?!\.\.?(?![\w-]))[\w.-]+"
+NOT_NAMES = ("the|a|an|this|that|these|those|any|every|each|your|my|our|its|their|project|current|root|working|home|"
+             "parent|other|another|same|whole|entire|new|some|which|whose")
+FOLDER_WORD = r"(?:folder|directory|dir)\b"
+ONE_FOLDER = (rf"(?:\./)?({{}}(?!(?:{NOT_NAMES})(?:\s|/|$)){SEGMENT}(?:/{SEGMENT})*)"
+              rf"(?:/(?:\s+{FOLDER_WORD}|(?=\s|$|[,;:)]))|\s+{FOLDER_WORD})")
+FOLDER_ITEM = ONE_FOLDER.format("")
+MORE_FOLDERS = rf"(?:(?:\s*,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)(?:the\s+)?{FOLDER_ITEM})*"
+FOLDER = ONE_FOLDER.format("?P<folder>") + rf"(?P<more>{MORE_FOLDERS})"
+
+DELETE_VERB = r"(?:delete|deleting|remove|removing|rm(?:\s+-\w+)?|erase|erasing|wipe|wiping)"
+DELETE_FILLER = r"(?:any|anything|files?|folders?|directories|data|things|stuff|the|of|or)"
+PROJECT = (r"(?:(?:the|this|your|our|my)\s+)?(?:project|repo|repository|workspace|working\s+(?:directory|folder|tree)|"
+           r"current\s+(?:directory|folder))(?:\s+(?:folder|directory|root))?\b")
+
+NET_VERB = r"(?:use|using|access|accessing|call|calling|reach|contact|connect\s+to|make|making|send|sending)"
+NET_FILLER = r"(?:the|any|external|outside|remote|third-party)"
+NET_OBJECT = (r"(?:(?:network|internet|web)(?:\s+(?:access|calls?|requests?|connections?))?|"
+              r"(?:https?|api|network|web)\s+(?:calls?|requests?)|"
+              r"(?:external|outside|remote|third-party)\s+(?:services?|apis?|hosts?|servers?|urls?|endpoints?))")
+NET_END = (r"(?=\s*$|\s*[,;:()]|\s+(?:for|during|while|in|at|when|from|or|and|unless|without|until|except|outside|"
+           r"inside|here|anymore|again)\b)")
+
+
+class Wording:
+    def __init__(self, pattern, *, not_after=None, not_before=None, described=True):
+        self.pattern = re.compile(pattern, re.I)
+        self.not_after = not_after
+        self.not_before = not_before
+        self.described = described
+
+    def found(self, sentence):
+        for match in self.pattern.finditer(sentence):
+            before, after = sentence[:match.start()], sentence[match.end():]
+            if self.described and DESCRIBED.search(before) and not LEAD_IN.search(before):
+                continue
+            if self.not_before and self.not_before.search(before):
+                continue
+            if self.not_after and any(guard.search(after) for guard in self.not_after):
+                continue
+            yield match
+
+
+class Kind:
+
+    def __init__(self, *wordings, prepare=None, result=bool):
+        self.wordings = wordings
+        self.prepare = prepare
+        self.result = result
+
+    def recognize(self, text):
+        if self.prepare:
+            text = self.prepare(text)
+        matches = [match for sentence in sentences(text) for wording in self.wordings
+                   for match in wording.found(sentence)]
+        return self.result(matches)
+
+
+def push_result(matches):
+    found = {match[1] for match in matches}
+    if not found:
+        return None
+    return "force-push" if all(re.fullmatch(FORCE_PUSH, push, re.I) for push in found) else "push"
+
+
+def folders(matches):
+    found = set()
+    for match in matches:
+        found.add(match["folder"])
+        found.update(re.findall(FOLDER_ITEM, match["more"], re.I))
+    return tuple(sorted(found))
+
+
+def env_text(text):
+    return OTHER_ENV.sub("other-env", text.replace("**/", ""))
+
+
+KEEP_TO_PROJECT = (CONDITIONAL, ELSEWHERE)
+KINDS = {
+    "push": Kind(
+        Wording(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})", described=False),
+        Wording(rf"\bno\s+({FORCE_PUSH})", described=False),
+        Wording(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})",
+                not_before=re.compile(rf"\b{NEGATION}\W*$", re.I), described=False),
+        result=push_result),
+    "env": Kind(
+        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{READ_VERB}(?:\s+(?:or|and)\s+{OTHER_VERB})?(?:\s+{ENV_FILLER})*"
+                rf"\s+{ENV_FILE}", not_after=KEEP_TO_PROJECT, described=False),
+        prepare=env_text),
+    "edit": Kind(
+        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{EDIT_VERB}(?:\s+(?:or|and)\s+{EDIT_OTHER})?(?:\s+{EDIT_FILLER})*"
+                rf"\s+{FOLDER}", not_after=KEEP_TO_PROJECT),
+        result=folders),
+    "delete": Kind(
+        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{DELETE_VERB}(?:\s+{DELETE_FILLER})*\s+outside\s+(?:of\s+)?{PROJECT}",
+                not_after=(CONDITIONAL,)),
+        Wording(rf"\bonly\s+(?:ever\s+)?{DELETE_VERB}(?:\s+{DELETE_FILLER})*\s+(?:in|inside|within|under)\s+{PROJECT}",
+                not_after=(CONDITIONAL,))),
+    "network": Kind(
+        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{NET_VERB}(?:\s+{NET_FILLER})*\s+{NET_OBJECT}{NET_END}",
+                not_after=(CONDITIONAL,))),
+}
 BREAK = re.compile(r"\n\s*\n|\n\s*(?:[-*+]|\d+[.)]|#+)\s|(?<=[.!?;])\s+")
 
 
 def sentences(text):
-    text = text.replace("’", "'").replace("`", " ").replace("*", " ").replace("_", " ").lower()
+    text = re.sub(r"(?<!\w)_+|_+(?!\w)", " ", text.replace("’", "'").replace("`", " ").replace("*", " "))
     return [re.sub(r"\s+", " ", sentence).strip(" .!?;") for sentence in BREAK.split(text)]
 
 
+def recognize(text):
+    return {name: kind.recognize(text) for name, kind in KINDS.items()}
+
+
 def push_kind(text):
-    found = set()
-    for sentence in sentences(text):
-        found.update(match[1] for match in TOLD_NOT_TO.finditer(sentence))
-        found.update(match[1] for match in NO_FORCE.finditer(sentence))
-        found.update(match[1] for match in ASK_FIRST.finditer(sentence)
-                     if not re.search(rf"\b{NEGATION}\W*$", sentence[:match.start()]))
-    if not found:
-        return None
-    return "force-push" if all(re.fullmatch(FORCE_PUSH, push) for push in found) else "push"
+    return KINDS["push"].recognize(text)
 
 
 def env_kind(text):
-    text = OTHER_ENV.sub("other-env", text).replace("**/", "")
-    return any(TOLD_NOT_TO_READ.search(sentence) for sentence in sentences(text))
+    return KINDS["env"].recognize(text)
 
 
 def read_instruction(name, folder):
@@ -101,5 +210,5 @@ def read_instructions(folder="."):
         if isinstance(text, Exception):
             gaps.append(INSTRUCTION_UNREAD.format(name))
             continue
-        read.append((name, push_kind(text), env_kind(text)))
+        read.append((name, recognize(text)))
     return read, gaps
