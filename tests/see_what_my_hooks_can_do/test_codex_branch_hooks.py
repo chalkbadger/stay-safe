@@ -9,9 +9,10 @@ MCP_HOOK = (BASE + '\n[[hooks.PreToolUse]]\nmatcher = "Bash"\n\n[[hooks.PreToolU
             'type = "mcp_tool"\nserver = "private-server"\ntool = "check"\n'
             '\n[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = "prompt"\n')
 BRANCH = (" The hooks in this file, and any project script they run, come from the branch that's checked out. "
-          "Codex's approval of a hook covers its command as written, not the script that command runs. So when you "
-          "check out a branch or pull request that changes the script but not the command, Codex runs the new "
-          "script without asking you again.")
+          "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
+          "script that command runs. So when you check out a branch or pull request that changes the script and "
+          "leaves the hook's entry as it was, Codex runs the new script under your earlier approval, without asking "
+          "you again.")
 BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write in an agent session, read its "
                 "changes to `.codex/` and to the scripts these hooks run.")
 INCIDENTS = ["I13", "I14", "I19", "I33"]
@@ -79,6 +80,15 @@ class CodexBranchHookTests(ConfigCase, ReportRuns):
     def test_a_project_hook_selected_without_workspace_gets_no_branch_text(self):
         _, path = self.project(COMMAND_HOOK)
         self.assert_no_branch_text(*self.outputs("--config", str(path)))
+
+    def test_another_projects_codex_config_beside_my_workspace_gets_no_branch_text(self):
+        _, other = self.project(COMMAND_HOOK, "other")
+        bare = self.root / "bare"
+        bare.mkdir()
+        mine, _ = self.project(COMMAND_HOOK, "mine")
+        for name, workspace in (("my project has no .codex folder", bare), ("my project has the same file", mine)):
+            with self.subTest(name):
+                self.assert_no_branch_text(*self.outputs("--config", str(other), "--workspace", str(workspace)))
 
     def test_a_user_config_hook_gets_no_branch_text(self):
         folder, _ = self.project(COMMAND_HOOK)

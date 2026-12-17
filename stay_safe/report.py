@@ -536,9 +536,10 @@ HOOK_FAILURE = {
         f'When a hook here without `onFailure = "block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
         'it stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.'}
 BRANCH = ("The hooks in this file, and any project script they run, come from the branch that's checked out. "
-          "Codex's approval of a hook covers its command as written, not the script that command runs. So when you "
-          "check out a branch or pull request that changes the script but not the command, Codex runs the new "
-          "script without asking you again.")
+          "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
+          "script that command runs. So when you check out a branch or pull request that changes the script and "
+          "leaves the hook's entry as it was, Codex runs the new script under your earlier approval, without asking "
+          "you again.")
 BRANCH_CHECK = ("Before you check out a branch or pull request you didn't write in an agent session, read its changes "
                 "to `.codex/` and to the scripts these hooks run.")
 BRANCH_INCIDENT = "I69"
