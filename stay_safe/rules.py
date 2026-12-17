@@ -183,6 +183,15 @@ def cite(risk, incident):
         risk["incidents"].append(incident)
 
 
+def check_citations(risks):
+    cited = {rule.id: (*rule.incidents, *CONDITIONAL_INCIDENTS.get(rule.id, ())) for rule in RULES}
+    for risk in risks:
+        for incident in risk["incidents"] if "rule" in risk else ():
+            if incident not in cited.get(risk["rule"], ()):
+                raise ValueError(f"{risk['rule']} cites {incident}, but neither the rule nor CONDITIONAL_INCIDENTS "
+                                 "lists it")
+
+
 def evaluate(entries):
     return [
         {"rule": rule.id, "entry": entry["id"], "explanation": rule.explanation,

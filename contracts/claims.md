@@ -527,6 +527,7 @@ Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py
 - I read a rule's row in that table and its section in `docs/rules.md`, and I see its incidents in the same order. <!-- test_report_order.py::test_rule_index_and_order_table_list_each_rules_incidents_in_the_same_order -->
 - I read the part after a semicolon in a rule's row, and I see each incident stay-safe cites for that rule only in some cases, with its condition. <!-- test_report_order.py::test_order_table_lists_each_conditional_incident_after_a_semicolon_with_its_condition -->
 - A contributor adds a conditional citation that `CONDITIONAL_INCIDENTS` doesn't list, and the scan stops with an error naming the rule and incident. <!-- test_report_order.py::test_a_conditional_citation_outside_the_map_fails_naming_the_rule_and_incident -->
+- A contributor appends an incident to a finding that neither its rule nor `CONDITIONAL_INCIDENTS` lists, and the scan stops with an error naming both. <!-- test_report_order.py::test_a_citation_added_to_a_finding_outside_the_map_fails_naming_the_rule_and_incident -->
 - I follow an incident link in that table, and it leads to that incident's own entry in `incidents.md`. <!-- test_report_order.py::test_order_table_links_each_incident_to_its_own_entry -->
 
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.

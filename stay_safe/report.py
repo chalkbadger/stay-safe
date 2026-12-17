@@ -14,7 +14,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, cite, evaluate, ruled_out
+from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, check_citations, cite, evaluate, ruled_out
 from .incidents import Catalog
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
@@ -33,6 +33,7 @@ def incident_links(path=INCIDENTS, revision=None, catalog=None):
 
 
 def cited_links(risks, revision, gaps, catalog):
+    check_citations(risks)
     links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
     if cited.difference(links):
