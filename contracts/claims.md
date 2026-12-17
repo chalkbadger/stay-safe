@@ -882,6 +882,12 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - A `permissions.disableBypassPermissionsMode` value other than `"disable"` in my user settings removes the statement and leaves items under Not checked. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
 - A deny or ask rule skipped as not text, blank or not in Tool form, in my user or project settings, removes the statement. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
 - With `.claude/settings.local.json` in the current folder, which stay-safe doesn't read, I see no statement. <!-- test_project_reliance.py::test_an_unread_local_settings_file_removes_the_statement -->
+- With `skipDangerousModePermissionPrompt` `true` in my user settings, an unread input such as `.claude/settings.local.json` makes the `.mcp.json` server finding say the session asks unless bypass applies. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
+- In that case, the server finding says stay-safe couldn't read every setting that decides this. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
+- In that case, the server's setup line and evidence say it asks unless bypass applies, which stay-safe couldn't fully check. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
+- With `disableBypassPermissionsMode` set to `"disable"` in my user or project settings, the server finding says the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
+- With `plan` or `default` mode in my project's settings and no `.claude/settings.local.json`, the server finding says the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
+- Without `skipDangerousModePermissionPrompt` `true` in my user settings, an unread input leaves the server finding saying the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
 - Selecting my user and project files with `--config` still gives the bypass finding, but no statement. <!-- test_project_reliance.py::test_files_selected_with_config_get_no_combined_statement -->
 - The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 - The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
@@ -1241,6 +1247,11 @@ Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex
 - I select another project's `.codex/config.toml` with `--workspace` naming my project and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_another_projects_codex_config_beside_my_workspace_gets_no_branch_text -->
 - I put a command hook in my user `config.toml` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_user_config_hook_gets_no_branch_text -->
 - I scan a project file whose hooks run no command, such as an MCP tool hook, and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_file_whose_hooks_run_no_command_gets_no_branch_text -->
+- I select a file with a command hook that stay-safe can't match to my `--workspace` project, and Not checked says so. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- That Not checked item says the report didn't say whether its hooks come from the checked-out branch. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- I select that file and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- I select an unmatched file whose hooks run no command and see no such Not checked item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- I select a hook file that stay-safe matches or rules out, or select it without `--workspace`, and see no such item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item -->
 
 ### Claude Code prompt hooks that can reject my prompt
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)

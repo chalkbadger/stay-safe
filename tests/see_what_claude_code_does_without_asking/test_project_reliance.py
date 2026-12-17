@@ -308,6 +308,8 @@ finally:
     def test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply(self):
         local = {"permissions": {"allow": ["Bash(ls *)"]}}
         cases = (("unread local settings", BYPASS, ALLOW, local),
+                 ("project plan mode beside unread local settings", BYPASS,
+                  {"permissions": {**ALLOW["permissions"], "defaultMode": "plan"}}, local),
                  ("unreadable project settings", BYPASS, "{", None),
                  ("project deny rule not text", BYPASS, {"permissions": {"allow": ["Bash(ls *)"], "deny": [1]}}, None),
                  ("user ask rule not text", {**BYPASS, "permissions": {**BYPASS["permissions"], "ask": [2]}}, ALLOW,
