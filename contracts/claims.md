@@ -934,6 +934,12 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - A `permissions.disableBypassPermissionsMode` value other than `"disable"` in my user settings removes the statement and leaves items under Not checked. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
 - A deny or ask rule skipped as not text, blank or not in Tool form, in my user or project settings, removes the statement. <!-- test_project_reliance.py::test_settings_stay_safe_could_not_read_remove_the_statement -->
 - With `.claude/settings.local.json` in the current folder, which stay-safe doesn't read, I see no statement. <!-- test_project_reliance.py::test_an_unread_local_settings_file_removes_the_statement -->
+- With `skipDangerousModePermissionPrompt` `true` in my user settings, an unread input such as `.claude/settings.local.json` makes the `.mcp.json` server finding say the session asks unless bypass applies. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
+- In that case, the server finding says stay-safe couldn't read every setting that decides this. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
+- In that case, the server's setup line and evidence say it asks unless bypass applies, which stay-safe couldn't fully check. <!-- test_project_reliance.py::test_an_unread_setting_makes_the_server_finding_say_bypass_may_apply -->
+- With `disableBypassPermissionsMode` set to `"disable"` in my user or project settings, the server finding says the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
+- With `plan` or `default` mode in my project's settings and no `.claude/settings.local.json`, the server finding says the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
+- Without `skipDangerousModePermissionPrompt` `true` in my user settings, an unread input leaves the server finding saying the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
 - Selecting my user and project files with `--config` still gives the bypass finding, but no statement. <!-- test_project_reliance.py::test_files_selected_with_config_get_no_combined_statement -->
 - The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 - The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
@@ -1232,6 +1238,12 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
 - I turn off a `Stop` command hook with `disableAllHooks` and see no I52 in Markdown. <!-- test_claude_hook_effects.py::test_a_stop_hook_turned_off_by_disable_all_hooks_cites_no_goal_loop -->
 - I save the page for a `Stop` command hook and see the related case citing I52. <!-- test_claude_hook_effects.py::test_the_saved_page_cites_the_goal_loop_for_a_stop_hook -->
+- I scan a prompt or agent hook that can keep work going and see I52, linked, in Markdown and JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
+- I scan such a prompt or agent hook from a plugin and see I52 cited the same way. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
+- I read why that setup entry cites I52 and see the loop came from `/goal`, not a settings hook. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_can_keep_work_going_cites_the_goal_loop -->
+- I scan a prompt or agent hook on `PreToolUse` or `TaskCompleted` and see no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I scan a `TeammateIdle` prompt hook without `continueOnBlock` and see no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
+- I turn off a `Stop` prompt hook with `disableAllHooks` and still see it in setup, with no I52 in Markdown or JSON. <!-- test_claude_hook_effects.py::test_a_prompt_or_agent_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
 
 ### Advice for Claude Code startup hooks such as `true` and `pwd`
 Tests: [test_startup_hook_choices.py](../tests/see_what_my_hooks_can_do/test_startup_hook_choices.py)
@@ -1293,6 +1305,24 @@ Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex
 - I select another project's `.codex/config.toml` with `--workspace` naming my project and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_another_projects_codex_config_beside_my_workspace_gets_no_branch_text -->
 - I put a command hook in my user `config.toml` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_user_config_hook_gets_no_branch_text -->
 - I scan a project file whose hooks run no command, such as an MCP tool hook, and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_file_whose_hooks_run_no_command_gets_no_branch_text -->
+- I select a `config.toml` or `hooks.json` with a command hook that stay-safe can't match to my `--workspace` project, and Not checked says so. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- That Not checked item says the report didn't say whether its hooks come from the checked-out branch. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- I select that file and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- I select an unmatched file whose hooks run no command and see no such Not checked item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
+- I select a hook file that stay-safe matches or rules out, or select it without `--workspace`, and see no such item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item -->
+
+### Codex hooks in a selected `hooks.json`
+Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
+
+- I select a `hooks.json` with a command hook and see its event listed as a program in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text -->
+- I select a `hooks.json` and see no command text in Markdown, JSON or SARIF. <!-- test_codex_hooks_json.py::test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text -->
+- I select a `hooks.json` without `--workspace` and see neither "checked out" nor I69. <!-- test_codex_hooks_json.py::test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text -->
+- I select my project's `.codex/hooks.json` with `--config` and `--workspace` and see its command hook comes from the checked-out branch, citing I69. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and the Markdown Check says to read a branch's `.codex/` and hook-script changes. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
+- I select another project's `.codex/hooks.json`, or a `hooks.json` outside my project's `.codex/`, with `--workspace` and see neither "checked out" nor I69. <!-- test_codex_hooks_json.py::test_another_folders_hooks_json_beside_my_workspace_gets_no_branch_text -->
+- I select a `hooks.json` that isn't a JSON object and see it under Not checked, with no TOML error. <!-- test_codex_hooks_json.py::test_a_hooks_json_that_is_not_a_json_object_is_not_checked -->
+- I add `version` beside `hooks`, or `state` inside it, in a `hooks.json` and see each under Not checked. <!-- test_codex_hooks_json.py::test_fields_stay_safe_does_not_read_in_a_hooks_json_are_not_checked -->
 
 ### Claude Code prompt hooks that can reject my prompt
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)

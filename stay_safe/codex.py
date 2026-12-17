@@ -57,6 +57,8 @@ FULL_ACCESS_PROFILE = ":danger-full-access"
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
+HOOKS_FILE = {"description", "hooks"}
+HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
@@ -71,6 +73,8 @@ ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. 
                              "Aliases and other effects of extra folders are unassessed.")
 ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
                                      "file, so the direct grant with its legacy profile setting was not checked.")
+HOOKS_CONFIG_UNKNOWN = ("Stay-safe could not tell whether the selected file is the project's settings file, so it "
+                        "didn't say whether its hooks come from the checked-out branch.")
 ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-relative path but HOME is missing "
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
@@ -186,14 +190,14 @@ def file_identity(info):
     return info.st_dev, info.st_ino
 
 
-def matches_project_config(path, workspace, info):
+def matches_project_config(path, workspace, info, name="config.toml"):
     project_dir = Path(workspace) / ".codex"
     try:
         parent_info = project_dir.stat()
     except (FileNotFoundError, NotADirectoryError):
         return False
     return (file_identity(path.parent.stat()) == file_identity(parent_info)
-            and file_identity(info) == file_identity((project_dir / "config.toml").lstat()))
+            and file_identity(info) == file_identity((project_dir / name).lstat()))
 
 
 def directory_identity(path):
@@ -243,8 +247,8 @@ class Reader:
         self.gaps.add(text)
         self.named_by.setdefault(text, set()).update(settings or self.settings)
 
-    def top_level(self, data):
-        return {key: (key in TOP_LEVEL, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
+    def top_level(self, data, known=TOP_LEVEL):
+        return {key: (key in known, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
 
     def add(self, parts, kind, observations, facts=None):
         name = config_name(parts)
@@ -705,6 +709,45 @@ class Reader:
             for value in self.table(profiles, "profiles").values():
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
+    def hooks(self, data, events):
+        self.settings = ("hooks",)
+        if "hooks" in data:
+            hooks = self.table(data["hooks"], "hooks")
+            self.unknown(hooks, events, "hooks")
+            for name in HOOKS & hooks.keys():
+                if not isinstance(hooks[name], list):
+                    self.gap("hooks contains an invalid event configuration.")
+                    continue
+                program, policies = False, set()
+                for group in hooks[name]:
+                    if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
+                        self.gap("hooks contains an invalid handler group.")
+                        continue
+                    program = program or any(runs_command(h) for h in group.get("hooks", []))
+                    if name == "PreToolUse":
+                        policies.update("background" if runs_command(h) and h.get("async") is True
+                                        else failure_policy(h) for h in group.get("hooks", [])
+                                        if runs_command(h) or can_stop_call(h))
+                observations = ["contents withheld"]
+                if None in policies:
+                    self.gap(UNKNOWN_ON_FAILURE)
+                elif policies - {"background"}:
+                    observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
+                    if "background" in policies:
+                        observations.append(BACKGROUND_HOOK)
+                if program and self.project_config is UNKNOWN:
+                    self.gap(HOOKS_CONFIG_UNKNOWN)
+                self.add(["hooks", name], "automation", observations,
+                         {"configured_program": program, "from_branch": program and self.project_config is True})
+            self.gap("Hook execution policy is outside reader coverage.")
+
+    def read_hooks_file(self, data):
+        self.hooks(data, HOOKS)
+        self.settings = ()
+        self.unknown(data, HOOKS_FILE, "hooks.json")
+        self.entries.sort(key=lambda e: e["name"])
+        return self.entries, sorted(self.gaps)
+
     def read(self, data):
         for section in UNCHECKED_SECTIONS & data.keys():
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
@@ -751,34 +794,7 @@ class Reader:
                 self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
-        self.settings = ("hooks",)
-        if "hooks" in data:
-            hooks = self.table(data["hooks"], "hooks")
-            self.unknown(hooks, HOOKS | {"state"}, "hooks")
-            for name in HOOKS & hooks.keys():
-                if not isinstance(hooks[name], list):
-                    self.gap("hooks contains an invalid event configuration.")
-                    continue
-                program, policies = False, set()
-                for group in hooks[name]:
-                    if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
-                        self.gap("hooks contains an invalid handler group.")
-                        continue
-                    program = program or any(runs_command(h) for h in group.get("hooks", []))
-                    if name == "PreToolUse":
-                        policies.update("background" if runs_command(h) and h.get("async") is True
-                                        else failure_policy(h) for h in group.get("hooks", [])
-                                        if runs_command(h) or can_stop_call(h))
-                observations = ["contents withheld"]
-                if None in policies:
-                    self.gap(UNKNOWN_ON_FAILURE)
-                elif policies - {"background"}:
-                    observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
-                    if "background" in policies:
-                        observations.append(BACKGROUND_HOOK)
-                self.add(["hooks", name], "automation", observations,
-                         {"configured_program": program, "from_branch": program and self.project_config is True})
-            self.gap("Hook execution policy is outside reader coverage.")
+        self.hooks(data, HOOKS | {"state"})
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")
@@ -860,6 +876,7 @@ def open_input(path, *, dir_fd=None):
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
               coverage=None, folder_gaps=()):
     path = Path(path)
+    hooks_file = not discovered and path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
     try:
         try:
@@ -880,7 +897,9 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         if len(content) > MAX_BYTES:
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
-        data = toml.loads(content.decode("utf-8"))
+        data = (json if hooks_file else toml).loads(content.decode("utf-8"))
+        if hooks_file and not isinstance(data, dict):
+            raise ValueError
     except (OSError, RecursionError, ValueError) as error:
         if not discovered and isinstance(error, FileNotFoundError):
             reader.gap('Selected config file is missing. Check the path supplied to --config.')
@@ -891,20 +910,22 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
             reader.gap(DEFAULT_CONFIG_UNREADABLE if discovered else SELECTED_CONFIG_UNREADABLE)
         elif not discovered and isinstance(error, UnicodeDecodeError):
             reader.gap('Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.')
+        elif hooks_file and isinstance(error, (RecursionError, ValueError)):
+            reader.gap(HOOKS_FILE_INVALID)
         elif not discovered and isinstance(error, toml.TOMLDecodeError):
             reader.gap('Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.')
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")
         return [], sorted(reader.gaps)
     if (not discovered and workspace is not None and ("profile" in data or "hooks" in data)
-            and path.name.casefold() == "config.toml"):
+            and path.name.casefold() in ("config.toml", "hooks.json")):
         try:
-            reader.project_config = matches_project_config(path, workspace, info)
+            reader.project_config = matches_project_config(path, workspace, info, path.name.casefold())
         except (OSError, ValueError):
             reader.project_config = UNKNOWN
     if location:
         location.capture(info, content, "Codex")
-    result = reader.read(data)
+    result = reader.read_hooks_file(data) if hooks_file else reader.read(data)
     if coverage is not None:
-        coverage[source] = reader.top_level(data)
+        coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)
     return result

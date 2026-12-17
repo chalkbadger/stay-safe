@@ -35,7 +35,7 @@ In the JSON report, a Codex finding under `risks` can carry these optional field
 - `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
-- `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
+- `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml` or `.codex/hooks.json`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
 
 In a Claude Code report, the bypass finding for your user settings can carry `project_reliance` in JSON: [the statement about a project that relies on permission prompts](../contracts/claims.md#a-project-that-relies-on-prompts-my-bypass-mode-turns-off), which Markdown shows after the finding's explanation.
 
@@ -46,6 +46,8 @@ count it as a finding: findings cover what Claude Code can do without asking you
 hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
 command, posts nothing to a URL and approves no tool call. In setup,
 [the entry says what the hook can do and where to delete it](../contracts/claims.md#claude-code-hooks-that-keep-claude-a-subagent-or-a-teammate-working).
+The entry also cites I52, a related case in which an unattended `/goal` run kept sending Claude
+back to work, and in the JSON report that hook's catalog entry lists `I52` under `incidents`.
 
 Under your user settings file, a Claude Code setup line also says when Claude Code
 continues a task on its own after a usage limit resets. It isn't a finding either: the

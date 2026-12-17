@@ -545,7 +545,12 @@ def mcp_allow_text(facts):
 
 
 MCP_ASKS_BYPASS = f"{MCP_ASKS}, except in bypass mode with skipDangerousModePermissionPrompt on"
+MCP_ASKS_UNREAD = (f"{MCP_ASKS} unless bypass mode with skipDangerousModePermissionPrompt on applies, which stay-safe "
+                   "couldn't fully check")
 MCP_ASKS_YOU = "An interactive session asks you before starting it."
+MCP_ASKS_UNLESS_BYPASS = ("An interactive session asks you before starting it unless the bypass mode your user "
+                          "settings select, with `skipDangerousModePermissionPrompt` on, applies here. stay-safe "
+                          "couldn't read every setting that decides this.")
 MCP_ASKS_EXCEPT_BYPASS = ("An interactive session asks you before starting it, except in bypass mode with "
                           "`skipDangerousModePermissionPrompt` on, as your user settings set it.")
 
@@ -697,6 +702,13 @@ def auto_continue(entries, scopes, sources_read, project_unread, gaps):
     entry["incidents"] = ["I73"]
 
 
+def goal_loop_hooks(entries):
+    for entry in entries:
+        if (entry["kind"] == "hook" and entry["name"] in ("hooks.prompt", "hooks.agent") and "handlers" in entry["facts"]
+                and keeps_working(entry["facts"], disabled_hook(entry))):
+            entry["incidents"] = [GOAL_INCIDENT]
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None, mcp_json=None, hosted=False, instructions_folder=None):
     entries, gaps, sources_read = [], list(gaps), []
@@ -767,6 +779,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
     risks = evaluate(entries)
+    servers_unread = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     risks += instruction_risks(instruction_files, by_id, competing_rules)
@@ -846,9 +859,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["explanation"] = PROJECT_BYPASS
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
-                reliance = (discovered and not cloud and not project_unread and source_scopes.get(source) == "user"
-                            and project_reliance(by_id, gaps, source_scopes, competing_rules, mcp_json is not None))
-                if reliance:
+                reliance = (discovered and not cloud and source_scopes.get(source) == "user"
+                            and project_reliance(by_id, gaps, source_scopes, competing_rules, mcp_json is not None,
+                                                 project_unread))
+                if reliance is SERVERS_UNREAD:
+                    servers_unread = True
+                elif reliance:
                     risk["project_reliance"] = reliance
                     risk["incidents"] += [i for i in RELIANCE_INCIDENTS if i not in risk["incidents"]]
         elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
@@ -879,15 +895,19 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if scope(risk) == COLON_TEXT:
                             risk["advice"] += " " + COLON_EDIT
                         break
-    if any(SERVERS_UNASKED in risk.get("project_reliance", "") for risk in risks):
+    qualified = (next(((MCP_ASKS_EXCEPT_BYPASS, MCP_ASKS_BYPASS) for risk in risks
+                       if SERVERS_UNASKED in risk.get("project_reliance", "")), None)
+                 or (servers_unread and (MCP_ASKS_UNLESS_BYPASS, MCP_ASKS_UNREAD)))
+    if qualified:
+        sentence, note = qualified
         for risk in risks:
             if risk["entry"].startswith(f"{MCP_SOURCE}:"):
-                risk["explanation"] = risk["explanation"].replace(MCP_ASKS_YOU, MCP_ASKS_EXCEPT_BYPASS)
-                risk["configured_evidence"] = [MCP_ASKS_BYPASS if note == MCP_ASKS else note
-                                               for note in risk["configured_evidence"]]
+                risk["explanation"] = risk["explanation"].replace(MCP_ASKS_YOU, sentence)
+                risk["configured_evidence"] = [note if item == MCP_ASKS else item
+                                               for item in risk["configured_evidence"]]
         for entry in entries:
             if entry["source"] == MCP_SOURCE and entry["kind"] == "MCP server":
-                entry["observations"] = [MCP_ASKS_BYPASS if note == MCP_ASKS else note for note in entry["observations"]]
+                entry["observations"] = [note if item == MCP_ASKS else item for item in entry["observations"]]
     from .report import ordered
     first = next((risk for risk in ordered(risks) if risk["entry"].startswith(f"{MCP_SOURCE}:")), None)
     if first:
@@ -908,6 +928,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if mcp_read:
             sources_read.append(MCP_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
+    goal_loop_hooks(entries)
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
@@ -1009,11 +1030,15 @@ def where_to_edit(record, path):
             f"hook {record['position']}.")
 
 
-def effect_entries(entry, hooks, files):
+def disabled_hook(entry):
+    return any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
+
+
+def effect_entries(entry, hooks, files, report):
     details = hooks.get(entry["id"])
     if details is None or entry["name"] not in ("hooks.prompt", "hooks.agent"):
         return []
-    disabled = any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
+    disabled = disabled_hook(entry)
     path = f"`{files[entry['source']]}`" if entry["source"] in files else f"`{entry['source']}`"
     lines = []
     for record in details["handlers"]:
@@ -1024,6 +1049,10 @@ def effect_entries(entry, hooks, files):
                 lines.append(f"  - {text} {details['plugin_advice']}")
             else:
                 lines += [f"  - {text} {stop}", "", f"    {where_to_edit(record, path)}"]
+            if record["event"] in KEEP_WORKING and GOAL_INCIDENT in entry.get("incidents", ()):
+                link = report["incident_links"].get(GOAL_INCIDENT)
+                citation = f"[{GOAL_INCIDENT}]({link})" if link else GOAL_INCIDENT
+                lines += ["", f"    *How it has gone wrong:* {GOAL_LOOP.strip()} {citation} ({report['incident_status']})."]
     return lines
 
 
@@ -1217,8 +1246,8 @@ def from_branch(rule, details, cloud):
             and any(runs(record) for record in details["handlers"]))
 
 
-def keeps_working(details):
-    return any(record["event"] in KEEP_WORKING and effect(record, False) for record in details["handlers"])
+def keeps_working(details, disabled=False):
+    return any(record["event"] in KEEP_WORKING and effect(record, disabled) for record in details["handlers"])
 
 
 def branch_notes(rule, details, cloud):
@@ -2220,6 +2249,7 @@ RELIES_ON_RULES = (RELIES + "the {} in your user and project settings, and your 
                    "prompts off. They are the only rules left there. stay-safe didn't check what they cover.")
 ALLOW_UNLIMITED = "The project's allow rules don't limit Claude Code in this mode."
 SERVERS_UNASKED = "The servers in `.mcp.json` can start without asking once you trust the folder."
+SERVERS_UNREAD = object()
 RELIANCE_ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "
                    "`claude --permission-mode default`, or open it in a container.")
 RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
@@ -2236,17 +2266,25 @@ HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evalu
                 "hooks contains a handler that is not a valid hook; it was not evaluated.")
 
 
-def project_reliance(entries, gaps, scopes, competing_rules, mcp_present):
+def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread):
     project = [source for source, scope in scopes.items() if scope == "project"]
-    if not (project or mcp_present) or any(gap in LOCAL_GAPS for gap in gaps):
+    if not (project or mcp_present):
         return None
+    unread = project_unread or any(gap in LOCAL_GAPS for gap in gaps)
+    mode_set = False
     for source in scopes:
         mine = [gap.partition(": ")[2] for gap in gaps if gap.startswith(f"{source}: ")]
-        if (f"{source}:permissions.disableBypassPermissionsMode" in entries or BYPASS_DISABLE_INVALID in mine
-                or any(gap in RULES_UNREAD + HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)):
+        if f"{source}:permissions.disableBypassPermissionsMode" in entries:
             return None
-        if source in project and (f"{source}:permissions.defaultMode" in entries or MODE_INVALID in mine):
-            return None
+        unread = unread or BYPASS_DISABLE_INVALID in mine or any(
+            gap in RULES_UNREAD + HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)
+        if source in project:
+            mode_set = mode_set or f"{source}:permissions.defaultMode" in entries
+            unread = unread or MODE_INVALID in mine
+    if mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
+        return None
+    if unread:
+        return SERVERS_UNREAD if servers_unasked(entries, scopes) else None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
     pretool = any(entry["kind"] == "hook" and entry["source"] in scopes and not entry["facts"].get("turned_off")
                   and any(record["event"] == "PreToolUse" for record in entry["facts"]["handlers"])
@@ -2256,13 +2294,17 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present):
     parts = [RELIES_ON_RULES.format(series(named, " and ")) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
     if any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values()):
         parts.append(ALLOW_UNLIMITED)
+    if servers_unasked(entries, scopes):
+        parts.append(SERVERS_UNASKED)
+    return " ".join([*parts, RELIANCE_ADVICE])
+
+
+def servers_unasked(entries, scopes):
     user = [source for source, scope in scopes.items() if scope == "user"]
     skips = any(entries.get(f"{source}:skipDangerousModePermissionPrompt", {}).get("observations") == ["true"]
                 for source in user)
-    if skips and any(entry["source"] == MCP_SOURCE and entry["kind"] == "MCP server"
-                     and not entry["observations"][-1].startswith("rejected") for entry in entries.values()):
-        parts.append(SERVERS_UNASKED)
-    return " ".join([*parts, RELIANCE_ADVICE])
+    return skips and any(entry["source"] == MCP_SOURCE and entry["kind"] == "MCP server"
+                         and not entry["observations"][-1].startswith("rejected") for entry in entries.values())
 
 
 def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
@@ -2855,7 +2897,7 @@ def markdown(report, files=None):
     groups = {}
     for entry in report["catalog"]:
         groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud, report))
-        groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files)
+        groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if source == MCP_SOURCE

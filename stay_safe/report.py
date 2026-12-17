@@ -5,10 +5,10 @@ import re
 
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
-                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOOKS_FILE_INVALID, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
@@ -383,10 +383,9 @@ ADVICE = {
     ("configured_program", "hooks", 2): {
         "what": "Keep these hooks if you rely on their automation at {name}. Removing them stops the commands "
                 "configured for that event here. Hooks for other events stay in place.",
-        "where": "delete each `[[{table}]]` section with everything under it, including its `[[{table}.hooks]]` "
-                 "sections",
+        "where": "delete the `{name}` entry under `hooks`, with every hook in it",
         "ask": "Edit {file} to remove my `{name}` hooks",
-        "check": "Read the command or script in each `[[{table}.hooks]]` entry before deciding which to keep."},
+        "check": "Read the command or script in each of these hooks before deciding which to keep."},
     ("automatic_tools", "mcp_servers", 2): GROUP_PROMPT,
     ("automatic_tools", "apps", 2): GROUP_PROMPT,
     ("automatic_tools", "mcp_servers", 4): TOOL_PROMPT,
@@ -541,12 +540,12 @@ HOOK_FAILS = ("fails to start, exits with an error, times out, or answers in a f
 HOOK_FAILURE = {
     ON_FAILURE[frozenset({"continue"})]:
         f"When a hook here {HOOK_FAILS}, Codex runs the tool call anyway. To stop the call instead, set "
-        '`onFailure = "block"` on each hook you rely on (Codex 0.173.0 or later).',
+        '`onFailure` to `"block"` on each hook you rely on (Codex 0.173.0 or later).',
     ON_FAILURE[frozenset({"block"})]:
-        f'When a hook here {HOOK_FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure = "block"` asks.',
+        f'When a hook here {HOOK_FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure` set to `"block"` asks.',
     ON_FAILURE[frozenset({"continue", "block"})]:
-        f'When a hook here without `onFailure = "block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
-        'it stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.'}
+        f'When a hook here without `onFailure` set to `"block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
+        'it stop the call (Codex 0.173.0 or later). Set `onFailure` to `"block"` on each hook you rely on.'}
 BRANCH = ("The hooks in this file, and any project script they run, come from the branch that's checked out. "
           "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
           "script that command runs. So when you check out a branch or pull request that changes the script and "
@@ -556,7 +555,7 @@ BRANCH_CHECK = ("Before you check out a branch or pull request you didn't write 
                 "to `.codex/` and to the scripts these hooks run.")
 BRANCH_INCIDENT = "I69"
 HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
-                   'if it also sets `onFailure = "block"`.')
+                   'if it also sets `onFailure` to `"block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
                 "apply to it.")
 
@@ -659,6 +658,9 @@ GAPS = {
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         "**Not checked: your config file.** The selected file isn't valid TOML. Parser details are left out of this report.",
+    HOOKS_FILE_INVALID:
+        "**Not checked: your hooks file.** The selected file isn't a valid JSON object. Parser details are left out of "
+        "this report.",
     "Input is not a regular file.":
         "**Not checked: your config file.** It isn't a regular file, so stay-safe didn't read it.",
     "Input exceeds the 1 MiB size limit.":
@@ -810,6 +812,9 @@ GAPS = {
     "hooks contains an invalid handler group.":
         "**Not checked: a group of hooks.** A hook group in your config file isn't in the expected form, so "
         "stay-safe couldn't read the hooks in it.",
+    HOOKS_CONFIG_UNKNOWN:
+        "**Not checked: where your hooks come from.** Stay-safe could not tell whether the selected file is the "
+        "project's settings file, so it didn't say whether its hooks come from the checked-out branch.",
     UNKNOWN_ON_FAILURE:
         "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
         "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
@@ -935,6 +940,7 @@ STEPS = {
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         'Fix the TOML syntax locally, then run stay-safe again.',
+    HOOKS_FILE_INVALID: "Fix the JSON syntax locally, then run stay-safe again.",
     "Input is not a regular file.": "Make sure the path is a regular file, then run stay-safe again.",
     "Input exceeds the 1 MiB size limit.": "Check that you selected the right file and that it's under 1 MiB.",
     "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
@@ -1032,8 +1038,9 @@ STEPS = {
         "Write `notify` as a list that starts with the program, or remove it.",
     "hooks contains an invalid event configuration.": "Write each hook event as a list of hook groups, or remove it.",
     "hooks contains an invalid handler group.": "Fix or remove that hook group.",
+    HOOKS_CONFIG_UNKNOWN: "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check.",
     UNKNOWN_ON_FAILURE:
-        'Set `onFailure = "block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
+        'Set `onFailure` to `"block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
         "the call run (Codex 0.173.0 or later).",
     "Hook execution policy is outside reader coverage.":
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
@@ -1327,9 +1334,9 @@ SETUP_WORDS = {
     "configured program path in Codex app bundle": "configured path inside the Codex app bundle on macOS",
     "notification command configured; command withheld": "start a program (command left out)",
     "contents withheld": "set (contents left out)", "absent": "none found",
-    ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure = "block"` stops it)',
-    ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure = "block"`)',
-    ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure = "block"` fails, Codex runs the tool call anyway',
+    ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure` set to `"block"` stops it)',
+    ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure` set to `"block"`)',
+    ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure` set to `"block"` fails, Codex runs the tool call anyway',
     BACKGROUND_HOOK: "hooks with `async = true` can't stop the tool call",
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",
     "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.":
