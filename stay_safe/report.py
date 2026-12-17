@@ -5,15 +5,16 @@ import re
 
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
-                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOOKS_FILE_INVALID, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT,
+                    INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_DOCS, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NO_APPROVAL_REQUESTS, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
-                    WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
-                    UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
+                    WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ADVICE,
+                    UNTRUSTED_SKILLS_ISSUE, UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
@@ -660,11 +661,11 @@ GAPS = {
     "projects contains {label} recognized trusted declarations; project settings were not inspected.":
         "**Not checked: project settings.** Projects marked as trusted in your file: {label}. "
         "Their settings were not inspected.",
-    UNTRUSTED_PROJECT_SKILLS:
+    **dict.fromkeys((UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ADVICE),
         "**Not checked: skills in projects you marked untrusted.** Codex is reported to still load an untrusted "
         "project's `.codex/skills` and `.agents/skills` as instructions, so marking a project untrusted may not keep "
         f"out what its skills tell the agent ([openai/codex#68473]({UNTRUSTED_SKILLS_ISSUE}), reported for "
-        f"{UNTRUSTED_SKILLS_VERSION}, not verified).",
+        f"{UNTRUSTED_SKILLS_VERSION}, not verified)."),
     "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
         "**Not checked: some project declarations.** The project declarations could not be fully assessed. "
         "Some data is malformed or unsupported, so a reported count covers only recognized declarations.",
@@ -676,6 +677,7 @@ GAPS = {
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         "**Not checked: your config file.** The selected file isn't valid TOML. Parser details are left out of this report.",
+    HOOKS_NOT_OBJECT: "**Not checked: your `hooks` settings.** The `hooks` value in `hooks.json` isn't a JSON object.",
     HOOKS_FILE_INVALID:
         "**Not checked: your hooks file.** The selected file isn't a valid JSON object. Parser details are left out of "
         "this report.",
@@ -960,6 +962,8 @@ STEPS = {
     "projects contains {label} recognized trusted declarations; project settings were not inspected.":
         "Review the `projects` section in your selected file and the settings for projects you trust.",
     UNTRUSTED_PROJECT_SKILLS:
+        "This file already requests a read-only sandbox. Review the project's skills before you use them.",
+    UNTRUSTED_SKILLS_ADVICE:
         "Open repositories you don't trust with `--sandbox read-only`, or set `sandbox_mode = \"read-only\"`. "
         "A read-only sandbox limits what a repository's skills can make commands do.",
     "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
@@ -973,6 +977,7 @@ STEPS = {
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         'Fix the TOML syntax locally, then run stay-safe again.',
+    HOOKS_NOT_OBJECT: "Write `hooks` as a JSON object with event names as keys, then run stay-safe again.",
     HOOKS_FILE_INVALID: "Fix the JSON syntax locally, then run stay-safe again.",
     "Input is not a regular file.": "Make sure the path is a regular file, then run stay-safe again.",
     "Input exceeds the 1 MiB size limit.": "Check that you selected the right file and that it's under 1 MiB.",

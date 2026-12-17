@@ -67,6 +67,7 @@ HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptS
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
 HOOKS_FILE = {"description", "hooks"}
+HOOKS_NOT_OBJECT = "Write hooks as a JSON object in hooks.json, then run stay-safe again."
 HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
@@ -100,8 +101,9 @@ UNTRUSTED_SKILLS_ISSUE = "https://github.com/openai/codex/issues/68473"
 UNTRUSTED_SKILLS_VERSION = "codex-cli 0.167.0"
 UNTRUSTED_PROJECT_SKILLS = ("projects marks a project untrusted, and Codex is reported to still load its .codex/skills "
                             f"and .agents/skills as instructions ({UNTRUSTED_SKILLS_ISSUE}; reported for "
-                            f"{UNTRUSTED_SKILLS_VERSION}, not verified). sandbox_mode = \"read-only\" or --sandbox "
-                            "read-only limits what those instructions can make commands do.")
+                            f"{UNTRUSTED_SKILLS_VERSION}, not verified).")
+UNTRUSTED_SKILLS_ADVICE = (UNTRUSTED_PROJECT_SKILLS + ' sandbox_mode = "read-only" or --sandbox read-only limits '
+                           "what those instructions can make commands do.")
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
@@ -708,7 +710,7 @@ class Reader:
         return (f"apps not named in this file: destructive tools {'enabled' if destructive else 'disabled'} "
                 "by apps._default.destructive_enabled")
 
-    def projects(self, projects):
+    def projects(self, projects, sandbox_mode):
         count = 0
         incomplete = not isinstance(projects, dict)
         if isinstance(projects, dict):
@@ -719,7 +721,7 @@ class Reader:
                 trust = project.get("trust_level")
                 count += trust == "trusted"
                 if trust == "untrusted":
-                    self.gap(UNTRUSTED_PROJECT_SKILLS)
+                    self.gap(UNTRUSTED_PROJECT_SKILLS if sandbox_mode == "read-only" else UNTRUSTED_SKILLS_ADVICE)
                 if not isinstance(trust, str) or trust not in {"trusted", "untrusted"} or project.keys() - {"trust_level"}:
                     incomplete = True
             self.gap(f"projects contains {count} recognized trusted declarations; project settings were not inspected.")
@@ -739,11 +741,15 @@ class Reader:
             for value in self.table(profiles, "profiles").values():
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
-    def hooks(self, data, events):
+    def hooks(self, data, *, json_file=False):
         self.settings = ("hooks",)
         if "hooks" in data:
-            hooks = self.table(data["hooks"], "hooks")
-            self.unknown(hooks, events, "hooks")
+            if json_file and not isinstance(data["hooks"], dict):
+                self.gap(HOOKS_NOT_OBJECT)
+                hooks = {}
+            else:
+                hooks = self.table(data["hooks"], "hooks")
+            self.unknown(hooks, HOOKS if json_file else HOOKS | {"state"}, "hooks")
             for name in HOOKS & hooks.keys():
                 if not isinstance(hooks[name], list):
                     self.gap("hooks contains an invalid event configuration.")
@@ -772,7 +778,7 @@ class Reader:
             self.gap("Hook execution policy is outside reader coverage.")
 
     def read_hooks_file(self, data):
-        self.hooks(data, HOOKS)
+        self.hooks(data, json_file=True)
         self.settings = ()
         self.unknown(data, HOOKS_FILE, "hooks.json")
         self.entries.sort(key=lambda e: e["name"])
@@ -783,7 +789,7 @@ class Reader:
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
         self.settings = ("projects",)
         if "projects" in data:
-            self.projects(data["projects"])
+            self.projects(data["projects"], data.get("sandbox_mode"))
         self.profiles(data)
         self.settings = ("approval_policy",)
         self.approval(data)
@@ -826,7 +832,7 @@ class Reader:
                 self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
-        self.hooks(data, HOOKS | {"state"})
+        self.hooks(data)
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")

@@ -1632,6 +1632,10 @@ def runs(record):
     return record["if_state"] != "never_runs" and supported(record)
 
 
+def wakes(record):
+    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
+
+
 def decides(record):
     return (runs(record) and record["kind"] in FACTS and not record["background"] and not record["invalid"]
             and record["event"] in DECISION_EVENTS)
@@ -1697,6 +1701,7 @@ def handler_note(record, disabled):
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] and runs(record) else []
+    notes += ["may wake Claude after it stops"] if not disabled and wakes(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
@@ -2019,7 +2024,7 @@ def tool_observations(tool):
     return [first, f"pin: {tool['pin']}"]
 
 
-def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts=False, helper_finding=False,
+def mcp_servers(reader, source, servers, gaps, decide, hide=False, helper_finding=False,
                 **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
@@ -2047,7 +2052,7 @@ def mcp_servers(reader, source, servers, gaps, decide, hide=False, private_hosts
             program = True
         else:
             observations.append(ADDRESS)
-            if private_hosts and private_host(server.get("url")):
+            if private_host(server.get("url")):
                 observations.append(PRIVATE_ADDRESS)
             if "headersHelper" in server and helper_finding:
                 observations.append(LOCAL_HELPER)
@@ -2076,7 +2081,7 @@ def short_ipv4(host):
         return None
     numbers = []
     for part in parts:
-        match = re.fullmatch(r"0x([0-9a-f]+)|(0[0-7]*)|([1-9][0-9]*)", part)
+        match = re.fullmatch(r"0x([0-9a-f]*)|(0[0-7]*)|([1-9][0-9]{0,9})", part)
         if match is None:
             return None
         hexadecimal, octal, decimal = match.groups()
@@ -2156,7 +2161,7 @@ def read_user_mcp(path, label, project=None, plugin_servers=()):
         reader.gap(USER_MCP_NOT_AN_OBJECT.format(label))
     else:
         mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, lambda name: (USER_SCOPE, None),
-                    private_hosts=True, user_scope=label)
+                    user_scope=label)
     entry = (kept.get("projects") or {}).get(project) if project is not None else None
     if isinstance(entry, dict):
         listed = [server for server in [*reader.entries, *local.entries, *plugin_servers]
@@ -2204,15 +2209,16 @@ def mcp_toggles(reader, entry, listed, label):
 
 
 def read_local_mcp(reader, projects, project, label):
-    if projects is None or projects.get(project, {}) is None:
+    if projects is None:
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))
         return
-    servers = projects.get(project, {}).get("mcpServers", {})
+    entry = projects.get(project, {})
+    servers = entry.get("mcpServers", {}) if entry is not None else None
     if not isinstance(servers, dict):
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))
     else:
         mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, lambda name: (LOCAL_SCOPE, None),
-                    private_hosts=True, helper_finding=True, local_scope=label)
+                    helper_finding=True, local_scope=label)
     others = sum(len(entry["mcpServers"]) for folder, entry in projects.items()
                  if folder != project and entry is not None and isinstance(entry.get("mcpServers"), dict))
     if others:
