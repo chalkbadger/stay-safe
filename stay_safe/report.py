@@ -103,6 +103,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if entry["facts"].get("whole_shell_command"):
             risk["whole_command_note"] = WHOLE_COMMAND
             risk["explanation"] += " " + WHOLE_COMMAND
+        if risk["rule"] == "configured_program" and entry["facts"].get("from_branch"):
+            risk["branch_note"] = BRANCH
+            risk["explanation"] += " " + BRANCH
+            risk["incidents"].append(BRANCH_INCIDENT)
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -176,6 +180,9 @@ FINDINGS = {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
                "approval for the push."},
+    "unenforced_env_instruction": {
+        "how": "In a test, an ignore file didn't stop Claude Code from reading `.env`. In another, a `Read` deny rule "
+               "blocked `cat` on a `.env` file, but a zsh path modifier read it past the rule."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -531,6 +538,14 @@ HOOK_FAILURE = {
     ON_FAILURE[frozenset({"continue", "block"})]:
         f'When a hook here without `onFailure = "block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
         'it stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.'}
+BRANCH = ("The hooks in this file, and any project script they run, come from the branch that's checked out. "
+          "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
+          "script that command runs. So when you check out a branch or pull request that changes the script and "
+          "leaves the hook's entry as it was, Codex runs the new script under your earlier approval, without asking "
+          "you again.")
+BRANCH_CHECK = ("Before you check out a branch or pull request you didn't write in an agent session, read its changes "
+                "to `.codex/` and to the scripts these hooks run.")
+BRANCH_INCIDENT = "I69"
 HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
                    'if it also sets `onFailure = "block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
@@ -588,7 +603,7 @@ def advice(risk, files, contexts, tool_edit=""):
         background = HOOK_BACKGROUND + " " if BACKGROUND_HOOK in risk["configured_evidence"] else ""
         paragraphs[0] += " " + failure + " " + background + HOOK_SKIPPED
     if "check" in spec:
-        paragraphs.append(f"*Check:* {fill(spec['check'])}")
+        paragraphs.append(f"*Check:* {fill(spec['check'])}" + (" " + BRANCH_CHECK if "branch_note" in risk else ""))
     return "\n\n".join(paragraphs)
 
 
@@ -1188,6 +1203,8 @@ def finding(risk, files=None, contexts=None):
         headline = "Your config tells Codex to pass environment variables to the commands it runs."
     if "scope_note" in risk:
         why += " " + risk["scope_note"]
+    if "branch_note" in risk:
+        why += " " + risk["branch_note"]
     if keys == ["apps", "_default"]:
         headline = TEMPLATE_HEADLINES.get(risk["rule"], headline)
     source = risk["entry"].split(":", 1)[0]
@@ -1440,7 +1457,8 @@ GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-      "unenforced_push_instruction", "auto_mode_peer_messages",
+      "unenforced_push_instruction",
+      "unenforced_env_instruction", "auto_mode_peer_messages",
       "sandbox_docker_socket", "saved_approval", "sandbox_fallback")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
@@ -1855,7 +1873,7 @@ def sarif_run(report, repo_locations=False):
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
         results.append({"ruleId": rule, "level": "warning", "message": {"text": risk["explanation"]},
-                        "locations": [location]})
+                        "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notifications = [{"level": "warning", "message": {"text": gap}} for gap in report["inspection_gaps"]]
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:

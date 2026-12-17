@@ -35,6 +35,7 @@ In the JSON report, a Codex finding under `risks` can carry these optional field
 - `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
+- `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
 
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
 can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
@@ -95,6 +96,7 @@ the JSON report keeps its own order.
 | 1 | Command approvals and file access | `unsandboxed_processes` | [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session) |
 | 1 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
 | 1 | Command approvals and file access | `unenforced_push_instruction` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
+| 1 | Command approvals and file access | `unenforced_env_instruction` | [I9](../incidents.md#i9-env-read-despite-an-ignore-file), [I75](../incidents.md#i75-zsh-modifier-read-a-env-past-a-deny-rule) |
 | 1 | Command approvals and file access | `auto_mode_peer_messages` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist) |
 | 1 | Command approvals and file access | `sandbox_docker_socket` | [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) |
 | 1 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |

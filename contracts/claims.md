@@ -796,6 +796,24 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - A symlinked, oversized or non-UTF-8 instruction file is named under Not checked. <!-- test_push_instructions.py::test_unreadable_files_are_named_in_not_checked -->
 - If my `.claude` folder is a symbolic link, `.claude/CLAUDE.md` is listed under Not checked. <!-- test_push_instructions.py::test_a_linked_claude_folder_is_not_followed -->
 
+### `.env` instructions in Claude Code instruction files
+Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_asking/test_env_instructions.py)
+
+- I tell Claude in `CLAUDE.md` not to read `.env`, with no `Read` deny rule or sandbox block, and the finding names both settings to add. <!-- test_env_instructions.py::test_finding_names_the_file_and_both_settings_to_add_in_every_format -->
+- With a covering `Read` deny rule and no sandbox block, the finding says it's only partly enforced. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_without_a_sandbox_block_is_partly_enforced -->
+- A covering `Read` deny rule plus a sandbox that blocks this project's `.env` files clears the finding. <!-- test_env_instructions.py::test_a_covering_read_deny_rule_and_a_sandbox_block_clear_the_finding -->
+- With the sandbox block and no `Read` deny rule, the finding says Claude's file tools can still read them. <!-- test_env_instructions.py::test_a_sandbox_block_without_a_read_deny_rule_is_partly_enforced -->
+- When the sandbox is off or its `denyRead` doesn't block this project's `.env` files, a covering `Read` deny rule leaves it partly enforced. <!-- test_env_instructions.py::test_a_sandbox_without_a_working_project_block_does_not_count -->
+- Without a sandbox block, a narrower `Read` deny rule, or an ask or allow rule, leaves the finding saying stay-safe found no setting that enforces it. <!-- test_env_instructions.py::test_narrow_ask_and_allow_read_rules_leave_it_unenforced -->
+- When `.claude/settings.local.json` is present or a settings file can't be read, the finding says stay-safe couldn't confirm and names that file. <!-- test_env_instructions.py::test_settings_stay_safe_did_not_read_give_a_finding_that_names_them -->
+- Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` gets the finding. <!-- test_env_instructions.py::test_each_project_instruction_file_is_read -->
+- Wordings such as "never read", "don't open" or "avoid reading" `.env` give a finding. <!-- test_env_instructions.py::test_recognized_wordings_give_a_finding -->
+- Telling Claude not to read only `.env.local`, `.env.*` or `../.env` gives no finding. <!-- test_env_instructions.py::test_other_text_gives_no_finding_and_the_scope_names_both_instructions -->
+- A file with both instructions gets a push finding and a separate `.env` finding. <!-- test_env_instructions.py::test_push_and_env_instructions_get_separate_findings -->
+- Scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_env_instructions.py::test_the_command_reports_it_beside_other_findings -->
+- Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
+- When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
+
 ### What to do: switching Claude Code out of auto or bypass mode
 Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking/test_claude_advice.py)
 
@@ -1129,6 +1147,13 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - The worm command counts under the matchers `*`, `resume` and `startup`. <!-- test_worm_hooks.py::test_any_matcher_counts_including_the_published_star -->
 - The same command in my user settings or a plugin gets no worm warning. <!-- test_worm_hooks.py::test_no_worm_warning_without_the_exact_project_startup_command -->
 - In a hosted session, the warning says the file runs in the cloud workspace. <!-- test_worm_hooks.py::test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice -->
+- I scan either worm command, locally or hosted, and the Markdown says a `.vscode/tasks.json` task can start the loader when the folder opens in VS Code. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan a worm command locally and the Markdown says `disableAllHooks` leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan a worm command in a hosted session and the Markdown says removing the hook leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan either worm command, locally or hosted, and the Markdown Check command includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan both worm commands in one project and the Markdown gives the VS Code warning once, for both worms. <!-- test_worm_hooks.py::test_two_worm_hooks_get_one_vscode_warning_for_both -->
+- I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
+- I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - With `disableAllHooks` set to `true`, the warning doesn't say Claude Code runs the hook. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
@@ -1143,6 +1168,19 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - I select a file with `--config` and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_selected_file_gets_no_branch_text -->
 - I put a hook in my user settings and don't see "the branch that's checked out". <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 - I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+
+### Codex project hooks after a branch checkout
+Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex_branch_hooks.py)
+
+- I select my project's `.codex/config.toml` with `--config` and `--workspace` and see its command hook comes from the checked-out branch, citing I69. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see that Codex's approval covers the hook's entry, including its command, not its script. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and the Markdown Check says to read a branch's `.codex/` and hook-script changes. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see no command text in Markdown, JSON or SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I select that file without `--workspace` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_hook_selected_without_workspace_gets_no_branch_text -->
+- I select another project's `.codex/config.toml` with `--workspace` naming my project and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_another_projects_codex_config_beside_my_workspace_gets_no_branch_text -->
+- I put a command hook in my user `config.toml` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_user_config_hook_gets_no_branch_text -->
+- I scan a project file whose hooks run no command, such as an MCP tool hook, and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_file_whose_hooks_run_no_command_gets_no_branch_text -->
 
 ### Claude Code prompt hooks that can reject my prompt
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
@@ -1533,6 +1571,7 @@ Tests: [test_sarif.py](../tests/export_private_sarif/test_sarif.py)
 - A complete inspection with no findings exports SARIF with no results or warnings. <!-- test_sarif.py::test_complete_and_gaps_only_reports_distinguish_an_empty_result_from_incomplete_inspection -->
 - Saved-rule findings keep their rule ID, explanation and logical entry ID. <!-- test_sarif.py::test_each_risk_keeps_its_rule_explanation_and_logical_entry_and_each_gap_is_a_warning -->
 - In a Codex and Claude Code export, each agent's run holds only its own findings. <!-- test_sarif.py::test_two_agents_keep_their_own_results_and_notifications -->
+- I export Codex and Claude Code scans to SARIF, and each result lists its JSON finding's incident IDs. <!-- test_sarif.py::test_each_result_lists_the_incident_ids_its_json_finding_cites -->
 - Private paths, commands, addresses and header values stay out of the export. <!-- test_sarif.py::test_private_inputs_stay_withheld_throughout_the_document -->
 - Combining `--save` with `--format sarif` is rejected before any HTML page is written. <!-- test_sarif.py::test_save_rejects_sarif_before_writing_any_report -->
 

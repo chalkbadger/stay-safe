@@ -4,7 +4,7 @@ Start in the project where you use your agent. The [README](../README.md#run-it-
 
 ## Choose what to scan
 
-From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json`, `.mcp.json` and the [instruction files](../harnesses/claude-code.md) `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current directory. It reads the instruction files only for an instruction not to push. A project settings file or `.mcp.json` alone is enough for a Claude Code report.
+From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json`, `.mcp.json` and the [instruction files](../harnesses/claude-code.md) `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current directory. It reads the instruction files only for an instruction not to push or not to read `.env` files. A project settings file or `.mcp.json` alone is enough for a Claude Code report.
 
 Append `--agent codex` or `--agent claude` to choose one agent. Append `--agent codex --agent claude` to request both. A requested agent with an unavailable settings folder gets an inspection gap alongside the other agent’s report. With neither agent detected and no flags, stay-safe assesses Codex defaults. A nonempty, decodable `CODEX_HOME` or a nonempty `CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected.
 
@@ -239,7 +239,9 @@ python3 -m stay_safe --format sarif > stay-safe.sarif
 
 Open the file in a SARIF 2.1.0 viewer. Each agent has a run containing findings
 as results and inspection gaps as warnings in its invocation. A logical location
-identifies the setting. Review visible configuration names before sharing.
+identifies the setting. Each result's `properties.incidents` lists the incident
+IDs its finding cites, in the same order as the JSON report's `incidents`.
+Review visible configuration names before sharing.
 A complete inspection with no findings produces no results or warnings and exits 0.
 An incomplete inspection still writes the document and exits 2. For example, if
 your selected rules file is missing, its run contains a warning about the file.
