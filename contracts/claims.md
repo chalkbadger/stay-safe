@@ -572,8 +572,8 @@ Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/t
 - With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on, or offered for another name in `env`, the finding says it leaves `GH_TOKEN` or `GITHUB_TOKEN` in place. <!-- test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off -->
 - With the scrub on, `ANTHROPIC_API_KEY` alone gives no finding. <!-- test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_left_out -->
 - I put `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY` in `env`, and the warning names it and `env` leaves Not checked. <!-- test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked -->
-- With the scrub on, `AWS_SECRET_ACCESS_KEY` alone gives no finding. <!-- test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_left_out -->
-- With the scrub on, `GEMINI_API_KEY` or `GOOGLE_API_KEY` gets a finding saying the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized -->
+- I turn the scrub on with only `AWS_SECRET_ACCESS_KEY` in `env`, and see no finding. <!-- test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_left_out -->
+- I turn the scrub on with `GEMINI_API_KEY` or `GOOGLE_API_KEY` in `env`, and the finding says the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized -->
 
 ### Possible credentials in Claude Code Bash approvals
 Tests: [test_approvals.py](../tests/see_where_commands_reach_credentials/test_approvals.py)
