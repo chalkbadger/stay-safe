@@ -2,7 +2,7 @@
 
 **What have I allowed my agent to do?**
 
-Can Claude Code [push to my default branch without asking me](contracts/claims.md#check-whether-claude-code-could-push-or-open-pull-requests-without-asking)? Can Codex [change its own settings](contracts/claims.md#warning-causes-codex-sandbox-and-approval)? Can commands [read my credentials](contracts/claims.md#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)?
+Can Claude Code [push to my default branch without asking me](contracts/claims.md#whether-claude-code-in-auto-mode-could-push-or-open-pull-requests)? Can Codex [change its own settings](contracts/claims.md#codex-sandbox-and-approval-warnings)? Can commands [read my credentials](contracts/claims.md#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)?
 
 Stay Safe reads your agent settings, saved approvals and project instructions. It shows you where that access comes from and what to change if it’s more than you want. It doesn’t run your tools or change your settings.
 
