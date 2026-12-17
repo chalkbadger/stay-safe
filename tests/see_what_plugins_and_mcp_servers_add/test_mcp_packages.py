@@ -197,6 +197,22 @@ class UserMcpPackageTests(McpPackageCase):
         self.assertIn("in every project.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. ", markdown)
         self.assertNotIn("seed", markdown + json.dumps(report))
 
+    def test_a_local_scope_server_gets_the_same_tool_id_as_a_project_server(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, claude=json.dumps(BASE))
+        folder = self.root / "work"
+        folder.mkdir()
+        server = {"files": {"command": "npx", "args": ["-y", "@scope/server@1.2.0", "--seed-flag"]}}
+        projects = {str(folder.resolve()): {"mcpServers": server}}
+        (home / ".claude.json").write_text(json.dumps({"projects": projects}), encoding="utf-8")
+        report = self.report(home, folder)
+        self.assertEqual(self.entry(report, "files")["tool"], tool("npm", "@scope/server", "1.2.0", "exact"))
+        markdown = self.scan(home, folder).stdout
+        self.assertIn("- MCP server `files`: stdio, starts `npx`, tool ID `npm:@scope/server@1.2.0`, pin `exact`, "
+                      "local scope for this project\n", markdown)
+        self.assertIn("in this project.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. ", markdown)
+        self.assertNotIn("seed", markdown + json.dumps(report))
+
 
 class PluginMcpPackageTests(PluginHookCase):
     def plugin_server(self, name, plugin=None):

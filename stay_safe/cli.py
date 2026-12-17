@@ -229,9 +229,57 @@ def claude_home():
 def account_file():
     override = os.environ.get("CLAUDE_CONFIG_DIR")
     if override:
-        return Path(override) / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json"
+        return Path(override) / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json", project_key()
     account = user_home()
-    return (account / ".claude.json", "~/.claude.json") if account is not None else None
+    return (account / ".claude.json", "~/.claude.json", project_key()) if account is not None else None
+
+
+def project_key():
+    try:
+        start = Path(".").resolve(strict=True)
+        checkout = git_checkout(start)
+        return str(start if checkout is None else checkout[3])
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def git_checkout(start):
+    for root in (start, *start.parents):
+        marker = root / ".git"
+        try:
+            mode = marker.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        break
+    else:
+        return None
+
+    worktree = root
+    gitdir = common = marker
+    label = "repository root"
+    if stat.S_ISREG(mode):
+        pointer = os.fsdecode(metadata(marker, 8192, single_link=True)).rstrip("\r\n")
+        if not pointer.startswith("gitdir: ") or not pointer[8:]:
+            raise ValueError("invalid gitdir pointer")
+        gitdir = (root / pointer[8:]).resolve(strict=True)
+        common = gitdir
+        try:
+            common_path = os.fsdecode(metadata(gitdir / "commondir", 8192, single_link=True)).rstrip("\r\n")
+        except FileNotFoundError:
+            if gitdir.parent.name == "worktrees":
+                raise ValueError("worktree without commondir")
+            (gitdir / "HEAD").stat()
+        else:
+            common = (gitdir / common_path).resolve(strict=True)
+            if not common_path or common.name != ".git" or not stat.S_ISDIR(common.stat().st_mode):
+                raise ValueError("invalid commondir")
+            (common / "HEAD").stat()
+            root, label = common.parent, "main checkout"
+    elif not stat.S_ISDIR(mode):
+        raise ValueError("invalid .git entry")
+    else:
+        (marker / "HEAD").stat()
+    return worktree, gitdir, common, root, label
 
 
 def repository_local_gap(local_gaps):
@@ -239,41 +287,10 @@ def repository_local_gap(local_gaps):
         return None
     try:
         start = Path(".").resolve(strict=True)
-        for root in (start, *start.parents):
-            marker = root / ".git"
-            try:
-                mode = marker.lstat().st_mode
-            except FileNotFoundError:
-                continue
-            break
-        else:
+        checkout = git_checkout(start)
+        if checkout is None:
             return None
-
-        worktree = root
-        gitdir = common = marker
-        label = "repository root"
-        if stat.S_ISREG(mode):
-            pointer = os.fsdecode(metadata(marker, 8192, single_link=True)).rstrip("\r\n")
-            if not pointer.startswith("gitdir: ") or not pointer[8:]:
-                return claude_report.LOCAL_LOCATION_GAP
-            gitdir = (root / pointer[8:]).resolve(strict=True)
-            common = gitdir
-            try:
-                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192, single_link=True)).rstrip("\r\n")
-            except FileNotFoundError:
-                if gitdir.parent.name == "worktrees":
-                    return claude_report.LOCAL_LOCATION_GAP
-                (gitdir / "HEAD").stat()
-            else:
-                common = (gitdir / common_path).resolve(strict=True)
-                if not common_path or common.name != ".git" or not stat.S_ISDIR(common.stat().st_mode):
-                    return claude_report.LOCAL_LOCATION_GAP
-                (common / "HEAD").stat()
-                root, label = common.parent, "main checkout"
-        elif not stat.S_ISDIR(mode):
-            return claude_report.LOCAL_LOCATION_GAP
-        else:
-            (marker / "HEAD").stat()
+        worktree, gitdir, common, root, label = checkout
         if local_gaps:
             local_gaps[0] = claude_report.LOCAL_GIT["starting folder", local_git_status(worktree, gitdir, common, start)][0]
         home = user_home()

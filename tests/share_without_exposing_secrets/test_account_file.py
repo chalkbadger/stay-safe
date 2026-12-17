@@ -9,22 +9,32 @@ ACCOUNT = {
     "primaryApiKey": "sk-ant-seed-api-key",
     "customApiKeyResponses": {"approved": ["seed-approved-key"]},
     "email": "seed-other@seed-mail.example",
-    "projects": {"/seed-project-path": {"allowedTools": ["seed-tool"], "lastSessionId": "seed-session"}},
+    "projects": {"/seed-project-path": {"allowedTools": ["seed-tool"], "lastSessionId": "seed-session",
+                                        "mcpServers": {"seed-other-server": {
+                                            "command": "npx", "env": {"API_TOKEN": "seed-other-token"}}}}},
     "mcpServers": {"github": {"command": "npx", "args": ["-y", "./seed-package"],
                               "env": {"GITHUB_TOKEN": "seed-mcp-token"}}},
 }
 VALUES = ("seed-account-uuid", "seed-person@seed-mail.example", "seed-org-uuid", "Seed Org Name",
           "seed-user-id-0123456789abcdef", "sk-ant-seed-api-key", "seed-approved-key", "seed-other@seed-mail.example",
-          "seed-project-path", "seed-session", "seed-mcp-token", "seed-package", "seed-mail")
+          "seed-project-path", "seed-session", "seed-mcp-token", "seed-package", "seed-mail", "seed-tool",
+          "seed-other-server", "seed-other-token", "seed-this-session", "seed-this-account@seed-mail.example",
+          "seed-local-host", "seed-local-token", "seed-history-prompt")
+THIS_PROJECT = {"allowedTools": ["seed-tool"], "lastSessionId": "seed-this-session",
+                "history": [{"display": "seed-history-prompt"}],
+                "oauthAccount": {"emailAddress": "seed-this-account@seed-mail.example"},
+                "mcpServers": {"local": {"type": "http", "url": "https://seed-local-host.example/mcp",
+                                         "headers": {"Authorization": "Bearer seed-local-token"}}}}
 
 
 class AccountFileTests(ConfigCase):
     def test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page(self):
         self.require_no_system_folder()
         home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}))
-        (home / ".claude.json").write_text(json.dumps(ACCOUNT), encoding="utf-8")
         folder = self.root / "work"
         folder.mkdir()
+        account = {**ACCOUNT, "projects": {**ACCOUNT["projects"], str(folder.resolve()): THIS_PROJECT}}
+        (home / ".claude.json").write_text(json.dumps(account), encoding="utf-8")
         outputs = []
         for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
             run = run_home(home, "--agent", "claude", *arguments, cwd=folder)
@@ -32,11 +42,13 @@ class AccountFileTests(ConfigCase):
         report = json.loads(outputs[2])
         self.assertEqual([entry["name"] for entry in report["catalog"] if entry["source"] == "user-mcp"
                           and entry["kind"] == "MCP server"], ["mcpServers.github"])
+        self.assertEqual([entry["name"] for entry in report["catalog"] if entry["source"] == "local-mcp"
+                          and entry["kind"] == "MCP server"], ["mcpServers.local"])
         checkout = copy_checkout(self.root / "checkout")
         saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
         page = (checkout / REPORT).read_text(encoding="utf-8")
         self.assertIn("MCP server <code>github</code>", page)
         outputs += [saved.stdout + saved.stderr, page]
         for output in outputs:
-            for value in VALUES:
+            for value in (*VALUES, str(folder.resolve())):
                 self.assertNotIn(value, output)
