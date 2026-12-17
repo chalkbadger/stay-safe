@@ -39,6 +39,9 @@ CREDENTIAL_SERVICES = {
     "GH_TOKEN": "GitHub",
     "GITHUB_TOKEN": "GitHub",
     "OPENAI_API_KEY": "OpenAI",
+    "GEMINI_API_KEY": "Gemini API",
+    "GOOGLE_API_KEY": "Gemini API",
+    "AWS_SECRET_ACCESS_KEY": "AWS",
 }
 
 
