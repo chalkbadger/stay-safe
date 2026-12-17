@@ -35,7 +35,7 @@ In the JSON report, a Codex finding under `risks` can carry these optional field
 - `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
-- `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
+- `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml` or `.codex/hooks.json`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
 
 In a Claude Code report, the bypass finding for your user settings can carry `project_reliance` in JSON: [the statement about a project that relies on permission prompts](../contracts/claims.md#a-project-that-relies-on-prompts-my-bypass-mode-turns-off), which Markdown shows after the finding's explanation.
 
