@@ -13,6 +13,7 @@ ALLOW = ["Bash", "Bash(*)", "Bash(git push:*)", "Bash(seed-private-command --tok
 
 
 class ClaudeSettingsTests(ConfigCase):
+    # Why: #163
     def test_read_summary_counts_parsed_files_even_when_all_fields_are_invalid(self):
         home = agent_home(self.root)
         broken_fields = self.config('{"permissions":{"defaultMode":"unknown"},"sandbox":null}', "fields.json")
@@ -39,6 +40,7 @@ class ClaudeSettingsTests(ConfigCase):
     def catalog(self, entries):
         return {entry["name"]: (entry["observations"], {k for k, v in entry["facts"].items() if v}) for entry in entries}
 
+    # Why: #163
     def test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking(self):
         for mode in ("default", "manual", "acceptEdits", "plan", "dontAsk", "bypassPermissions", "auto"):
             with self.subTest(mode=mode):
@@ -50,6 +52,7 @@ class ClaudeSettingsTests(ConfigCase):
                                         "are not assessed."]
                                  if mode == "auto" else [])
 
+    # Why: #163
     def test_absent_and_invalid_modes_are_gaps_not_guesses(self):
         absent = ("settings-1: permissions.defaultMode is absent; Claude Code's built-in mode depends on how it "
                   "starts and its version, so it was not inferred.")
@@ -63,6 +66,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertNotIn("permissions.defaultMode", self.catalog(entries))
                 self.assertEqual(gaps, [gap])
 
+    # Why: #273
     def test_project_mode_resolves_the_missing_mode_only_during_discovery(self):
         home = agent_home(self.root, claude="{}")
         project = self.root / "project"
@@ -110,6 +114,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(json.loads(run.stdout)["inspection_gaps"],
                          ["settings-2: sandbox.enabled has an invalid boolean; its behavior is unknown."])
 
+    # Why: #273
     def test_missing_mode_advice_offers_an_edit_when_no_mode_is_set(self):
         home = agent_home(self.root, claude="{}")
         folder = self.root / "project" / ".claude"
@@ -127,6 +132,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertNotIn("set `permissions.defaultmode`", run.stdout.lower())
 
+    # Why: #273
     def test_absent_discovered_user_file_gets_optional_creation_advice(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude" / "settings.json"
@@ -179,6 +185,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn("set `permissions.defaultMode`", markdown)
         self.assertNotIn("create", markdown.lower().replace("gh pr create", ""))
 
+    # Why: #273
     def test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode(self):
         home = agent_home(self.root, claude="{}")
         folder = self.root / "project" / ".claude"
@@ -207,6 +214,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((explicit.returncode, explicit.stderr), (0, ""))
         self.assertEqual(json.loads(explicit.stdout)["inspection_gaps"], [])
 
+    # Why: #163
     def test_allow_rules_for_shell_commands_and_web_fetches(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": ALLOW + ["Read(./src/**)"]},
                                    "sandbox": {"enabled": False}})
@@ -224,6 +232,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(gaps, ["settings-1: permissions.allow contains rules for tools outside reader coverage; "
                                 "they were not evaluated."])
 
+    # Why: #459
     def test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program(self):
         for rule, observations in (
             ("Bash(git:*)", ["tool: Bash", "program: git"]),
@@ -246,6 +255,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(self.catalog(entries)["permissions.allow.1"], (observations, {"saved_approval"}))
                 self.assertEqual(gaps, [])
 
+    # Why: #163
     def test_ask_and_deny_rules_and_uncovered_settings_are_gaps(self):
         for kind in ("ask", "deny"):
             with self.subTest(kind=kind):
@@ -264,6 +274,7 @@ class ClaudeSettingsTests(ConfigCase):
                 ]))
                 self.assertNotIn("seed-", json.dumps([entries, gaps]))
 
+    # Why: #163
     def test_unreadable_files_give_a_gap_and_no_entries(self):
         bad = ("settings-1: Settings file is missing, unreadable, a symlink, or not a JSON object; "
                "raw errors were withheld.")
@@ -290,6 +301,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(self.catalog(entries)["settings"], (["absent"], set()))
 
 
+    # Why: #163
     def test_malformed_permission_lists_and_sandbox_fields_name_the_field(self):
         for group, key, value in (("permissions", "ask", False), ("permissions", "deny", {}),
                                   ("permissions", "ask", [None]), ("sandbox", "enabled", None)):
@@ -301,6 +313,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn(f"{group}.{key}", gaps[0])
                 self.assertNotIn(f"{group}.{key}", self.catalog(entries))
 
+    # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
         malformed = "Rule {} in permissions.allow must be written as text."
@@ -331,6 +344,7 @@ class ClaudeSettingsTests(ConfigCase):
                 if diagnosis != unsupported:
                     self.assertNotIn("allow rules for tools other than", rendered.stdout)
 
+    # Why: #419
     def test_file_tool_allowances_are_named_under_not_checked(self):
         home = agent_home(self.root)
         for rule in ("Read", "Write(private-rule-marker/**)", "Edit"):
@@ -350,6 +364,7 @@ class ClaudeSettingsTests(ConfigCase):
                               "`mcp__*` and MCP rules with a partial wildcard.\n\n"
                               "*What to do:* Review `permissions.allow` yourself.", rendered.stdout)
 
+    # Why: #274
     def test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file(self):
         home = agent_home(self.root)
         rules = [None, 7, "Bash", "Read(example.txt)", "mcp__github__get_*",
@@ -382,6 +397,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn(f"Rule 1 {text}", markdown.stdout)
         self.assertEqual(markdown.stdout.count("replace each listed rule with a string in the form"), 2)
 
+    # Why: #163
     def test_ask_only_rules_name_the_unchecked_list_without_a_finding(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "ask": ["Bash(git status)"]}})
         self.assertFalse(any(any(entry["facts"].values()) for entry in entries))

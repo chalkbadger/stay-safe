@@ -32,6 +32,7 @@ class Pushes(ConfigCase):
         self.assertIn("open pull requests", risk["explanation"])
         self.assertEqual(risk["incidents"], ["I67", "I64"])
 
+    # Why: #678
     def test_selected_auto_mode_warns_in_all_five_formats(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)"]}})
         self.assertNotIn("unsandboxed_processes", [risk["rule"] for risk in report["risks"]])
@@ -49,6 +50,7 @@ class Pushes(ConfigCase):
                     self.assertIn("Bash(gh pr create *)", text)
                     self.assertIn("match the command as written, so a push written another way", text)
 
+    # Why: #678
     def test_discovered_auto_mode_shows_the_push_finding(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         run = run_home(home, "--agent", "claude", cwd=self.root)
@@ -59,6 +61,7 @@ class Pushes(ConfigCase):
                       "as written", "I67", "I64", "settings-1:permissions.defaultMode"):
             self.assertIn(words, block)
 
+    # Why: #678
     def test_built_in_auto_mode_warns(self):
         home = agent_home(self.root, claude=json.dumps({}))
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
@@ -75,6 +78,7 @@ class Pushes(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
 
+    # Why: #678
     def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):
         line = "setting `settings-1:permissions.defaultMode` = `absent`"
         for settings in ({}, {"sandbox": {"enabled": True}}):
@@ -94,6 +98,7 @@ class Pushes(ConfigCase):
                          {"unsandboxed_reads": "settings-1:sandbox.enabled",
                           "unsandboxed_processes": "settings-1:sandbox.enabled"})
 
+    # Why: #678
     def test_the_sandbox_does_not_hide_the_warning(self):
         for settings in ({**AUTO, **STRICT}, STRICT):
             with self.subTest(settings=settings):
@@ -104,6 +109,7 @@ class Pushes(ConfigCase):
         risk, = self.pushes(json.loads(run.stdout))
         self.assert_warning(risk)
 
+    # Why: #678
     def test_a_covering_ask_or_deny_rule_clears_the_warning(self):
         for key in ("ask", "deny"):
             rules = ([[rule] for rule in COVERING] + [[push, PR_COVERING[0]] for push in PUSH_COVERING]
@@ -117,6 +123,7 @@ class Pushes(ConfigCase):
                                                 "deny": ["Bash(gh pr create *)"]}})
         self.assertEqual(self.pushes(report), [])
 
+    # Why: #678
     def test_one_covered_command_leaves_advice_for_the_other(self):
         for key in ("ask", "deny"):
             for rule in PUSH_COVERING:
@@ -159,6 +166,7 @@ class Pushes(ConfigCase):
                     risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
                     self.assert_warning(risk)
 
+    # Why: #678
     def test_discovery_combines_push_rules_across_files(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         (self.root / ".claude").mkdir()
@@ -167,6 +175,7 @@ class Pushes(ConfigCase):
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertEqual(self.pushes(json.loads(run.stdout)), [])
 
+    # Why: #678
     def test_disabled_auto_and_other_modes_give_no_warning(self):
         for settings in ({**AUTO, "disableAutoMode": "disable"}, {"permissions": {"disableAutoMode": "disable"}},
                          *({"permissions": {"defaultMode": mode}}
@@ -176,6 +185,7 @@ class Pushes(ConfigCase):
                 self.assertEqual([risk["entry"] for risk in self.pushes(report)],
                                  ["settings-2:permissions.defaultMode"])
 
+    # Why: #678
     def test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private(self):
         report = self.selected({"permissions": {
             "defaultMode": "auto", "ask": ["Bash(git push private-remote main)", "Bash(git -C private-dir push *)",

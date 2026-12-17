@@ -331,9 +331,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     elif required:
         reason = {"missing": "was not found", "not a directory": "is not a directory",
                   "unreadable": "could not be checked"}[status]
-        inspected = ("only the project's .claude/settings.json was inspected" if path
-                     else "no Claude Code files were inspected")
-        gaps.append(f"Claude Code home: {label} {reason}; {inspected}.")
+        gaps.append(f"Claude Code home: {label} {reason}; no files in it were inspected.")
     if path is not None:
         paths.append(path)
         scopes.append("project")

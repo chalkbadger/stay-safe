@@ -91,6 +91,7 @@ class UnbalancedRulesTests(ConfigCase):
         path.write_text(text)
         return unbalanced(inspect([], rules_path=path)['inspection_gaps'])
 
+    # Why: #665
     def test_a_selected_file_with_an_unclosed_rule_names_the_file_and_line_in_every_report(self):
         report = json.loads(self.select(BROKEN, 'broken.rules', 'json'))
         self.assertCountEqual(report['inspection_gaps'], [gap('broken.rules', 1), UNCHECKED])
@@ -100,6 +101,7 @@ class UnbalancedRulesTests(ConfigCase):
         markdown = gap_items(self.select(BROKEN, 'broken.rules', 'markdown'))
         self.assertEqual([text for text in markdown if 'unbalanced' in text], [item('broken.rules', 1, 'rules-1')])
 
+    # Why: #665
     def test_a_selected_file_of_valid_multiline_rules_keeps_only_the_some_lines_item(self):
         report = json.loads(self.select(MULTILINE, 'team.rules', 'json'))
         self.assertEqual(report['inspection_gaps'], [UNCHECKED])
@@ -107,6 +109,7 @@ class UnbalancedRulesTests(ConfigCase):
         self.assertNotIn('unbalanced', markdown)
         self.assertIn('**Not checked: some lines in your rules file.**', markdown)
 
+    # Why: #665
     def test_a_broken_file_found_beside_default_rules_is_named_once_and_goes_away_when_fixed(self):
         home = self.codex_home(FORBID, [('broken.rules', BROKEN)])
         report = json.loads(self.discover(home, 'json'))
@@ -118,6 +121,7 @@ class UnbalancedRulesTests(ConfigCase):
         report = json.loads(self.discover(home, 'json'))
         self.assertCountEqual(report['inspection_gaps'], [UNCHECKED, OTHER])
 
+    # Why: #665
     def test_a_broken_default_rules_is_named_and_its_valid_neighbor_is_not(self):
         home = self.codex_home('\n# saved by Codex\n' + BROKEN, [('team.rules', FORBID)])
         report = json.loads(self.discover(home, 'json'))
@@ -126,6 +130,7 @@ class UnbalancedRulesTests(ConfigCase):
         self.assertEqual([text for text in markdown if 'unbalanced' in text],
                          [item('default.rules', 3, '$CODEX_HOME/rules/default.rules')])
 
+    # Why: #665
     def test_a_neighbor_with_a_name_that_cannot_be_shown_is_reported_without_its_name(self):
         home = self.codex_home(FORBID, [('.private-team.rules', 'x = 1\n' + BROKEN)])
         report = json.loads(self.discover(home, 'json'))
@@ -135,6 +140,7 @@ class UnbalancedRulesTests(ConfigCase):
                          [withheld_item(2)])
         self.assertNotIn('private-team', out)
 
+    # Why: #665
     def test_a_selected_file_with_a_name_that_cannot_be_shown_is_reported_without_its_name(self):
         report = self.select(BROKEN, '.acme-client.rules', 'json')
         self.assertCountEqual(json.loads(report)['inspection_gaps'], [WITHHELD.format(line=1), UNCHECKED])
@@ -144,6 +150,7 @@ class UnbalancedRulesTests(ConfigCase):
         for out in (report, sarif, markdown):
             self.assertNotIn('acme', out)
 
+    # Why: #665
     def test_two_broken_neighbors_are_each_named_with_their_own_line(self):
         home = self.codex_home(FORBID, [('broken.rules', BROKEN), ('second.rules', 'x = 1\n' + BROKEN)])
         report = json.loads(self.discover(home, 'json'))
@@ -154,6 +161,7 @@ class UnbalancedRulesTests(ConfigCase):
                               [item('broken.rules', 1, '$CODEX_HOME/rules/broken.rules'),
                                item('second.rules', 2, '$CODEX_HOME/rules/second.rules')])
 
+    # Why: #665
     def test_neighbors_with_withheld_names_broken_on_the_same_line_are_counted_in_one_item(self):
         home = self.codex_home(FORBID, [('.alpha-client.rules', BROKEN), ('.beta-client.rules', BROKEN),
                                         ('.delta-client.rules', BROKEN),
@@ -167,6 +175,7 @@ class UnbalancedRulesTests(ConfigCase):
         for text in (out, markdown):
             self.assertNotIn('client', text)
 
+    # Why: #665
     def test_a_neighbor_outside_the_file_limits_is_not_checked(self):
         home = self.codex_home(FORBID)
         rules = home / 'rules'
@@ -179,6 +188,7 @@ class UnbalancedRulesTests(ConfigCase):
         report = json.loads(self.discover(home, 'json'))
         self.assertCountEqual(report['inspection_gaps'], [UNCHECKED, OTHER])
 
+    # Why: #665
     def test_brackets_and_quotes_in_comments_and_strings_do_not_count(self):
         balanced = [
             MULTILINE,
@@ -200,6 +210,7 @@ class UnbalancedRulesTests(ConfigCase):
             with self.subTest(text=text):
                 self.assertEqual(self.scan(text), [])
 
+    # Why: #665
     def test_the_line_where_an_unbalanced_bracket_or_quote_starts_is_named(self):
         cases = [
             (BROKEN, 1),
@@ -223,6 +234,7 @@ class UnbalancedRulesTests(ConfigCase):
             with self.subTest(text=text):
                 self.assertEqual(self.scan(text), [gap('scan.rules', line)])
 
+    # Why: #665
     def test_the_scope_says_other_rules_files_are_checked_only_for_balance(self):
         home = self.codex_home(FORBID)
         scope = json.loads(self.discover(home, 'json'))['scope']

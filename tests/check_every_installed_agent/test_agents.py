@@ -24,6 +24,7 @@ class AgentSelectionTests(ConfigCase):
         self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run.returncode, json.loads(run.stdout)
 
+    # Why: #273
     def test_default_run_names_a_project_local_only_file_without_opening_it(self):
         home = agent_home(self.root)
         project = self.root / "project"
@@ -99,16 +100,42 @@ raise SystemExit(main(["--format", "json"]))
         self.assertEqual(status, 0)
         self.assertEqual(report["catalog"][0]["observations"], ["bypassPermissions"])
 
-    def test_agent_claude_without_its_folder_says_nothing_was_inspected(self):
+    def test_agent_claude_without_its_folder_says_the_folder_was_not_found(self):
         home = agent_home(self.root, codex=CODEX)
         status, report = self.json_run(home, "--agent", "claude")
         self.assertEqual(status, 2)
         self.assertEqual((report["catalog"], report["risks"]), ([], []))
         self.assertEqual(report["inspection_gaps"][0],
-                         "Claude Code home: ~/.claude was not found; no Claude Code files were inspected.")
+                         "Claude Code home: ~/.claude was not found; no files in it were inspected.")
         status, report = self.json_run(home, "--agent", "claude", CLAUDE_CONFIG_DIR=str(self.root / "missing"))
         self.assertEqual(report["inspection_gaps"][0],
-                         "Claude Code home: $CLAUDE_CONFIG_DIR was not found; no Claude Code files were inspected.")
+                         "Claude Code home: $CLAUDE_CONFIG_DIR was not found; no files in it were inspected.")
+
+    def test_without_a_claude_folder_the_gap_names_only_the_folder_and_servers_are_listed(self):
+        server = {"mcpServers": {"demo": {"command": "demo-server"}}}
+        for case in ("user", "project"):
+            with self.subTest(case=case):
+                root = self.root / case
+                root.mkdir()
+                home = agent_home(root)
+                folder = root / "work"
+                folder.mkdir()
+                if case == "user":
+                    (home / ".claude.json").write_text(json.dumps(server), encoding="utf-8")
+                else:
+                    (folder / ".mcp.json").write_text(json.dumps(server), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                self.assertEqual([(entry["name"], entry["kind"]) for entry in report["catalog"]],
+                                 [("mcpServers.demo", "MCP server")])
+                gap = "Claude Code home: ~/.claude was not found; no files in it were inspected."
+                self.assertEqual(report["inspection_gaps"][0], gap)
+                markdown = run_home(home, "--agent", "claude", cwd=folder).stdout
+                self.assertIn("**Not checked: `~/.claude`.** ~/.claude was not found; no files in it were inspected.",
+                              markdown)
+                for text in (run.stdout, markdown):
+                    self.assertNotIn("no Claude Code files were inspected", text)
+                    self.assertNotIn("Not checked: Claude Code.", text)
 
     def test_selected_files_need_exactly_one_agent_and_rules_need_codex(self):
         home = agent_home(self.root)

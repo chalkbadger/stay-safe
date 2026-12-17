@@ -72,6 +72,7 @@ class KeepAPreToolHook(ConfigCase):
         self.assertNotIn(MOVE, run.stdout)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
+    # Why: #652
     def test_a_selected_file_says_where_to_keep_the_hook_and_how_to_remove_it(self):
         run = self.place("config", guard_settings())
         self.assertEqual(self.advice(run), CONFIG_ONE + " " + REMOVE)
@@ -81,6 +82,7 @@ class KeepAPreToolHook(ConfigCase):
         self.assertNotIn("this repository", run.stdout)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
+    # Why: #652
     def test_several_hooks_in_selected_files_share_the_keep_advice_and_one_limit(self):
         many = self.place("config", guard_settings(groups=2))
         self.assertTrue(self.advice(many).startswith(CONFIG_MANY + " If you don’t want a program"), self.advice(many))
@@ -127,6 +129,7 @@ class KeepAPreToolHook(ConfigCase):
                 self.assertNotIn(COPY, run.stdout)
                 self.assertNotIn(LIMIT, run.stdout)
 
+    # Why: #652
     def test_the_managed_settings_limit_is_stated_once_per_report(self):
         base = Path(tempfile.mkdtemp(dir=self.root))
         home, project = base / "home", base / "project"
@@ -154,6 +157,7 @@ class KeepAPreToolHook(ConfigCase):
                 self.assertEqual(run.stdout.count(LIMIT), 1)
                 self.assertNotIn("private-", run.stdout + run.stderr)
 
+    # Why: #652
     def test_a_selected_file_in_a_hosted_session_keeps_only_the_removal_sentence(self):
         for groups in (1, 2):
             with self.subTest(groups=groups):
@@ -164,12 +168,14 @@ class KeepAPreToolHook(ConfigCase):
                 self.assertNotIn("private-", run.stdout + run.stderr)
         self.assertEqual(self.advice(self.place("config", guard_settings(), CLAUDE_CODE_REMOTE="true")), REMOVE)
 
+    # Why: #652
     def test_a_hosted_session_keeps_only_the_removal_sentence(self):
         run = self.place("project", guard_settings(), CLAUDE_CODE_REMOTE="true")
         self.assertIn("standalone hosted session", run.stdout)
         self.assertEqual(self.advice(run), REMOVE)
         self.assertNotIn(LIMIT, run.stdout)
 
+    # Why: #652
     def test_the_placement_changes_no_count_status_or_withheld_command_in_any_format(self):
         for output in ("markdown", "json", "sarif"):
             results = {}
@@ -187,6 +193,7 @@ class KeepAPreToolHook(ConfigCase):
             self.assertEqual(len(set(results.values())), 1, (output, results))
             self.assertEqual(next(iter(results.values()))[1], 1, (output, results))
 
+    # Why: #652
     def test_a_plugin_hook_leaves_the_limit_for_my_own_hook(self):
         plugin_hook = {"PreToolUse": [{"hooks": [{"type": "command", "command": "seed-command ./seed-script.sh"}]}]}
         base = Path(tempfile.mkdtemp(dir=self.root))

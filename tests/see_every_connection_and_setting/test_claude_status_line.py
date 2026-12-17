@@ -32,6 +32,7 @@ class ClaudeStatusLineTests(ConfigCase):
         return {entry["name"]: [entry["observations"], entry["facts"].get("configured_program")]
                 for entry in entries if entry["kind"] == "program"}
 
+    # Why: #163
     def test_status_line_is_listed_with_its_command_withheld(self):
         for scope, expected in EXPECTED:
             with self.subTest(scope=scope):
@@ -43,6 +44,7 @@ class ClaudeStatusLineTests(ConfigCase):
         entries, gaps = self.read({**VALID, "disableAllHooks": True}, "user")
         self.assertEqual(self.programs(entries), {"statusLine": [["command withheld", "disableAllHooks is true in this file"], False]})
 
+    # Why: #163
     def test_malformed_status_line_names_the_setting(self):
         for name, value, message in INVALID:
             with self.subTest(name=name, value=value):

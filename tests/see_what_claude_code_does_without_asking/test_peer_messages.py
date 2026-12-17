@@ -42,6 +42,7 @@ class PeerMessages(ConfigCase):
             self.assertIn(words, risk["advice"])
         self.assertEqual(risk["incidents"], ["I14"])
 
+    # Why: #699
     def test_accept_or_unset_warns_in_all_five_formats(self):
         for inbound in ({"crossSessionInbound": "accept"}, {}):
             with self.subTest(inbound=inbound):
@@ -60,6 +61,7 @@ class PeerMessages(ConfigCase):
                             self.assertIn("autoMode.classifyAllShell", text)
                             self.assertIn("v2.1.224 or later", text)
 
+    # Why: #699
     def test_refuse_hold_unrecognized_or_classify_all_shell_clears_it(self):
         for extra in ({"crossSessionInbound": "refuse"}, {"crossSessionInbound": "hold"},
                       {"crossSessionInbound": "Accept"}, {"crossSessionInbound": True}, CLASSIFY):
@@ -74,6 +76,7 @@ class PeerMessages(ConfigCase):
         cleared = render(self.selected({**PUSH, **CLASSIFY}), "markdown")
         self.assertIn("counts only when this file is your user settings or passed with `--settings`", cleared)
 
+    # Why: #699
     def test_discovery_reads_inbound_from_every_file_and_classify_all_shell_only_from_user_settings(self):
         user = {**PUSH, "crossSessionInbound": "accept"}
         risk, = self.discovered(user, project=CLASSIFY)
@@ -86,6 +89,7 @@ class PeerMessages(ConfigCase):
                 self.root.mkdir()
                 self.assertEqual(self.discovered(user, project=project), [])
 
+    # Why: #699
     def test_my_story_adding_classify_all_shell_to_user_settings_clears_it(self):
         risk, = self.discovered(PUSH)
         self.assert_warning(risk)
@@ -93,12 +97,14 @@ class PeerMessages(ConfigCase):
         self.root.mkdir()
         self.assertEqual(self.discovered({**PUSH, **CLASSIFY}), [])
 
+    # Why: #699
     def test_project_allow_rules_count_and_are_named_by_file(self):
         risk, = self.discovered({"permissions": {"defaultMode": "auto"}},
                                 project={"permissions": {"allow": ["Read", "Bash(npm test)", "Bash(make:*)"]}})
         self.assert_warning(risk, rules="rules 2 and 3")
         self.assertIn("`.claude/settings.json`", risk["advice"])
 
+    # Why: #699
     def test_each_selected_file_counts_only_its_own_rules_and_inbound_value(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "allow": ["Bash(ls)"]}},
                                {"crossSessionInbound": "refuse"})
@@ -109,6 +115,7 @@ class PeerMessages(ConfigCase):
         self.assertEqual(risk["entry"].partition(":")[0], "settings-2")
         self.assert_warning(risk)
 
+    # Why: #699
     def test_only_broad_bash_allow_rules_or_a_bash_deny_give_no_warning(self):
         for permissions in ({"allow": ["Bash"]}, {"allow": ["Bash(*)", "Bash"]}, {"allow": ["WebFetch"]}, {},
                             {"allow": ["Bash(git push:*)"], "deny": ["Bash"]}):
@@ -119,6 +126,7 @@ class PeerMessages(ConfigCase):
         self.assert_warning(risk, rules="rule 2")
         self.assertNotIn("rule 1", risk["advice"])
 
+    # Why: #699
     def test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not(self):
         allow = {"permissions": {"allow": ["Bash(git push:*)"]}}
         risk, = self.peers(self.selected(allow))
@@ -131,6 +139,7 @@ class PeerMessages(ConfigCase):
             with self.subTest(settings=settings):
                 self.assertEqual(self.peers(self.selected(settings)), [])
 
+    # Why: #699
     def test_a_file_with_no_mode_names_the_mode(self):
         report = self.selected({"permissions": {"allow": ["Bash(git push:*)"]}})
         risk, = self.peers(report)
@@ -139,6 +148,7 @@ class PeerMessages(ConfigCase):
                   if f"`{RULE}`" in block and "· setting" in block]
         self.assertIn("setting `settings-1:permissions.defaultMode` = `absent`", block)
 
+    # Why: #699
     def test_rule_arguments_and_unrecognized_values_stay_private(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "allow": ["Bash(git push --private-flag:*)"]},
                                 "autoMode": {"classifyAllShell": False, "futureField": ["private value"]}})

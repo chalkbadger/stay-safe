@@ -30,6 +30,7 @@ class PluginNameTests(ConfigCase):
     def entry_text(self, report):
         return [entry["observations"] for entry in report["catalog"] if entry["name"].startswith("enabledPlugins")]
 
+    # Why: #546
     def test_a_safe_plugin_id_is_shown_in_the_terminal_and_json(self):
         for number, plugin in enumerate((SAFE, LONGEST, "a.b_c-1@d.e_f-2"), 1):
             with self.subTest(plugin=plugin):
@@ -39,6 +40,7 @@ class PluginNameTests(ConfigCase):
                 report = json.loads(run_home(home, "--format", "json", cwd=root).stdout)
                 self.assertEqual(self.entry_text(report), [["on", f"the plugin `{plugin}`"]])
 
+    # Why: #546
     def test_each_unsafe_plugin_id_is_withheld_in_every_format(self):
         for label, plugin in WITHHELD_IDS.items():
             with self.subTest(label=label):
@@ -52,6 +54,7 @@ class PluginNameTests(ConfigCase):
                 self.assertIn(f"`enabledPlugins.1`: off, {WITHHELD}", plain.stdout)
                 self.assertEqual(self.entry_text(json.loads(structured.stdout)), [["off", WITHHELD]])
 
+    # Why: #546
     def test_the_saved_page_shows_a_safe_id_and_withholds_an_unsafe_one(self):
         for label, plugin, shown in (("safe", SAFE, True), ("unsafe", "seed-a@seed-b@seed-c", False)):
             with self.subTest(label=label):
@@ -63,6 +66,7 @@ class PluginNameTests(ConfigCase):
                 self.assertEqual(WITHHELD in page, not shown)
                 self.assertNotIn("seed", page + run.stderr)
 
+    # Why: #546
     def test_the_marker_in_a_plugin_id_stays_out_even_beside_a_valid_one(self):
         home, root = self.home_for("both", {SAFE: True, "seed-private@seed-private@seed-x": True})
         for arguments in ((), ("--format", "json"), ("--format", "sarif")):
@@ -72,12 +76,14 @@ class PluginNameTests(ConfigCase):
                 if not arguments or arguments == ("--format", "json"):
                     self.assertIn(SAFE, run.stdout)
 
+    # Why: #546
     def test_an_invalid_value_still_names_only_the_position(self):
         home, root = self.home_for("invalid", {"seed-private@seed-market": "yes"})
         run = run_home(home, cwd=root)
         self.assertIn("enabledPlugins entry 1 is not true or false", run.stdout)
         self.assertNotIn("seed", run.stdout + run.stderr)
 
+    # Why: #546
     def test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json(self):
         home, root = self.home_for("reminder", {SAFE: True})
         markdown = run_home(home, "--agent", "claude", cwd=root).stdout

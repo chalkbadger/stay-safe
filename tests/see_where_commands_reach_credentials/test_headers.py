@@ -16,6 +16,7 @@ class HeaderCredentialTests(ConfigCase):
         return run_checkout(ROOT, "--config", str(self.config(BASE + fields)), *args,
                             "--format", format_name, cwd=self.root)
 
+    # Why: #358
     def test_default_warning_offers_the_local_check(self):
         for entry in (TOKEN, JSON_REQUEST):
             with self.subTest(entry=entry):
@@ -25,6 +26,7 @@ class HeaderCredentialTests(ConfigCase):
                 self.assertIn("Run the same command with `--check-header-credentials`", section(run.stdout, "Not checked"))
                 self.assertNotIn("Sharing this file would also share", run.stdout)
 
+    # Why: #358
     def test_bearer_finding_explains_moving_and_replacing_the_token(self):
         run = self.scan("http_headers={" + TOKEN + "}", CHECK)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
@@ -38,6 +40,7 @@ class HeaderCredentialTests(ConfigCase):
         self.assertEqual((fixed.returncode, fixed.stderr), (0, ""))
         self.assertEqual(json.loads(fixed.stdout)["risks"], [])
 
+    # Why: #358
     def test_only_the_known_accept_value_clears_review(self):
         for entry, status in ((JSON_REQUEST, 0), ('Accept="custom-format"', 2), ('Other="application/json"', 2)):
             with self.subTest(entry=entry):
@@ -52,6 +55,7 @@ class HeaderCredentialTests(ConfigCase):
                 else:
                     self.assertIn("0 findings, 0 things not checked.", run.stdout)
 
+    # Why: #358
     def test_only_authorization_with_a_complete_bearer_value_is_a_finding(self):
         for entry, recognized in (('aUtHoRiZaTiOn="bEaReR  abc=="', True), ('X-Other="Bearer abc"', False),
                                   ('Authorization="Basic abc"', False), ('Authorization="Bearer "', False),
@@ -64,6 +68,7 @@ class HeaderCredentialTests(ConfigCase):
                 self.assertEqual([r["rule"] for r in report["risks"]], ["inline_bearer_token"] if recognized else [])
                 self.assertEqual(len(report["inspection_gaps"]), 0 if recognized else 1)
 
+    # Why: #358
     def test_mixed_tables_keep_positions_snapshots_and_other_results(self):
         first = self.config(BASE + f"http_headers={{{TOKEN},{OTHER}}}\n", "first.toml")
         second = self.config(BASE.replace("example]", '"team.api"]').replace('"prompt"', '"approve"')
@@ -83,6 +88,7 @@ class HeaderCredentialTests(ConfigCase):
                        "config-2: An MCP transport is missing"):
             self.assertTrue(any(g.startswith(prefix) for g in gaps), gaps)
 
+    # Why: #358
     def test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check(self):
         run = self.scan('enabled=false\nhttp_headers={' + TOKEN + '}\n[mcp_servers.local]\ncommand="synthetic"\n'
                         'env={Authorization="Bearer synthetic"}', CHECK, format_name="json")
@@ -92,6 +98,7 @@ class HeaderCredentialTests(ConfigCase):
             "config-1: mcp_servers.local.env contains inline values. Check the entries for credentials."])
         self.assertNotIn("inline_bearer_token", [r["rule"] for r in report["risks"]])
 
+    # Why: #358
     def test_case_variant_bearers_identify_every_entry_to_remove(self):
         other_bearer = 'authorization="Bearer secondSynthetic"'
         for first, expected in ((TOKEN, "Remove all the listed bearer entries (entry 1, entry 3)"),

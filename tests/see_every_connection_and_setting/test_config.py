@@ -11,6 +11,7 @@ FIXTURE = Path(__file__).with_name("known.toml")
 
 
 class CatalogTests(ConfigCase):
+    # Why: #116
     def test_named_apps_respect_the_apps_switch_in_each_file(self):
         apps = '[apps.calendar]\nenabled=true\ndefault_tools_approval_mode="approve"\n[apps.drive]\n'
         override = '[apps.calendar.tools.delete]\nenabled=true\napproval_mode="approve"\n'

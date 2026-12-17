@@ -45,6 +45,7 @@ class SandboxFallback(ConfigCase):
             self.assertIn(words, risk["advice"])
         self.assertEqual(risk["incidents"], [INCIDENT])
 
+    # Why: #679
     def test_the_issue_settings_warn_in_all_five_formats(self):
         report = self.selected(ISSUE_SETTINGS)
         risk, = self.fallbacks(report)
@@ -60,6 +61,7 @@ class SandboxFallback(ConfigCase):
                     self.assertIn("sandbox.failIfUnavailable", text)
                     self.assertIn("every machine", text)
 
+    # Why: #679
     def test_the_finding_shows_in_the_report_from_the_command_line(self):
         run = self.discovered(ISSUE_SETTINGS)
         risk, = self.fallbacks(json.loads(run.stdout))
@@ -73,6 +75,7 @@ class SandboxFallback(ConfigCase):
         for words in ("native Windows", "sandbox.failIfUnavailable", "every machine", INCIDENT):
             self.assertIn(words, block)
 
+    # Why: #679
     def test_every_permission_mode_warns(self):
         for mode in (None, "default", "manual", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions"):
             settings = with_sandbox({"permissions": {"defaultMode": mode}} if mode else {}, enabled=True)
@@ -80,12 +83,14 @@ class SandboxFallback(ConfigCase):
                 risk, = self.fallbacks(self.selected(settings))
                 self.assert_warning(risk)
 
+    # Why: #679
     def test_false_or_unset_warns_and_true_clears_it(self):
         for value, expected in ((False, 1), (None, 1), (True, 0)):
             settings = with_sandbox(ISSUE_SETTINGS, **({} if value is None else {"failIfUnavailable": value}))
             with self.subTest(value=value):
                 self.assertEqual(len(self.fallbacks(self.selected(settings))), expected)
 
+    # Why: #679
     def test_a_sandbox_that_is_off_or_unclear_gives_no_warning(self):
         for settings in ({}, {"sandbox": {"enabled": False}}, {"sandbox": {"failIfUnavailable": False}},
                          {"sandbox": "x"}, {"sandbox": {"enabled": "yes"}},
@@ -93,15 +98,18 @@ class SandboxFallback(ConfigCase):
             with self.subTest(settings=settings):
                 self.assertEqual(self.fallbacks(self.selected(settings)), [])
 
+    # Why: #679
     def test_an_invalid_value_is_named_under_not_checked(self):
         report = self.selected(with_sandbox(ISSUE_SETTINGS, failIfUnavailable="yes"))
         self.assertIn("settings-1: sandbox.failIfUnavailable has an invalid boolean; its behavior is unknown.",
                       report["inspection_gaps"])
 
+    # Why: #679
     def test_each_selected_file_is_its_own_snapshot(self):
         report = self.selected(ISSUE_SETTINGS, {"sandbox": {"failIfUnavailable": True}}, FAIL)
         self.assertEqual([risk["entry"] for risk in self.fallbacks(report)], ["settings-1:sandbox.enabled"])
 
+    # Why: #679
     def test_discovery_combines_user_and_project_settings(self):
         cases = ((ISSUE_SETTINGS, {"sandbox": {"failIfUnavailable": True}}, []),
                  ({"sandbox": {"failIfUnavailable": True}}, {"sandbox": {"enabled": True}}, []),
@@ -115,6 +123,7 @@ class SandboxFallback(ConfigCase):
                 run = self.discovered(user, project, f"case-{number}")
                 self.assertEqual([risk["entry"] for risk in self.fallbacks(json.loads(run.stdout))], expected)
 
+    # Why: #679
     def test_discovery_gives_no_warning_when_a_file_that_could_set_the_value_was_not_read(self):
         cases = (("local settings not inspected", {}, {"sandbox": {"failIfUnavailable": True}},
                   ".claude/settings.local.json"),
@@ -129,6 +138,7 @@ class SandboxFallback(ConfigCase):
         self.assertEqual([risk["entry"] for risk in self.fallbacks(json.loads(run.stdout))],
                          ["settings-1:sandbox.enabled"])
 
+    # Why: #679
     def test_the_finding_says_what_to_change_and_where_to_check(self):
         path = self.config(json.dumps(ISSUE_SETTINGS), "issue.json")
         home = agent_home(self.root)
@@ -142,6 +152,7 @@ class SandboxFallback(ConfigCase):
             "*Check:* Look for `failIfUnavailable` under `sandbox` in `<settings-1>`. "
             "`.claude/settings.local.json`, `--settings` and managed settings can also set it."])
 
+    # Why: #679
     def test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start(self):
         for value, word in ((True, "on"), (False, "off")):
             report = self.selected(with_sandbox(ISSUE_SETTINGS, failIfUnavailable=value))
@@ -149,6 +160,7 @@ class SandboxFallback(ConfigCase):
                 setup = section(render(report, "markdown"), "Claude Code setup")
                 self.assertIn(f"- Stop when the sandbox can't start: {word}", setup)
 
+    # Why: #679
     def test_the_rule_cites_the_reports_that_prompted_it(self):
         rules = (ROOT / "docs/rules.md").read_text().split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
         row, = [line for line in (ROOT / "harnesses/claude-code.md").read_text().splitlines()

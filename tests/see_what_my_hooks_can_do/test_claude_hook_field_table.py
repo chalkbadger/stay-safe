@@ -31,6 +31,7 @@ class ClaudeHookFieldTableTests(ConfigCase):
         self.assertEqual(self.report(f"{name}-with", {**HOOKS[kind], **extra}),
                          self.report(f"{name}-without", HOOKS[kind]))
 
+    # Why: #297
     def test_each_hook_type_has_the_fields_the_pinned_tables_document_and_no_others(self):
         from stay_safe.claude import FIELD_TABLE
         self.assertEqual(set(FIELD_TABLE), set(ALL_FIELDS))
@@ -39,6 +40,7 @@ class ClaudeHookFieldTableTests(ConfigCase):
                 documented = set(PINNED["common"]) | set(PINNED[kind])
                 self.assertEqual({field for field, row in FIELD_TABLE.items() if kind in row.kinds}, documented)
 
+    # Why: #297
     def test_a_field_documented_only_for_other_hook_types_leaves_the_report_unchanged(self):
         for kind in HOOKS:
             foreign = [field for field in ALL_FIELDS
@@ -50,6 +52,7 @@ class ClaudeHookFieldTableTests(ConfigCase):
                 with self.subTest(kind=kind, fields=f"all set to {value!r}"):
                     self.assert_same_report(f"{kind}-all-{type(value).__name__}", kind, dict.fromkeys(foreign, value))
 
+    # Why: #297
     def test_a_field_name_the_reference_does_not_list_leaves_the_report_unchanged(self):
         for kind in HOOKS:
             with self.subTest(kind=kind):
