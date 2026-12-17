@@ -145,7 +145,7 @@ class LocalMcpServerTests(LocalMcpCase):
         self.assertEqual((count["source"], count["observations"]),
                          ("local-mcp", ["3 local-scope MCP servers in other projects"]))
         self.assertEqual(report["risks"], [])
-        markdown = self.scan(home, folder).stdout
+        markdown = self.scan(home, folder, "--format", "markdown").stdout
         self.assertIn("- Other projects: 3 local-scope MCP servers\n", markdown)
         sarif = self.scan(home, folder, "--format", "sarif").stdout
         for output in (run.stdout, markdown, sarif):

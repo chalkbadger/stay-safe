@@ -1559,7 +1559,7 @@ Tests: [test_local_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add
 - I scan a project with no entry in `~/.claude.json`, and I get no local servers and no gap. <!-- test_local_mcp_servers.py::test_a_project_with_no_entry_lists_no_local_servers_and_gives_no_gap -->
 - I add a stdio server at local scope, and I get a finding that it starts a program in this project. <!-- test_local_mcp_servers.py::test_a_stdio_local_server_is_a_finding_that_it_starts_a_program_in_this_project -->
 - I set `headersHelper` on a local server, and I get a finding naming the server, with the same text trusted or not. <!-- test_local_mcp_servers.py::test_a_headers_helper_on_a_local_server_is_a_finding_naming_the_server_with_the_same_text_trusted_or_not -->
-- I add local servers in other projects, and Markdown, JSON and SARIF show only their count, with no path or server name. <!-- test_local_mcp_servers.py::test_other_projects_servers_appear_only_as_a_count -->
+- I add local servers in other projects, and Markdown and JSON show only their count, with no path or server name in Markdown, JSON or SARIF. <!-- test_local_mcp_servers.py::test_other_projects_servers_appear_only_as_a_count -->
 - I make `projects`, this project's entry or its `mcpServers` something other than an object, and I get one gap and no local servers. <!-- test_local_mcp_servers.py::test_an_unusable_projects_value_or_project_entry_gives_one_gap_and_no_local_servers -->
 
 ### Names a Claude Code plugin's `bin/` adds to PATH
