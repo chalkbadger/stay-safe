@@ -1118,7 +1118,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - I scan either worm command, locally or hosted, and the Markdown says a `.vscode/tasks.json` task can start the loader when the folder opens in VS Code. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan a worm command locally and the Markdown says `disableAllHooks` leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan a worm command in a hosted session and the Markdown says removing the hook leaves that task in place. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
-- I scan either worm command, locally or hosted, and the Markdown *Check* command includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
+- I scan either worm command, locally or hosted, and the Markdown Check command includes `.vscode/`. <!-- test_worm_hooks.py::test_each_worm_command_warns_about_the_vscode_task_local_and_hosted -->
 - I scan both worm commands in one project and the Markdown gives the VS Code warning once, for both worms. <!-- test_worm_hooks.py::test_two_worm_hooks_get_one_vscode_warning_for_both -->
 - I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
