@@ -471,6 +471,15 @@ Tests: [test_skills_and_environments.py](../tests/understand_inspection_limits/t
 - An `environments.toml` folder in my Codex home is reported as not a regular file. <!-- test_skills_and_environments.py::test_environments_toml_that_is_not_a_file_gives_its_own_gap -->
 - When my linked skills folder can't be opened, stay-safe says it couldn't check my skills. <!-- test_skills_and_environments.py::test_permission_error_on_a_linked_skills_folder_reports_failure -->
 
+### Codex projects marked untrusted
+Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/test_untrusted_project_skills.py)
+
+- When I mark a project untrusted, I get one Not checked item about skills in Markdown, JSON and SARIF. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- The item says Codex is reported to still load the project's skills, and points me to a read-only sandbox. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- The item says the skills behavior is reported for codex-cli 0.167.0 and not verified. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- The report leaves out the untrusted project's path. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- When I mark the project trusted instead, I get no such item. <!-- test_untrusted_project_skills.py::test_a_trusted_project_gives_no_untrusted_skills_item -->
+
 ### Codex cached web search with full access
 Tests: [test_web_search.py](../tests/understand_inspection_limits/test_web_search.py)
 
@@ -1539,6 +1548,21 @@ Tests: [test_plugin_monitors.py](../tests/see_what_plugins_and_mcp_servers_add/t
 - With a withheld plugin ID, the monitor and skill names stay out of Markdown, JSON and SARIF. <!-- test_plugin_monitors.py::test_a_withheld_plugin_id_hides_the_monitor_and_skill_names -->
 - A monitor name like `seed private/name` or a skill name like `seed private` fails the server-name rule and stays out of Markdown, JSON and SARIF. <!-- test_plugin_monitors.py::test_a_name_outside_the_shareable_rule_is_withheld -->
 
+### Claude Code MCP servers at user scope in `~/.claude.json`
+Tests: [test_user_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_user_mcp_servers.py)
+
+- I add a stdio and an HTTP server at user scope, and both are listed as user scope with arguments and addresses withheld. <!-- test_user_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_as_user_scope_with_arguments_and_addresses_withheld -->
+- I add a stdio server at user scope, and I get a finding that it starts a program in every project. <!-- test_user_mcp_servers.py::test_a_stdio_user_scope_server_is_a_finding_that_it_starts_a_program_in_every_project -->
+- I set a server's type to `streamable-http` in `~/.claude.json` or `.mcp.json`, and it is listed the same as `http`. <!-- test_user_mcp_servers.py::test_a_streamable_http_server_is_listed_the_same_as_an_http_server -->
+- I point a user-scope server at `localhost`, `127.0.0.1` or a private IP, and it is marked as a loopback or private address; a public host is not. <!-- test_user_mcp_servers.py::test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not -->
+- I set `CLAUDE_CONFIG_DIR`, and the report reads `.claude.json` there and names it `$CLAUDE_CONFIG_DIR/.claude.json`. <!-- test_user_mcp_servers.py::test_claude_config_dir_reads_the_file_there_and_names_it -->
+- I break `~/.claude.json`, make it larger than 16 MiB or make it something other than an object, and I get one gap and no servers. <!-- test_user_mcp_servers.py::test_an_unusable_file_gives_one_gap_and_no_servers -->
+- I make `~/.claude.json` a symbolic link, and I get one gap and no servers. <!-- test_user_mcp_servers.py::test_a_symlinked_file_is_not_followed -->
+- I grow `~/.claude.json` past 1 MiB but under 16 MiB, and its servers are still listed. <!-- test_user_mcp_servers.py::test_a_file_over_1_mib_and_under_16_mib_is_read -->
+- I have no `~/.claude.json`, and I get no gap about it. <!-- test_user_mcp_servers.py::test_a_missing_file_gives_no_gap -->
+- I add a malformed user-scope server or one with `headersHelper`, and I get a gap naming the server and `~/.claude.json`. <!-- test_user_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_a_gap_naming_the_server_and_the_file -->
+- I scan with user-scope servers, and stay-safe starts no process and opens no connection. <!-- test_user_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->
+
 ### Names a Claude Code plugin's `bin/` adds to PATH
 Tests: [test_plugin_programs.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_programs.py)
 
@@ -1636,7 +1660,7 @@ Tests: [test_cached_copy.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 ### Which Claude Code plugin files stay-safe opens
 Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_reads.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_install_record.py](../tests/see_what_plugins_and_mcp_servers_add/test_install_record.py)
 
-- Under my home and project folders, a plugin scan opens my settings files, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
+- Under my home and project folders, a plugin scan opens my settings files, `~/.claude.json` for its user-scope MCP servers, the install record, `hooks.json`, `plugin.json`, `.mcp.json` and `monitors.json` and no other file, and starts no process. <!-- test_plugin_reads.py::test_a_plugin_scan_opens_only_the_five_plugin_files_and_starts_no_process -->
 - The meanings table and the usage guide list the same plugin files. <!-- test_plugin_text.py::test_the_meanings_table_and_the_list_of_plugin_files_match -->
 - With `CLAUDE_CODE_PLUGIN_CACHE_DIR` set, stay-safe gives one gap, opens no file by a path under that folder, and doesn't show the folder. <!-- test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened -->
 - A `--config` file that turns a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap -->
@@ -1726,10 +1750,11 @@ Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py),
 - With `--check-header-credentials`, private header names and values stay out of every output. <!-- test_header_privacy.py::test_checked_header_values_and_private_names_stay_out_of_every_cli_output -->
 
 ### Claude Code values left out of a shared report
-Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py)
+Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py)
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
+- I keep my account email, user ID and tokens in `~/.claude.json`, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 
 ### Names to check before sharing a report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_page.py](../tests/share_without_exposing_secrets/test_page.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)

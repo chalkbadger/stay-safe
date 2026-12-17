@@ -1,0 +1,42 @@
+import json
+
+from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home
+
+ACCOUNT = {
+    "oauthAccount": {"accountUuid": "seed-account-uuid", "emailAddress": "seed-person@seed-mail.example",
+                     "organizationUuid": "seed-org-uuid", "organizationName": "Seed Org Name"},
+    "userID": "seed-user-id-0123456789abcdef",
+    "primaryApiKey": "sk-ant-seed-api-key",
+    "customApiKeyResponses": {"approved": ["seed-approved-key"]},
+    "email": "seed-other@seed-mail.example",
+    "projects": {"/seed-project-path": {"allowedTools": ["seed-tool"], "lastSessionId": "seed-session"}},
+    "mcpServers": {"github": {"command": "npx", "args": ["-y", "seed-package"],
+                              "env": {"GITHUB_TOKEN": "seed-mcp-token"}}},
+}
+VALUES = ("seed-account-uuid", "seed-person@seed-mail.example", "seed-org-uuid", "Seed Org Name",
+          "seed-user-id-0123456789abcdef", "sk-ant-seed-api-key", "seed-approved-key", "seed-other@seed-mail.example",
+          "seed-project-path", "seed-session", "seed-mcp-token", "seed-package", "seed-mail")
+
+
+class AccountFileTests(ConfigCase):
+    def test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}))
+        (home / ".claude.json").write_text(json.dumps(ACCOUNT), encoding="utf-8")
+        folder = self.root / "work"
+        folder.mkdir()
+        outputs = []
+        for arguments in ((), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif")):
+            run = run_home(home, "--agent", "claude", *arguments, cwd=folder)
+            outputs.append(run.stdout + run.stderr)
+        report = json.loads(outputs[2])
+        self.assertEqual([entry["name"] for entry in report["catalog"] if entry["source"] == "user-mcp"
+                          and entry["kind"] == "MCP server"], ["mcpServers.github"])
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
+        page = (checkout / REPORT).read_text(encoding="utf-8")
+        self.assertIn("MCP server <code>github</code>", page)
+        outputs += [saved.stdout + saved.stderr, page]
+        for output in outputs:
+            for value in VALUES:
+                self.assertNotIn(value, output)
