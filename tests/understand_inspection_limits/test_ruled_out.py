@@ -111,6 +111,9 @@ class RuledOutTests(ConfigCase):
                 self.assertEqual((report["inspection_gaps"], self.findings(report)), ([], []))
                 self.assertEqual(self.ruled_out(report), [sandbox])
                 self.assertEqual([item["rule"] for item in report["ruled_out"]], ["unrestricted_filesystem"])
+                data = json.loads(render(report, "json"))
+                self.assertEqual([(item["rule"], item["statement"]) for item in data["ruled_out"]],
+                                 [("unrestricted_filesystem", plain_words(SANDBOX.format("workspace-write")))])
         report = self.report(base + 'approvals_reviewer = "user"\n' + RELAY.format("prompt"))
         self.assertEqual(sorted(self.ruled_out(report)), sorted([
             line(COMMANDS_USER.format("workspace-write"), "commands_without_prompts", "config-1:approval_policy"),

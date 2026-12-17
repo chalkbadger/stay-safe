@@ -44,7 +44,7 @@ default_tools_approval_mode = "prompt"
 APPROVALS = ('\nprefix_rule(pattern=["git", "status"], decision="allow")\n' + "\n" * 7
              + 'prefix_rule(pattern=["curl"], decision="allow")\n')
 SANDBOX_ONLY = QUIET.replace("read-only", "danger-full-access")
-MOST_COMMANDS = "With these settings, Codex runs most commands without asking you."
+MOST_COMMANDS = "With these settings, Codex runs most commands without approval."
 
 
 def details(report):

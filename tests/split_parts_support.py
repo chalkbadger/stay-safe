@@ -60,6 +60,7 @@ class ClaudeProgramSettingsCase(ConfigCase):
 
 
 BACKING = {
+    "human reviewer": [("approvals_reviewer", "user")],
     "approval never": [("approval_policy", "never")],
     "approval on-request": [("approval_policy", "on-request")],
     "sandbox workspace-write": [("sandbox_mode", "workspace-write")],
@@ -85,7 +86,8 @@ BACKING = {
 }
 CONFIRMED = {"documented", "documented in source"}
 WHAT_TO_DO_SETTINGS = {
-    ("approval_policy", 1): {'approval_policy = "on-request"': "approval on-request",
+    ("approval_policy", 1): {'approvals_reviewer = "user"': "human reviewer",
+                             'approval_policy = "on-request"': "approval on-request",
                              'sandbox_mode = "workspace-write"': "sandbox workspace-write",
                              'sandbox_mode = "read-only"': "sandbox read-only", "writable_roots": "writable roots"},
     ("sandbox_mode", 1): {'sandbox_mode = "workspace-write"': "sandbox workspace-write",

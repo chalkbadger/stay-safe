@@ -93,8 +93,8 @@ EXPECTED = {
     ("unrestricted_filesystem", "config-1:sandbox_mode"):
         "**Your config turns off Codex’s sandbox.** A mistaken command could damage files outside your project. "
         "A command could also change Codex’s own settings, saved approvals, or instructions if your account can "
-        "edit those files. A later Codex run could then follow different instructions or run a command it would "
-        "otherwise ask you to approve.",
+        "edit those files. A later Codex run could then follow different instructions or run a command without "
+        "the approval it would otherwise need.",
     ("environment_inheritance", "config-1:shell_environment_policy"):
         "**By default, Codex passes environment variables to the commands it runs.** For example, a command that "
         "receives `GITHUB_TOKEN` can read code from private repositories the token has permission to read.",
