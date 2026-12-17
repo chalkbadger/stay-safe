@@ -3,16 +3,16 @@ import json
 from tests.support import ConfigCase, agent_home, run_home
 from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import PluginHookCase
 
-# Expected package forms follow each registry's own documentation:
-# npm names and versions: https://docs.npmjs.com/cli/v10/configuring-npm/package-json#name and
-#   https://github.com/npm/node-semver#ranges (an exact version is MAJOR.MINOR.PATCH; `^1.2` is a range;
-#   `latest` is a dist-tag: https://docs.npmjs.com/cli/v10/commands/npm-dist-tag)
-# npx: https://docs.npmjs.com/cli/v10/commands/npx; bunx: https://bun.sh/docs/cli/bunx
-# PyPI names and specifiers: https://packaging.python.org/en/latest/specifications/name-normalization/ and
-#   https://packaging.python.org/en/latest/specifications/version-specifiers/ (`==1.2.3` is an exact match);
-#   uvx's `pkg@1.2.3` form: https://docs.astral.sh/uv/guides/tools/#requesting-specific-versions
-# Docker image references: https://docs.docker.com/reference/cli/docker/image/tag/ (a `:tag`) and
-#   https://docs.docker.com/reference/cli/docker/container/run/#image (an `@sha256:` digest pins the image)
+SOURCES = ("https://docs.npmjs.com/cli/v10/configuring-npm/package-json#name",
+           "https://github.com/npm/node-semver#ranges",
+           "https://docs.npmjs.com/cli/v10/commands/npm-dist-tag",
+           "https://docs.npmjs.com/cli/v10/commands/npx", "https://bun.sh/docs/cli/bunx",
+           "https://packaging.python.org/en/latest/specifications/name-normalization/",
+           "https://packaging.python.org/en/latest/specifications/version-specifiers/",
+           "https://docs.astral.sh/uv/guides/tools/#requesting-specific-versions",
+           "https://pipx.pypa.io/stable/docs/#pipx-run",
+           "https://docs.docker.com/reference/cli/docker/image/tag/",
+           "https://docs.docker.com/reference/cli/docker/container/run/")
 BASE = {"permissions": {"defaultMode": "default"}}
 DIGEST = "sha256:" + "0123456789abcdef" * 4
 

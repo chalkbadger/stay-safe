@@ -184,6 +184,7 @@ so other control characters stay in the name. `git archive` fills in `release.tx
 
 Configuration names, such as server, app, tool, provider, plugin and marketplace names, are shown as
 written, and a name can itself be private, such as `mcp_servers.acme-merger`.
+A Claude Code MCP server's package name, such as `@acme/merger-server`, can be private too.
 Review them before sharing the report.
 
 ## Where the claims come from
@@ -223,4 +224,5 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.
 - stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
+- For a Claude Code MCP server that `npx`, `bunx`, `uvx`, `pipx run` or `docker run` starts, the report shows the package name and version as a tool ID with its pin status when they match the registry's own form; the server's other arguments stay withheld.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.
