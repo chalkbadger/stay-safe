@@ -38,6 +38,7 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
     def items(self, markdown):
         return [item for item in gap_items(markdown) if item.startswith(TITLE)]
 
+    # Why: #723
     def test_the_forum_config_says_read_limits_are_reported_not_to_hold_on_the_elevated_windows_sandbox(self):
         cases = [("forum config", FORUM),
                  ("profile picked in the app, not named by default_permissions",
@@ -68,6 +69,7 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
                     self.assertIn("reported, not verified", found[0])
                     self.assertIn(REPLY, found[0])
 
+    # Why: #723
     def test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry(self):
         cases = [("no windows table", PROFILE),
                  ("windows table without sandbox", PROFILE + '\n[windows]\nallow_mxc = false\n'),
@@ -85,6 +87,7 @@ class WindowsReadLimitTests(ConfigCase, ReportRuns):
                 self.assertNotIn("61669", markdown)
                 self.assertFalse([gap for gap in report["inspection_gaps"] + notices if "61669" in gap])
 
+    # Why: #723
     def test_the_forum_config_keeps_its_findings_and_permission_profiles_item(self):
         for name, text in (("elevated", FORUM), ("without windows", PROFILE)):
             with self.subTest(name):

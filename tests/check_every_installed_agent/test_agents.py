@@ -24,6 +24,7 @@ class AgentSelectionTests(ConfigCase):
         self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run.returncode, json.loads(run.stdout)
 
+    # Why: #273
     def test_default_run_names_a_project_local_only_file_without_opening_it(self):
         home = agent_home(self.root)
         project = self.root / "project"

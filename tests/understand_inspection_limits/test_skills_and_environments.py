@@ -47,6 +47,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
         return code, (json.loads(text)['inspection_gaps'] if fmt == 'json' else text)
 
 
+    # Why: #142
     def test_a_skill_in_the_skills_folder_gives_the_gap_and_exits_2(self):
         deep = '/'.join(f'd{n}' for n in range(1, 7)) + '/SKILL.md'
         cases = [('one skill', ['deploy/SKILL.md']),
@@ -124,6 +125,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
             (home / 'skills').write_text('')
             self.assertEqual(self.run_report(home), (0, []))
 
+    # Why: #319
     def test_user_skills_name_the_folder_to_review_with_either_codex_home(self):
         home = self.home('user')
         other = self.home('override', ['deploy/SKILL.md'])
@@ -147,6 +149,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
                 self.assertNotIn(str(home.parent), report)
                 self.assertEqual(self.run_report(home, ['--config', str(home / 'config.toml')], env=env), (0, []))
 
+    # Why: #319
     def test_one_review_location_when_codex_home_is_the_agents_folder(self):
         user = self.root / 'user'
         codex = user / '.agents'
@@ -158,6 +161,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
         self.assertEqual(self.run_report(codex, env=env),
                          (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
 
+    # Why: #319
     def test_one_review_location_when_both_skills_paths_reach_the_same_folder(self):
         def dotdot(user):
             (user / 'sub').mkdir()
@@ -196,6 +200,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
                 self.assertEqual(self.run_report(codex, env=env),
                                  (2, ['~/.agents/skills holds Codex skills that were not inspected.']))
 
+    # Why: #319
     def test_unknown_home_folder_names_the_user_skills_folder_it_could_not_check(self):
         unknown = 'Could not check ~/.agents/skills because the home folder could not be determined.'
         home = self.home('no-home')
@@ -213,6 +218,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
         with self.subTest(kind='HOME is relative'):
             self.assertEqual(self.run_report(home, env={'HOME': 'relative', 'CODEX_HOME': str(home)}), (0, []))
 
+    # Why: #319
     def test_a_found_skill_and_an_unlistable_user_skills_folder_each_give_their_gap(self):
         home = self.home('mixed', ['deploy/SKILL.md'])
         folder = home.parent / '.agents/skills/private-group'
@@ -228,6 +234,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
             self.assertEqual(self.run_report(home),
                              (2, [SKILLS_GAP, 'Could not check ~/.agents/skills. Check that you can open the folder.']))
 
+    # Why: #319
     def test_unlistable_user_skills_folder_names_the_folder_it_could_not_check(self):
         home = self.home('denied')
         folder = home.parent / '.agents/skills/private-group'
@@ -250,6 +257,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
             self.assertIn('**Not checked: your Codex skills.**', report)
             self.assertIn('Check that you can open `~/.agents/skills`', report)
 
+    # Why: #319
     def test_user_skill_discovery_observes_the_existing_search_boundaries(self):
         home = self.home('boundaries')
         env = {'HOME': str(home.parent)}
@@ -295,6 +303,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
                        if os.fspath(p) == os.fspath(denied_path) else real(p)):
                 self.assertEqual(self.run_report(home), (2, [SKILLS_GAP]))
 
+    # Why: #142
     def test_permission_error_on_a_linked_skills_folder_reports_failure(self):
         for where in ('skills root', 'inside skills'):
             home = self.home(where.replace(' ', '-'))
@@ -381,6 +390,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
                     (home / 'environments.toml').symlink_to(self.root / 'missing.toml')
                 self.assertEqual(self.run_report(home), (0, []))
 
+    # Why: #142
     def test_environments_toml_that_is_not_a_file_gives_its_own_gap(self):
         for kind in ['folder', 'symlink to a folder']:
             with self.subTest(kind=kind):
@@ -418,6 +428,7 @@ class SkillsAndEnvironmentsTests(ConfigCase):
                     self.assertNotIn(private, result if fmt == 'markdown' else json.dumps(result))
 
 
+    # Why: #142
     def test_skills_and_environments_toml_each_give_their_own_gap(self):
         home = self.home('both', ['deploy/SKILL.md'])
         (home / 'environments.toml').write_text(ENVIRONMENTS)

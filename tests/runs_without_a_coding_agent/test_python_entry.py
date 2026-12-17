@@ -62,6 +62,7 @@ class PythonEntryTests(unittest.TestCase):
         self.assertEqual((sample.returncode, sample.stderr), (0, ""))
         self.assertIn("/blob/", sample.stdout)
 
+    # Why: #350
     def test_too_old_python_names_the_newest_python_on_the_path_and_exits_1(self):
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second, \
                 tempfile.TemporaryDirectory() as third:
@@ -87,6 +88,7 @@ class PythonEntryTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in [*Path(first).iterdir(), *Path(second).iterdir()]
                                     if p.name.startswith("started-")), [])
 
+    # Why: #350
     def test_too_old_python_without_a_recognized_command_links_setup_and_exits_1(self):
         install = "Select or install a supported Python: https://github.com/chalkbadger/stay-safe/blob/main/docs/usage.md#python-setup\n" + FEEDBACK
         with tempfile.TemporaryDirectory() as folder:

@@ -62,6 +62,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertNotIn(MARKER, run.stdout)
         return run.stdout.split("stay-safe read", 1)[0]
 
+    # Why: #633
     def test_a_project_env_deny_counts_this_projects_env_files(self):
         for deny in (["**/.env"], ["./**/.env"], ["~/**/.env"]):
             with self.subTest(deny=deny):
@@ -89,6 +90,7 @@ class ProjectEnvReadBlocks(ConfigCase):
             with self.subTest(deny=deny):
                 self.assertIn(ALL, self.run_scan(sandbox({"denyRead": deny}), project({})))
 
+    # Why: #633
     def test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project(self):
         settings = {**sandbox({"denyRead": ["**/.env", "~/**/.env"], "allowRead": ["~/other"]})}
         opening = self.run_scan(None, settings, None, HOME="")
@@ -98,6 +100,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertNotIn(PROJECT, blocked(opening))
         self.assertIn("`**/.env` to it in the project's `.claude/settings.json`", opening)
 
+    # Why: #633
     def test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted(self):
         for user_allow, project_allow in (([], ["./src"]), ([], ["."]),
                                           ([f"~/{MARKER}/app/src"], []), ([f"~/{MARKER}/*"], [])):
@@ -114,6 +117,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertIn("`sandbox.filesystem.allowRead` has an absolute path, which stay-safe can't place, so it may "
                       "re-open them.", opening)
 
+    # Why: #633
     def test_a_wider_or_unrelated_allow_keeps_the_project_block(self):
         for allow in (["~/"], ["/"], [f"~/{MARKER}"], ["~/other"], ["~/.ssh/*.pub"]):
             with self.subTest(allow=allow):
@@ -121,6 +125,7 @@ class ProjectEnvReadBlocks(ConfigCase):
                 self.assertIn(PROJECT, blocked(opening))
                 self.assertNotRegex(opening, REOPENED)
 
+    # Why: #633
     def test_a_user_settings_env_pattern_does_not_count_for_the_project(self):
         opening = self.run_scan(sandbox({"denyRead": ["**/.env", "./**/.env"]}), project({}))
         self.assertIn(NONE, opening)
@@ -131,6 +136,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertIn("To block them too, add `~/.ssh` and `~/.aws` to `sandbox.filesystem.denyRead`, and `**/.env` "
                       "to it in the project's `.claude/settings.json`.", opening)
 
+    # Why: #633
     def test_without_project_settings_the_line_names_only_the_home_folder(self):
         opening = self.run_scan(sandbox({"denyRead": HOME_DENY}))
         self.assertIn(START + "and `sandbox.filesystem.denyRead` blocks sandboxed commands from reading "
@@ -141,6 +147,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertIn("`settings-1` turns the Bash sandbox on", opening)
         self.assertNotIn(PROJECT, opening)
 
+    # Why: #633
     def test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version(self):
         note = ("On macOS before Claude Code v2.1.236, a wider `allowRead` entry re-opened what a wildcard `denyRead` "
                 "entry matched, so on those versions sandboxed commands can still read ")

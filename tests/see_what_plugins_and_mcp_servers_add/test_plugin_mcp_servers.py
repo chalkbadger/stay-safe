@@ -32,6 +32,7 @@ class PluginMcpCase(PluginHookCase):
 
 
 class PluginMcpServerTests(PluginMcpCase):
+    # Why: #468
     def test_a_server_that_starts_a_program_is_a_finding_that_names_the_plugin_and_withholds_the_command(self):
         home, folder, install = self.mcp_case("program", {"mcpServers": SERVERS})
         run, report, gaps = self.scan(home, folder)
@@ -50,6 +51,7 @@ class PluginMcpServerTests(PluginMcpCase):
             for private in (*PRIVATE, str(install)):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
 
+    # Why: #468
     def test_a_program_list_word_is_named(self):
         home, folder, _ = self.mcp_case("node", {"mcpServers": {"db": {"command": "node", "args": ["seed-secret"]}}})
         run, report, _ = self.scan(home, folder)
@@ -57,6 +59,7 @@ class PluginMcpServerTests(PluginMcpCase):
         self.assertTrue(risk["explanation"].startswith(
             f"The `db` MCP server in the cached `.mcp.json` of {LABEL} starts `node` on your computer."))
 
+    # Why: #468
     def test_a_server_that_connects_to_an_address_is_listed_with_no_finding(self):
         home, folder, _ = self.mcp_case("address", {"mcpServers": {"remote": SERVERS["remote"]}})
         run, report, gaps = self.scan(home, folder)
@@ -67,6 +70,7 @@ class PluginMcpServerTests(PluginMcpCase):
         self.assertIn("- MCP server `remote`: http, address withheld", markdown)
         self.assertNotIn("without asking, approved or not", markdown)
 
+    # Why: #468
     def test_a_file_without_the_mcp_servers_wrapper_gives_the_same_result(self):
         home, folder, _ = self.mcp_case("wrapped", {"mcpServers": SERVERS})
         _, wrapped, _ = self.scan(home, folder)
@@ -78,18 +82,21 @@ class PluginMcpServerTests(PluginMcpCase):
         self.assertEqual([(r["rule"], r["entry"], r["explanation"]) for r in bare["risks"]],
                          [(r["rule"], r["entry"], r["explanation"]) for r in wrapped["risks"]])
 
+    # Why: #468
     def test_disable_all_hooks_leaves_the_finding(self):
         home, folder, _ = self.mcp_case("hooks-off", {"mcpServers": SERVERS}, user={"disableAllHooks": True})
         run, report, _ = self.scan(home, folder)
         self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
                          [("configured_program", "plugin-1-mcp:mcpServers.db")])
 
+    # Why: #468
     def test_a_plugin_that_is_installed_but_turned_off_shows_no_servers(self):
         home, folder, _ = self.mcp_case("off", {"mcpServers": SERVERS},
                                         user={"enabledPlugins": {"convex@seed-market": False}})
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((self.servers(report), report["risks"], gaps), ([], [], []))
 
+    # Why: #468
     def test_a_manifest_mcp_servers_or_channels_key_gives_one_gap(self):
         for key, value in (("mcpServers", {"db": {"command": "seed-db-server"}}), ("mcpServers", "./servers.json"),
                            ("channels", [{"server": "db"}])):
@@ -100,6 +107,7 @@ class PluginMcpServerTests(PluginMcpCase):
                 markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
                 self.assertIn(f"declares MCP servers or channels, which stay-safe doesn't read.", markdown)
 
+    # Why: #468
     def test_an_unusable_mcp_json_gives_one_gap(self):
         cases = {"invalid": "{", "large": json.dumps({"mcpServers": {"db": {"command": "x" * (1024 * 1024)}}}),
                  "array": "[]", "servers-not-an-object": json.dumps({"mcpServers": ["db"]})}
@@ -109,6 +117,7 @@ class PluginMcpServerTests(PluginMcpCase):
                 run, report, gaps = self.scan(home, folder)
                 self.assertEqual((self.servers(report), report["risks"], gaps), ([], [], [UNREAD]))
 
+    # Why: #468
     def test_a_symlinked_mcp_json_is_not_read(self):
         home, folder, install = self.mcp_case("link")
         outside = self.root / "outside-mcp.json"
@@ -117,6 +126,7 @@ class PluginMcpServerTests(PluginMcpCase):
         run, report, gaps = self.scan(home, folder)
         self.assertEqual((self.servers(report), report["risks"], gaps), ([], [], [UNREAD]))
 
+    # Why: #468
     def test_a_withheld_plugin_id_hides_the_id_and_the_server_names(self):
         plugin = "seed-private@seed-private@seed-market"
         servers = {"seed-private-db": SERVERS["db"], "seed-private-web": SERVERS["remote"]}
@@ -132,6 +142,7 @@ class PluginMcpServerTests(PluginMcpCase):
             for private in ("seed-private", *PRIVATE):
                 self.assertNotIn(private, shown.stdout + shown.stderr)
 
+    # Why: #468
     def test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server(self):
         servers = {"a": "seed-text", "b": {"type": "grpc", "command": "seed-grpc"}, "c": {"args": ["seed-arg"]},
                    "d": {"type": "http", "url": "https://seed-remote.example", "headersHelper": "seed-helper"}}

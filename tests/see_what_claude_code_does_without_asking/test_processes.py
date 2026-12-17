@@ -13,6 +13,7 @@ class Processes(ConfigCase):
     def selected(self, *settings):
         return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
 
+    # Why: #682
     def test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         run = run_home(home, "--agent", "claude", cwd=self.root)
@@ -27,6 +28,7 @@ class Processes(ConfigCase):
             self.assertIn(words, block)
         self.assertIn("unsandboxed_reads", run.stdout)
 
+    # Why: #682
     def test_ask_or_deny_leaves_only_the_other_edit(self):
         for key in ("ask", "deny"):
             for first, second in (BOTH, BOTH[::-1]):
@@ -54,6 +56,7 @@ class Processes(ConfigCase):
                 for edit in BOTH:
                     self.assertIn(edit, risk["advice"])
 
+    # Why: #682
     def test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied(self):
         for rules in ({"deny": BOTH}, {"ask": BOTH}, {"ask": ["Bash"]}, {"ask": ["Bash(*)"]},
                       {"ask": [BOTH[0]], "deny": [BOTH[1]]}, {"deny": ["Bash"]}, {"deny": ["Bash(*)"]}):
@@ -64,6 +67,7 @@ class Processes(ConfigCase):
                 self.assertEqual([r["rule"] for r in report["risks"]], [] if blocked else ["unsandboxed_reads", *pushes])
                 self.assertTrue(any("classifier" in gap for gap in report["inspection_gaps"]))
 
+    # Why: #682
     def test_discovery_combines_rules_but_separate_snapshots_keep_their_own_advice(self):
         user = {"permissions": {"ask": ["Bash(pkill:*)"]}}
         project = {"permissions": {"deny": ["Bash(killall *)"]}}
@@ -86,6 +90,7 @@ class Processes(ConfigCase):
             self.assertIn(expected, advice)
             self.assertNotIn(BOTH[index - 1], advice)
 
+    # Why: #682
     def test_only_auto_with_a_way_outside_the_sandbox_warns_and_disabled_auto_stays_unchecked(self):
         retry = {**AUTO, "sandbox": {"enabled": True}}
         for settings in ({"permissions": {"defaultMode": "bypassPermissions"}},
@@ -101,6 +106,7 @@ class Processes(ConfigCase):
                     self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "unsandboxed_reads"],
                                      ["settings-2:permissions.defaultMode"])
 
+    # Why: #682
     def test_unrelated_and_narrow_rules_stay_private_and_leave_both_edits(self):
         report = self.selected({"permissions": {"allow": BOTH, "ask": ["Bash(pkill private-test)"],
                                                  "deny": ["Bash(kill *)", "Bash(killall private-marker *)"]}})

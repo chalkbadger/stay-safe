@@ -31,6 +31,7 @@ class ClaudeHookEffectTests(ConfigCase):
         return [note for entry in report["catalog"] if entry["name"].startswith("hooks")
                 for note in entry["observations"]]
 
+    # Why: #292
     def test_a_stop_command_hook_says_it_can_block_stopping_and_a_notification_one_does_not(self):
         effect = "can block stopping and keep Claude working"
         for event, applies in (("Stop", True), ("Notification", False)):
@@ -48,6 +49,7 @@ class ClaudeHookEffectTests(ConfigCase):
         return " ".join(note for entry in report["catalog"] if entry["name"] == "hooks"
                         for note in entry["observations"])
 
+    # Why: #292
     def test_each_decision_belongs_to_its_own_stop_handler(self):
         effect = "can block stopping and keep Claude working"
         group = {"matcher": "seed-matcher", "hooks": [
@@ -66,6 +68,7 @@ class ClaudeHookEffectTests(ConfigCase):
         self.assertNotIn(f"hook 3 {effect}", explanation)
         self.assertNotIn("seed", run.stdout)
 
+    # Why: #292
     def test_each_event_gets_the_effect_the_pinned_table_gives_it_and_no_other(self):
         stops = {"Stop": "can block stopping and keep Claude working",
                  "SubagentStop": "can block the subagent from stopping",
@@ -84,6 +87,7 @@ class ClaudeHookEffectTests(ConfigCase):
                         self.assertIn(expected, report["risks"][0]["explanation"])
                     self.assertNotIn("seed", run.stdout)
 
+    # Why: #292
     def test_prompt_and_agent_hooks_get_the_effect_the_docs_give_their_event(self):
         teammate = "can keep the teammate working"
         pinned = {("Stop", "prompt", False): "can block stopping and keep Claude working",
@@ -106,6 +110,7 @@ class ClaudeHookEffectTests(ConfigCase):
                     self.assertEqual([phrase for phrase in phrases if phrase in notes[0]],
                                      [phrase for phrase in phrases if expected and phrase in expected])
 
+    # Why: #292
     def test_a_disabled_prompt_hook_on_stop_does_not_say_it_can_block_stopping(self):
         root = self.root / "stop-prompt-disabled"
         root.mkdir()
@@ -115,6 +120,7 @@ class ClaudeHookEffectTests(ConfigCase):
         notes = self.notes(json.loads(run_home(home, "--format", "json", cwd=root).stdout))
         self.assertFalse(any("can block stopping" in note for note in notes))
 
+    # Why: #292
     def test_a_disabled_stop_hook_does_not_say_it_can_block_stopping(self):
         for setting in (True, False):
             with self.subTest(disable_all_hooks=setting):
@@ -126,6 +132,7 @@ class ClaudeHookEffectTests(ConfigCase):
                 notes = self.notes(json.loads(run_home(home, "--format", "json", cwd=root).stdout))
                 self.assertEqual(any("can block stopping and keep Claude working" in note for note in notes), not setting)
 
+    # Why: #292
     def test_a_hook_with_an_invalid_field_makes_no_effect_claim(self):
         effect = "can block stopping and keep Claude working"
         cases = {"timeout": ({"timeout": "forever"}, None), "async": ({"async": "true"}, None),
@@ -140,6 +147,7 @@ class ClaudeHookEffectTests(ConfigCase):
                 self.assertEqual(claimed, name == "valid")
                 self.assertEqual(any(effect in note for note in self.notes(report)), name == "valid")
 
+    # Why: #292
     def test_an_invalid_prompt_or_agent_hook_makes_no_effect_claim(self):
         effect = "can block stopping and keep Claude working"
         for kind in ("prompt", "agent"):
@@ -151,6 +159,7 @@ class ClaudeHookEffectTests(ConfigCase):
                 self.assertEqual(["invalid `timeout`" in note for note in notes], [True, False])
                 self.assertEqual([effect in note for note in notes], [False, True])
 
+    # Why: #292
     def test_a_wait_field_set_to_text_makes_no_effect_claim_on_any_of_the_five_events(self):
         effects = {"Stop": ("can block stopping and keep Claude working",
                             "can keep claude working when it would otherwise stop"),
@@ -198,6 +207,7 @@ class ClaudeHookEffectTests(ConfigCase):
                     self.assertNotIn(f"hook 3 {entry}", markdown)
                     self.assertNotIn("seed", run.stdout)
 
+    # Why: #292
     def test_a_stop_command_hook_gets_its_own_entry_with_the_edit(self):
         markdown = self.markdown("stop-entry", {"Stop": [{"hooks": [self.hook("command")]}]})
         self.assertIn("*Change it, one hook at a time, using a text editor:*\n\n"
@@ -207,6 +217,7 @@ class ClaudeHookEffectTests(ConfigCase):
                       markdown)
         self.assertNotIn("seed", markdown)
 
+    # Why: #292
     def test_the_teammate_sample_shows_each_hook_that_keeps_the_teammate_working(self):
         markdown = self.markdown("teammate", {"TeammateIdle": [{"hooks": [
             self.hook("agent"), {**self.hook("prompt"), "continueOnBlock": True}, self.hook("prompt")]}]})
@@ -220,6 +231,7 @@ class ClaudeHookEffectTests(ConfigCase):
         self.assertNotIn("hook 3 can tell a teammate", markdown)
         self.assertNotIn("seed", markdown)
 
+    # Why: #292
     def test_a_disabled_teammate_hook_gets_no_entry(self):
         root = self.root / "teammate-off"
         root.mkdir()

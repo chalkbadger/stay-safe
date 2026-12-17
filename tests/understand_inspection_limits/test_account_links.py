@@ -4,6 +4,7 @@ from tests.support import ConfigCase, copy_checkout, run_checkout
 
 
 class AppAccountPolicyTests(ConfigCase):
+    # Why: #175
     def test_only_an_empty_account_map_clears_the_account_gap(self):
         checkout = copy_checkout(self.root / "checkout")
         config = ('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'

@@ -30,6 +30,7 @@ class ChatGptAppsTests(ConfigCase):
         self.assertNotIn("ChatGPT", render(report))
         self.assertEqual(report["inspection_gaps"], [])
 
+    # Why: #139
     def test_chatgpt_apps_connection_says_whether_apps_not_named_can_change_data(self):
         base = CHATGPT_APPS[:3]
         for template, last in [

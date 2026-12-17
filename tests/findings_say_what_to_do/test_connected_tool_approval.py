@@ -29,6 +29,7 @@ class ConnectedToolApprovalTests(ConfigCase):
                       r["message"]["text"] for r in alerts if r["ruleId"] in RULES},
         }
 
+    # Why: #374
     def test_inherited_app_approval_names_the_template_until_the_app_sets_its_own_mode(self):
         inherited = ORDINARY + '[apps._default]\ndefault_tools_approval_mode = "writes"\n[apps.mail]\n'
         for local in ("", 'default_tools_approval_mode = "writes"\n'):

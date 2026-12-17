@@ -176,6 +176,7 @@ class SarifTests(ConfigCase):
         self.assertTrue(invocation["executionSuccessful"])
         self.assertEqual(warning["descriptor"]["id"], "no-repository-locations")
 
+    # Why: #350
     def test_save_rejects_sarif_before_writing_any_report(self):
         result = run_checkout(self.checkout, "--save", "--format", "sarif", cwd=self.root)
         self.assertEqual((result.returncode, result.stdout), (1, ""))

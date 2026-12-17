@@ -81,6 +81,7 @@ class InstallRecordTests(ConfigCase):
     def gaps(self, report):
         return [gap for gap in report["inspection_gaps"] if not gap.endswith(UNREAD_PLUGINS.partition(": ")[2])]
 
+    # Why: #542
     def test_a_valid_record_adds_no_gap_and_keeps_every_private_path_out(self):
         home, folder = self.case("valid", record=RECORD)
         for arguments in ((), ("--format", "json"), ("--format", "sarif")):
@@ -90,6 +91,7 @@ class InstallRecordTests(ConfigCase):
         run, report = self.scan(home, folder)
         self.assertEqual(report["inspection_gaps"], [UNREAD_PLUGINS])
 
+    # Why: #542
     def test_each_way_the_record_can_fail_gives_exactly_one_gap(self):
         for label, record, expected in (
             ("missing", None, MISSING.format(FILE)),
@@ -111,12 +113,14 @@ class InstallRecordTests(ConfigCase):
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertNotIn("seed-install-home", run.stdout)
 
+    # Why: #542
     def test_a_record_larger_than_one_mebibyte_is_not_read(self):
         padding = " " * (1024 * 1024 + 1)
         home, folder = self.case("large", record='{"plugins": {}}' + padding)
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [LARGE.format(FILE)])
 
+    # Why: #542
     def test_an_unreadable_record_and_a_folder_in_its_place_give_one_gap(self):
         home, folder = self.case("unreadable", record=RECORD)
         path = home / ".claude" / "plugins" / "installed_plugins.json"
@@ -133,6 +137,7 @@ class InstallRecordTests(ConfigCase):
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [UNREADABLE.format(FILE)])
 
+    # Why: #542
     def test_a_symlinked_record_is_never_opened_and_its_target_is_never_read(self):
         home, folder = self.case("link")
         target = self.root / "outside.json"
@@ -162,6 +167,7 @@ class InstallRecordTests(ConfigCase):
         self.assertNotIn(record, opened)
         self.assertNotIn("seed-install-home", output.getvalue())
 
+    # Why: #542
     def test_a_plugin_with_a_bad_record_is_one_gap_and_the_other_plugins_still_count(self):
         settings = {**SETTINGS, "enabledPlugins": {PLUGIN: True, OTHER: True, "third@market": True}}
         record = {"plugins": {PLUGIN: [{"scope": "user", "installPath": "/seed-install-home/a"}],
@@ -174,6 +180,7 @@ class InstallRecordTests(ConfigCase):
         records = claude.install_records(home / ".claude", "~/.claude")[0]
         self.assertEqual([plugin for plugin, found in records.items() if found], [PLUGIN])
 
+    # Why: #542
     def test_a_record_with_a_wrong_shape_inside_a_list_is_one_bad_entry(self):
         for number, bad in enumerate((
             {"installPath": "/seed-install-home/a"},
@@ -188,6 +195,7 @@ class InstallRecordTests(ConfigCase):
                 run, report = self.scan(home, folder)
                 self.assertEqual(self.gaps(report), [BAD_ENTRIES.format(FILE, "1 plugin entry", "it")])
 
+    # Why: #542
     def test_a_project_record_with_a_project_path_is_valid(self):
         folder = os.path.realpath(self.root / "project-record" / "repo")
         record = {"plugins": {PLUGIN: [{"scope": "project", "installPath": "/seed-install-home/a",
@@ -197,6 +205,7 @@ class InstallRecordTests(ConfigCase):
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [])
 
+    # Why: #542
     def test_no_plugin_turned_on_means_the_record_is_never_opened_and_adds_no_gap(self):
         for label, settings in (("absent", {}), ("off", {"enabledPlugins": {PLUGIN: False}}),
                                 ("overridden off", {"enabledPlugins": {PLUGIN: True}})):
@@ -208,12 +217,14 @@ class InstallRecordTests(ConfigCase):
                 self.assertNotIn("installed_plugins.json", [path.name for path in opened])
                 self.assertEqual(self.gaps(json.loads(output)), [])
 
+    # Why: #542
     def test_a_project_file_that_turns_a_plugin_on_triggers_the_read(self):
         home, folder = self.case("project-on", settings={"permissions": {"defaultMode": "default"}},
                                  project={"enabledPlugins": {PLUGIN: True}})
         run, report = self.scan(home, folder)
         self.assertEqual(self.gaps(report), [MISSING.format(FILE)])
 
+    # Why: #542
     def test_claude_config_dir_chooses_the_folder_and_the_label(self):
         home, folder = self.case("override", record=RECORD)
         elsewhere = self.root / "elsewhere"
@@ -229,6 +240,7 @@ class InstallRecordTests(ConfigCase):
         run, report = self.scan(home, folder, CLAUDE_CONFIG_DIR=str(elsewhere))
         self.assertEqual(self.gaps(report), [])
 
+    # Why: #542
     def test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened(self):
         home, folder = self.case("cache", record=RECORD)
         cache = self.root / "cache-folder"
@@ -239,6 +251,7 @@ class InstallRecordTests(ConfigCase):
         self.assertEqual([path for path in opened if str(cache) in str(path)], [])
         self.assertNotIn(str(cache), output)
 
+    # Why: #542
     def test_a_cloud_run_with_a_plugin_on_gives_one_skipped_discovery_gap(self):
         home, folder = self.case("cloud", record=RECORD, project=SETTINGS)
         output, opened = self.scan_with_open_inputs(home, folder, "--agent", "claude", CLAUDE_CODE_REMOTE="true")
@@ -248,6 +261,7 @@ class InstallRecordTests(ConfigCase):
         shown = run_home(home, "--agent", "claude", cwd=folder, CLAUDE_CODE_REMOTE="true")
         self.assertIn(f"{LIMITED}\n\n*What to do:* {LIMITED_STEP}", shown.stdout)
 
+    # Why: #542
     def test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap(self):
         home, folder = self.case("explicit", record=RECORD)
         path = self.config(json.dumps(SETTINGS), "chosen.json")

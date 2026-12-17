@@ -6,6 +6,7 @@ TOP = 'approval_policy="on-request"\nsandbox_mode="workspace-write"\nshell_envir
 
 
 class ReservedAppsTests(ConfigCase):
+    # Why: #322
     def test_disabled_reserved_name_turns_off_only_its_own_files_apps(self):
         def case(name):
             return TOP + f'[mcp_servers.{name}]\nurl="https://private.invalid"\nenabled=false\n' + (
@@ -30,6 +31,7 @@ class ReservedAppsTests(ConfigCase):
         self.assertIn("config-1: apps has an invalid boolean; its behavior is unknown.",
                       inspect([invalid])["inspection_gaps"])
 
+    # Why: #322
     def test_reserved_server_approval_comes_from_apps_instead_of_its_tool_settings(self):
         app = "config-1:apps.alpha"
         for name, server_mode, app_mode, expected in (
@@ -52,6 +54,7 @@ class ReservedAppsTests(ConfigCase):
                     self.assertIn("app tool approval comes from `[apps]`", line)
                     self.assertNotIn(f"approval `{server_mode}`", line)
 
+    # Why: #322
     def test_disabled_reserved_name_does_not_supply_a_full_access_tool_connection(self):
         shared = TOP.replace("on-request", "never").replace("workspace-write", "danger-full-access")
         shared += '[mcp_servers.codex_apps]\nurl="https://private.invalid"\nenabled=false\n'
@@ -60,6 +63,7 @@ class ReservedAppsTests(ConfigCase):
             risks = {(r["rule"], r["entry"]) for r in report["risks"]}
             self.assertEqual(("automatic_tools", "config-1:approval_policy") in risks, expected)
 
+    # Why: #322
     def test_sessions_ignore_tool_filters_only_on_the_reserved_server(self):
         for server in ("codex_apps", "helper"):
             path = self.config(TOP + f'[mcp_servers.{server}]\nurl="https://example.invalid"\n'

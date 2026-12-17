@@ -28,6 +28,7 @@ PROJECT = {"hooks": {"SessionStart": [{"matcher": "seed-matcher", "hooks": [
 
 
 class ClaudeReportSecretsTests(ConfigCase):
+    # Why: #163
     def test_claude_code_report_excludes_private_values(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
         checkout = copy_checkout(self.root / "checkout")
@@ -50,6 +51,7 @@ class ClaudeReportSecretsTests(ConfigCase):
         self.assertIn("Claude Code finding 1", terminal.getvalue())
         self.assertNotIn("seed", (terminal.getvalue() + errors.getvalue()).lower())
 
+    # Why: #163
     def test_project_program_commands_stay_withheld_in_every_format(self):
         checkout = copy_checkout(self.root / "checkout")
         (checkout / ".claude").mkdir(exist_ok=True)

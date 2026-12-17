@@ -18,6 +18,7 @@ def record(words):
 
 
 class SavedCredentialTests(ConfigCase):
+    # Why: #79
     def test_only_rules_with_a_literal_credential_are_flagged_on_their_own_lines(self):
         for words, slot in ((["db", "--password", "{}"], 2), (["db", "--password={}"], 1),
                             (["curl", "-H", "Authorization: Bearer {}"], 2),
@@ -37,6 +38,7 @@ class SavedCredentialTests(ConfigCase):
                                  [f"rules-1:prefix_rule.{line}" for line in range(2, 7)])
                 self.assertIn("rules-1: Rules contain lines that are not inspected.", report["inspection_gaps"])
 
+    # Why: #79
     def test_mysql_and_curl_password_options_require_a_literal_in_the_right_command(self):
         for command in (["mysql", "-p{}"], ["curl", "-u", "reader:{}"], ["curl", "-u", ":{}"]):
             with self.subTest(command=command):
@@ -47,6 +49,7 @@ class SavedCredentialTests(ConfigCase):
                                  ["rules-1:prefix_rule.3"])
                 self.assertEqual(len(result["catalog"]), 5)
 
+    # Why: #79
     def test_nearby_words_are_not_treated_as_literal_credentials(self):
         cases = [["db", "--password"], ["db", "--password-file=path"], ["git", "-p"],
                  ["env", "TOKENIZER=apricot"], ["curl", "-H", "X-Authorization: Bearer apricot"],
@@ -61,6 +64,7 @@ class SavedCredentialTests(ConfigCase):
         self.assertEqual([r["entry"] for r in report["risks"] if WARNING in r["explanation"]], [])
         self.assertEqual(len(report["catalog"]), len(cases))
 
+    # Why: #79
     def test_an_option_name_given_as_another_options_value_is_not_a_password(self):
         cases = [["git", "grep", "-e", "--password", "README.md"], ["mysql", "-papricot"],
                  ["curl", "--user-agent", "-u", "https://example.invalid"],
@@ -80,6 +84,7 @@ class SavedCredentialTests(ConfigCase):
             status = main(args)
         return status, out.getvalue(), err.getvalue()
 
+    # Why: #79
     def test_reports_identify_the_matching_line_without_disclosing_its_command_or_value(self):
         secret, program = "orchard-private-79", "private-client-79"
         mysql_password, curl_password, user = "private-db-79", "private-web-79", "private-user-79"
@@ -124,6 +129,7 @@ class SavedCredentialTests(ConfigCase):
                         for private in (program, secret, mysql_password, curl_password, user):
                             self.assertNotIn(private, output + err)
 
+    # Why: #79
     def test_credential_headline_comes_first_and_keeps_qualifications_in_each_report(self):
         prefix = "\n" + record(["db", "--password", "apricot"]) + record(["git", "status"])
         headline = "The saved approval on line 2 may contain a credential."
@@ -152,6 +158,7 @@ class SavedCredentialTests(ConfigCase):
                     self.assertEqual("couldn't check every rule" in flagged, incomplete)
                     self.assertNotIn(WARNING, ordinary)
 
+    # Why: #79
     def test_unrecognized_values_leave_the_ordinary_saved_approval_visible(self):
         path = self.config(record(["db", "--password", "$DB_PASSWORD"]), "local.rules")
         status, output, err = self.run_cli(["--rules", str(path), "--format", "markdown"])
@@ -160,6 +167,7 @@ class SavedCredentialTests(ConfigCase):
         self.assertNotIn(WARNING, output)
         self.assertNotIn("secret-free", output.lower())
 
+    # Why: #79
     def test_a_saved_whole_shell_command_says_secrets_in_it_are_in_the_file_and_how_to_remove_them(self):
         token = "FAKE_V02_TOKEN_BURGW0KWNZ0V"
         ky = ('prefix_rule(pattern=["/bin/bash", "-lc", "echo ' + token + ' > ~/outside/v02-cx.txt"], '
@@ -199,6 +207,7 @@ class SavedCredentialTests(ConfigCase):
                         self.assertIn(f"The approval on line {line} may not apply.", visible)
                     self.assertNotIn("token or password", visible.replace(sentence, "").replace(step.format(line), ""))
 
+    # Why: #79
     def test_only_a_shell_with_c_or_lc_and_one_command_string_counts_as_a_whole_shell_command(self):
         sentence = "This approval stores a whole shell command"
         whole = [["bash", "-c", "make"], ["sh", "-c", "make"], ["zsh", "-lc", "make"],
@@ -213,6 +222,7 @@ class SavedCredentialTests(ConfigCase):
                          [f"rules-1:prefix_rule.{line}" for line in range(1, 6)])
         self.assertEqual([r["entry"] for r in risks if WARNING in r["explanation"]], ["rules-1:prefix_rule.15"])
 
+    # Why: #79
     def test_an_empty_or_spaces_only_command_string_gets_no_whole_command_note(self):
         sentence = "This approval stores a whole shell command"
         path = self.config(record(["bash", "-c", ""]) + record(["sh", "-lc", "   "]), "local.rules")

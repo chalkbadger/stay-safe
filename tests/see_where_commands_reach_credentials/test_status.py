@@ -6,6 +6,7 @@ from tests.split_parts_support import COMPLETE
 
 
 class StatusTests(ConfigCase):
+    # Why: #129
     def test_gateway_and_otel_helpers_name_unchecked_commands(self):
         quiet = COMPLETE + 'shell_environment_policy={inherit="none"}\nfeatures.apps=false\nnotify=["kept-program"]\n'
         generic = "config-1: Configuration contains fields outside reader coverage; their values were withheld."
@@ -81,6 +82,7 @@ class StatusTests(ConfigCase):
                     for private in ("private-helper", "private-arg", "kept-program"):
                         self.assertNotIn(private, run.stdout + run.stderr)
 
+    # Why: #118
     def test_aws_credentials_name_each_unchecked_command(self):
         checkout = copy_checkout(self.root / "checkout")
         quiet = COMPLETE + 'shell_environment_policy={inherit="none"}\nfeatures.apps=false\n'

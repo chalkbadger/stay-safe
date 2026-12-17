@@ -47,6 +47,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
         self.assertEqual(len(lines), 1, markdown)
         return lines[0]
 
+    # Why: #707
     def test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run(self):
         for name, handler in (("unset", COMMAND), ("continue", COMMAND + '\nonFailure = "continue"'),
                               ("timeout set", COMMAND + "\ntimeout = 30")):
@@ -60,6 +61,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
                 self.assertEqual(entry["observations"], ["contents withheld", "on failure: the tool call runs"])
                 self.assertFalse([item for item in gap_items(markdown) if item.startswith(UNKNOWN_TITLE)])
 
+    # Why: #707
     def test_my_story_adding_onfailure_block_says_a_failed_check_stops_the_call(self):
         before, _ = self.scan(hooks(COMMAND))
         self.assertIn(RUNS, self.hook_finding(before))
@@ -73,6 +75,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
         self.assertEqual([r["rule"] for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"],
                          ["configured_program"])
 
+    # Why: #707
     def test_hooks_with_and_without_block_say_which_ones_let_the_call_run(self):
         two_groups = (BASE + '\n[[hooks.PreToolUse]]\nmatcher = "*"\n\n[[hooks.PreToolUse.hooks]]\n'
                       'type = "command"\ncommand = "private-logger"\n'
@@ -88,6 +91,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
                 entry = next(e for e in report["catalog"] if e["name"] == "hooks.PreToolUse")
                 self.assertEqual(entry["observations"], ["contents withheld", "on failure: the tool call runs for some hooks"])
 
+    # Why: #707
     def test_a_background_hook_beside_blocking_hooks_never_says_a_failed_check_stops_the_call(self):
         markdown, report = self.scan(hooks(COMMAND + "\nasync = true", MCP + '\nonFailure = "block"'))
         advice = self.hook_finding(markdown)
@@ -101,6 +105,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
         self.assertEqual(entry["observations"], ["contents withheld", "on failure: the tool call runs for some hooks",
                                                  "background hooks cannot stop the tool call"])
 
+    # Why: #707
     def test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup(self):
         for name, handler, words in (("unset", MCP, SETUP_RUNS), ("block", MCP + '\nonFailure = "block"', SETUP_STOPS)):
             with self.subTest(name):
@@ -108,6 +113,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
                 self.assertIn(words, self.setup_line(markdown))
                 self.assertEqual([r for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"], [])
 
+    # Why: #707
     def test_an_unknown_onfailure_value_is_not_checked(self):
         cases = [(name, hooks(COMMAND + f"\nonFailure = {value}"))
                  for name, value in (("other word", '"deny"'), ("other case", '"Block"'), ("not a string", "true"))]
@@ -125,6 +131,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
                 self.assertEqual([r["rule"] for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"],
                                  ["configured_program"])
 
+    # Why: #707
     def test_hooks_that_cannot_stop_a_call_get_no_failure_text(self):
         cases = (("background command", hooks(COMMAND + "\nasync = true"), "PreToolUse"),
                  ("background command with block", hooks(COMMAND + '\nasync = true\nonFailure = "block"'), "PreToolUse"),

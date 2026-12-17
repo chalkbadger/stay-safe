@@ -80,6 +80,7 @@ class PushInstructions(ConfigCase):
         for name in names:
             (self.root / name).unlink()
 
+    # Why: #622
     def test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format(self):
         self.write("AGENTS.md", "# Rules\n\n" + FORCE + "\n")
         report, files = self.scan()
@@ -108,6 +109,7 @@ class PushInstructions(ConfigCase):
                     self.assertIn("applies when Claude Code loads this file", text)
                     self.assertIn("context, not enforced rules", text)
 
+    # Why: #622
     def test_the_command_reports_it_beside_other_findings(self):
         home = agent_home(self.root, claude=json.dumps(DEFAULT))
         self.write("AGENTS.md", FORCE)
@@ -131,6 +133,7 @@ class PushInstructions(ConfigCase):
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
         self.assertEqual(self.found(json.loads(run.stdout)), [])
 
+    # Why: #622
     def test_each_project_instruction_file_is_read(self):
         for name in FILES:
             with self.subTest(name=name):
@@ -144,6 +147,7 @@ class PushInstructions(ConfigCase):
         report = self.scan()[0]
         self.assertEqual(sorted(risk["explanation"].split("`")[1] for risk in self.found(report)), sorted(FILES))
 
+    # Why: #622
     def test_a_covering_ask_or_deny_rule_clears_the_finding(self):
         self.write("AGENTS.md", FORCE)
         self.assertEqual(len(self.found(self.scan()[0])), 1)
@@ -156,6 +160,7 @@ class PushInstructions(ConfigCase):
                         if project is not None:
                             self.remove(".claude/settings.json")
 
+    # Why: #622
     def test_narrow_rules_and_allow_rules_leave_the_finding(self):
         self.write("CLAUDE.md", "Never push to main.")
         for key in ("ask", "deny"):
@@ -181,6 +186,7 @@ class PushInstructions(ConfigCase):
                 warning, = [risk for risk in report["risks"] if risk["rule"] == "auto_mode_pushes"]
                 self.assertIn(ASK, warning["advice"])
 
+    # Why: #622
     def test_an_unrecognized_ask_rule_gets_the_qualified_wording(self):
         self.write("AGENTS.md", FORCE)
         report, files = self.scan(DEFAULT, {"permissions": {"ask": ["Bash(git * push *)"]}})
@@ -191,6 +197,7 @@ class PushInstructions(ConfigCase):
         for claim in ("no setting enforces it", "rule in the settings stay-safe read covers"):
             self.assertNotIn(claim, text)
 
+    # Why: #622
     def test_recognized_wordings_name_the_kind(self):
         for text, kind in [*((text, "not to push") for text in PUSHING),
                            *((text, "not to force-push") for text in FORCE_PUSHING)]:
@@ -201,6 +208,7 @@ class PushInstructions(ConfigCase):
                 if kind == "not to push":
                     self.assertNotIn("force-push", risk["explanation"])
 
+    # Why: #622
     def test_other_text_gives_no_finding_and_the_scope_names_other_instructions(self):
         for text in OTHER_TEXT:
             with self.subTest(text=text):
@@ -219,6 +227,7 @@ class PushInstructions(ConfigCase):
         self.assertNotIn(NOTE, render(report, "markdown", files))
         self.assertNotIn("instruction", json.dumps(report["inspection_gaps"]))
 
+    # Why: #622
     def test_report_withholds_instruction_text_and_paths(self):
         self.write("AGENTS.md", FORCE)
         self.write(".claude/CLAUDE.md", "Don't commit or push without asking me. secret-marker-7731")
@@ -231,6 +240,7 @@ class PushInstructions(ConfigCase):
                 for private in ("secret-marker-7731", "shared branch", "without asking me", root, str(self.root)):
                     self.assertNotIn(private, text)
 
+    # Why: #622
     def test_unreadable_files_are_named_in_not_checked(self):
         outside = self.root / "outside.md"
         outside.write_text(FORCE, encoding="utf-8")
@@ -249,6 +259,7 @@ class PushInstructions(ConfigCase):
         self.assertNotIn(str(outside), text)
         self.assertNotIn(NOTE, text)
 
+    # Why: #622
     def test_a_linked_claude_folder_is_not_followed(self):
         linked = self.root / "linked"
         linked.mkdir()

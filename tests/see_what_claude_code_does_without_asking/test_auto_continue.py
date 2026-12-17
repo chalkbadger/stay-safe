@@ -59,21 +59,25 @@ class AutoContinue(ConfigCase):
         self.assertNotIn("I73", report["incident_links"])
         return markdown
 
+    # Why: #731
     def test_a_user_file_that_leaves_the_key_out_shows_the_line_when_the_project_does_not_set_it(self):
         for project in (None, {}, {"permissions": {"allow": ["Read"]}}):
             with self.subTest(project=project):
                 self.assert_shown({}, project)
 
+    # Why: #731
     def test_a_user_file_that_sets_true_shows_the_line_even_when_the_project_sets_the_key(self):
         for project in (None, {"autoContinueAtUsageLimit": False}, {"autoContinueAtUsageLimit": True}):
             with self.subTest(project=project):
                 self.assert_shown({"autoContinueAtUsageLimit": True}, project)
 
+    # Why: #731
     def test_a_user_file_that_sets_false_shows_no_line(self):
         for project in (None, {}):
             with self.subTest(project=project):
                 self.assert_hidden({"autoContinueAtUsageLimit": False}, project)
 
+    # Why: #731
     def test_a_value_other_than_true_or_false_stays_not_checked_and_shows_no_line(self):
         for user, project in (({"autoContinueAtUsageLimit": "yes"}, None), ({"autoContinueAtUsageLimit": "false"}, None),
                               ({"autoContinueAtUsageLimit": 1}, {}), ({}, {"autoContinueAtUsageLimit": "yes"})):
@@ -84,11 +88,13 @@ class AutoContinue(ConfigCase):
                 self.assertIn("autoContinueAtUsageLimit", gaps)
                 self.assertNotIn("autoContinueAtUsageLimit", section(markdown, "Claude Code setup"))
 
+    # Why: #731
     def test_a_project_file_that_sets_the_key_turns_the_line_off_when_the_user_file_leaves_it_out(self):
         for value in (True, False):
             with self.subTest(value=value):
                 self.assert_hidden({}, {"autoContinueAtUsageLimit": value})
 
+    # Why: #731
     def test_the_line_is_never_counted_as_a_finding(self):
         base = {"permissions": {"defaultMode": "default"}}
         on, off = (self.scan({**base, **extra}, None, "json")

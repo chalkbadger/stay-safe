@@ -5,6 +5,7 @@ from tests.support import ConfigCase, copy_checkout, run_checkout, section, with
 
 
 class NamedAppValidationTests(ConfigCase):
+    # Why: #173
     def test_markdown_explains_how_to_correct_a_quoted_boolean(self):
         checkout = copy_checkout(self.root / "checkout")
         settings = ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
@@ -20,6 +21,7 @@ class NamedAppValidationTests(ConfigCase):
                 with self.subTest(value=value, advice=advice):
                     self.assertEqual(advice in run.stdout, status == 2)
 
+    # Why: #173
     def test_invalid_open_world_flag_names_the_app_and_preserves_its_sibling(self):
         checkout = copy_checkout(self.root / "checkout")
         config = ('approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
@@ -52,6 +54,7 @@ class NamedAppValidationTests(ConfigCase):
                     self.assertIn("open_world_enabled", gap)
                     self.assertIn("bool", gap.lower())
 
+    # Why: #173
     def test_invalid_flag_on_a_disabled_app_keeps_the_off_reason_and_only_the_validation_gap(self):
         checkout = copy_checkout(self.root / "checkout")
         base = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
@@ -74,6 +77,7 @@ class NamedAppValidationTests(ConfigCase):
                                      [f"config-1: Codex cannot load this configuration file because apps.calendar.{field} is not a boolean."])
                     self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]], expected_risks)
 
+    # Why: #173
     def test_both_flags_reject_the_file_and_preserve_independent_app_settings(self):
         checkout = copy_checkout(self.root / "checkout")
         top = 'approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy.inherit="none"\n'
@@ -94,6 +98,7 @@ class NamedAppValidationTests(ConfigCase):
                     self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]],
                                      [("config-1:apps.notes", "automatic_tools")])
 
+    # Why: #184
     def test_app_tool_load_errors_name_the_field_in_both_formats(self):
         checkout = copy_checkout(self.root / "checkout")
         top = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[apps.cal]\n'
@@ -151,6 +156,7 @@ class NamedAppValidationTests(ConfigCase):
                             if invalid or enabled == "false":
                                 self.assertFalse(any(key.startswith("config-1:apps.cal") for key in risks))
 
+    # Why: #184
     def test_app_and_tool_flags_reject_integer_zero_and_one(self):
         top = 'approval_policy="on-request"\nsandbox_mode="read-only"\n[apps.cal]\n'
         for field in ("default_tools_enabled", "tools.delete.enabled"):
@@ -161,6 +167,7 @@ class NamedAppValidationTests(ConfigCase):
                         f"config-1: Codex cannot load this configuration file because apps.cal.{field} is not a boolean."
                     ])
 
+    # Why: #184
     def test_disabled_app_reports_a_malformed_setting_when_its_tool_name_is_withheld(self):
         checkout = copy_checkout(self.root / "checkout")
         for app, field, control, reason in (
@@ -187,6 +194,7 @@ class NamedAppValidationTests(ConfigCase):
                             else:
                                 self.assertIn(f'`{app}.tools.*.{field}` must be `"auto"`, `"prompt"`, `"writes"` or `"approve"`.', run.stdout)
 
+    # Why: #184
     def test_withheld_invalid_tool_marks_all_public_tools_unloadable_unless_apps_are_off(self):
         checkout = copy_checkout(self.root / "checkout")
         app = ('[apps.cal]\ndestructive_enabled=true\n[apps.cal.tools.archive]\nenabled=true\n'
@@ -205,6 +213,7 @@ class NamedAppValidationTests(ConfigCase):
                 self.assertFalse(any(risk["entry"].startswith("config-1:apps.cal") for risk in report["risks"]))
                 self.assertTrue(any("apps.cal.tools.*.approval_mode" in gap for gap in report["inspection_gaps"]))
 
+    # Why: #184
     def test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it(self):
         checkout = copy_checkout(self.root / "checkout")
         for value, status in (('"private-mode"', 2), ('"prompt"', 0)):

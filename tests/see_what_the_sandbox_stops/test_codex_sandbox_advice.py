@@ -6,6 +6,7 @@ from tests.support import finding_items, section
 
 
 class CodexSandboxAdviceTests(WhatToDoCase):
+    # Why: #117
     def test_profile_in_either_file_preserves_approval_and_gap_advice(self):
         profile = 'default_permissions=":read-only"\napproval_policy="on-request"\n'
         never = 'approval_policy="never"\n'
@@ -35,6 +36,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
         project = passed("config-2")
         self.assertEqual(found[COMMANDS_KEY], commands("workspace-write", project, project, profile="`config-1`"))
 
+    # Why: #318
     def test_commands_advice_never_loosens_the_configured_sandbox(self):
         for sandbox_mode in ("read-only", "workspace-write", "danger-full-access", None):
             with self.subTest(sandbox_mode=sandbox_mode):
@@ -42,6 +44,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                 found = self.findings("--config", str(self.config(text)))
                 self.assertEqual(found[("commands_without_prompts", "config-1:approval_policy")], commands(sandbox_mode))
 
+    # Why: #318
     def test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off(self):
         for approval, first, second in (("never", "read-only", "workspace-write"),
                                         ("on-request", "workspace-write", "read-only")):
@@ -52,6 +55,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                 self.assertIn("**Not checked: your sandbox setting.**", gap)
                 self.assertIn(f'add `sandbox_mode = "{first}"` or `"{second}"` to your config file.', gap)
 
+    # Why: #374
     def test_full_access_command_finding_with_on_request_recommends_a_sandbox(self):
         args = ("--config", str(self.config('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n')))
         found = self.findings(*args)
@@ -68,12 +72,14 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                       "that delete or change files. For commands without a matching rule, Codex asks first only if it "
                       "flags the command as dangerous, such as a forced `rm`.", self.run_cli(*args).stdout)
 
+    # Why: #374
     def test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option(self):
         file = self.config('approval_policy = "never"\nsandbox_mode = "danger-full-access"\n'
                            '[mcp_servers.git]\nurl = "https://example.invalid"\ndefault_tools_approval_mode = "prompt"\n')
         found = self.findings("--config", str(file))
         self.assertEqual(found[("automatic_tools", "config-1:approval_policy")], full_access_tools())
 
+    # Why: #141
     def test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review(self):
         roots = '[sandbox_workspace_write]\nwritable_roots = ["/outside-project"]\n'
         gap = ("config-1: sandbox_workspace_write.writable_roots lists extra folders commands may write, "
@@ -90,6 +96,7 @@ class CodexSandboxAdviceTests(WhatToDoCase):
                 self.assertIn(gap, report["inspection_gaps"])
                 self.assertNotIn("outside-project", json.dumps(report))
 
+    # Why: #165
     def test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only(self):
         first = passed("config-1")
         read_only = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'

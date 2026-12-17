@@ -4,6 +4,7 @@ from tests.support import section
 
 
 class ServerSettingsTests(ReportLayoutCase):
+    # Why: #347
     def test_fixing_server_switches_one_at_a_time_removes_only_the_completed_edits(self):
         settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
                     'shell_environment_policy.inherit = "none"\n'
@@ -40,12 +41,14 @@ class ServerSettingsTests(ReportLayoutCase):
         settings = ('[mcp_servers."team.git"]\nurl = "https://fixture.invalid"\nenabled = ')
         return render(inspect([self.config(settings + value)]))
 
+    # Why: #347
     def test_quoted_true_shows_the_unquoted_edit_to_turn_the_server_on(self):
         problem = section(self.server_switch_report('"true"'), "Problems in your config file")
         self.assertIn('Under `[mcp_servers."team.git"]`, remove the quotes and use `enabled = true` '
                       'to turn the server on.', problem)
         self.assertNotIn("`enabled = false`", problem)
 
+    # Why: #347
     def test_an_unrecognized_switch_value_offers_both_unquoted_choices(self):
         for value in ('"private-setting-value"', '["private-setting-value"]', "1"):
             with self.subTest(value=value):
@@ -56,6 +59,7 @@ class ServerSettingsTests(ReportLayoutCase):
                 self.assertIn("unquoted", problem)
                 self.assertNotIn("private-setting-value", report)
 
+    # Why: #347
     def test_server_switch_edits_for_private_names_identify_the_table_without_revealing_the_name(self):
         config = self.config('[mcp_servers]\nother = 1\n[mcp_servers.visible]\nurl = "example"\n'
                              '[mcp_servers."sk-private-first"]\nenabled = "false"\n'
@@ -66,6 +70,7 @@ class ServerSettingsTests(ReportLayoutCase):
         self.assertIn("server table 3 (name withheld), remove the quotes and use `enabled = true`", problems)
         self.assertNotIn("sk-private", report)
 
+    # Why: #347
     def test_rejected_server_header_opens_with_the_edit_and_counts_once(self):
         settings = ('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
                     'shell_environment_policy.inherit = "none"\n[mcp_servers."team.git"]\n'
@@ -83,6 +88,7 @@ class ServerSettingsTests(ReportLayoutCase):
         self.assertNotIn("http_headers", details.split("## Your setup")[0])
         self.assertNotIn("private-value", run.stdout)
 
+    # Why: #347
     def test_fixing_only_the_header_keeps_the_folder_question_and_reveals_the_program(self):
         settings = ('approval_policy = "on-request"\nshell_environment_policy.inherit = "none"\n'
                     '[mcp_servers.git]\ncommand = "fixture-program"\n')
@@ -104,6 +110,7 @@ class ServerSettingsTests(ReportLayoutCase):
                 self.assertEqual("remove `http_headers` from `[mcp_servers.git]`" in opening, bool(header))
                 self.assertEqual("Your `git` MCP server can start a program on your computer." in opening, not header)
 
+    # Why: #347
     def test_only_the_file_with_the_rejected_header_gets_the_repair_first_instruction(self):
         settings = 'approval_policy = "on-request"\nshell_environment_policy.inherit = "none"\n'
         broken = self.config(settings + '[mcp_servers.git]\ncommand = "fixture-program"\nhttp_headers = {}\n', "a.toml")
