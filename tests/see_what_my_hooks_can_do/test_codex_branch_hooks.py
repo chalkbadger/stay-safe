@@ -29,8 +29,8 @@ class CodexBranchHookTests(CodexHookOutputs, ConfigCase, ReportRuns):
         finding = self.hook_finding(markdown)
         self.assertIn("you didn't intend." + BRANCH + "\n\n", finding)
         self.assertIn("[I69](", finding)
-        self.assertIn("*Check:* Read the command or script in each `[[hooks.PreToolUse.hooks]]` entry before "
-                      "deciding which to keep." + BRANCH_CHECK, finding)
+        self.assertIn("*Check:* Read the command or script in each of these hooks before deciding which to keep."
+                      + BRANCH_CHECK, finding)
         self.assertNotIn("disableAllHooks", markdown)
         self.assertTrue(self.sarif_text(sarif).endswith(BRANCH), sarif)
         for output in (data, markdown, sarif):

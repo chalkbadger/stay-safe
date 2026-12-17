@@ -374,10 +374,9 @@ ADVICE = {
     ("configured_program", "hooks", 2): {
         "what": "Keep these hooks if you rely on their automation at {name}. Removing them stops the commands "
                 "configured for that event here. Hooks for other events stay in place.",
-        "where": "delete each `[[{table}]]` section with everything under it, including its `[[{table}.hooks]]` "
-                 "sections",
+        "where": "delete the `{name}` entry under `hooks`, with every hook in it",
         "ask": "Edit {file} to remove my `{name}` hooks",
-        "check": "Read the command or script in each `[[{table}.hooks]]` entry before deciding which to keep."},
+        "check": "Read the command or script in each of these hooks before deciding which to keep."},
     ("automatic_tools", "mcp_servers", 2): GROUP_PROMPT,
     ("automatic_tools", "apps", 2): GROUP_PROMPT,
     ("automatic_tools", "mcp_servers", 4): TOOL_PROMPT,
@@ -532,12 +531,12 @@ HOOK_FAILS = ("fails to start, exits with an error, times out, or answers in a f
 HOOK_FAILURE = {
     ON_FAILURE[frozenset({"continue"})]:
         f"When a hook here {HOOK_FAILS}, Codex runs the tool call anyway. To stop the call instead, set "
-        '`onFailure = "block"` on each hook you rely on (Codex 0.173.0 or later).',
+        '`onFailure` to `"block"` on each hook you rely on (Codex 0.173.0 or later).',
     ON_FAILURE[frozenset({"block"})]:
-        f'When a hook here {HOOK_FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure = "block"` asks.',
+        f'When a hook here {HOOK_FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure` set to `"block"` asks.',
     ON_FAILURE[frozenset({"continue", "block"})]:
-        f'When a hook here without `onFailure = "block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
-        'it stop the call (Codex 0.173.0 or later). Set `onFailure = "block"` on each hook you rely on.'}
+        f'When a hook here without `onFailure` set to `"block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
+        'it stop the call (Codex 0.173.0 or later). Set `onFailure` to `"block"` on each hook you rely on.'}
 BRANCH = ("The hooks in this file, and any project script they run, come from the branch that's checked out. "
           "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
           "script that command runs. So when you check out a branch or pull request that changes the script and "
@@ -547,7 +546,7 @@ BRANCH_CHECK = ("Before you check out a branch or pull request you didn't write 
                 "to `.codex/` and to the scripts these hooks run.")
 BRANCH_INCIDENT = "I69"
 HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
-                   'if it also sets `onFailure = "block"`.')
+                   'if it also sets `onFailure` to `"block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
                 "apply to it.")
 
@@ -1028,7 +1027,7 @@ STEPS = {
     "hooks contains an invalid event configuration.": "Write each hook event as a list of hook groups, or remove it.",
     "hooks contains an invalid handler group.": "Fix or remove that hook group.",
     UNKNOWN_ON_FAILURE:
-        'Set `onFailure = "block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
+        'Set `onFailure` to `"block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
         "the call run (Codex 0.173.0 or later).",
     "Hook execution policy is outside reader coverage.":
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
@@ -1322,9 +1321,9 @@ SETUP_WORDS = {
     "configured program path in Codex app bundle": "configured path inside the Codex app bundle on macOS",
     "notification command configured; command withheld": "start a program (command left out)",
     "contents withheld": "set (contents left out)", "absent": "none found",
-    ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure = "block"` stops it)',
-    ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure = "block"`)',
-    ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure = "block"` fails, Codex runs the tool call anyway',
+    ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure` set to `"block"` stops it)',
+    ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure` set to `"block"`)',
+    ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure` set to `"block"` fails, Codex runs the tool call anyway',
     BACKGROUND_HOOK: "hooks with `async = true` can't stop the tool call",
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",
     "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.":
