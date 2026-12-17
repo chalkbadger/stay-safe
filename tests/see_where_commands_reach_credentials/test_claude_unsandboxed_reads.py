@@ -22,9 +22,14 @@ RETRIED_WRITES = ("A command retried outside the sandbox can also delete or chan
                   "including your home directory.")
 INCIDENTS = ["I34", "I35", "I55", "I57", "I59"]
 DOCS = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/"
-WINDOWS = (f"Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows ({DOCS}sandboxing.md#L13), "
-           "where `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting "
-           f"({DOCS}sandboxing.md#L748). To get the sandbox, run Claude Code in WSL2.")
+WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
+           "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
+           "Claude Code in WSL2.")
+WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List "
+        "credential paths, such as `~/.ssh`, in `sandbox.filesystem.denyRead`. Set "
+        "`sandbox.allowUnsandboxedCommands` to `false` so Claude can't retry a command outside the sandbox, and "
+        "`sandbox.failIfUnavailable` to `true` so Claude Code stops instead of running commands unsandboxed when the "
+        "sandbox can't start.")
 AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
 
 
@@ -431,8 +436,14 @@ class UnsandboxedReads(ConfigCase):
                 self.assertTrue(result["message"]["text"].endswith(f"{SHELL_PATHS} {WINDOWS}"), result)
                 for output, run in runs.items():
                     self.assertEqual(run.stdout.count("WSL2"), 2 if output == "sarif" else 3, output)
+                    self.assertNotIn("claude-code-docs", run.stdout, output)
         rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("issue 729", rules)
+        links = (ROOT / "harnesses/claude-code.md").read_text(encoding="utf-8")
+        row, = [line for line in links.splitlines() if line.startswith("| `sandbox.failIfUnavailable` |")]
+        for page in ("sandboxing.md#L13", "sandboxing.md#L748"):
+            label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
+            self.assertIn(label, row)
 
     def test_on_macos_and_linux_the_report_leaves_out_the_windows_note(self):
         for case in ("auto", "selected"):
@@ -443,4 +454,6 @@ class UnsandboxedReads(ConfigCase):
                     self.assertEqual(mac[output].stdout, linux[output].stdout)
                     self.assertIn(SHELL_PATHS, mac[output].stdout)
                     self.assertNotIn("WSL2", mac[output].stdout)
+                    if output != "sarif":
+                        self.assertIn(WHAT, mac[output].stdout)
                     self.assertNotIn("native Windows", mac[output].stdout)

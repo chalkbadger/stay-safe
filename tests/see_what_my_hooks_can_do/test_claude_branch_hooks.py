@@ -90,10 +90,12 @@ class BranchHookTests(ClaudeHookReportCase):
                 for output in (run.stdout, markdown, sarif):
                     self.assertNotIn("reject your prompt", output)
                 self.assertIn(BRANCH, report["risks"][0]["explanation"])
-        for index, command in enumerate(("seed-check || exit 2", "seed-check; exit 2", "sh -c 'seed-check || exit 2'",
-                                         "seed-check && exit\t2 # seed")):
-            with self.subTest(command=command):
-                home, folder = self.case(f"yes{index}", project=prompt_hook(command))
+        for index, (command, fields) in enumerate((
+                ("seed-check || exit 2", {}), ("seed-check; exit 2", {}), ("sh -c 'seed-check || exit 2'", {}),
+                ("seed-check && exit\t2 # seed", {}), ("echo 'exit 2'", {}), ('echo "exit 2"', {}),
+                ("seed-check # exit 2", {}), ("seed-check; exit 2", {"shell": "powershell"}))):
+            with self.subTest(command=command, **fields):
+                home, folder = self.case(f"yes{index}", project=prompt_hook(command, **fields))
                 run, report, markdown, sarif = self.outputs(home, folder)
                 self.assertIn(BRANCH + REJECTS, report["risks"][0]["explanation"])
                 self.assertIn(BRANCH + REJECTS, markdown)
@@ -136,6 +138,27 @@ class BranchHookTests(ClaudeHookReportCase):
         self.assertNotIn(BRANCH_CHECK, markdown)
         self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33"])
         self.assertNotIn("seed", (run.stdout + markdown).lower())
+
+    def test_a_hosted_scan_of_a_background_prompt_hook_gets_no_rejected_prompt_text(self):
+        home, folder = self.case("hosted-async", project=prompt_hook("seed-check || exit 2", **{"async": True}))
+        run = run_home(home, "--format", "json", cwd=folder, CLAUDE_CODE_REMOTE="true")
+        markdown = run_home(home, cwd=folder, CLAUDE_CODE_REMOTE="true").stdout
+        risk = next(risk for risk in json.loads(run.stdout)["risks"] if risk["rule"] == "configured_program")
+        self.assertEqual(risk["incidents"], ["I13", "I14", "I19", "I33"])
+        for output in (run.stdout, markdown):
+            self.assertNotIn("reject your prompt", output)
+            self.assertNotIn("checked out", output)
+        self.assertNotIn("seed", (run.stdout + markdown).lower())
+
+    def test_a_project_file_that_turns_hooks_off_gets_no_branch_text(self):
+        project = {"disableAllHooks": True, **prompt_hook("seed-check || exit 2")}
+        home, folder = self.case("off", project=project)
+        run, report, markdown, sarif = self.outputs(home, folder)
+        for output in (run.stdout, markdown, sarif):
+            self.assertNotIn("checked out", output)
+            self.assertNotIn("I69", output)
+        self.assertNotIn(BRANCH_CHECK, markdown)
+        self.assertNotIn("seed", (run.stdout + markdown + sarif).lower())
 
     def test_a_background_or_other_event_hook_with_exit_2_gets_no_rejected_prompt_text(self):
         cases = {"async": prompt_hook("seed-check || exit 2", **{"async": True}),

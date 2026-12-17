@@ -11,9 +11,9 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
-from .rules import (CREDENTIALS, FALLBACK, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
-                    INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES, READS as READ_RULE, SOCKETS,
-                    evaluate)
+from .rules import (BRANCH_INCIDENT, CREDENTIALS, FALLBACK, GOAL_INCIDENT, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS,
+                    INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES,
+                    READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -169,8 +169,6 @@ BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write
                 "to `.claude/` and to the scripts these hooks run. Or review it with project hooks off: set "
                 "`\"disableAllHooks\": true` in `.claude/settings.local.json`, or pass "
                 "`--settings '{\"disableAllHooks\": true}'` to `claude -p`.")
-BRANCH_INCIDENT = "I69"
-GOAL_INCIDENT = "I52"
 GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a settings file, sent Claude back to work "
              "574 times in one session, which the user reported as 85% of that day's usage.")
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
@@ -277,10 +275,13 @@ SELECTED_READ_CHECK = ("Check which permission mode your session starts in and w
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
             "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
             "such as a local web server. The sandbox applies these rules to the files commands open.")
-SANDBOXING = "https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md"
-WINDOWS_SANDBOX = (f"Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows ({SANDBOXING}#L13), "
-                   "where `sandbox.failIfUnavailable` set to `true` stops Claude Code from starting "
-                   f"({SANDBOXING}#L748). To get the sandbox, run Claude Code in WSL2.")
+WINDOWS_SANDBOX = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
+                   "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, "
+                   "run Claude Code in WSL2.")
+READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
+             "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
+             "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
+             "instead of running commands unsandboxed when the sandbox can't start.")
 
 
 def read_why():
@@ -289,10 +290,8 @@ def read_why():
 
 def read_what():
     return f"In WSL2, s{READ_WHAT[1:]}" if sys.platform == "win32" else READ_WHAT
-READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
-             "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
-             "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
-             "instead of running commands unsandboxed when the sandbox can't start.")
+
+
 PROJECT_FOLDER_GAP = "The project's .claude folder could not be checked; its settings were not inspected."
 PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
                   "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
@@ -957,9 +956,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif entry["kind"] == "hook":
             risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
             if from_branch(risk["rule"], entry["facts"], cloud):
-                risk["incidents"].append(BRANCH_INCIDENT)
+                cite(risk, BRANCH_INCIDENT)
             if keeps_working(entry["facts"]):
-                risk["incidents"].append(GOAL_INCIDENT)
+                cite(risk, GOAL_INCIDENT)
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
@@ -996,7 +995,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                     servers_bypass = True
                 elif reliance:
                     risk["project_reliance"] = reliance
-                    risk["incidents"] += [i for i in RELIANCE_INCIDENTS if i not in risk["incidents"]]
+                    for incident in RELIANCE_INCIDENTS:
+                        cite(risk, incident)
         elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
               and CREDENTIAL_NOTE not in risk["configured_evidence"]):
             blocked = blocked_allowance(risk)
@@ -2394,7 +2394,6 @@ SERVERS_UNREAD = object()
 SERVERS_BYPASS = object()
 RELIANCE_ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "
                    "`claude --permission-mode default`, or open it in a container.")
-RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
 RELIANCE_HOW = ("Repository settings could run commands on collaborators' machines, and intruders changed Claude Code "
                 "project settings to download a backdoor. A crafted command got past another agent's command "
                 "allowlist. Malware tried to start installed agents with approvals skipped.")

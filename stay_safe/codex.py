@@ -373,7 +373,7 @@ class Reader:
             self.add(["default_permissions"], "permission", [FULL_ACCESS_PROFILE], {"unrestricted_filesystem": True})
         if (profile and not full_profile) or "permissions" in data:
             self.gap("Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.",
-                     "default_permissions", "permissions")
+                     *(("permissions",) if full_profile else ("default_permissions", "permissions")))
         mode = data.get("sandbox_mode")
         if isinstance(mode, str) and mode in SANDBOXES:
             self.add(["sandbox_mode"], "permission", [mode, "permission-profile selection is uninspected"] if profile else [mode],
@@ -856,7 +856,8 @@ class Reader:
         self.settings = ()
         self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
         if approval and full:
-            self.full_access(approval, apps_enabled is True and not apps_server_off)
+            self.full_access(approval, apps_enabled is True and not apps_server_off,
+                             FULL_ACCESS_PROFILE if full_access_profile(data) else "danger-full-access")
         if not (self.gaps or self.folder_gaps):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
@@ -877,16 +878,16 @@ class Reader:
             if ruled_out:
                 facts["ruled_out"] = ruled_out
 
-    def full_access(self, approval, apps_connection):
+    def full_access(self, approval, apps_connection, setting):
         if approval["observations"] == ["on-request"]:
-            approval["observations"].append("with danger-full-access, ordinary commands can run without asking")
+            approval["observations"].append(f"with {setting}, ordinary commands can run without asking")
             approval["facts"]["commands_without_prompts"] = True
         elif approval["observations"] == ["never"]:
             reachable = apps_connection or any(e["kind"] in {"MCP server", "app policy"}
                                                and e["name"] not in {"mcp_servers.codex_apps", "apps._default"}
                                                and "configured enabled" in e["observations"] for e in self.entries)
             if reachable:
-                approval["observations"].append("with danger-full-access, MCP and app tool calls can run without asking")
+                approval["observations"].append(f"with {setting}, MCP and app tool calls can run without asking")
                 approval["facts"]["automatic_tools"] = True
 
 
