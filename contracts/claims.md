@@ -1064,6 +1064,18 @@ Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_c
 - An `onFailure` other than `"continue"` or `"block"` is listed under Not checked. <!-- test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked -->
 - Hooks that can't stop a call, such as background hooks, get no failure text. <!-- test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text -->
 
+### Codex project hooks after a branch checkout
+Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex_branch_hooks.py)
+
+- I select my project's `.codex/config.toml` with `--workspace` and see its command hook comes from the checked-out branch, citing I69. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see that Codex's approval covers the hook's command as written, not its script. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and the Markdown Check says to read a branch's `.codex/` and hook-script changes. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I scan that file and see no command text in Markdown, JSON or SARIF. <!-- test_codex_branch_hooks.py::test_my_project_hook_says_its_script_comes_from_the_checked_out_branch -->
+- I select that file without `--workspace` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_hook_selected_without_workspace_gets_no_branch_text -->
+- I put a command hook in my user `config.toml` and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_user_config_hook_gets_no_branch_text -->
+- I scan a project file whose hooks run no command, such as an MCP tool hook, and see neither "checked out" nor I69. <!-- test_codex_branch_hooks.py::test_a_project_file_whose_hooks_run_no_command_gets_no_branch_text -->
+
 ### Claude Code hooks whose output can tell Claude what to install or run
 Tests: [test_hook_output.py](../tests/see_what_my_hooks_can_do/test_hook_output.py)
 
