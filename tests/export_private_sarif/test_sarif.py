@@ -75,7 +75,7 @@ class SarifTests(ConfigCase):
         self.assertEqual([(n["level"], n["message"]["text"]) for n in notes],
                          [("warning", "Revision unknown; checkout source links are withheld.")])
 
-    def test_two_agents_keep_their_own_results_and_notifications(self):
+    def two_agent_homes(self):
         self.require_no_system_folder()
         codex = self.root / "codex"
         (codex / "rules").mkdir(parents=True)
@@ -84,13 +84,31 @@ class SarifTests(ConfigCase):
         claude = self.root / "claude"
         claude.mkdir()
         (claude / "settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
-        runs = self.export("--agent", "codex", "--agent", "claude", status=2,
-                           env={"CODEX_HOME": str(codex), "CLAUDE_CONFIG_DIR": str(claude)})["runs"]
+        return {"CODEX_HOME": str(codex), "CLAUDE_CONFIG_DIR": str(claude)}
+
+    def test_two_agents_keep_their_own_results_and_notifications(self):
+        runs = self.export("--agent", "codex", "--agent", "claude", status=2, env=self.two_agent_homes())["runs"]
         self.assertEqual([r["automationDetails"]["id"] for r in runs], ["Codex", "Claude Code"])
         self.assertEqual([[r["ruleId"] for r in run["results"]] for run in runs],
                          [["saved_approval"], ["commands_without_prompts", "unsandboxed_reads"]])
         self.assertEqual([[n["message"]["text"] for n in run["invocations"][0].get("toolExecutionNotifications", [])]
                           for run in runs], [["rules-1: Rules contain lines that are not inspected."], []])
+
+    def test_each_result_lists_the_incident_ids_its_json_finding_cites(self):
+        env = self.two_agent_homes()
+        runs = self.export("--agent", "codex", "--agent", "claude", status=2, env=env)["runs"]
+        result = run_checkout(self.checkout, "--agent", "codex", "--agent", "claude", "--format", "json",
+                              cwd=self.root, env=env)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        reports = json.loads(result.stdout)["reports"]
+        expected = [[(risk["rule"], risk["incidents"]) for risk in report["risks"]] for report in reports]
+        self.assertEqual([[rule for rule, _ in run] for run in expected],
+                         [["saved_approval"], ["commands_without_prompts", "unsandboxed_reads"]])
+        self.assertTrue(all(incidents for run in expected for _, incidents in run))
+        self.assertEqual([[(r["ruleId"], r.get("properties", {}).get("incidents")) for r in run["results"]]
+                          for run in runs], expected)
+        # docs/rules.md#unsandboxed_reads cites these incidents, in this order.
+        self.assertEqual(expected[1][1], ("unsandboxed_reads", ["I34", "I35", "I55", "I57", "I59"]))
 
     def test_private_inputs_stay_withheld_throughout_the_document(self):
         path = self.config(SEEDED, "private-settings-path.toml")
