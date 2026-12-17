@@ -713,7 +713,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Covering rules in my project file clear the warning from my user file's auto mode. <!-- test_pushes.py::test_discovery_combines_push_rules_across_files -->
 - A file that sets `disableAutoMode` or another mode gets no push warning. <!-- test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning -->
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
-- I add `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
+- I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)

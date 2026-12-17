@@ -154,7 +154,7 @@ class Pushes(ConfigCase):
 
     def test_a_trailing_star_after_other_text_leaves_the_warning(self):
         for key in ("ask", "deny"):
-            for rule in ("Bash(git pushx*)", "Bash(git push --force*)"):
+            for rule in ("Bash(git pushx*)", "Bash(git push --force*)", "Bash(git push)"):
                 with self.subTest(key=key, rule=rule):
                     risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
                     self.assert_warning(risk)

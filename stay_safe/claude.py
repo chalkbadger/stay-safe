@@ -659,12 +659,9 @@ def covered_commands(specifier):
     def prefixes(command):
         words = command.split()
         return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
-    def starts(command):
-        text = specifier[:-1]
-        return specifier.endswith("*") and "*" not in text and not text.endswith(" ") and command.startswith(text)
     return {command for command in CHECKED_COMMANDS
             if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
-            or starts(command)}
+            or specifier.endswith("*") and command.startswith(specifier[:-1])}
 
 
 MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."
