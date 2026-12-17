@@ -698,7 +698,7 @@ MCP_TOGGLE_OFF = "disabled for this project by disabledMcpServers in {}"
 MCP_TOGGLE_IGNORED = "listed in {} in {}, which Claude Code ignores for this server"
 MCP_TOGGLE_NOT_A_LIST = ("stay-safe didn't read {} in {} for this project, so it changed no server's state there. It "
                          "should be a list of server names.")
-MCP_TOGGLE_UNKNOWN = ("{} in {} for this project names {}, which stay-safe doesn't list. stay-safe can't tell whether "
+MCP_TOGGLE_UNKNOWN = ("{} in {} for this project names {}. stay-safe can't tell whether "
                       "{} a built-in server that is off by default, which this list would turn on.")
 ACCOUNT_MAX_BYTES = 16 * 1024 * 1024
 USER_MCP_SOURCE = "user-mcp"
