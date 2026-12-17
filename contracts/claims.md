@@ -1727,6 +1727,9 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - An `npx -y @scope/server@1.2.0` server shows tool ID `npm:@scope/server@1.2.0`, pin `exact`, in Markdown and JSON. <!-- test_mcp_packages.py::test_an_exact_npx_package_shows_its_tool_id_and_exact_pin_in_markdown_and_json -->
 - An `npx -y @scope/server` server shows pin `none`, and `@latest` or `@^1.2` shows `range or tag`. <!-- test_mcp_packages.py::test_an_unversioned_package_has_pin_none_and_latest_or_a_range_is_a_range_or_tag -->
 - A pinned and an unpinned `bunx`, `uvx`, `pipx run` and `docker run` server each show their tool ID and pin. <!-- test_mcp_packages.py::test_each_runner_gets_an_id_and_pin_for_a_pinned_and_an_unpinned_package -->
+- For a bare `uvx` archive, I see "an interactive session asks first" without a pin. <!-- test_mcp_packages.py::test_bare_uvx_archives_keep_the_path_entry_without_a_tool_or_pin -->
+- When a name or tag starts with `rk_live_`, I see "package withheld" and the pin. <!-- test_mcp_packages.py::test_token_prefixes_in_names_and_tags_keep_the_ecosystem_and_pin -->
+- For `uvx sample.zip==1.0`, I see tool ID `pypi:sample.zip@1.0` and pin `exact`. <!-- test_mcp_packages.py::test_each_runner_gets_an_id_and_pin_for_a_pinned_and_an_unpinned_package -->
 - A plugin's MCP server shows the same tool ID as a project's. <!-- test_mcp_packages.py::test_a_plugin_server_gets_the_same_tool_id_as_a_project_server -->
 - A user-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_user_scope_server_gets_the_same_tool_id_as_a_project_server -->
 - A local-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_local_scope_server_gets_the_same_tool_id_as_a_project_server -->
@@ -1893,6 +1896,7 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+- My terminal, Markdown, JSON, SARIF and saved page omit `uvx` archive names and token-prefixed names and tags. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 
 ### Names to check before sharing a report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_page.py](../tests/share_without_exposing_secrets/test_page.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)
