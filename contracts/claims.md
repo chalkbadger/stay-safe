@@ -1119,6 +1119,13 @@ Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/tes
 - With `sandbox.autoAllowBashIfSandboxed` off, the advice just says to remove my broad Bash rule. <!-- test_claude_sandbox_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on -->
 - With the Bash rule and sandbox in separate selected files, the advice skips auto-approval. <!-- test_claude_sandbox_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice -->
 
+### Claude Code Apple Events on macOS
+Tests: [test_apple_events.py](../tests/see_what_the_sandbox_stops/test_apple_events.py)
+
+- When my sandbox is on, my setup shows that sandboxed commands on macOS may still script other apps through Apple Events even with `sandbox.allowAppleEvents: false`. <!-- test_apple_events.py::test_sandbox_on_shows_the_macos_caveat_with_or_without_the_setting -->
+- When my sandbox is on with a Unix socket exception, I see the macOS Apple Events caveat alongside the Sandbox on line and socket details. <!-- test_apple_events.py::test_socket_exceptions_keep_the_status_and_show_the_caveat_in_the_report -->
+- When my sandbox is off, my setup shows Sandbox off without the Apple Events caveat. <!-- test_apple_events.py::test_sandbox_off_keeps_the_status_without_an_apple_events_caveat -->
+
 ### Claude Code sandbox access to the Docker socket
 Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 
@@ -1735,6 +1742,13 @@ Tests: [test_mcp_toggles.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 - I turn on `computer-use` for this project, and I get a finding in Markdown and JSON. <!-- test_mcp_toggles.py::test_computer_use_in_enabled_mcp_servers_is_a_finding_in_markdown_and_json -->
 - When I turn off a server, its header command gap tells me it is off. <!-- test_mcp_toggles.py::test_user_and_plugin_header_gaps_keep_their_servers_switch_state -->
 - The program warning explains why Claude Code skips my configured `computer-use` server. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
+- My configured server's program warning tells me to rename it when Claude Code skips it because its name is reserved. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- My configured server's header command gap explains why Claude Code skips it when its name is reserved. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When I rename the configured server to an ordinary name, I see its usual warning or gap without the skip note. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When Claude Code skips my reserved name, the other configured server keeps its own program warning. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When I turn on the built-in computer-use server alongside a skipped configuration, I still see the built-in's warning. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When Claude Code skips a configured server with a reserved name, the report still withholds private names and values. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When the only server definition matching my allow rule has a reserved name, its tool warning says the server state is unknown. <!-- test_mcp_toggles.py::test_an_allowance_keeps_its_warning_without_inheriting_a_reserved_definition_skip -->
 - When I enable the built-in `computer-use` server, I still get its warning. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
 - I turn off a user-scope, a local-scope and a plugin server for this project, and each is listed as disabled with no program finding. <!-- test_mcp_toggles.py::test_user_local_and_plugin_servers_in_disabled_mcp_servers_are_listed_as_disabled_with_no_program_finding -->
 - I name a plugin server in `disabledMcpServers` without its `plugin:<plugin-name>:` scope, and it stays on. <!-- test_mcp_toggles.py::test_a_plugin_server_named_without_its_plugin_scope_stays_on -->
