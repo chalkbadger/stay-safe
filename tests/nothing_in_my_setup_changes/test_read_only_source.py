@@ -14,6 +14,8 @@ BANNED_NAMES = {"exec", "eval", "compile", "__import__", "open", "getattr", "imp
 PATHLIB_ARGPARSE = set(dir(pathlib.Path)) | set(dir(argparse)) | set(dir(argparse.ArgumentParser))
 USED_NAMES = {"Path", "match", "relative_to", "absolute", "is_absolute", "anchor", "parts", "home", "resolve", "parents", "parent", "name", "is_dir", "is_file", "stat", "lstat", "read_text", "read_bytes", "as_uri",
               "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
+CLAUDE_READER = "stay_safe/claude.py"
+CLAUDE_PROFILE_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"}}
 WRITER = "stay_safe/save.py"
 WRITER_MODULES = {"tempfile"}
 WRITER_OS_NAMES = {"replace", "unlink"}
@@ -66,6 +68,9 @@ def violations(source, filename):
                 elif alias.name == "os" and alias.asname not in (None, "os"):
                     report(node, "os may not be renamed")
         elif isinstance(node, ast.ImportFrom):
+            if filename == CLAUDE_READER and node.level == 0 and all(
+                    alias.name in CLAUDE_PROFILE_IMPORTS.get(node.module, ()) for alias in node.names):
+                continue
             if node.level == 0 and node.module not in modules:
                 report(node, f"import from {node.module} is outside the allowed modules")
             elif node.level > 1:
@@ -155,6 +160,23 @@ class ReadOnlySourceTests(unittest.TestCase):
                 with self.subTest(filename=filename, source=source):
                     self.assertEqual(violations("\n" + source + "\n", filename),
                                      [f"{filename}:2: {m}" for m in messages])
+
+    # Why: #961
+    def test_the_claude_reader_can_import_the_byte_parser_and_parse_errors(self):
+        allowed = ("from plistlib import InvalidFileException, loads as load_plist",
+                   "from xml.parsers.expat import ExpatError")
+        filenames = ("stay_safe/claude.py", "stay_safe/codex.py")
+        for filename in filenames:
+            for source in allowed:
+                with self.subTest(filename=filename, source=source):
+                    expected = ([] if filename == "stay_safe/claude.py" else
+                                [f"{filename}:1: import from {source.split()[1]} is outside the allowed modules"])
+                    self.assertEqual(violations(source, filename), expected)
+        for source in ("import plistlib", "from plistlib import load", "from plistlib import dump",
+                       "from plistlib import loads, dump", "from xml.parsers.expat import ParserCreate"):
+            with self.subTest(source=source):
+                self.assertTrue(any("outside the allowed modules" in violation
+                                    for violation in violations(source, "stay_safe/claude.py")))
 
     def test_the_save_step_may_write_but_still_cannot_run_programs_connect_or_evaluate_input(self):
         allowed = ["import tempfile", "tempfile.mkstemp(dir=d)", "os.fdopen(fd, 'w', encoding='utf-8')",

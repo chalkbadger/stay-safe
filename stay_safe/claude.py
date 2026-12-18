@@ -3,13 +3,11 @@ import hashlib
 import ipaddress
 import json
 import os
-import plistlib
 import re
 import stat
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
@@ -261,7 +259,7 @@ MANAGED_CONTROL_KEYS = {MANAGED_BEHAVIOR, "wslInheritsWindowsSettings"}
 class ManagedDocument:
     source: str
     path: Path
-    data: Optional[dict] = None
+    data: dict = None
     gap: str = ""
     other_writable: bool = False
 
@@ -293,7 +291,6 @@ def open_managed_folder(name, parent=None):
         raise
 
 
-@contextmanager
 def managed_folder(folder):
     directory = open_managed_folder(folder.anchor)
     try:
@@ -301,9 +298,10 @@ def managed_folder(folder):
             child = open_managed_folder(part, directory)
             os.close(directory)
             directory = child
-        yield directory
-    finally:
+        return directory
+    except BaseException:
         os.close(directory)
+        raise
 
 
 def managed_settings_content(name, directory):
@@ -338,11 +336,11 @@ def read_managed_document(source, path, directory, *, optional=True):
 
     plist = source == "plist"
     try:
-        data = (plistlib.loads(content) if plist else
+        data = (load_plist(content) if plist else
                 json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant))
         if not isinstance(data, dict):
             raise ValueError
-    except (ValueError, plistlib.InvalidFileException, ExpatError, RecursionError, IndexError, AttributeError,
+    except (ValueError, InvalidFileException, ExpatError, RecursionError, IndexError, AttributeError,
             OverflowError):
         kind = "plist dictionary" if plist else "JSON object"
         return ManagedDocument(source, path, gap=f"The file must contain a valid {kind}.")
@@ -351,12 +349,15 @@ def read_managed_document(source, path, directory, *, optional=True):
 
 def read_managed_profile(path):
     try:
-        with managed_folder(path.parent) as directory:
-            return read_managed_document("plist", path, directory)
+        directory = managed_folder(path.parent)
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as error:
         return managed_gap("plist", path, error)
+    try:
+        return read_managed_document("plist", path, directory)
+    finally:
+        os.close(directory)
 
 
 def read_managed_drop_ins(path, parent):
@@ -382,16 +383,18 @@ def read_managed_documents(folder, profile_path=None):
         documents.append(profile)
     path = folder / MANAGED_SETTINGS_FILE
     try:
-        with managed_folder(folder) as directory:
-            base = read_managed_document("file", path, directory)
-            if base is not None:
-                documents.append(base)
-            documents.extend(read_managed_drop_ins(folder / MANAGED_DROP_INS, directory))
+        directory = managed_folder(folder)
     except FileNotFoundError:
-        pass
+        return documents
     except (OSError, ValueError) as error:
-        documents.append(managed_gap("file", path, error))
-    return documents
+        return [*documents, managed_gap("file", path, error)]
+    try:
+        base = read_managed_document("file", path, directory)
+        if base is not None:
+            documents.append(base)
+        return documents + read_managed_drop_ins(folder / MANAGED_DROP_INS, directory)
+    finally:
+        os.close(directory)
 
 
 def resolve_managed_policy(documents):
