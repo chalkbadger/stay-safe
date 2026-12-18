@@ -420,7 +420,7 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 ### Advice on npm rules in Claude Code user settings
 Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py)
 
-- An npm Bash allow rule found in my user settings explains in Markdown and JSON why a project can choose which script runs without a prompt. The report withholds the rule's arguments, and Markdown tells me how to remove it. <!-- test_npm_allowance.py::test_discovered_npm_user_allowance_explains_project_scripts_without_showing_arguments -->
+- An npm Bash allow rule found in my user settings explains in Markdown and JSON that when the rule allows a command that runs a project script, the project chooses the code Claude Code can run without asking. The report withholds the rule's arguments, and Markdown tells me how to remove it. <!-- test_npm_allowance.py::test_discovered_npm_user_allowance_explains_project_scripts_without_showing_arguments -->
 - Only a discovered user Bash allow rule for npm that the report does not mark as blocked gets the project script explanation. <!-- test_npm_allowance.py::test_npm_script_risk_is_absent_outside_discovered_unblocked_user_npm_rules -->
 
 ### Advice on Claude Code helper commands

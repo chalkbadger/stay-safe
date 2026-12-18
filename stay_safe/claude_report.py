@@ -1079,7 +1079,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
                                                        blocked, elsewhere[0] if elsewhere else None)
             if (source_scopes.get(entry["source"]) == "user" and "program: npm" in risk["configured_evidence"]
-                    and not (blocked or elsewhere)):
+                    and not blocked):
                 risk["explanation"] += (" If this rule allows an npm command that runs a project script, "
                                         "the project chooses the code Claude Code can run without asking.")
         if risk["rule"] == "commands_without_prompts":
