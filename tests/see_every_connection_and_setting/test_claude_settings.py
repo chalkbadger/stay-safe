@@ -1,6 +1,6 @@
 import json
 
-from tests.support import closing_line, ConfigCase, agent_home, run_home
+from tests.support import closing_line, ConfigCase, agent_home, run_home, section
 
 
 def read_file(*args, **kwargs):
@@ -52,19 +52,17 @@ class ClaudeSettingsTests(ConfigCase):
                                         "are not assessed."]
                                  if mode == "auto" else [])
 
-    # Why: #163
-    def test_absent_and_invalid_modes_are_gaps_not_guesses(self):
-        absent = ("settings-1: permissions.defaultMode is absent; Claude Code's built-in mode depends on how it "
-                  "starts and its version, so it was not inferred.")
+    # Why: #163, #499
+    def test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld(self):
         invalid = "settings-1: permissions.defaultMode is unsupported or invalid; its value was withheld."
-        for settings, gap in (({}, absent), ({"permissions": {}}, absent),
-                              ({"permissions": {"defaultMode": "yolo"}}, invalid),
-                              ({"permissions": {"defaultMode": True}}, invalid),
-                              ({"permissions": {"defaultMode": None}}, invalid)):
+        for settings, gaps in (({}, []), ({"permissions": {}}, []),
+                               ({"permissions": {"defaultMode": "yolo"}}, [invalid]),
+                               ({"permissions": {"defaultMode": True}}, [invalid]),
+                               ({"permissions": {"defaultMode": None}}, [invalid])):
             with self.subTest(settings=settings):
-                entries, gaps = self.read(settings)
+                entries, actual = self.read(settings)
                 self.assertNotIn("permissions.defaultMode", self.catalog(entries))
-                self.assertEqual(gaps, [gap])
+                self.assertEqual(actual, gaps)
 
     # Why: #273
     def test_project_mode_resolves_the_missing_mode_only_during_discovery(self):
@@ -82,6 +80,7 @@ class ClaudeSettingsTests(ConfigCase):
                  if item["name"] == "permissions.defaultMode"]
         self.assertEqual(modes, [("settings-2", ["plan"])])
         self.assertEqual(report["inspection_gaps"], [])
+        self.assertNotIn("If you want to choose a mode in this file", run.stdout)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
 
         markdown = run_home(home, *args, "--format", "markdown", cwd=project)
@@ -96,16 +95,22 @@ class ClaudeSettingsTests(ConfigCase):
                     project_file.write_text("{}", encoding="utf-8")
                 selected = [arg for path in paths for arg in ("--config", str(path))]
                 run = run_home(home, *args, *selected, "--format", "json", cwd=project)
-                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-                self.assertEqual(len(json.loads(run.stdout)["inspection_gaps"]), 1)
-                self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                report = json.loads(run.stdout)
+                self.assertEqual(report["inspection_gaps"], [])
+                self.assertEqual([item["source"] for item in report["catalog"]
+                                  if item["name"] == "permission_mode_omitted"], ["settings-1"])
 
         for restricted in ("auto", "bypassPermissions"):
             with self.subTest(project_mode=restricted):
                 project_file.write_text(json.dumps({"permissions": {"defaultMode": restricted}}), encoding="utf-8")
                 run = run_home(home, *args, "--format", "json", cwd=project)
                 self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-                self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
+                report = json.loads(run.stdout)
+                gap, = report["inspection_gaps"]
+                self.assertTrue(gap.startswith("settings-2: permissions.defaultMode"), gap)
+                self.assertIn("This file omits `permissions.defaultMode`", run.stdout)
+                self.assertNotIn("If you want to choose a mode in this file", run.stdout)
 
         project_file.write_text('{"permissions": {"defaultMode": "plan"}, "sandbox": {"enabled": null}}',
                                 encoding="utf-8")
@@ -123,10 +128,30 @@ class ClaudeSettingsTests(ConfigCase):
         project.write_text("{}", encoding="utf-8")
         for selected in ((), ("--config", str(project))):
             with self.subTest(selected=selected):
-                run = run_home(home, "--agent", "claude", *selected, cwd=folder.parent)
-                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-                self.assertIn("set `permissions.defaultmode`", run.stdout.lower())
-                self.assertIn("`default`", run.stdout)
+                args = ("--agent", "claude", *selected)
+                run = run_home(home, *args, cwd=folder.parent)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                setup = section(run.stdout, "Claude Code setup")
+                self.assertIn("This file omits `permissions.defaultMode`", setup)
+                self.assertIn("If you want to choose a mode in this file", setup)
+                self.assertIn("set `permissions.defaultMode`", setup)
+                self.assertIn("`default`", setup)
+                self.assertNotIn("## Claude Code not checked", run.stdout)
+                data = run_home(home, *args, "--format", "json", cwd=folder.parent)
+                self.assertEqual((data.returncode, data.stderr), (0, ""))
+                note, = [item for item in json.loads(data.stdout)["catalog"]
+                         if item["name"] == "permission_mode_omitted"]
+                self.assertEqual(note["source"], "settings-1")
+                words = " ".join(note["observations"])
+                self.assertIn("This file omits `permissions.defaultMode`", words)
+                self.assertIn("If you want to choose a mode in this file, set `permissions.defaultMode`", words)
+                self.assertIn("such as `default`", words)
+                if selected:
+                    limit = "This scan cannot establish your session’s starting mode from the selected file."
+                else:
+                    limit = "terminal and VS Code sessions start in auto mode from Claude Code 2.1.283."
+                self.assertIn(limit, words)
+                self.assertIn(limit, setup)
         project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
         run = run_home(home, "--agent", "claude", cwd=folder.parent)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
@@ -165,8 +190,10 @@ class ClaudeSettingsTests(ConfigCase):
 
         local.write_text("{}", encoding="utf-8")
         report, markdown = reports(status=2)
-        self.assertEqual(len(report["inspection_gaps"]), 2)
+        gap, = report["inspection_gaps"]
+        self.assertIn("settings file was not found", gap.lower())
         self.assertIn(".claude/settings.local.json", markdown)
+        self.assertIn("This file omits `permissions.defaultMode`", section(markdown, "Claude Code setup"))
         self.assertNotIn("create", markdown.lower())
         project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
         local.unlink()
@@ -178,11 +205,12 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(report["inspection_gaps"], ["settings-1: stay-safe couldn't find the file you selected."])
         self.assertNotIn("create", markdown.lower())
         user.write_text("{}", encoding="utf-8")
-        report, markdown = reports("--config", str(user), status=2)
+        report, markdown = reports("--config", str(user), status=0)
         self.assertEqual(report["sources_read"], ["settings-1"])
-        self.assertIn("permissions.defaultMode is absent", report["inspection_gaps"][0])
-        self.assertIn("This file omits", markdown)
-        self.assertIn("set `permissions.defaultMode`", markdown)
+        self.assertEqual(report["inspection_gaps"], [])
+        setup = section(markdown, "Claude Code setup")
+        self.assertIn("This file omits", setup)
+        self.assertIn("set `permissions.defaultMode`", setup)
         self.assertNotIn("create", markdown.lower().replace("gh pr create", ""))
 
     # Why: #273

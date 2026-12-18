@@ -244,7 +244,7 @@ class UnsandboxedReads(ConfigCase):
         for settings, headline, count in cases:
             with self.subTest(settings=settings):
                 run = self.selected(settings)
-                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
                 self.assertIn(f"{count} findings,", run.stdout)
                 block = self.finding(run)
                 self.assertIn(f"**{headline}**", block)
@@ -257,16 +257,16 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn("Other settings and startup options can select a mode.", check)
                 self.assertIn("`claude -p` and the Agent SDK start in `default` when no mode is selected.", check)
                 self.assertEqual(run.stdout.count("2.1.283"), 1)
-                gap = section(run.stdout, "Claude Code not checked")
-                self.assertIn("**Not checked: which permission mode Claude Code starts in.** This file omits "
-                              "`permissions.defaultMode`. This scan cannot establish your session’s starting mode "
-                              "from the selected file.", gap)
+                setup = section(run.stdout, "Claude Code setup")
+                self.assertIn("This file omits `permissions.defaultMode`. This scan cannot establish your "
+                              "session’s starting mode from the selected file.", setup)
+                self.assertNotIn("## Claude Code not checked", run.stdout)
 
     # Why: #621
     def test_selected_files_keep_their_safeguards(self):
         cases = (
-            ({"sandbox": FULL}, "permissions.defaultMode is absent"),
-            ({"permissions": {"deny": ["Bash"]}}, "permissions.defaultMode is absent"),
+            ({"sandbox": FULL}, None),
+            ({"permissions": {"deny": ["Bash"]}}, None),
             ({"permissions": {"disableAutoMode": "disable"}}, "disableAutoMode is set."),
             ({"disableAutoMode": "disable"}, "disableAutoMode is set."),
             ({"permissions": []}, "permissions must be a table."),
@@ -283,6 +283,8 @@ class UnsandboxedReads(ConfigCase):
                 run = self.selected(settings, output="json")
                 report = json.loads(run.stdout)
                 self.assertNotIn(RULE, [risk["rule"] for risk in report["risks"]])
+                if "defaultMode" not in settings.get("permissions", {}) and isinstance(settings.get("permissions", {}), dict):
+                    self.assertIn("This file omits `permissions.defaultMode`", run.stdout)
                 if gap:
                     self.assertTrue(any(gap in message for message in report["inspection_gaps"]), report)
                 else:
@@ -309,9 +311,12 @@ class UnsandboxedReads(ConfigCase):
                         block = self.finding(run)
                         self.assertIn(f"**{headline}** {SHELL_PATHS}", block)
                         self.assertIn(f"setting `{entry}`", block)
-                        notes = section(run.stdout, "Claude Code not checked").split("\n---\n")
+                        self.assertIn(f"**Settings file `{source}`, the file you passed with `--config`**",
+                                      section(run.stdout, "Claude Code setup"))
+                        notes = section(run.stdout, "Claude Code setup").split("**Settings file ")
                         note, = (note for note in notes if unknown_mode in note)
-                        self.assertIn(f"*File `{source}`*", note)
+                        self.assertTrue(note.startswith(f"`{source}`,"), note)
+                        self.assertNotIn("## Claude Code not checked", run.stdout)
                         continue
                     if output == "json":
                         report = json.loads(run.stdout)
@@ -319,6 +324,8 @@ class UnsandboxedReads(ConfigCase):
                                           for risk in report["risks"]],
                                          [(RULE, entry, f"{headline} {SHELL_PATHS}"), (PROCESSES, entry, process),
                                           (PUSHES, mode, push)])
+                        note, = [item for item in report["catalog"] if unknown_mode in " ".join(item["observations"])]
+                        self.assertEqual(note["source"], source)
                         gaps = report["inspection_gaps"]
                     else:
                         report = json.loads(run.stdout)["runs"][0]
@@ -329,7 +336,7 @@ class UnsandboxedReads(ConfigCase):
                                           (PUSHES, push, mode)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices]
-                    self.assertEqual([gap.split(": ", 1)[0] for gap in gaps if unknown_mode in gap], [source])
+                    self.assertEqual(gaps, [])
 
     # Why: #621
     def test_no_output_format_shows_configured_rule_text(self):
@@ -350,9 +357,12 @@ class UnsandboxedReads(ConfigCase):
                                      "This file omits `permissions.defaultMode`, ")):
             with self.subTest(user=user, project=project):
                 run = self.scan(user, project)
-                self.assertEqual(run.returncode, 2, run.stderr)
-                gaps = section(run.stdout, "Claude Code not checked")
-                self.assertIn(f"**Not checked: how you start Claude Code.** {lead}{item}", gaps)
+                self.assertEqual(run.returncode, 2 if user is None or project else 0, run.stderr)
+                if user is None:
+                    gaps = section(run.stdout, "Claude Code not checked")
+                    self.assertIn(f"**Not checked: how you start Claude Code.** {lead}{item}", gaps)
+                else:
+                    self.assertIn(lead + item, section(run.stdout, "Claude Code setup"))
                 self.assertNotIn("which permission mode Claude Code starts in", run.stdout)
                 self.assertNotIn("depends on the version", run.stdout)
                 self.assertNotIn("2.1.283", self.finding(run))
@@ -360,8 +370,8 @@ class UnsandboxedReads(ConfigCase):
         plan = self.scan({}, {"permissions": {"defaultMode": "plan"}})
         self.assertIn("2.1.283", self.finding(plan).split("*Check:*", 1)[1])
         full = self.scan({"sandbox": FULL})
-        self.assertIn("**Not checked: which permission mode Claude Code starts in.** This file omits "
-                      "`permissions.defaultMode`.", full.stdout)
+        self.assertIn("This file omits `permissions.defaultMode`. The built-in mode depends on the version "
+                      "and how you start Claude Code.", section(full.stdout, "Claude Code setup"))
         self.assertNotIn("**Not checked: how you start Claude Code.**", full.stdout)
 
     # Why: #621
@@ -369,10 +379,11 @@ class UnsandboxedReads(ConfigCase):
         for user in ({}, None):
             with self.subTest(user=user):
                 run = self.scan(user)
-                self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("3 findings, 1 thing not checked.", run.stdout)
+                self.assertEqual(run.returncode, 2 if user is None else 0, run.stderr)
+                self.assertIn(f"3 findings, {1 if user is None else 0} thing"
+                              f"{'' if user is None else 's'} not checked.", run.stdout)
                 data = json.loads(self.scan(user, None, "--format", "json").stdout)
-                self.assertEqual(len(data["inspection_gaps"]), 1)
+                self.assertEqual(len(data["inspection_gaps"]), 1 if user is None else 0)
                 self.assertEqual([risk["rule"] for risk in data["risks"]], [RULE, PROCESSES, PUSHES])
 
     # Why: #621
