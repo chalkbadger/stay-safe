@@ -13,6 +13,11 @@ from stay_safe.cli import main
 from tests.support import ROOT, ConfigCase, agent_home, run_home
 
 BYPASS = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
+SKIP_WARNING = {"skipDangerousModePermissionPrompt": True}
+FLAG_ADVICE = "If you start Claude Code with `--dangerously-skip-permissions`"
+FLAG_EXCEPTION = ("after you trust the folder if you start Claude Code with `--dangerously-skip-permissions` "
+                  "and enter bypass mode")
+FLAG_EXCEPTION_NOTE = FLAG_EXCEPTION.replace("`", "")
 ALLOW = {"permissions": {"allow": ["Bash(ls *)"]}}
 SERVERS = {"mcpServers": {"demo": {"command": "demo-server"}}}
 ENTRY = "settings-1:permissions.defaultMode"
@@ -103,6 +108,111 @@ class ProjectReliesOnPrompts(ConfigCase):
             self.assertNotIn("project_reliance", risk)
             if risk["rule"] == "commands_without_prompts":
                 self.assertFalse(set(INCIDENTS) & set(risk["incidents"]), risk)
+
+    def flag_advice(self, report, markdown):
+        entry, = [entry for entry in report["catalog"]
+                  if entry["id"] == "settings-1:skipDangerousModePermissionPrompt"]
+        advice = entry.get("advice", "")
+        self.assertTrue(advice.startswith(FLAG_ADVICE), advice)
+        self.assertEqual(markdown.count(advice), 1)
+        self.assertEqual(json.dumps(report).count(FLAG_ADVICE), 1)
+        self.assert_absent(report, markdown)
+        return advice
+
+    # Why: #785
+    def test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan(self):
+        settings = {"permissions": {**ALLOW["permissions"], "defaultMode": "plan"}}
+        report, markdown = self.scan(*self.project(user=SKIP_WARNING, project=settings))
+        advice = self.flag_advice(report, markdown)
+        for phrase in ("enter bypass mode", "permission prompts", "relies on permission prompts",
+                       "allow rules won't limit commands", "once you trust the folder",
+                       "can start without asking", "leave the flag off", "container"):
+            self.assertIn(phrase, advice)
+        self.assertIn("skips the bypass warning", advice)
+        self.assertIn("stay-safe can't see", advice)
+
+    # Why: #785
+    def test_mcp_json_without_project_settings_gets_flag_advice_with_each_other_user_mode(self):
+        for mode in ("default", "acceptEdits", "plan", "auto", "dontAsk"):
+            with self.subTest(mode=mode):
+                self.setUp()
+                user = {**SKIP_WARNING, "permissions": {"defaultMode": mode}}
+                advice = self.flag_advice(*self.scan(*self.project(user=user, project=None)))
+                self.assertIn("can start without asking", advice)
+                self.assertNotIn("allow rules", advice)
+
+    # Why: #785
+    def test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks(self):
+        rules = {"deny": ["Bash(rm *)"], "ask": ["Bash(touch *)"]}
+        bad_hook = {"hooks": {"PreToolUse": [{"hooks": [{"type": "prompt", "prompt": "Check", "timeout": "bad"}]}]}}
+        for name, project, expected, absent in (
+                ("active", {"permissions": rules, **HOOK}, ("deny rules", "ask rules", "`PreToolUse` hooks"), ()),
+                ("off", {"permissions": rules, **HOOK, "disableAllHooks": True}, ("deny rules", "ask rules"),
+                 ("`PreToolUse` hooks",)),
+                ("unknown", {"permissions": rules, **bad_hook}, ("deny rules", "ask rules", "hook state"),
+                 ("`PreToolUse` hooks",)),
+                ("rejected", {"permissions": rules, "disabledMcpjsonServers": ["demo"]}, ("deny rules", "ask rules"),
+                 ("can start without asking",))):
+            with self.subTest(name=name):
+                self.setUp()
+                advice = self.flag_advice(*self.scan(*self.project(user=SKIP_WARNING, project=project)))
+                for label in (*expected, "didn't check what they cover"):
+                    self.assertIn(label, advice)
+                for label in (*absent, "relies on permission prompts"):
+                    self.assertNotIn(label, advice)
+
+        with self.subTest(name="unknown disableAllHooks with no deny or ask rules"):
+            self.setUp()
+            project = {**HOOK, "disableAllHooks": "yes"}
+            report, markdown = self.scan(*self.project(user=SKIP_WARNING, project=project))
+            advice = self.flag_advice(report, markdown)
+            self.assertIn("hook state is unknown", advice)
+            self.assertNotIn("`PreToolUse` hooks", advice)
+            self.assertNotIn("relies on permission prompts", advice)
+
+        with self.subTest(name="reserved project MCP server"):
+            self.setUp()
+            servers = {"mcpServers": {"computer-use": {"command": "demo-server"}}}
+            report, markdown = self.scan(*self.project(user=SKIP_WARNING, project=ALLOW, servers=servers))
+            advice = self.flag_advice(report, markdown)
+            self.assertNotIn("can start without asking", advice)
+            entry, = [entry for entry in report["catalog"] if entry["id"] == "mcp-1:mcpServers.computer-use"]
+            self.assertIn("reserved", entry["state_note"])
+            self.assertIn(entry["state_note"], markdown)
+            self.assertNotIn(FLAG_EXCEPTION_NOTE, " ".join(entry["observations"]))
+
+    # Why: #785
+    def test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans(self):
+        disable = {"permissions": {"disableBypassPermissionsMode": "disable"}}
+        for name, user, project, servers in (
+                ("user disables bypass", {**SKIP_WARNING, **disable}, ALLOW, SERVERS),
+                ("project disables bypass", SKIP_WARNING, disable, SERVERS),
+                ("missing setting", DEFAULT_USER, ALLOW, SERVERS),
+                ("false setting", {"skipDangerousModePermissionPrompt": False}, ALLOW, SERVERS),
+                ("invalid setting", {"skipDangerousModePermissionPrompt": "true"}, ALLOW, SERVERS),
+                ("invalid user mode", {**SKIP_WARNING, "permissions": {"defaultMode": "unknown"}}, ALLOW, SERVERS),
+                ("project-only setting", DEFAULT_USER, SKIP_WARNING, SERVERS),
+                ("no project input", SKIP_WARNING, None, None),
+                ("unread local", SKIP_WARNING, ALLOW, SERVERS),
+                ("invalid deny", SKIP_WARNING, {"permissions": {"deny": "Bash"}}, SERVERS),
+                ("invalid project mode", SKIP_WARNING, {"permissions": {"defaultMode": "unknown"}}, SERVERS),
+                ("unread project settings", SKIP_WARNING, ALLOW, SERVERS),
+                ("configured bypass", BYPASS, ALLOW, SERVERS),
+                ("selected snapshots", SKIP_WARNING, ALLOW, SERVERS)):
+            with self.subTest(name=name):
+                self.setUp()
+                home, folder = self.project(user=user, project=project, servers=servers)
+                if name == "unread local":
+                    (folder / ".claude/settings.local.json").write_text("{}", encoding="utf-8")
+                if name == "unread project settings":
+                    (folder / ".claude/settings.json").write_text("{", encoding="utf-8")
+                arguments = ("--config", str(home / ".claude/settings.json"), "--config",
+                             str(folder / ".claude/settings.json")) if name == "selected snapshots" else ()
+                report, markdown = self.scan(home, folder, *arguments)
+                self.assertNotIn(FLAG_ADVICE, markdown)
+                self.assertNotIn(FLAG_ADVICE, json.dumps(report))
+                if name == "configured bypass":
+                    self.assertIn("project_reliance", self.bypass(report))
 
     def test_the_issue_files_give_one_combined_statement_in_markdown_and_json(self):
         report, markdown = self.scan(*self.project())
@@ -448,8 +558,9 @@ finally:
                 self.setUp()
                 report, markdown = self.scan(*self.project(user=user, project=project))
                 self.assert_absent(report, markdown)
-                self.assert_server_texts(report, markdown, ASKS_EXCEPT_OLD_PROJECT_BYPASS,
-                                         ASKS_FIRST_EXCEPT_OLD_PROJECT_BYPASS)
+                self.assert_server_texts(report, markdown,
+                                         ASKS_EXCEPT_OLD_PROJECT_BYPASS.removesuffix(".") + ", or " + FLAG_EXCEPTION + ".",
+                                         ASKS_FIRST_EXCEPT_OLD_PROJECT_BYPASS + ", or " + FLAG_EXCEPTION_NOTE)
         disable = {"disableBypassPermissionsMode": "disable"}
         for name, user, project in (
                 ("project default mode", {**skip, **DEFAULT_USER}, DEFAULT_USER),
@@ -460,9 +571,13 @@ finally:
                 self.setUp()
                 report, markdown = self.scan(*self.project(user=user, project=project))
                 explanation, evidence, observations, line = self.server_texts(report, markdown)
-                self.assertIn(ASKS_PLAIN, explanation)
-                self.assertEqual((evidence, observations), ([ASKS_FIRST], [ASKS_FIRST]))
-                self.assertTrue(line.endswith(", " + ASKS_FIRST), line)
+                if name == "project default mode":
+                    self.assert_server_texts(report, markdown, ASKS_PLAIN.removesuffix(".") + ", except " +
+                                             FLAG_EXCEPTION + ".", ASKS_FIRST + ", except " + FLAG_EXCEPTION_NOTE)
+                else:
+                    self.assertIn(ASKS_PLAIN, explanation)
+                    self.assertEqual((evidence, observations), ([ASKS_FIRST], [ASKS_FIRST]))
+                    self.assertTrue(line.endswith(", " + ASKS_FIRST), line)
                 self.assertNotIn("v2.1.257 in the bypass mode", markdown)
 
     def unreadable_project_folder(self, user):
@@ -508,8 +623,8 @@ finally:
              UNLESS_UNREAD.format(f"{user_file} or {LOCAL}"), either),
             ("project bypass with my skip setting beside unread local settings",
              {"skipDangerousModePermissionPrompt": True}, {"permissions": {"defaultMode": "bypassPermissions"}}, local,
-             ASKS_EXCEPT_OLD_PROJECT_BYPASS + " " + ALSO_UNREAD.format(LOCAL),
-             ASKS_FIRST_EXCEPT_OLD_PROJECT_BYPASS + OR_UNREAD),
+             ASKS_EXCEPT_OLD_PROJECT_BYPASS.removesuffix(".") + ", or " + FLAG_EXCEPTION + ". " + ALSO_UNREAD.format(LOCAL),
+             ASKS_FIRST_EXCEPT_OLD_PROJECT_BYPASS + ", or " + FLAG_EXCEPTION_NOTE + OR_UNREAD),
             ("user bypass with the skip setting beside unread local settings", BYPASS, ALLOW, local,
              ASKS_UNLESS_BYPASS + " " + ALSO_UNREAD.format(LOCAL), ASKS_FIRST_UNLESS_BYPASS))
         for name, user, project, local_settings, sentence, note in cases:
