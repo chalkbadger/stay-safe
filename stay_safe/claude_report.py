@@ -1115,8 +1115,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["configured_evidence"].append(
                     f"blocked by deny rule {elsewhere[1]} in {discovered_files[elsewhere[0]]}")
             risk["explanation"] = deny_headline(risk)
+            blocked = blocked_allowance(risk)
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
-                                                       blocked_allowance(risk), elsewhere[0] if elsewhere else None)
+                                                       blocked, elsewhere[0] if elsewhere else None)
+            if (source_scopes.get(entry["source"]) == "user" and "program: npm" in risk["configured_evidence"]
+                    and not blocked):
+                risk["explanation"] += (" If this rule allows an npm command that runs a project script, "
+                                        "the project chooses the code Claude Code can run without asking.")
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
