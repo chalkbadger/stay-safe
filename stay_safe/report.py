@@ -50,9 +50,9 @@ def cited_links(risks, revision, gaps, catalog):
 SCOPE = [
     "Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are "
     "checked only for unbalanced brackets and quotes; their rules are not read.",
-    "Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context "
-    "and current effect are not checked; other lines, including prompt and forbidden rules that may "
-    "override a candidate, make the check incomplete.",
+    "Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. "
+    "Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, "
+    "including prompt and forbidden rules that could override these approvals, make inspection incomplete.",
     "CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. "
     "A separately selected profile file can override the main config.",
     "Connection reachability, authentication, active tools and effective permissions are not tested.",
@@ -891,8 +891,9 @@ GAPS = {
         "**Not checked: whether Codex uses your rules.** {count} rules files have an unbalanced bracket or quote "
         "starting on line {position}. Their names are left out of this report. " + PARSE_EFFECT,
     UNCHECKED_RULE_LINES:
-        "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
-        "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
+        "**Not checked: some lines in your rules file.** stay-safe lists literal `prefix_rule` approvals, including "
+        "multiline rules and rules that default to allow. Unchecked rules may ask first or forbid commands that "
+        "a listed approval allows.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
         "**Not checked: other rules files.** stay-safe couldn't list your `rules` folder, so there may be rules "
         "files it didn't read.",

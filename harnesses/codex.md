@@ -237,11 +237,16 @@ separate rules file don't block statements.
 
 The [Codex writer][saved-writer] appends records such as
 `prefix_rule(pattern=["curl"], decision="allow")` to the
-[default rules file][saved-runtime]. This reader covers that one-line layout,
-with a nonempty JSON string array and an explicit `allow` decision. Other
-layouts and `network_rule` records remain outside coverage, as do `prompt` and
-`forbidden` records, whose stricter decision could override a listed `allow`.
-It inventories matching lines, not the structure of a Starlark program. A record covers every command whose
+[default rules file][saved-runtime]. The reader lists single-line and multiline
+`prefix_rule` candidates with a nonempty flat list of double-quoted pattern words
+and an explicit or [default `allow` decision][saved-parser]. Named arguments can
+appear in any order. The reader accepts a nonblank string `justification` and
+literal `match` and `not_match` lists of double-quoted strings or lists of such
+words. It uses only the pattern to identify the approval and check its risks.
+It leaves Starlark context, example matches and effective policy unchecked.
+Pattern alternatives, `network_rule` records and other unsupported declarations
+leave an inspection gap. A `prompt` or `forbidden` decision could override a
+listed approval. A record covers every command whose
 first words equal its pattern ([matching][saved-match]), so a pattern with more words covers
 fewer commands.
 
@@ -394,6 +399,7 @@ The two refusals were observed with Codex 0.167.0 when the advice was reviewed, 
 observations, not source readings. The environment Check lists variable names with awk's `ENVIRON`:
 `env | cut -d= -f1` would print each line of a multi-line value that has no `=`.
 
+[saved-parser]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/parser.rs#L349-L382
 [saved-writer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/amend.rs
 [saved-runtime]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs
 [saved-match]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/rule.rs#L55-L72
