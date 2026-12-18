@@ -106,6 +106,8 @@ UNTRUSTED_PROJECT_SKILLS = ("projects marks a project untrusted, and Codex is re
                             f"and .agents/skills as instructions ({UNTRUSTED_SKILLS_ISSUE}; reported for "
                             f"{UNTRUSTED_SKILLS_VERSION}, not verified). sandbox_mode = \"read-only\" or --sandbox "
                             "read-only limits what those instructions can make commands do.")
+TUI_PERMISSION_PLACEMENT = ("Codex ignores this setting in [tui]. "
+                            "It belongs at the top level, before the first table.")
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
@@ -836,8 +838,7 @@ class Reader:
         if isinstance(tui, dict):
             for key in ("default_permissions", "sandbox_mode", "approval_policy"):
                 if key in tui:
-                    self.add(["tui", key], "permission", [
-                        "Codex ignores this setting in `[tui]`. It belongs at the top level, before the first table."])
+                    self.add(["tui", key], "permission", [TUI_PERMISSION_PLACEMENT])
         self.settings = ("approval_policy",)
         self.approval(data)
         self.settings = ("approvals_reviewer",)
