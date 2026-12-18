@@ -123,6 +123,15 @@ def full_access_profile(data):
         "sandbox_mode" not in data or (isinstance(mode, str) and mode in SANDBOXES))
 
 
+def user_home():
+    if os.environ.get("HOME") != "":
+        try:
+            return Path.home()
+        except RuntimeError:
+            pass
+    return None
+
+
 def codex_home_override():
     value = os.environ.get("CODEX_HOME", "")
     try:
@@ -221,6 +230,22 @@ def matches_project_config(path, workspace, info, name="config.toml"):
             and file_identity(info) == file_identity((project_dir / name).lstat()))
 
 
+def outside_codex_home(config_dir):
+    override = codex_home_override()
+    if override:
+        home = Path(override)
+    else:
+        user = user_home()
+        if user is None:
+            return False
+        home = user / ".codex"
+    try:
+        home_info = home.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    return file_identity(config_dir.stat()) != file_identity(home_info)
+
+
 def directory_identity(path):
     if path.anchor != "/" or ".." in path.parts:
         return UNKNOWN
@@ -243,6 +268,7 @@ def unresolved_home_alias(target, home):
             unicodedata.normalize("NFD", target[1].casefold()) == unicodedata.normalize("NFD", home[1].casefold()))
 
 
+PROJECT_INHERIT_UNSET = "inherit: unset in this project file (effective value unknown)"
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
 APPS_SERVER_OFF = "disabled by mcp_servers.codex_apps.enabled = false"
@@ -258,6 +284,7 @@ class Reader:
         self.source = source
         self.workspace = workspace
         self.project_config = False
+        self.project_only_config = False
         self.entries = []
         self.gaps = set()
         self.settings = ()
@@ -439,9 +466,9 @@ class Reader:
         unchecked = bool(policy.keys() - {"inherit", "ignore_default_excludes"})
         if unchecked:
             self.gap(ENV_GAP)
-        inherit = policy.get("inherit", "all")
+        inherit = policy.get("inherit", None if self.project_only_config else "all")
         ignore = policy.get("ignore_default_excludes", True)
-        inherit_valid = isinstance(inherit, str) and inherit in {"all", "core", "none"}
+        inherit_valid = inherit is None or (isinstance(inherit, str) and inherit in {"all", "core", "none"})
         ignore_valid = type(ignore) is bool
         if not inherit_valid:
             self.gap(f"{label}.inherit is unsupported or invalid; its value was withheld.")
@@ -449,8 +476,10 @@ class Reader:
             self.gap(f"{label}.ignore_default_excludes has an invalid boolean; its behavior is unknown.")
         if not inherit_valid or not ignore_valid:
             return
-        observations = [f"{key}: {value} ({'explicit' if key in policy else 'default'})"
-                        for key, value in (("inherit", inherit), ("ignore_default_excludes", str(ignore).lower()))]
+        inherit_origin = "explicit" if "inherit" in policy else "default"
+        ignore_origin = "explicit" if "ignore_default_excludes" in policy else "default"
+        observations = [PROJECT_INHERIT_UNSET if inherit is None else f"inherit: {inherit} ({inherit_origin})",
+                        f"ignore_default_excludes: {str(ignore).lower()} ({ignore_origin})"]
         if unchecked:
             observations.append("final environment not checked")
         self.add([label], "permission", observations,
@@ -978,12 +1007,18 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")
         return [], sorted(reader.gaps)
-    if (not discovered and workspace is not None and ("profile" in data or "hooks" in data)
-            and path.name.casefold() in ("config.toml", "hooks.json")):
+    name = path.name.casefold()
+    if (not discovered and workspace is not None
+            and (name == "config.toml" or (hooks_file and ("profile" in data or "hooks" in data)))):
         try:
-            reader.project_config = matches_project_config(path, workspace, info, path.name.casefold())
+            reader.project_config = matches_project_config(path, workspace, info, name)
         except (OSError, ValueError):
             reader.project_config = UNKNOWN
+        if name == "config.toml" and reader.project_config is True:
+            try:
+                reader.project_only_config = outside_codex_home(path.parent)
+            except (OSError, ValueError):
+                pass
     if location:
         location.capture(info, content, "Codex")
     result = reader.read_hooks_file(data) if hooks_file else reader.read(data)
