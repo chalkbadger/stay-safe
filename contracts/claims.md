@@ -277,6 +277,11 @@ Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py
 Tests: [test_saved_rules.py](../tests/see_every_connection_and_setting/test_saved_rules.py), [test_other_rules_files.py](../tests/see_every_connection_and_setting/test_other_rules_files.py)
 
 - Each saved approval in a rules file gets its own entry, by line number. <!-- test_saved_rules.py::test_saved_lines_keep_line_numbers_part_counts_and_broad_labels -->
+- The report lists single-line and multiline literal approvals at their starting line with the program and pattern word count. <!-- test_saved_rules.py::test_literal_approvals_keep_their_starting_line_and_words -->
+- An omitted decision gives the same saved-approval finding and complete inspection as an explicit allow in Markdown, JSON and SARIF. <!-- test_saved_rules.py::test_default_and_explicit_allow_give_the_same_approval_in_every_format -->
+- Unsupported declarations leave a gap and the readable approval still appears. <!-- test_saved_rules.py::test_unsupported_lines_preserve_supported_records -->
+- A broken declaration leaves a gap and the other readable approvals still appear. <!-- test_saved_rules.py::test_broken_input_keeps_other_approvals_without_echoing_it -->
+- Rules scope describes the approvals listed and the checks left open. <!-- test_saved_rules.py::test_scope_calls_listed_entries_candidates_with_unchecked_context_and_effect -->
 - A folder ending in `.rules` beside my saved approval adds no extra-file warning. <!-- test_other_rules_files.py::test_rules_named_directory_adds_no_gap_and_the_saved_approval_stays_visible -->
 - A file named just `.rules` beside my approval adds no extra-file warning. <!-- test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap -->
 - A `team.rules` file beside my approval adds an extra-file warning. <!-- test_other_rules_files.py::test_only_a_rules_extension_adds_a_gap -->
@@ -2087,12 +2092,13 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
 
 ### Codex values left out of a shared report
-Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py)
+Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)
 
 - Commands, addresses, tokens and header values stay out of Markdown, JSON and the saved page. <!-- test_report.py::test_report_excludes_private_values -->
 - A server's `environment_id` and `command` stay out of every format. <!-- test_report.py::test_named_environment_and_command_are_withheld_in_all_report_formats -->
 - A `command` or `url` on the reserved `codex_apps` server stays out of every format. <!-- test_apps_server_transport.py::test_reserved_server_transport_values_are_withheld_in_each_format -->
 - With `--check-header-credentials`, private header names and values stay out of every output. <!-- test_header_privacy.py::test_checked_header_values_and_private_names_stay_out_of_every_cli_output -->
+- A multiline approval withholds private words, justification and examples in Markdown, JSON and SARIF, with the same findings as the compact form. <!-- test_rules_file.py::test_multiline_approval_withholds_private_words_and_uses_only_the_pattern_for_risks -->
 
 ### Claude Code values left out of a shared report
 Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)
@@ -2216,7 +2222,7 @@ Tests: [test_command.py](../tests/check_open_cases/test_command.py), [test_input
 
 - `--open-cases` reports each probe and control twice in Markdown, JSON and SARIF. <!-- test_command.py::test_command_reports_every_probe_and_control_twice_in_each_format -->
 - A mistyped option gives a usage error naming the unknown argument. <!-- test_command.py::test_unknown_option_names_the_typo_without_running_any_tests -->
-- Each scanner input contains the setting from its issue. <!-- test_inputs.py::test_scanner_receives_the_six_issue_inputs_and_their_one_setting_controls -->
+- Each scanner input contains the setting from its issue. <!-- test_inputs.py::test_scanner_receives_each_issue_input_and_its_one_setting_controls -->
 - Running a case twice gives each scan a fresh home and working directory. <!-- test_verdicts.py::test_scanner_cannot_inherit_settings_contact_services_or_start_a_child -->
 - A scanner that tries to start a program or use the network is stopped. <!-- test_verdicts.py::test_scanner_cannot_inherit_settings_contact_services_or_start_a_child -->
 - A pair outside the run inventory fails the check. <!-- test_verdicts.py::test_pairs_outside_the_required_inventory_are_named_and_fail_the_check -->
@@ -2224,7 +2230,7 @@ Tests: [test_command.py](../tests/check_open_cases/test_command.py), [test_input
 ### Verdicts on open Codex case probes
 Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)
 
-- A fixed setting or rule probe is reported as no longer reproducing its bug. <!-- test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result -->
+- A fixed setting probe is reported as no longer reproducing its bug. <!-- test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result -->
 - A setting probe with another wrong answer is reported as a different wrong answer. <!-- test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result -->
 - A load error that repeats the malformed value still counts as a different wrong answer. <!-- test_verdicts.py::test_load_error_with_the_supplied_invalid_value_is_still_wrong -->
 - The Calendar reviewer load error still counts as fixed when Calendar findings appear too. <!-- test_verdicts.py::test_invalid_calendar_reviewer_can_keep_both_calendar_findings -->
@@ -2236,7 +2242,7 @@ Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)
 Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py), [test_inputs.py](../tests/check_open_cases/test_inputs.py)
 
 - An extra finding on a clean control is named in the failure. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
-- If the compact rule's control loses its saved-approval finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
+- If the HTTP server control loses its tool finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
 - An integer `0` in place of a boolean control value is rejected. <!-- test_inputs.py::test_a_numeric_zero_is_rejected_in_either_boolean_control -->
 
 ### Open Codex case scans that fail or change

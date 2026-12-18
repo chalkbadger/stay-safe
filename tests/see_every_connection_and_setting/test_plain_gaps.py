@@ -168,8 +168,8 @@ PLAIN = {
         "**Not checked: your rules file.** stay-safe couldn't read it: it's unreadable, a symlink, or not valid "
         "UTF-8. Error details are left out of this report.",
     "Rules contain lines that are not inspected.":
-        "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
-        "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
+        "**Not checked: some lines in your rules file.** stay-safe lists literal `prefix_rule` approvals, including "
+        "multiline rules and rules that default to allow. Unchecked rules may ask first or forbid commands that a listed approval allows.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
         "**Not checked: other rules files.** stay-safe couldn't list your `rules` folder, so there may be rules "
         "files it didn't read.",

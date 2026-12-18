@@ -11,7 +11,7 @@ from .inputs import INPUTS, InvalidInput, check_input
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ISSUES = (182, 183, 186, 251, 252, 301)
+ISSUES = (182, 183, 186, 251, 252)
 FORMATS = ('markdown', 'json', 'sarif')
 LAUNCH = """
 import os, runpy, sys
@@ -115,11 +115,6 @@ def matches(answer, report, fmt):
         return False
     if len(report.gaps) != int(bool(answer.gap)):
         return False
-    if answer.gap == ('unchecked rule lines',):
-        if fmt == 'markdown':
-            return ('**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals.'
-                    in report.gaps[0] and '*File `rules-1`*' in report.gaps[0])
-        return report.gaps == ['rules-1: Rules contain lines that are not inspected.']
     if answer.gap:
         gap = report.gaps[0].lower().replace('’', "'")
         if answer.withheld and re.search(answer.withheld, gap):
