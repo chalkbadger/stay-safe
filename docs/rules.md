@@ -171,7 +171,7 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 ## writable_managed_settings
 
 - Settings: [Claude Code configuration meanings](../harnesses/claude-code.md) and the [system policy file mode check](usage.md#system-hook-policy-on-macos-and-linux).
-- Incidents: None cited.
+- Incidents: [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) shows the consequences of changes to Claude Code project settings. The finding's evidence comes from the system file mode.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+writable_managed_settings+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+writable_managed_settings)
 

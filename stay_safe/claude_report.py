@@ -1312,7 +1312,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=path),
                 "configured_evidence": ["POSIX other-write bit set"],
                 "advice": "Ask your administrator to check the policy and secure the file's permissions.",
-                "incidents": [],
+                "incidents": list(MANAGED_SETTINGS_MODE.incidents),
             })
         report_scope.append(MANAGED_POLICY_SCOPE)
     if discovered_files is not None:
@@ -2976,7 +2976,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     if rule == MANAGED_SETTINGS_MODE.id:
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
-        return (title, f"**{title}** {detail}", "Stay Safe read the mode from the opened policy file.",
+        return (title, f"**{title}** {detail}", "Stay Safe read the mode from the opened policy file. "
+                "The related incident involved changes to project settings.",
                 f"*What to do:* {risk['advice']}")
     if rule == "startup_connection":
         title, _, detail = risk["explanation"].partition(". ")
