@@ -18,6 +18,10 @@ BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "d
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+ALLOW_WRITE = "sandbox.filesystem.allowWrite"
+ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
+EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
 PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
@@ -970,6 +974,7 @@ class SettingsReader(Reader):
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.unknown(table, PERMISSIONS, "permissions")
+        self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
         mode = table.get("defaultMode")
         if "defaultMode" not in table:
             if self.scope != "project":
@@ -1393,9 +1398,24 @@ class SettingsReader(Reader):
                 self.add(["sandbox", key], "setting", [str(auto).lower()])
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
+        self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
+        filesystem = value.get("filesystem")
+        if isinstance(filesystem, dict):
+            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
+
+    def sandbox_exception_list(self, table, field, matches):
+        key = field.rsplit(".", 1)[1]
+        if key not in table:
+            return
+        value = table[key]
+        if not text_list(value):
+            self.gap(EXCEPTION_LIST_INVALID.format(field))
+        elif any(matches(item) for item in value):
+            note = "has command patterns (withheld)" if field == EXCLUDED_COMMANDS_FIELD else "has a broad directory (withheld)"
+            self.add(field.split("."), "setting", [note])
 
     def sockets(self, network):
         opened = []
@@ -1446,6 +1466,27 @@ class SettingsReader(Reader):
                      isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
         if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
+
+
+def sandbox_write_path(item):
+    if item.startswith("//") and not item.startswith("///"):
+        item = item[1:]
+    return broad_write_path(item)
+
+
+def broad_write_path(item):
+    if item in ("~", "~/", "/"):
+        return True
+    path = Path(item)
+    if not path.is_absolute():
+        return False
+    if path.parent == path:
+        return True
+    try:
+        home = Path.home()
+    except RuntimeError:
+        return False
+    return path == home or path in home.parents
 
 
 def project_path(item):
