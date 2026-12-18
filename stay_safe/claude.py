@@ -18,6 +18,8 @@ BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "d
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+PADDED_DENY_PATH = "?a space-padded path"
+DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
@@ -1410,13 +1412,16 @@ class SettingsReader(Reader):
         permissions = data.get("permissions")
         permissions = permissions if isinstance(permissions, dict) else {}
         deny = permissions.get("deny")
-        facts = {"deny": [read_path(item, self.scope) for item in read_list(filesystem.get("denyRead"))],
-                 "allow": [read_path(item, self.scope)[0] for item in read_list(filesystem.get("allowRead"))],
+        deny_read = filesystem.get("denyRead")
+        if "denyRead" in filesystem and not isinstance(deny_read, list):
+            self.gap(DENY_READ_LIST)
+        facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
+                 "allow": [read_path(item, self.scope, allow=True)[0]
+                           for item in read_list(filesystem.get("allowRead"))],
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
                  "project_env": self.scope == "project" and any(
-                     isinstance(item, str) and item.strip() in PROJECT_ENV
-                     for item in read_list(filesystem.get("denyRead"))),
+                     isinstance(item, str) and item in PROJECT_ENV for item in read_list(deny_read)),
                  "credentials": "credentials" in table,
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),
@@ -1448,10 +1453,12 @@ def read_list(value):
     return value if isinstance(value, list) else []
 
 
-def read_path(item, scope):
+def read_path(item, scope, *, allow=False):
     if not isinstance(item, str):
         return "?an entry that isn't text", False
     path = item.strip()
+    if not allow and path != item:
+        return PADDED_DENY_PATH, False
     if path in ("/", "//"):
         return "/", False
     if path == "~":
@@ -1464,6 +1471,8 @@ def read_path(item, scope):
         rest = "/.claude/" + path.removeprefix("./")
     else:
         return "?a relative path", False
+    if allow and rest != "/" and any(part in ("", ".", "..") for part in rest[1:].removesuffix("/").split("/")):
+        return "?a path with a dot or empty folder component", False
     slash = rest.endswith("/")
     rest = rest.rstrip("/").removesuffix("/**").rstrip("/")
     return "~" + rest, slash
@@ -2111,6 +2120,19 @@ def mcp_tool_name(name):
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
 
 
+MCP_CREDENTIAL_NAMES = {
+    "env": {name.lower() for name in ENV_CREDENTIALS | {"SLACK_BOT_TOKEN"}},
+    "headers": {"authorization", "proxy-authorization", "x-api-key", "api-key", "x-auth-token"},
+}
+
+
+def mcp_credential_configured(server):
+    return any(name.lower() in names and isinstance(value, str) and value.strip()
+               for field, names in MCP_CREDENTIAL_NAMES.items()
+               if isinstance(config := server.get(field), dict)
+               for name, value in config.items())
+
+
 MCP_OFF = "Server turned off for this project by disabledMcpServers."
 MCP_REJECTED_NOTE = "Project server turned off by disabledMcpjsonServers."
 MCP_RESERVED_NOTE = "Configured server skipped by Claude Code (computer-use is reserved for the built-in server)."
@@ -2198,6 +2220,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
+                                         "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),
                                          **plugin}})
 
 

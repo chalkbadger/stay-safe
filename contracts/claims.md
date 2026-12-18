@@ -158,6 +158,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
+- When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -300,6 +301,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
 - Ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - A permission list or sandbox field with the wrong type is named as unchecked. <!-- test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field -->
+- When I set `sandbox.filesystem.denyRead` to a non-list value, Not checked names the setting with its value withheld. <!-- test_claude_settings.py::test_non_list_deny_read_is_named_under_not_checked_without_its_value -->
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
@@ -471,6 +473,11 @@ Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/
 - An unreadable Codex config means stay-safe can't tell if Codex passes variables to commands. <!-- test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file -->
 - For an unreadable Codex config, the report says to run `--check-env` in that Codex session. <!-- test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file -->
 - An unreadable file beside a readable one still gives the readable file's findings. <!-- test_selected_config_failures.py::test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats -->
+- When I select `hooks.json` with an unquoted `NaN`, `Infinity` or `-Infinity`, the scan exits 2. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When the selected hooks file contains one of those invalid numbers, the report asks me to fix the JSON syntax. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When I select that invalid hooks file beside a readable config, the report shows counts for the readable file alone. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When the invalid number is inside a selected hook, I see no program from that file. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When my selected hook has a numeric timeout, I still see its program. <!-- test_selected_config_failures.py::test_selected_hook_with_numeric_timeout_still_shows_the_program -->
 - A skipped Claude Code settings file shows the reason and what to do. <!-- test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input -->
 - Moving a JSON syntax error in my Claude Code settings changes the reported line number. <!-- test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input -->
 - A readable Claude Code file beside a skipped one keeps its own label. <!-- test_selected_config_failures.py::test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order -->
@@ -578,6 +585,10 @@ Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
 - An empty file shows zero counts and doesn't claim the report covers the whole file. <!-- test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage -->
 - With `{}` in my home `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
 - When my home `hooks.json` links to a file, I see counts for `config.toml` alone. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
+- When I select `hooks.json` containing `{}` or just a description, Markdown and plain text say one file was read. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- With `{}` in my selected `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- With `"NaN"`, `"Infinity"` or `"-Infinity"` as the description in my selected `hooks.json`, I see one interpreted setting in Markdown, plain text and JSON. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- When my selected `hooks.json` contains `{}` or one of those quoted descriptions, the scan exits 0. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
 - Two selected files each get their own counts under their own label. <!-- test_counts.py::test_each_selected_file_gets_its_own_counts -->
 - A server table Codex can't load, named by no "Not checked" item, counts as interpreted. <!-- test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it -->
 - A top-level setting named by a "Not checked" item counts as not checked. <!-- test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked -->
@@ -1169,6 +1180,11 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - Denying nothing, or only absolute paths or `~/.aws/credentials`, leaves all three unblocked. <!-- test_claude_sandbox_read_blocks.py::test_no_deny_entries_report_none_and_say_what_to_add -->
 - An `allowRead` entry inside a blocked location means that location no longer counts. <!-- test_claude_sandbox_read_blocks.py::test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted -->
 - An `allowRead` entry stay-safe can't place, such as `.`, leaves the block unconfirmed. <!-- test_claude_sandbox_read_blocks.py::test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed -->
+- An unusual `allowRead` spelling can leave a credential block unconfirmed, with the reason shown and the path withheld. <!-- test_claude_sandbox_read_blocks.py::test_unusual_allow_paths_leave_covered_locations_unconfirmed_without_showing_paths -->
+- An `allowRead` wildcard in the first folder name re-opens the matching credential folder and leaves the other blocked. <!-- test_claude_sandbox_read_blocks.py::test_a_wildcard_first_folder_only_reopens_the_matching_credential_folder -->
+- My `denyRead` entry counts as a block only when I remove the surrounding spaces. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
+- When I pad my `denyRead` entry with spaces, the report tells me what to check without showing the entry. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
+- When I set `denyRead` to a non-list value, it contributes no block. <!-- test_claude_sandbox_read_blocks.py::test_a_non_list_deny_does_not_count_as_a_block -->
 - A bare `~` in `denyRead` isn't counted as my home folder. <!-- test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder -->
 - An `allowRead` of my whole home folder, `/` or an unrelated folder keeps the block. <!-- test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block -->
 - Setting `sandbox.filesystem.disabled` in my user settings leaves nothing blocked. <!-- test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered -->
@@ -1182,6 +1198,7 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_project_env.py)
 
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
+- I see the project's `.env` block when I replace a space-padded `denyRead` entry with its plain spelling. <!-- test_claude_sandbox_project_env.py::test_only_the_unpadded_project_deny_counts_as_a_block -->
 - An `allowRead` entry that could reach the project stops its `.env` files from counting. <!-- test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted -->
 - An `allowRead` wider than the project, or outside it, keeps its `.env` files blocked. <!-- test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block -->
 - A wider `allowRead` over a wildcard `.env` deny warns about macOS before Claude Code v2.1.236. <!-- test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version -->
@@ -1839,7 +1856,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->
 
 ### Which package a Claude Code MCP server runs
-Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py)
+Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py), [test_mcp_lookalike_scopes.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_lookalike_scopes.py)
 
 - An `npx -y @scope/server@1.2.0` server shows tool ID `npm:@scope/server@1.2.0`, pin `exact`, in Markdown and JSON. <!-- test_mcp_packages.py::test_an_exact_npx_package_shows_its_tool_id_and_exact_pin_in_markdown_and_json -->
 - An `npx -y @scope/server` server shows pin `none`, and `@latest` or `@^1.2` shows `range or tag`. <!-- test_mcp_packages.py::test_an_unversioned_package_has_pin_none_and_latest_or_a_range_is_a_range_or_tag -->
@@ -1853,6 +1870,9 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
 - An image on another registry host, a package name or version starting with a prefix on stay-safe's token list such as `ghp_`, or an uppercase npm package name shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
+- For an unpinned npm package with a lookalike scope, I see which package to verify against the vendor documentation and how to limit future updates. <!-- test_mcp_lookalike_scopes.py::test_unpinned_lookalike_scopes_show_the_package_warning_and_vendor_advice -->
+- When I configure a credential for a server with a lookalike package, its warning asks me to check before running. <!-- test_mcp_lookalike_scopes.py::test_only_configured_credentials_raise_the_warning_urgency -->
+- I still see the usual package finding for an exact pin or a scope outside the lookalike list. <!-- test_mcp_lookalike_scopes.py::test_exact_pins_and_other_scopes_keep_the_usual_finding -->
 
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)
@@ -2015,6 +2035,7 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+- When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->
 
 ### Names to check before sharing a report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_page.py](../tests/share_without_exposing_secrets/test_page.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)

@@ -1,14 +1,14 @@
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
-                     BYPASS_DISABLE_INVALID, LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND,
+                     BYPASS_DISABLE_INVALID, LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
@@ -390,6 +390,9 @@ GAPS = {
     "permissions contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: other `permissions` settings,** such as extra directories Claude Code may reach.",
         "Review the `permissions` block yourself."),
+    DENY_READ_LIST: (
+        "**Not checked: `sandbox.filesystem.denyRead`.** It needs a list of paths.",
+        "Make it a list of the paths sandboxed commands should be blocked from reading, or remove it."),
     SOCKET_LIST: (
         "**Not checked: `sandbox.network.allowUnixSockets`.** It isn't a list of socket paths.",
         "Make it a list of the socket paths sandboxed commands need, or remove it."),
@@ -703,7 +706,7 @@ def mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    title = f"{subject} in `{facts['mcp_file']}` {starts} on your computer." + package_sentence(facts.get("mcp_tool"))
+    title = f"{subject} in `{facts['mcp_file']}` {starts} on your computer."
     approval = facts["mcp_approval"]
     if approval is None:
         return title, MCP_ASKS_YOU
@@ -741,8 +744,8 @@ def plugin_mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return (f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer."
-            + package_sentence(facts.get("mcp_tool")), PLUGIN_MCP_STARTS)
+    title = f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer."
+    return title, PLUGIN_MCP_STARTS
 
 
 USER_MCP_LOADS = ("{} records it, and Claude Code loads user-scope servers with no approval step. A `/mcp` toggle "
@@ -754,8 +757,8 @@ def user_mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project."
-            + package_sentence(facts.get("mcp_tool")), USER_MCP_LOADS.format(f"`{file}`"))
+    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project.",
+            USER_MCP_LOADS.format(f"`{file}`"))
 
 
 def user_mcp_advice(facts):
@@ -780,7 +783,7 @@ def local_mcp_headline(facts):
                 "this folder is trusted.", f"stay-safe withheld the command. {loads}")
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return f"{subject} {starts} on your computer in this project." + package_sentence(facts.get("mcp_tool")), loads
+    return f"{subject} {starts} on your computer in this project.", loads
 
 
 def local_mcp_advice(facts):
@@ -789,6 +792,39 @@ def local_mcp_advice(facts):
             f"`claude mcp remove {name} --scope local` in this project" + ("." if facts["mcp_named"] else
                                                                             ", with the server's name in place of "
                                                                             "`<name>`."))
+
+
+NPM_LOOKALIKE_SCOPES = {"@anthropic": ("Anthropic", "@anthropic-ai"), "@context7": ("Context7", "@upstash")}
+
+
+def mcp_finding_text(entry, plugin_home):
+    facts = entry["facts"]
+    if "local_scope" in facts:
+        title, details = local_mcp_headline(facts)
+        advice = local_mcp_advice(facts)
+    elif "user_scope" in facts:
+        title, details = user_mcp_headline(facts)
+        advice = user_mcp_advice(facts)
+    elif "from_plugin" in facts:
+        title, details = plugin_mcp_headline(facts)
+        advice = facts["plugin_advice"]
+    else:
+        title, details = mcp_headline(facts)
+        advice = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
+
+    tool = facts.get("mcp_tool")
+    title += package_sentence(tool)
+    if tool and tool["ecosystem"] == "npm" and tool["pin"] != "exact" and tool["package"]:
+        package = tool["package"]
+        scope = package.partition("/")[0]
+        if scope in NPM_LOOKALIKE_SCOPES:
+            vendor, documented_scope = NPM_LOOKALIKE_SCOPES[scope]
+            if facts["mcp_credential_configured"]:
+                title += " Check before running. This server has a credential configured."
+            title += f" The npm scope `{scope}` for `{package}` may belong to someone else."
+            advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
+                      f"then pin a reviewed version to limit future changes. {advice}")
+    return f"{title} {details}", advice
 
 
 COMPUTER_USE_REACH = ("In an interactive session on macOS, Claude can then see your screen and open, click and type in "
@@ -1053,18 +1089,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif entry["kind"] == BUILT_IN_MCP:
             risk["explanation"] = " ".join(computer_use_headline(entry["facts"]))
             risk["advice"] = COMPUTER_USE_ADVICE
-        elif entry["kind"] == "MCP server" and "local_scope" in entry["facts"]:
-            risk["explanation"] = " ".join(local_mcp_headline(entry["facts"]))
-            risk["advice"] = local_mcp_advice(entry["facts"])
-        elif entry["kind"] == "MCP server" and "user_scope" in entry["facts"]:
-            risk["explanation"] = " ".join(user_mcp_headline(entry["facts"]))
-            risk["advice"] = user_mcp_advice(entry["facts"])
-        elif entry["kind"] == "MCP server" and "from_plugin" in entry["facts"]:
-            risk["explanation"] = " ".join(plugin_mcp_headline(entry["facts"]))
-            risk["advice"] = entry["facts"]["plugin_advice"]
         elif entry["kind"] == "MCP server":
-            risk["explanation"] = " ".join(mcp_headline(entry["facts"]))
-            risk["advice"] = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
+            risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
         elif risk["rule"] == "known_worm_hook":
             risk["explanation"] = worm_headline(entry, cloud)
         elif entry["kind"] == "hook":
@@ -1849,9 +1875,14 @@ def reopens(allow, deny, kind):
         return read_depth(allow) >= read_depth(deny)
     if kind == "env":
         return True
-    folder = fixed_folder(allow)
-    location = f"~/.{kind}"
-    return folder in ("", "~") or folder == location or folder.startswith(location + "/")
+    return matches_read_folder(allow, kind)
+
+
+def matches_read_folder(allow, kind, *, fold_case=False):
+    folder = allow[2:].partition("/")[0]
+    if fold_case:
+        folder = folder.casefold()
+    return bool(folder and folder != "." and PurePosixPath(f".{kind}").match(folder))
 
 
 def fixed_folder(allow):
@@ -1909,6 +1940,10 @@ def read_kind(kind, denies, placed, unplaced):
         return "reopened", False, False
     if unplaced:
         return "allow", False, False
+    if kind in ("ssh", "aws") and any(
+        matches_read_folder(allow, kind, fold_case=True) for allow in placed
+    ):
+        return "allow_case", False, False
     return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
 
 
@@ -1968,7 +2003,7 @@ def read_block_sentence(subject, facts, place=None):
         status = {kind: project_kind(facts, denies, placed, unplaced, place) if kind == "project"
                   else read_kind(kind, denies, placed, unplaced) for kind, _, _ in kinds}
         pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
-        blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "bare")
+        blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "allow_case", "bare")
         reopened = pick("reopened")
         missing = [entry for kind, _, entry in kinds if status[kind][0] == "missing" and kind != "project"]
         if blocked and not open_kinds:
@@ -1988,8 +2023,13 @@ def read_block_sentence(subject, facts, place=None):
         if pick("allow"):
             text += (f" `sandbox.filesystem.allowRead` has {series(unplaced, ' and ')}, which stay-safe can't place, "
                      f"so it may re-open {them(pick('allow'))}.")
+        if pick("allow_case"):
+            text += (" `sandbox.filesystem.allowRead` has a path with a different folder name case, "
+                     f"which stay-safe can't place, so it may re-open {them(pick('allow_case'))}.")
         if pick("bare"):
             text += " A `denyRead` entry of `~` alone has no documented meaning. Write `~/` for your home folder."
+        if any(path == PADDED_DENY_PATH for path, _ in denies):
+            text += " Check `sandbox.filesystem.denyRead` entries for spaces around paths."
         if reopened:
             text += f" `sandbox.filesystem.allowRead` can re-open part of {series(reopened, ' and ')}."
             text += f" Check its entries for paths inside {them(reopened)}."

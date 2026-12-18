@@ -954,7 +954,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
             return [], sorted(reader.gaps)
         text = content.decode("utf-8")
         if hooks_file:
-            data = json.loads(text, parse_constant=reject_json_constant if discovered else None)
+            data = json.loads(text, parse_constant=reject_json_constant)
             if not isinstance(data, dict):
                 raise ValueError
         else:

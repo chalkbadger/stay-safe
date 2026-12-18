@@ -110,6 +110,63 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn(partial("`~/.ssh` and `~/.aws`", "`.env` files in your home folder"), opening)
         self.assertIn("To block them too, add `~/**/.env` to `sandbox.filesystem.denyRead`.", opening)
 
+    # Why: #798
+    def test_unusual_allow_paths_leave_covered_locations_unconfirmed_without_showing_paths(self):
+        for path, folder, reason in (
+            ("~/./.aws", "~/.aws", "a path with a dot or empty folder component"),
+            ("~//.ssh", "~/.ssh", "a path with a dot or empty folder component"),
+            ("~/.private/../.aws/private-file", "~/.aws", "a path with a dot or empty folder component"),
+            ("../.ssh", "~/.ssh", "a path with a dot or empty folder component"),
+            ("~/.AWS/credentials", "~/.aws", "a path with a different folder name case"),
+        ):
+            with self.subTest(path=path):
+                deny = ["~/.ssh", "~/.aws"] if path == "~/.AWS/credentials" else [folder]
+                run = self.run_scan(sandbox({"denyRead": deny, "allowRead": [path]}))
+                opening = self.opening(run)
+                self.assertIn(f"stay-safe couldn't confirm that it blocks `{folder}`.", opening)
+                self.assertIn(f"`sandbox.filesystem.allowRead` has {reason}", opening)
+                self.assertNotIn("can re-open part", opening)
+                self.assertNotIn(path, run.stdout)
+                if path == "~/.AWS/credentials":
+                    self.assertIn(partial("`~/.ssh`", "`.env` files in your home folder"), opening)
+                else:
+                    self.assertNotIn("blocks sandboxed commands from reading ", opening)
+
+    # Why: #798
+    def test_a_wildcard_first_folder_only_reopens_the_matching_credential_folder(self):
+        for path, reopened, blocked in (
+            ("~/.s*/known_hosts", "~/.ssh", "~/.aws"),
+            ("~/.a*/credentials", "~/.aws", "~/.ssh"),
+        ):
+            with self.subTest(path=path):
+                run = self.run_scan(sandbox({"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"], "allowRead": [path]}))
+                opening = self.opening(run)
+                self.assertIn(partial(f"`{blocked}`", f"`{reopened}` or `.env` files in your home folder"), opening)
+                self.assertIn(f"`sandbox.filesystem.allowRead` can re-open part of `{reopened}` and "
+                              "`.env` files in your home folder.", opening)
+                self.assertNotIn(path, run.stdout)
+
+    # Why: #798
+    def test_only_the_unpadded_deny_counts_as_a_block(self):
+        padded = "  ~/.ssh  "
+        run = self.run_scan(sandbox({"denyRead": [padded]}))
+        self.assertIn(NONE, self.opening(run))
+        note = "Check `sandbox.filesystem.denyRead` entries for spaces around paths."
+        self.assertIn(note, self.opening(run))
+        self.assertNotIn(padded, run.stdout)
+        opening = self.opening(self.run_scan(sandbox({"denyRead": [padded, "~/.ssh"]})))
+        self.assertIn(partial("`~/.ssh`", "`~/.aws` or `.env` files in your home folder"), opening)
+        self.assertIn(note, opening)
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh"]})))
+        self.assertIn(partial("`~/.ssh`", "`~/.aws` or `.env` files in your home folder"), opening)
+        self.assertNotIn(note, opening)
+
+    # Why: #798
+    def test_a_non_list_deny_does_not_count_as_a_block(self):
+        for deny in ("~/.ssh", {"path": "~/.ssh"}, None):
+            with self.subTest(deny=deny):
+                self.assertIn(NONE, self.opening(self.run_scan(sandbox({"denyRead": deny}))))
+
     # Why: #633
     def test_a_wider_or_unrelated_allow_keeps_the_block(self):
         for deny, allow in ((["~/.ssh", "~/.aws", "~/**/.env"], ["~/"]),
