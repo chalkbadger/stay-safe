@@ -31,6 +31,8 @@ class HomeHooksTests(ConfigCase):
                         self.assertIn("description", gap)
                         self.assertIn("text", gap)
                         self.assertEqual(report["file_inspection"], "incomplete")
+                        self.assertEqual(report["top_level_settings"][source],
+                                         {"interpreted": 0, "not_checked": 1, "not_recognized": 0})
                         markdown = run_home(home, "--agent", "codex", *args, "--format", "markdown")
                         self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
                         self.assertIn("**Not checked: `description`.**", markdown.stdout)
@@ -38,6 +40,9 @@ class HomeHooksTests(ConfigCase):
                         self.assertNotIn("private-description", markdown.stdout)
                     else:
                         self.assertEqual(report["inspection_gaps"], [])
+                        self.assertEqual(report["top_level_settings"][source],
+                                         {"interpreted": len(json.loads(content)), "not_checked": 0,
+                                          "not_recognized": 0})
                     self.assertNotIn("private-description", run.stdout + run.stderr)
 
     # Why: #942
