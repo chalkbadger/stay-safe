@@ -1835,7 +1835,8 @@ def handler_note(record, disabled):
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if "worm" in record:
-        notes.append(f"runs {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
+        verb = "specifies" if disabled else "runs"
+        notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
         notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
