@@ -6,7 +6,7 @@ import re
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
-                    HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
+                    HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NO_APPROVAL_REQUESTS, PROJECT_INHERIT_UNSET, REVIEWERS,
@@ -706,6 +706,7 @@ GAPS = {
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         "**Not checked: your config file.** The selected file isn't valid TOML. Parser details are left out of this report.",
     HOOKS_NOT_OBJECT: "**Not checked: your `hooks` settings.** The `hooks` value in `hooks.json` isn't a JSON object.",
+    HOOK_DESCRIPTION_INVALID: "**Not checked: `description`.** The description in `hooks.json` needs text or null.",
     HOOKS_FILE_INVALID:
         "**Not checked: your hooks file.** The selected file isn't a valid JSON object. Parser details are left out of "
         "this report.",
@@ -1006,6 +1007,7 @@ STEPS = {
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         'Fix the TOML syntax locally, then run stay-safe again.',
     HOOKS_NOT_OBJECT: "Write `hooks` as a JSON object with event names as keys, then run stay-safe again.",
+    HOOK_DESCRIPTION_INVALID: "Set `description` to text, or remove it.",
     HOOKS_FILE_INVALID: JSON_ACTION,
     "Input is not a regular file.": "Make sure the path is a regular file, then run stay-safe again.",
     "Input exceeds the 1 MiB size limit.": "Check that you selected the right file and that it's under 1 MiB.",
@@ -2010,7 +2012,7 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        message = risk["explanation"] + (" " + risk["state_note"] if "state_note" in risk else "")
+        message = " ".join(risk[key] for key in ("explanation", "workspace_trust", "state_note") if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})

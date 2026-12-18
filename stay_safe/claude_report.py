@@ -9,8 +9,8 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
-                     ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, BYPASS_DISABLE_INVALID, EXCLUDED_COMMANDS_FIELD,
-                     EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
+                     ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, ALLOW_WRITE_LIST, BYPASS_DISABLE_INVALID,
+                     DENY_WRITE_LIST, EXCLUDED_COMMANDS_FIELD, EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
@@ -333,6 +333,7 @@ CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
 ALLOW_READ_REPAIR = "Set `sandbox.filesystem.allowRead` to a list of paths sandboxed commands may read, or remove it."
+ALLOW_WRITE_REPAIR = f"Set `{ALLOW_WRITE}` to a list of paths sandboxed commands may write to, or remove it."
 
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
@@ -399,6 +400,11 @@ GAPS = {
         "Make it a list of the paths sandboxed commands should be blocked from reading, or remove it."),
     ALLOW_READ_LIST: (
         "**Not checked: `sandbox.filesystem.allowRead`.** It needs a list of paths.", ALLOW_READ_REPAIR),
+    DENY_WRITE_LIST: (
+        "**Not checked: `sandbox.filesystem.denyWrite`.** It needs a list of paths.",
+        "Make it a list of the paths sandboxed commands should be blocked from writing to, or remove it."),
+    ALLOW_WRITE_LIST: (
+        f"**Not checked: `{ALLOW_WRITE}`.** It needs a list of paths.", ALLOW_WRITE_REPAIR),
     SOCKET_LIST: (
         "**Not checked: `sandbox.network.allowUnixSockets`.** It isn't a list of socket paths.",
         "Make it a list of the socket paths sandboxed commands need, or remove it."),
@@ -535,7 +541,7 @@ def named_gap(gap, label):
 
 
 MCP_WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
-                      "approved or not.")
+                      "approved or not. The SDK loads these servers only when `settingSources` includes project settings.")
 MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), "(.+)"))
                        for key, text in {**MCP_SERVER_GAPS, "plugin_helper": PLUGIN_MCP_HELPER}.items()}
 MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
@@ -839,6 +845,57 @@ def mcp_finding_text(entry, plugin_home):
             advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
                       f"then pin a reviewed version to limit future changes. {advice}")
     return f"{title} {details}", advice
+
+
+TRUST_UNKNOWN = "stay-safe could not determine this project's recorded trust mark."
+TRUST_UNMARKED = "The account file records no trust mark for this project."
+TRUST_MET = "A recorded trust mark satisfies the workspace trust requirement for {}."
+TRUST_DIALOG = "interactive workspace trust dialog"
+
+
+def permission_trust(mark, setting):
+    if mark is True:
+        return TRUST_MET.format(setting)
+    status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
+    return (f"{status} Without exact-folder trust, Claude Code holds {setting} until you accept the "
+            f"{TRUST_DIALOG}. In an untrusted folder, `claude -p` and SDK sessions skip {setting} and print a warning. "
+            "Trusting a parent folder does not count.")
+
+
+def explain_workspace_trust(risks, entries, scopes, gap_notes):
+    mark = next((entry["facts"]["workspace_trust"] for entry in entries.values()
+                 if entry["kind"] == TRUST_KIND), None)
+    status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
+    project_directories = any(entry["name"] == ADDITIONAL_DIRECTORIES and scopes.get(entry["source"]) == "project"
+                              for entry in entries.values())
+    for risk in risks:
+        entry = entries[risk["entry"]]
+        note = None
+        if entry["kind"] == "allow rule" and scopes.get(entry["source"]) == "project":
+            note = permission_trust(mark, "this allow rule")
+        elif risk["rule"] == BROAD_WRITES.id and project_directories:
+            note = permission_trust(mark, "the project's `additionalDirectories` entries")
+        elif entry["facts"].get("mcp_file") == MCP_FILE:
+            approval = entry["facts"]["mcp_approval"]
+            if approval and approval[2]:
+                note = (TRUST_MET.format("the repository's approval") if mark is True else
+                        f"{status} The repository's own approval does not count without exact-folder trust. "
+                        "An interactive session then asks before connecting unless another approval or exception applies.")
+            elif approval and approval[3]:
+                note = (TRUST_MET.format("the project's override of the user approval") if mark is True else
+                        f"{status} Without exact-folder trust, the user approval still applies.")
+        if note:
+            risk["workspace_trust"] = note
+    for entry in entries.values():
+        facts = entry["facts"]
+        if facts.get("mcp_file") != MCP_FILE or not facts.get("mcp_helper_gap") or "state_note" in entry:
+            continue
+        gap = f"{entry['source']}: {facts['mcp_helper_gap']}"
+        gap_notes[gap] = (TRUST_MET.format("this server's `headersHelper`") if mark is True else
+                          f"{status} Without exact-folder trust, Claude Code holds `headersHelper` until you accept "
+                          f"the {TRUST_DIALOG} naming its source. In an untrusted folder, `claude -p` and SDK sessions "
+                          "skip the helper and print a warning. If the server connects before exact-folder trust, it uses its static "
+                          "`headers` alone.")
 
 
 COMPUTER_USE_REACH = ("In an interactive session on macOS, Claude can then see your screen and open, click and type in "
@@ -1272,6 +1329,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         position = next(index for index, entry in enumerate(entries) if entry["source"] == listed)
         entries.insert(position, {"id": f"{listed}:mcpServers", "source": listed, "name": "mcpServers",
                                   "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
+    if discovered and not cloud:
+        explain_workspace_trust(risks, by_id, source_scopes, gap_notes)
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
@@ -2075,6 +2134,7 @@ def instruction_sandbox(discovered_files, entries, gaps, sources_read):
             "files_off": any(fact["disabled"] is not False and not fact["project"] for fact in facts),
             "deny_write": [path for fact in facts for path in fact.get("deny_write", ())],
             "allow_write": any(fact.get("allow_write") for fact in facts),
+            "invalid_allow_write": any(fact.get("invalid_allow_write") for fact in facts),
             "domains": any(fact.get("domains") for fact in facts)}
 
 
@@ -2436,6 +2496,9 @@ def delete_state(_, markers, sandbox):
         return ("it only partly enforced: the sandbox is on, but sandboxed commands can also write to the paths "
                 "`sandbox.filesystem.allowWrite` lists.",
                 "Check the paths in `sandbox.filesystem.allowWrite` and remove those Claude doesn't need to write to.")
+    if sandbox["invalid_allow_write"]:
+        return (f"no way to confirm that the sandbox enforces it "
+                f"because `{ALLOW_WRITE}` needs a list of paths.", ALLOW_WRITE_REPAIR)
     return None
 
 
@@ -3512,6 +3575,8 @@ def markdown(report, files=None):
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
                                          report.get("_hosted", cloud))
+        if "workspace_trust" in risk:
+            lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
         titles.append(title)

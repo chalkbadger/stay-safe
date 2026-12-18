@@ -117,6 +117,20 @@ class EditInstructions(InstructionCase):
                 self.assertIn(UNENFORCED, risk["explanation"])
                 self.assertIn(DENY_WRITE, risk["advice"])
 
+    # Why: #297
+    def test_a_non_list_deny_write_does_not_block_edits_but_a_list_does(self):
+        self.write("CLAUDE.md", NEVER)
+        settings = user(["Edit(./tests/**)"], SANDBOX_ON)
+        for fields in ({}, {"denyWrite": "./tests"}, {"denyWrite": ["./tests"]}):
+            with self.subTest(fields=fields):
+                report, _ = self.scan(settings, {"sandbox": {"filesystem": fields}})
+                findings = self.found(report, RULE)
+                if isinstance(fields.get("denyWrite"), list):
+                    self.assertEqual(findings, [])
+                else:
+                    risk, = findings
+                    self.assertIn(NO_DENY_WRITE, risk["explanation"])
+
     def test_a_sandbox_with_its_filesystem_layer_off_does_not_count(self):
         self.write("CLAUDE.md", NEVER)
         sandbox = {**SANDBOX_ON, "filesystem": {"disabled": True}}

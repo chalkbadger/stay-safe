@@ -422,6 +422,54 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn(f"**Not checked: `{field}`.** It needs a list of paths.", notes)
                 self.assertNotIn("private-allow-marker", run.stdout)
 
+    # Why: #297
+    def test_sandbox_filesystem_non_lists_get_one_gap_per_field(self):
+        fields = ("allowRead", "denyRead", "allowWrite", "denyWrite")
+        private = "private-filesystem-value"
+        cases = [((), {}), ((), dict.fromkeys(fields, [])), (fields, dict.fromkeys(fields, None))]
+        cases.extend(((field,), {**dict.fromkeys(fields, []), field: value})
+                     for field in fields for value in (None, private, {}, False, 5))
+        home = agent_home(self.root)
+        for invalid, filesystem in cases:
+            with self.subTest(filesystem=filesystem):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "filesystem": filesystem}}), "settings.json")
+                args = ("--agent", "claude", "--config", str(path))
+                run = run_home(home, *args, "--format", "json")
+                report = json.loads(run.stdout)
+                names = [f"sandbox.filesystem.{field}" for field in invalid]
+                filesystem_gaps = [gap for gap in report["inspection_gaps"] if "sandbox.filesystem." in gap]
+                self.assertEqual(len(filesystem_gaps), len(names), filesystem_gaps)
+                if invalid:
+                    self.assertEqual(run.returncode, 2)
+                    markdown = run_home(home, *args, "--format", "markdown")
+                    self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
+                    for setting in names:
+                        matching = [gap for gap in filesystem_gaps if setting in gap]
+                        self.assertEqual(len(matching), 1, report["inspection_gaps"])
+                        self.assertIn("list of paths", matching[0])
+                        self.assertIn(f"**Not checked: `{setting}`.** It needs a list of paths.", markdown.stdout)
+                    self.assertNotIn(private, markdown.stdout)
+                self.assertNotIn(private, run.stdout + run.stderr)
+
+    # Why: #297
+    def test_malformed_deny_write_keeps_the_broad_allow_write_result(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                       "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                   "filesystem": {"allowWrite": ["/"], "denyWrite": "not-a-list"}}}),
+                           "settings.json")
+        run = run_home(agent_home(self.root), "--agent", "claude", "--config", str(path), "--format", "json")
+        report = json.loads(run.stdout)
+        self.assertEqual(run.returncode, 2)
+        self.assertTrue(any("sandbox.filesystem.denyWrite must be a list of paths" in gap
+                            for gap in report["inspection_gaps"]))
+        entry, = [entry for entry in report["catalog"] if entry["name"] == "sandbox.filesystem.allowWrite"]
+        self.assertIn("has a broad directory (withheld)", entry["observations"])
+        self.assertTrue(any(risk["rule"] == "sandbox_broad_writes" and risk["entry"] == entry["id"]
+                            for risk in report["risks"]))
+        self.assertNotIn("not-a-list", run.stdout)
+
     # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
