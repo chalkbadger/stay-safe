@@ -19,7 +19,7 @@ class ManagedPolicyAccessPrivacyTests(ManagedSettingsCase):
                 run = self.scan(fmt, access="inventory", ownership=ownership)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertIn("1 thing not checked", run.stderr)
-                self.assertIn(MODE_RULE, run.stdout)
+                self.assertGreaterEqual(run.stdout.count(MODE_RULE), 4)
                 for path in (self.managed, group_writable, mcp, linked):
                     self.assertIn(path.name, run.stdout)
                 self.assertNotIn("private-", run.stdout + run.stderr)
