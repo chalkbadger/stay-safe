@@ -12,12 +12,13 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, ALLOW_WRITE_LIST, BYPASS_DISABLE_INVALID,
                      DENY_WRITE_LIST, EXCLUDED_COMMANDS_FIELD, EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
-                     TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
+                     TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    MANAGED_SETTINGS_MODE, PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
+                    MANAGED_SETTINGS_MODE, PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS,
+                    SOCKETS, TRUST_INCIDENT, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -67,8 +68,9 @@ SCOPE = [
     "`.claude/settings.json` and `.mcp.json` in the current folder. "
     "Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths. "
     "It checks `hasTrustDialogAccepted` for this project and counts absolute project keys with a true flag, "
-    "withholding project paths. The file shows recorded marks. Who set them and what Claude Code ran are outside "
-    "this scan. "
+    "withholding project paths. It flags broad marks and uses a limited number of metadata checks to count missing "
+    "marked paths. It opens no files at those paths for this check. Who set the marks and what Claude Code ran are "
+    "outside this scan. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
     "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders. "
@@ -1195,7 +1197,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
-        if risk["rule"] == "startup_connection":
+        if risk["rule"] == "broad_workspace_trust":
+            risk["configured_evidence"] = entry["facts"]["broad_locations"]
+            locations = series(risk["configured_evidence"], " and ")
+            risk["explanation"] = f"Claude Code records workspace trust for {locations}."
+            risk["advice"] = (f"Review the recorded trust marks under `projects` in `{account_file[1]}`. "
+                              f"If you don't recognize a broad mark, remove its `{TRUST_KEY}` flag.")
+        elif risk["rule"] == "startup_connection":
             risk["explanation"], risk["advice"] = startup_connection(
                 entry["name"], account_file[1], local_settings_gap)
             if entry["name"] != "claudeInChromeDefaultEnabled":
@@ -3042,6 +3050,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"**{title}** {detail}", "Stay Safe read the mode from the opened policy file. "
                 "The related incident involved changes to project settings.",
                 f"*What to do:* {risk['advice']}")
+    if rule == "broad_workspace_trust":
+        title = risk["explanation"]
+        return (title, f"**{title}**", "Mitiga reported a trust mark recorded for a project before it was cloned.",
+                f"*What to do:* {risk['advice']}")
     if rule == "startup_connection":
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
@@ -3491,6 +3503,10 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- Names in `bin/`, which Claude Code adds to the Bash tool's PATH while the plugin is on: {', '.join(names)}"
     if entry["kind"] == TRUST_KIND:
         return "\n".join(f"- {observation}" for observation in entry["observations"])
+    if entry["kind"] == TRUST_PATH_KIND:
+        link = report["incident_links"].get(TRUST_INCIDENT) if report else None
+        notes = "\n".join(f"- {observation}" for observation in entry["observations"])
+        return notes.replace(TRUST_INCIDENT, f"[{TRUST_INCIDENT}]({link})") if link else notes
     if entry["source"] == claude.MANAGED_SETTINGS_SOURCE:
         value, *notes = entry["observations"]
         return f"- `{entry['name']}` = `{value}`." + "".join(f" {note}" for note in notes)

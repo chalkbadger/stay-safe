@@ -224,3 +224,10 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Incidents: [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+environment_inheritance+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+environment_inheritance)
+
+## broad_workspace_trust
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `projects["<path>"].hasTrustDialogAccepted`
+- Incidents: [trust-6a07b4](../incidents/trust-6a07b4.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+broad_workspace_trust+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+broad_workspace_trust)

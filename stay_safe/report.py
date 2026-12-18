@@ -1582,7 +1582,7 @@ GROUPS = (
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
-      "writable_managed_settings")),
+      "writable_managed_settings", "broad_workspace_trust")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),

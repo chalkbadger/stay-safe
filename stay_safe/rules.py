@@ -128,6 +128,9 @@ MANAGED_SETTINGS_MODE = Rule(
 )
 
 
+TRUST_INCIDENT = "trust-6a07b4"
+
+
 RULES = (
     MANAGED_SETTINGS_MODE,
     Rule("saved_approval",
@@ -165,6 +168,9 @@ RULES = (
     Rule("startup_connection",
          "Claude Code is configured to connect to another surface when a session starts.",
          ("I15", "I21")),
+    Rule("broad_workspace_trust",
+         "Claude Code has a trust mark for a broad location.",
+         (TRUST_INCIDENT,)),
     Rule("computer_use",
          "Claude Code's built-in computer-use server lets Claude see your screen and control the apps you approve.",
          ("I65",)),
