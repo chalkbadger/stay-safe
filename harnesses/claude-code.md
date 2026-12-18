@@ -191,8 +191,9 @@ The pinned settings reference describes three values in `~/.claude.json` that ca
 connect an interactive session to another surface at startup. `$CLAUDE_CONFIG_DIR`
 changes where Claude Code keeps that file. Claude Code ignores the Chrome and IDE
 keys in settings files. A Boolean in scanned user settings or a `false` in
-scanned project settings supersedes the older Remote Control copy. A project or
-local `true` cannot enable Remote Control. Stay-safe leaves the private local
+scanned project settings supersedes the older Remote Control copy. The report
+leaves a superseded older value out of setup. A user `true` still produces the
+unchecked-setting gap. A project or local `true` cannot enable Remote Control. Stay-safe leaves the private local
 file unread and qualifies its fallback warning when that file is present. The
 scan describes configured defaults. Sign-ins, managed settings, per-session
 overrides and live connections are outside discovery.

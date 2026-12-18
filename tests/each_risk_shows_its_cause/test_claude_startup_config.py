@@ -23,7 +23,18 @@ class ClaudeStartupConfigCauseTests(StartupConfigCase):
                 risk = findings[key]
                 self.assertEqual(risk["entry"], f"global-config:{key}")
                 self.assertEqual(risk["configured_evidence"], ["true"])
-                self.assertEqual(risk["incidents"], [])
+                self.assertEqual(risk["incidents"], ["I15", "I21"] if key == CHROME else [])
                 for phrase in (key, "$CLAUDE_CONFIG_DIR/.claude.json", *words):
                     self.assertIn(phrase, risk["explanation"])
                     self.assertIn(phrase, shown)
+        section = shown.split("## Claude Code findings", 1)[1].split("## Claude Code not checked", 1)[0]
+        blocks = section.split("\n---\n")
+        browser, ide, remote = (next(block for block in blocks if f"records `{key}`" in block) for key in KEYS)
+        self.assertIn("Related examples", browser)
+        self.assertIn("injected into content", browser)
+        self.assertIn("neither involved these startup keys", browser)
+        self.assertIn("[I15]", browser)
+        self.assertIn("[I21]", browser)
+        for finding in (ide, remote):
+            self.assertNotIn("[I15]", finding)
+            self.assertNotIn("[I21]", finding)

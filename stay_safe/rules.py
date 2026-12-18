@@ -141,7 +141,7 @@ RULES = (
          ("I13", "I14", "I19", "I33")),
     Rule("startup_connection",
          "Claude Code is configured to connect to another surface when a session starts.",
-         ()),
+         ("I15", "I21")),
     Rule("computer_use",
          "Claude Code's built-in computer-use server lets Claude see your screen and control the apps you approve.",
          ("I65",)),

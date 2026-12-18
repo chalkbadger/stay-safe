@@ -54,10 +54,7 @@ class ReportOrderTableTests(unittest.TestCase):
         targets = incident_links()
         for rule, _, links, _ in rows:
             with self.subTest(rule=rule):
-                if rule == 'startup_connection':
-                    self.assertEqual(links, [], 'Startup defaults have no attributed incidents')
-                else:
-                    self.assertTrue(links, f'{rule} row links no incidents')
+                self.assertTrue(links, f'{rule} row links no incidents')
                 for incident, link in links:
                     self.assertEqual(link, targets.get(incident), f'{rule} row links {incident} elsewhere')
 

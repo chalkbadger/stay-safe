@@ -871,7 +871,9 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
 STARTUP_CONNECTIONS = {
     "claudeInChromeDefaultEnabled": (
         "Chrome integration is set to start with interactive CLI sessions",
-        "When the integration is available, Claude Code can use your signed-in browser.",
+        "When the integration is available, Claude Code can use your signed-in browser. "
+        "Instructions can be injected into content the browser reads. The related examples illustrate that risk, "
+        "and neither involved these startup keys.",
         " Use `--no-chrome` when you start an interactive CLI session with Chrome off."),
     "autoConnectIde": (
         "Claude Code is set to connect to a running IDE from an external terminal",
@@ -884,7 +886,7 @@ STARTUP_CONNECTIONS = {
         ""),
 }
 STARTUP_LOCAL_UNREAD = " Your unread local settings can turn it off for this project."
-STARTUP_HOW = "This warning comes from the documented setting. No incident is attributed to it."
+STARTUP_HOW = "The Claude Code settings reference describes this startup behavior."
 
 
 def startup_connection(key, file, local_unread):
@@ -1060,6 +1062,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             continue
         if risk["rule"] == "startup_connection":
             risk["explanation"], risk["advice"] = startup_connection(entry["name"], account_file[1], local_unread)
+            if entry["name"] != "claudeInChromeDefaultEnabled":
+                risk["incidents"] = []
         elif entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
             risk["advice"] = entry["facts"]["plugin_advice"]
@@ -3218,8 +3222,12 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        evidence = (f"*Evidence:* {how}" if risk["rule"] == "startup_connection" else
-                    f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).")
+        if risk["rule"] == "startup_connection":
+            evidence = f"*Evidence:* {how}"
+            if citations:
+                evidence += f" *Related examples:* {citations} ({report['incident_status']})."
+        else:
+            evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead, evidence, step,
             f"*Rule {rule} · {'instruction file' if source.startswith(INSTRUCTION_SOURCE.format('')) else 'setting'} "

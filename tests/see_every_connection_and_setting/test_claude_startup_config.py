@@ -40,8 +40,10 @@ class ClaudeStartupConfigTests(StartupConfigCase):
                 self.write_settings({} if user is None else {REMOTE: user}, "user")
                 self.write_settings({} if project is None else {REMOTE: project}, "project")
                 run = self.scan()
-                self.assertEqual((run.returncode, run.stderr), (0, ""))
-                findings = self.findings(json.loads(run.stdout))
+                self.assertEqual(run.returncode, 2 if user is True else 0)
+                report = json.loads(run.stdout)
+                findings = self.findings(report)
+                self.assertEqual(any(entry["name"] == REMOTE for entry in report["catalog"]), expected)
                 self.assertEqual(REMOTE in findings, expected)
                 self.assertTrue({CHROME, IDE, "mcpServers.sample"} <= findings.keys())
 

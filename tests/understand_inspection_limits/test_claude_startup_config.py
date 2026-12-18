@@ -17,6 +17,25 @@ class ClaudeStartupConfigLimitsTests(StartupConfigCase):
         self.assertNotIn("private-invalid-value", run.stdout + run.stderr)
 
     # Why: #483
+    def test_user_remote_control_true_keeps_the_gap_and_hides_the_superseded_copy(self):
+        self.write_settings({REMOTE: True}, "user")
+        for global_config in ({}, {REMOTE: False}, {REMOTE: True}):
+            with self.subTest(global_config=global_config):
+                self.write_config(global_config)
+                run = self.scan()
+                shown = self.scan("markdown")
+                self.assertEqual((run.returncode, shown.returncode), (2, 2))
+                report = json.loads(run.stdout)
+                self.assertEqual(report["inspection_gaps"], [
+                    "settings-1: Settings outside reader coverage were not evaluated: other fields whose names were withheld.",
+                ])
+                self.assertIn("other fields whose names were withheld", shown.stdout)
+                self.assertFalse(any(entry["name"] == REMOTE for entry in report["catalog"]))
+                self.assertNotIn(REMOTE, self.findings(report))
+                setup = shown.stdout.split("## Claude Code setup", 1)[1].split("## Claude Code sources", 1)[0]
+                self.assertNotIn(REMOTE, setup)
+
+    # Why: #483
     def test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional(self):
         self.write_config({REMOTE: True})
         for value in (True, False):

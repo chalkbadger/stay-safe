@@ -864,8 +864,9 @@ class SettingsReader(Reader):
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
-            others.remove(REMOTE_CONTROL)
             value = data[REMOTE_CONTROL]
+            if not (self.scope == "user" and value is True):
+                others.remove(REMOTE_CONTROL)
             if not isinstance(value, bool):
                 self.gap(STARTUP_INVALID.format(REMOTE_CONTROL))
             elif self.scope == "user" or value is False:
@@ -2193,9 +2194,8 @@ def read_global_config(path, label, project=None, *, plugin_servers=(), remote_c
         value = kept[key]
         if not isinstance(value, bool):
             startup.gap(STARTUP_INVALID.format(key))
-        else:
-            startup.add([key], "setting", [str(value).lower()],
-                        {"startup_connection": value and not (key == REMOTE_CONTROL and remote_control_overridden)})
+        elif key != REMOTE_CONTROL or not remote_control_overridden:
+            startup.add([key], "setting", [str(value).lower()], {"startup_connection": value})
     return reader.entries + local.entries + startup.entries, sorted(reader.gaps) + sorted(local.gaps) + sorted(startup.gaps), True
 
 
