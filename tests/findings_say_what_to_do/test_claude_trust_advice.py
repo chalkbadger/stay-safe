@@ -12,29 +12,34 @@ class ClaudeTrustAdviceTests(ConfigCase):
         self.require_no_system_folder()
         settings = '{"permissions":{"defaultMode":"default"}}'
         home = agent_home(self.root, claude=settings).resolve()
+        linked_home = self.root.resolve() / "linked-home"
+        linked_home.symlink_to(home, target_is_directory=True)
         custom = self.root.resolve() / "custom-parent" / "config"
         custom.mkdir(parents=True)
         (custom / "settings.json").write_text(settings, encoding="utf-8")
         project = self.root.resolve() / "workspace"
         project.mkdir()
 
-        for config, label, marked, expected in (
-                (None, "~/.claude.json", self.root.resolve(), "a folder containing the Claude Code configuration directory"),
-                (custom, "$CLAUDE_CONFIG_DIR/.claude.json", home, "your home folder"),
-                (custom, "$CLAUDE_CONFIG_DIR/.claude.json", Path(home.anchor), "the filesystem root"),
-                (custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom.parent,
+        for scan_home, config, label, marked, expected in (
+                (home, None, "~/.claude.json", self.root.resolve(),
                  "a folder containing the Claude Code configuration directory"),
-                (custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom.parent.with_name("custom-par"), None),
-                (custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom.parent / "sibling", None),
-                (custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom, None)):
-            with self.subTest(marked=marked):
+                (home, None, "~/.claude.json", home, "your home folder"),
+                (linked_home, None, "~/.claude.json", home, "your home folder"),
+                (home, custom, "$CLAUDE_CONFIG_DIR/.claude.json", home, "your home folder"),
+                (home, custom, "$CLAUDE_CONFIG_DIR/.claude.json", Path(home.anchor), "the filesystem root"),
+                (home, custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom.parent,
+                 "a folder containing the Claude Code configuration directory"),
+                (home, custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom.parent.with_name("custom-par"), None),
+                (home, custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom.parent / "sibling", None),
+                (home, custom, "$CLAUDE_CONFIG_DIR/.claude.json", custom, None)):
+            with self.subTest(marked=marked, home=scan_home):
                 marked.mkdir(exist_ok=True)
                 account = (config or home) / ".claude.json"
                 account.write_text(json.dumps({"projects": {str(marked): {TRUST: True},
                                                              str(project): {TRUST: True}}}), encoding="utf-8")
                 env = {"CLAUDE_CONFIG_DIR": str(config)} if config else {}
-                markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project, **env)
-                run = run_home(home, "--agent", "claude", "--format", "json", cwd=project, **env)
+                markdown = run_home(scan_home, "--agent", "claude", "--format", "markdown", cwd=project, **env)
+                run = run_home(scan_home, "--agent", "claude", "--format", "json", cwd=project, **env)
                 report = json.loads(run.stdout)
                 if expected is None:
                     self.assertEqual(report["risks"], [])
@@ -47,6 +52,10 @@ class ClaudeTrustAdviceTests(ConfigCase):
                 risk, = report["risks"]
                 self.assertIn(expected, risk["explanation"])
                 self.assertIn(expected, markdown.stdout)
+                self.assertEqual(risk["configured_evidence"], [expected])
+                rule_line, = [line for line in markdown.stdout.splitlines()
+                              if line.startswith("*Rule ") and "broad_workspace_trust" in line]
+                self.assertTrue(rule_line.endswith(f"= `{expected}`*"), rule_line)
                 for detail in ("Review the recorded trust marks", label, "projects", TRUST):
                     self.assertIn(detail, risk["advice"])
                     self.assertIn(detail, markdown.stdout)

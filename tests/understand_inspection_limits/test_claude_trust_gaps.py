@@ -150,9 +150,17 @@ class ClaudeTrustGapTests(ConfigCase):
         missing = base / "seed-missing"
         invalid = str(base / "seed-invalid") + "\x00"
         ambiguous = str(base / "seed-ambiguous" / ".." / "seed-unchecked")
+        target = base / "seed-real-directory"
+        target.mkdir()
+        (target / "seed-present-child").mkdir()
+        linked_parent = base / "seed-linked-directory"
+        linked_parent.symlink_to(target, target_is_directory=True)
         mark = {TRUST: True}
         self.account.write_text(json.dumps({"projects": {
-            str(denied): mark, str(link): mark, str(missing): mark, invalid: mark, ambiguous: mark}}), encoding="utf-8")
+            str(denied): mark, str(link): mark, str(missing): mark, invalid: mark, ambiguous: mark,
+            str(linked_parent / "seed-present-child"): mark,
+            str(linked_parent / "seed-missing-child"): mark,
+        }}), encoding="utf-8")
         script = """
 import stat
 import sys
@@ -180,7 +188,8 @@ with patch.object(Path, "lstat", lstat):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual(run.stderr, closing_line(run.stdout))
         gap, = report["inspection_gaps"]
-        self.assertIn("4 marked paths could not be checked", gap)
+        self.assertIn("6 marked paths could not be checked", gap)
         self.assertIn("1 marked path is missing on this computer", run.stdout)
-        for value in ("seed-denied", "seed-link", "seed-missing", "seed-invalid", "seed-ambiguous", "seed-private-error"):
+        for value in ("seed-denied", "seed-link", "seed-missing", "seed-invalid", "seed-ambiguous", "seed-private-error",
+                      "seed-real-directory", "seed-present-child"):
             self.assertNotIn(value, run.stdout + run.stderr)
