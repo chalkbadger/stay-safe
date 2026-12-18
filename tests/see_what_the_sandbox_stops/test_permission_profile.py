@@ -55,12 +55,61 @@ class FullAccessProfileTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], [PROFILE_GAP])
                 self.assertNotIn(SANDBOX_OFF, render(report, "markdown"))
 
-    def test_both_selectors_in_one_file_stay_not_checked(self):
-        for mode in ("read-only", "danger-full-access"):
-            with self.subTest(mode=mode):
-                report = self.report('approval_policy = "on-request"\n' + FULL + f'sandbox_mode = "{mode}"\n')
-                self.assertEqual([rule for rule, _ in self.risks(report)], ["environment_inheritance"])
-                self.assertEqual(report["inspection_gaps"], [PROFILE_GAP, CONFLICT_GAP])
+    # Why: #788
+    def test_the_full_access_profile_replaces_each_recognized_mode_in_the_same_file(self):
+        for mode in ("read-only", "workspace-write", "danger-full-access"):
+            for approval in ("on-request", "never"):
+                with self.subTest(mode=mode, approval=approval):
+                    text = (f'approval_policy = "{approval}"\n' + FULL + 'web_search = "cached"\n'
+                            '[mcp_servers.r]\nurl = "https://example.com"\n')
+                    alone = self.report(text)
+                    report = self.report(f'sandbox_mode = "{mode}"\n' + text)
+                    self.assertEqual([risk for risk in self.risks(report) if risk[0] == "unrestricted_filesystem"],
+                                     [("unrestricted_filesystem", "config-1:default_permissions")])
+                    self.assertEqual(report["risks"], alone["risks"])
+                    self.assertEqual(report["inspection_gaps"], alone["inspection_gaps"])
+                    self.assertEqual(report["ruled_out"], alone["ruled_out"])
+                    markdown = render(report, "markdown")
+                    alone_markdown = render(alone, "markdown")
+                    ignored = f'Codex ignores `sandbox_mode = "{mode}"` in this file because it sets `default_permissions`.'
+                    sandbox = self.finding(markdown, "unrestricted_filesystem")
+                    self.assertEqual(sandbox.replace(ignored + "\n\n", ""),
+                                     self.finding(alone_markdown, "unrestricted_filesystem"))
+                    self.assertIn(ignored, sandbox)
+                    rules = ["commands_without_prompts"]
+                    if approval == "never":
+                        rules.append("automatic_tools")
+                    for rule in rules:
+                        self.assertEqual(self.finding(markdown, rule), self.finding(alone_markdown, rule))
+                    self.assertIn('switch to a restricted profile such as `default_permissions = ":read-only"`',
+                                  markdown)
+
+    # Why: #788
+    def test_unresolved_selector_pairs_keep_their_exact_inspection_gaps(self):
+        invalid = "config-1: sandbox_mode is unsupported or invalid; its value was withheld."
+        cases = ((FULL, 'sandbox_mode = "unrecognized"', [PROFILE_GAP, invalid, CONFLICT_GAP]),
+                 (FULL, "sandbox_mode = []", [PROFILE_GAP, invalid, CONFLICT_GAP]),
+                 ('default_permissions = ":workspace"\n', 'sandbox_mode = "danger-full-access"', [PROFILE_GAP, CONFLICT_GAP]),
+                 ('default_permissions = "custom"\n', 'sandbox_mode = "read-only"', [PROFILE_GAP, CONFLICT_GAP]))
+        for profile, mode, gaps in cases:
+            with self.subTest(profile=profile, mode=mode):
+                report = self.report('approval_policy = "on-request"\n' + profile + mode)
+                self.assertEqual(self.risks(report), [("environment_inheritance", "config-1:shell_environment_policy")])
+                self.assertEqual(report["inspection_gaps"], sorted(gaps))
+
+    # Why: #788
+    def test_a_recognized_pair_keeps_unrelated_gaps_and_reports_each_selected_file_separately(self):
+        pair = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                           + FULL + "[permissions.locked]\n")
+        other = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n', "other.toml")
+        report = inspect([pair, other])
+        self.assertEqual([risk for risk in self.risks(report) if risk[0] == "unrestricted_filesystem"],
+                         [("unrestricted_filesystem", "config-1:default_permissions")])
+        self.assertEqual(report["inspection_gaps"], [PROFILE_GAP])
+        self.assertEqual(report["top_level_settings"], {
+            "config-1": {"interpreted": 3, "not_checked": 1, "not_recognized": 0},
+            "config-2": {"interpreted": 2, "not_checked": 0, "not_recognized": 0},
+        })
 
     def test_the_profile_under_a_table_gets_no_finding(self):
         for table in ("[tui]", "[profiles.work]"):
