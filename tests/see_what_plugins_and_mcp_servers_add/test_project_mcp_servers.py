@@ -104,6 +104,50 @@ class ProjectMcpServerTests(ConfigCase):
         for name in ("files", "remote"):
             self.assertEqual(self.server(report, name)["observations"][2:], ["an interactive session asks first"])
 
+    # Why: #785
+    def test_when_my_user_file_skips_the_warning_the_server_prompt_names_flag_bypass(self):
+        flag = "--dangerously-skip-permissions"
+        condition = f"if you start Claude Code with `{flag}` and enter bypass mode"
+        note = condition.replace("`", "")
+        cases = (
+            ("project plan", {"permissions": {"defaultMode": "plan"}}, False),
+            ("older bypass", {"permissions": {"defaultMode": "bypassPermissions"}}, False),
+            ("unread local", USER, True),
+            ("approval until trust", {"enableAllProjectMcpServers": False}, False),
+        )
+        for name, project, unread in cases:
+            with self.subTest(name=name):
+                user = {"skipDangerousModePermissionPrompt": True}
+                if name == "approval until trust":
+                    user["enableAllProjectMcpServers"] = True
+                home, folder = self.project({"files": STDIO}, user=user, project=project, name=name)
+                if unread:
+                    (folder / ".claude/settings.local.json").write_text("{}", encoding="utf-8")
+                run, report = self.report(home, folder)
+                markdown = self.scan(home, folder)
+                risk, = [risk for risk in report["risks"] if risk["entry"] == "mcp-1:mcpServers.files"]
+                self.assertEqual((run.returncode, markdown.returncode), (2, 2) if unread else (0, 0))
+                self.assertIn(condition, risk["explanation"])
+                self.assertIn(condition, markdown.stdout)
+                self.assertNotIn(ASKS, risk["explanation"])
+                self.assertNotIn(ASKS, markdown.stdout)
+                evidence = next(text for text in risk["configured_evidence"] if "asks first" in text)
+                self.assertIn(note, evidence)
+                self.assertIn(evidence, self.server(report, "files")["observations"])
+                line, = [line for line in markdown.stdout.splitlines() if line.startswith("- MCP server `files`:")]
+                self.assertIn(note, line)
+                if name == "older bypass":
+                    self.assertIn("before v2.1.257", risk["explanation"])
+                    self.assertIn("before v2.1.257", evidence)
+                    self.assertIn("before v2.1.257", line)
+                if unread:
+                    self.assertIn("`.claude/settings.local.json`", risk["explanation"])
+                    self.assertIn("a settings file stay-safe didn't read", evidence)
+                    self.assertIn("a settings file stay-safe didn't read", line)
+                if name == "approval until trust":
+                    self.assertIn("Once you do", risk["explanation"])
+                    self.assertIn("until you trust this folder, then asks first", evidence)
+
     def test_user_bypass_with_the_skip_setting_qualifies_that_an_interactive_session_asks(self):
         bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
         allow = {"permissions": {"allow": ["Bash(ls *)"]}}
