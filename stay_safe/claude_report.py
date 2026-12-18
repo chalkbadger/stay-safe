@@ -1126,7 +1126,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
         if risk["rule"] == "broad_workspace_trust":
-            locations = series(entry["facts"]["broad_locations"], " and ")
+            risk["configured_evidence"] = entry["facts"]["broad_locations"]
+            locations = series(risk["configured_evidence"], " and ")
             risk["explanation"] = f"Claude Code records workspace trust for {locations}."
             risk["advice"] = (f"Review the recorded trust marks under `projects` in `{account_file[1]}`. "
                               f"If you don't recognize a broad mark, remove its `{TRUST_KEY}` flag.")
