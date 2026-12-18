@@ -1993,9 +1993,12 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        results.append({"ruleId": rule, "level": "warning", "message": {"text": risk["explanation"]},
+        message = risk["explanation"] + (" " + risk["state_note"] if "state_note" in risk else "")
+        results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
-    notifications = [{"level": "warning", "message": {"text": gap}} for gap in report["inspection_gaps"]]
+    notes = report.get("gap_notes", {})
+    notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
+                     for gap in report["inspection_gaps"]]
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:
         if len(unlocated) == len(results):

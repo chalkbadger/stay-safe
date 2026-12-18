@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
+                     McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
                      BYPASS_DISABLE_INVALID)
@@ -826,7 +826,7 @@ def plugin_advice(plugin, label, file):
             "If the plugin still loads, check which settings enable it.")
 
 
-def plugin_hooks(turned_on, entries, files, scopes):
+def plugin_hooks(turned_on, entries, files, scopes, coverage):
     found, gaps, labels = [], [], {}
     readable = [entry for entry in turned_on if entry["facts"].get("install_folder")]
     flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
@@ -838,7 +838,7 @@ def plugin_hooks(turned_on, entries, files, scopes):
         for hook in hooks:
             hook["facts"]["plugin_advice"] = advice
             hook["facts"]["from_project"] = scopes.get(entry["source"]) == "project"
-        servers, unread = read_plugin_mcp(entry["facts"]["install_folder"], f"{source}-mcp", plugin)
+        servers, unread = read_plugin_mcp(entry["facts"]["install_folder"], f"{source}-mcp", plugin, coverage)
         for server in servers:
             server["facts"]["plugin_advice"] = advice
         monitors, skipped = read_plugin_monitors(entry["facts"]["install_folder"], f"{source}-monitors", plugin)
@@ -928,6 +928,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
+    coverage = McpCoverage()
+    if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
+        coverage.unread = "a parent .mcp.json"
     plugin_files = {}
     source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if plugin_home is not None and turned_on:
@@ -938,14 +941,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             gaps.extend(record_gaps)
             if records is not None:
                 gaps.extend(match_installs(turned_on, records, *plugin_home, marketplaces))
-                found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes)
+                found, missing, plugin_files = plugin_hooks(turned_on, entries, discovered_files, source_scopes, coverage)
                 entries.extend(found)
                 gaps.extend(gap for gap in missing if gap not in gaps)
+    for entry in turned_on:
+        if not entry["facts"].get("install_folder"):
+            coverage.unread_plugin(entry["facts"]["plugin"])
     mcp_labels, mcp_read = {}, []
     settings = [entry for entry in entries if entry["source"].startswith("settings-")]
     for number, (label, path) in enumerate(mcp_files, 1):
         source = f"mcp-{number}"
-        servers, missing, read = read_mcp_json(path, settings, discovered_files, source_scopes, source)
+        servers, missing, read = read_mcp_json(path, settings, discovered_files, source_scopes, coverage, source)
         for server in servers:
             server["facts"]["mcp_file"] = label
         entries.extend(servers)
@@ -954,11 +960,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if read:
             mcp_read.append(source)
     user_mcp_read = False
+    computer_use = None
     if account_file is not None:
-        servers, missing, user_mcp_read = read_user_mcp(
-            *account_file, plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
+        servers, missing, user_mcp_read, computer_use = read_user_mcp(
+            *account_file, coverage=coverage, plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
         entries.extend(servers)
         gaps.extend(missing)
+    elif discovered and not cloud:
+        coverage.unread = coverage.switch = "the Claude Code home"
+    gap_notes = resolve_mcp(entries, computer_use, coverage)
+    gap_notes.update(hook_notes(entries, gaps))
     instruction_files = {}
     if instructions_folder is not None:
         read, missing = read_instructions(instructions_folder)
@@ -1016,6 +1027,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if "state_note" in entry:
+            risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
@@ -1186,7 +1199,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
-            "incident_links": links, "inspection_gaps": gaps}
+            "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {})}
 
 
 def heading_id(heading):
@@ -2491,7 +2504,7 @@ RELIES = "This project relies on "
 RELIES_ON_PROMPTS = RELIES + "permission prompts, and your user settings turn them off."
 NOTHING_LEFT = "Nothing in your user or project settings blocks or asks about a command."
 RELIES_ON_RULES = (RELIES + "the {} in your user and project settings, and your user settings turn permission "
-                   "prompts off. They are the only rules left there. stay-safe didn't check what they cover.")
+                   "prompts off.{} stay-safe didn't check what they cover.")
 ALLOW_UNLIMITED = "The project's allow rules don't limit Claude Code in this mode."
 SERVERS_UNASKED = "The servers in `.mcp.json` can start without asking once you trust the folder."
 SERVERS_UNREAD = object()
@@ -2537,12 +2550,21 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
     if project_bypass:
         return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
-    pretool = any(entry["kind"] == "hook" and entry["source"] in scopes and not entry["facts"].get("turned_off")
-                  and any(record["event"] == "PreToolUse" for record in entry["facts"]["handlers"])
-                  for entry in entries.values())
+    hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
+             for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"]
+    pretool = any(record["state"] == "active" for record in hooks)
+    uncertain = any(record["state"] == "unknown" for record in hooks)
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
                                         ("`PreToolUse` hooks", pretool)) if found]
-    parts = [RELIES_ON_RULES.format(series(named, " and ")) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
+    if named:
+        only = "" if uncertain else " They are the only rules left there."
+        parts = [RELIES_ON_RULES.format(series(named, " and "), only)]
+    elif uncertain:
+        parts = ["Your user settings turn off permission prompts."]
+    else:
+        parts = [f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
+    if uncertain:
+        parts.append("Hook state unknown. Check the PreToolUse settings before relying on them.")
     if any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values()):
         parts.append(ALLOW_UNLIMITED)
     if servers_unasked(entries, scopes):
@@ -3026,7 +3048,7 @@ def gap(text, files, entries, gaps):
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
 
-def gap_blocks(gaps, files, entries):
+def gap_blocks(gaps, files, entries, notes):
     blocks = []
     rule_lists = {}
     for text in gaps:
@@ -3038,7 +3060,8 @@ def gap_blocks(gaps, files, entries):
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
-            blocks.append(gap(text, files, entries, gaps))
+            block = gap(text, files, entries, gaps)
+            blocks.append(block + (f"\n\n**{notes[text]}**" if text in notes else ""))
     for (source, field), groups in rule_lists.items():
         lines = [f"**Not checked: invalid rules in `{field}`.**", ""]
         for reason, numbers in groups:
@@ -3173,6 +3196,8 @@ def markdown(report, files=None):
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
                                          report.get("_hosted", cloud))
+        if "state_note" in risk:
+            lead += f"\n\n**{risk['state_note']}**"
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -3199,7 +3224,8 @@ def markdown(report, files=None):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")
             lines += [f"**{label}**", ""]
-        lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')})")
+        status = " " + risk["state_note"] if "state_note" in risk else ""
+        lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')}){status}")
     if risks:
         lines.append("")
     if gaps:
@@ -3216,13 +3242,16 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_blocks(gaps, files, by_id)), ""]
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
-        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud, report))
+        group = groups.setdefault(entry["source"], [])
+        group.append(setup_line(entry, files, cloud, report))
+        if "state_note" in entry:
+            group.append(f"  - {entry['state_note']}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
