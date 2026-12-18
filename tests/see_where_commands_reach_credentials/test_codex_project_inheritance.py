@@ -1,4 +1,8 @@
 import json
+import os
+from unittest.mock import patch
+
+from stay_safe.report import inspect
 
 from tests.support import ConfigCase, agent_home, closing_line, run_home
 
@@ -65,6 +69,7 @@ class ProjectInheritanceRiskTests(ConfigCase):
             (("--config", str(user), *self.workspace_args), {}, ["config-1"]),
             (("--config", str(self.project), "--workspace", str(other_workspace)), {}, ["config-1"]),
             (("--config", str(self.project)), {}, ["config-1"]),
+            (("--config", str(self.project), *self.workspace_args), {"HOME": "", "USERPROFILE": ""}, ["config-1"]),
             (("--config", str(self.project), *self.workspace_args),
              {"CODEX_HOME": str(self.project.parent)}, ["config-1"]),
             (("--config", str(self.project), *self.workspace_args), {"HOME": str(self.workspace), "USERPROFILE": str(self.workspace)}, ["config-1"]),
@@ -78,3 +83,10 @@ class ProjectInheritanceRiskTests(ConfigCase):
                             if risk["rule"] == "environment_inheritance"]
                 self.assertEqual(warnings, [(f"{source}:shell_environment_policy", "inherit: all (default)")
                                             for source in expected_sources])
+
+        with patch.dict(os.environ, {"CODEX_HOME": str(self.home)}):
+            with patch("stay_safe.codex.matches_project_config", side_effect=PermissionError):
+                report = inspect([user], workspace=self.workspace)
+        warning, = [risk for risk in report["risks"] if risk["rule"] == "environment_inheritance"]
+        self.assertEqual(warning["entry"], "config-1:shell_environment_policy")
+        self.assertEqual(warning["configured_evidence"][0], "inherit: all (default)")
