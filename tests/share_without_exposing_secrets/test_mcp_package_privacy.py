@@ -54,3 +54,27 @@ class McpPackagePrivacyTests(McpPackageCase):
                       "employer, so review them before you share the report.", markdown)
         scope = json.loads(self.scan(home, folder, "--format", "json").stdout)["scope"]
         self.assertTrue(any("Plugin and marketplace names and package names can identify" in line for line in scope))
+
+    # Why: #922
+    def test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private(self):
+        home, folder = self.project({
+            "shown": {"command": "npx", "args": ["@anthropic/mcp-github"],
+                      "env": {"GITHUB_TOKEN": "seed-env-token"},
+                      "headers": {"Authorization": "Bearer seed-header-token"}},
+            "withheld": {"command": "bunx", "args": ["@context7/Seed-Private"],
+                         "env": {"SLACK_BOT_TOKEN": "seed-withheld-token"}},
+            "withheld-tag": {"command": "npx", "args": ["@context7/seed-private@ghp_seed-tag"]},
+        })
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
+        page = (checkout / REPORT).read_text(encoding="utf-8")
+        outputs = {}
+        for output in ("terminal", "markdown", "json", "sarif"):
+            run = self.scan(home, folder, *(() if output == "terminal" else ("--format", output)))
+            self.assertEqual(run.returncode, saved.returncode)
+            self.assertIn("@anthropic/mcp-github", run.stdout)
+            outputs[output] = run.stdout + run.stderr
+        for name, text in {**outputs, "saved page": page, "save run": saved.stdout + saved.stderr}.items():
+            with self.subTest(output=name):
+                self.assertNotIn("seed", text.lower())
+                self.assertNotIn("@context7", text)

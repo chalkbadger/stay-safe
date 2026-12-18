@@ -703,7 +703,7 @@ def mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    title = f"{subject} in `{facts['mcp_file']}` {starts} on your computer." + package_sentence(facts.get("mcp_tool"))
+    title = f"{subject} in `{facts['mcp_file']}` {starts} on your computer."
     approval = facts["mcp_approval"]
     if approval is None:
         return title, MCP_ASKS_YOU
@@ -741,8 +741,8 @@ def plugin_mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return (f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer."
-            + package_sentence(facts.get("mcp_tool")), PLUGIN_MCP_STARTS)
+    title = f"{subject} in the cached `.mcp.json` of {facts['from_plugin']} {starts} on your computer."
+    return title, PLUGIN_MCP_STARTS
 
 
 USER_MCP_LOADS = ("{} records it, and Claude Code loads user-scope servers with no approval step. A `/mcp` toggle "
@@ -754,8 +754,8 @@ def user_mcp_headline(facts):
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project."
-            + package_sentence(facts.get("mcp_tool")), USER_MCP_LOADS.format(f"`{file}`"))
+    return (f"{subject} at user scope in `{file}` {starts} on your computer in every project.",
+            USER_MCP_LOADS.format(f"`{file}`"))
 
 
 def user_mcp_advice(facts):
@@ -780,7 +780,7 @@ def local_mcp_headline(facts):
                 "this folder is trusted.", f"stay-safe withheld the command. {loads}")
     program = facts["mcp_program"]
     starts = f"starts `{program}`" if program else "starts a program"
-    return f"{subject} {starts} on your computer in this project." + package_sentence(facts.get("mcp_tool")), loads
+    return f"{subject} {starts} on your computer in this project.", loads
 
 
 def local_mcp_advice(facts):
@@ -789,6 +789,39 @@ def local_mcp_advice(facts):
             f"`claude mcp remove {name} --scope local` in this project" + ("." if facts["mcp_named"] else
                                                                             ", with the server's name in place of "
                                                                             "`<name>`."))
+
+
+NPM_LOOKALIKE_SCOPES = {"@anthropic": ("Anthropic", "@anthropic-ai"), "@context7": ("Context7", "@upstash")}
+
+
+def mcp_finding_text(entry, plugin_home):
+    facts = entry["facts"]
+    if "local_scope" in facts:
+        title, details = local_mcp_headline(facts)
+        advice = local_mcp_advice(facts)
+    elif "user_scope" in facts:
+        title, details = user_mcp_headline(facts)
+        advice = user_mcp_advice(facts)
+    elif "from_plugin" in facts:
+        title, details = plugin_mcp_headline(facts)
+        advice = facts["plugin_advice"]
+    else:
+        title, details = mcp_headline(facts)
+        advice = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
+
+    tool = facts.get("mcp_tool")
+    title += package_sentence(tool)
+    if tool and tool["ecosystem"] == "npm" and tool["pin"] != "exact" and tool["package"]:
+        package = tool["package"]
+        scope = package.partition("/")[0]
+        if scope in NPM_LOOKALIKE_SCOPES:
+            vendor, documented_scope = NPM_LOOKALIKE_SCOPES[scope]
+            if facts["mcp_credential_configured"]:
+                title += " Check before running. This server has a credential configured."
+            title += f" The npm scope `{scope}` for `{package}` may belong to someone else."
+            advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
+                      f"then pin a reviewed version to limit future changes. {advice}")
+    return f"{title} {details}", advice
 
 
 COMPUTER_USE_REACH = ("In an interactive session on macOS, Claude can then see your screen and open, click and type in "
@@ -1053,18 +1086,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif entry["kind"] == BUILT_IN_MCP:
             risk["explanation"] = " ".join(computer_use_headline(entry["facts"]))
             risk["advice"] = COMPUTER_USE_ADVICE
-        elif entry["kind"] == "MCP server" and "local_scope" in entry["facts"]:
-            risk["explanation"] = " ".join(local_mcp_headline(entry["facts"]))
-            risk["advice"] = local_mcp_advice(entry["facts"])
-        elif entry["kind"] == "MCP server" and "user_scope" in entry["facts"]:
-            risk["explanation"] = " ".join(user_mcp_headline(entry["facts"]))
-            risk["advice"] = user_mcp_advice(entry["facts"])
-        elif entry["kind"] == "MCP server" and "from_plugin" in entry["facts"]:
-            risk["explanation"] = " ".join(plugin_mcp_headline(entry["facts"]))
-            risk["advice"] = entry["facts"]["plugin_advice"]
         elif entry["kind"] == "MCP server":
-            risk["explanation"] = " ".join(mcp_headline(entry["facts"]))
-            risk["advice"] = mcp_advice(entry, f"{plugin_home[1]}/settings.json")
+            risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
         elif risk["rule"] == "known_worm_hook":
             risk["explanation"] = worm_headline(entry, cloud)
         elif entry["kind"] == "hook":
