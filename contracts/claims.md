@@ -320,6 +320,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - Ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - A permission list or sandbox field with the wrong type is named as unchecked. <!-- test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field -->
 - When I set `sandbox.filesystem.denyRead` to a non-list value, Not checked names the setting with its value withheld. <!-- test_claude_settings.py::test_non_list_deny_read_is_named_under_not_checked_without_its_value -->
+- When I give `sandbox.filesystem.allowRead` a non-list value, Not checked asks for a list of paths, withholds the value and the scan exits 2. <!-- test_claude_settings.py::test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value -->
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
@@ -1043,6 +1044,7 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
 - With an `allowRead` entry that re-opens the block, the advice points at `allowRead`, not `denyRead`. <!-- test_env_instructions.py::test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read -->
+- With a covering `Read` deny rule and a malformed sandbox `allowRead` list, the finding still says stay-safe couldn't confirm the sandbox block. <!-- test_env_instructions.py::test_a_malformed_allow_read_list_keeps_the_instruction_warning_with_a_covering_read_deny -->
 
 ### Folder edit instructions in Claude Code instruction files
 Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_asking/test_edit_instructions.py)
@@ -1288,6 +1290,9 @@ Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
 - I see the project's `.env` block when I replace a space-padded `denyRead` entry with its plain spelling. <!-- test_claude_sandbox_project_env.py::test_only_the_unpadded_project_deny_counts_as_a_block -->
 - An `allowRead` entry that could reach the project stops its `.env` files from counting. <!-- test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted -->
+- With a non-list `allowRead` in my user or project settings, the sandbox report leaves covered home and project reads unconfirmed and still names reads without a covering deny. <!-- test_claude_sandbox_project_env.py::test_a_malformed_allow_list_leaves_covered_reads_unconfirmed_across_settings_files -->
+- When a non-list `allowRead` and a list entry stay-safe can't place leave sandbox blocks unconfirmed, I see both reasons. <!-- test_claude_sandbox_project_env.py::test_malformed_and_unplaceable_allow_reads_each_explain_unconfirmed_blocks -->
+- When I leave `allowRead` out, give it an empty list or list a path that re-opens a block, I see the corresponding sandbox result without a malformed-list gap. <!-- test_claude_sandbox_project_env.py::test_leaving_allow_read_out_or_using_a_list_preserves_the_read_block_report -->
 - An `allowRead` wider than the project, or outside it, keeps its `.env` files blocked. <!-- test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block -->
 - A wider `allowRead` over a wildcard `.env` deny warns about macOS before Claude Code v2.1.236. <!-- test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version -->
 - With my home folder unknown, a `~/` `denyRead` entry doesn't block this project's `.env` files, and a `~/` `allowRead` entry can re-open them. <!-- test_claude_sandbox_project_env.py::test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project -->
@@ -1949,7 +1954,8 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - I run a plain scan with no Claude Code files except a parent folder's `.mcp.json`, and get no Claude Code report. <!-- test_project_mcp_servers.py::test_a_parent_file_alone_does_not_add_a_claude_code_report_to_a_plain_run -->
 - An unreadable parent `.mcp.json` or a malformed server in it gives a Not checked item naming `../.mcp.json`. <!-- test_project_mcp_servers.py::test_an_unreadable_parent_file_and_a_malformed_parent_server_are_named_by_relative_path -->
 - With bypass and `skipDangerousModePermissionPrompt` `true` in my user settings, a parent server's finding names that exception. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_a_parent_server_too -->
-- When stay-safe can't check a parent folder for `.mcp.json`, Not checked names `../.mcp.json` and the exit status is 2. <!-- test_project_mcp_servers.py::test_a_parent_folder_that_cannot_be_checked_is_named_under_not_checked -->
+- When permission to look up my current folder or its parent's `.mcp.json` is denied, Not checked names `../.mcp.json` in Markdown and JSON and the exit status is 2. <!-- test_project_mcp_servers.py::test_a_parent_folder_that_cannot_be_checked_is_named_under_not_checked -->
+- When permission to look up my current folder is denied, Not checked also tells me that folders farther up were left unchecked. <!-- test_project_mcp_servers.py::test_a_parent_folder_that_cannot_be_checked_is_named_under_not_checked -->
 - For a server in a parent `.mcp.json`, the finding's Check step leaves out `git log`. <!-- test_project_mcp_servers.py::test_a_parent_mcp_json_one_and_three_levels_up_is_listed_by_relative_path_in_every_format -->
 - For a server in the current folder's `.mcp.json`, the Check step still gives `git log -p -- .mcp.json`. <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
 - I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->

@@ -66,11 +66,18 @@ class StartsNoProgramTests(ConfigCase):
         self.assertEqual(record, {"started": [], "status": 0}, run.stderr)
         self.assertIn("npm:@anthropic/mcp-github", run.stdout)
 
+    # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
         self.require_no_system_folder()
-        home, project, _, checkout = setup_with_programs(self.root)
+        physical = self.root / "physical-temp"
+        physical.mkdir()
+        alias = self.root / "temp-alias"
+        alias.symlink_to(physical, target_is_directory=True)
+        home, project, _, checkout = setup_with_programs(alias)
+        home = home.resolve()
+        workspace = project.resolve()
         (project / "team.toml").write_text(FIRST + TOKEN_SERVER, encoding="utf-8")
-        (project / "workspace.toml").write_text(WORKSPACE % json.dumps(str(project / ".codex")), encoding="utf-8")
+        (project / "workspace.toml").write_text(WORKSPACE % json.dumps(str(workspace / ".codex")), encoding="utf-8")
         for args in (["init", "-q"], ["add", "--", "team.toml"],
                      ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture"]):
             subprocess.run(["git", *args], cwd=project, check=True, capture_output=True, timeout=10)
@@ -80,7 +87,7 @@ class StartsNoProgramTests(ConfigCase):
             ("Claude Code file", ["--agent", "claude", "--config", str(claude_user)], 0,
              markdown("Hook 1 can block or change a matching tool call",
                       "Claude Code can run the selected file’s command to update your status line.")),
-            ("workspace", ["--config", "workspace.toml", "--workspace", str(project)], 2,
+            ("workspace", ["--config", "workspace.toml", "--workspace", str(workspace)], 2,
              markdown("Your config lists the project's `.codex` directory as writable.",
                       "Your `notify` setting can start a program on your computer.")),
             ("header check", ["--config", "team.toml", "--check-header-credentials"], 2,
