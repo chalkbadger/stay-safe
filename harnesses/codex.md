@@ -56,6 +56,10 @@ explains how the report handles each change since 0.171.0.
 The configuration reference was read on 2026-11-02 for retired values.
 The `auto` default is defined by [AppToolApproval][tool-default].
 
+For a confirmed project file that leaves out `shell_environment_policy.inherit`,
+see the contract for [setup](../contracts/claims.md#codex-inheritance-left-unset-in-a-project-file)
+and [findings](../contracts/claims.md#command-environment-findings-for-selected-codex-project-files).
+
 | Setting | Value | Meaning stay-safe uses | Source | Status |
 | --- | --- | --- | --- | --- |
 | `approval_policy` | `never` | Permitted commands do not ask for approval; the sandbox remains separate. Catalog: `never`. Rules: `commands_without_prompts`. Gap: no. | [approval] | documented |
