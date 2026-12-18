@@ -478,6 +478,11 @@ Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/
 - An unreadable Codex config means stay-safe can't tell if Codex passes variables to commands. <!-- test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file -->
 - For an unreadable Codex config, the report says to run `--check-env` in that Codex session. <!-- test_selected_config_failures.py::test_denied_config_read_leaves_inheritance_unknown_for_that_file -->
 - An unreadable file beside a readable one still gives the readable file's findings. <!-- test_selected_config_failures.py::test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats -->
+- When I select `hooks.json` with an unquoted `NaN`, `Infinity` or `-Infinity`, the scan exits 2. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When the selected hooks file contains one of those invalid numbers, the report asks me to fix the JSON syntax. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When I select that invalid hooks file beside a readable config, the report shows counts for the readable file alone. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When the invalid number is inside a selected hook, I see no program from that file. <!-- test_selected_config_failures.py::test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings -->
+- When my selected hook has a numeric timeout, I still see its program. <!-- test_selected_config_failures.py::test_selected_hook_with_numeric_timeout_still_shows_the_program -->
 - A skipped Claude Code settings file shows the reason and what to do. <!-- test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input -->
 - Moving a JSON syntax error in my Claude Code settings changes the reported line number. <!-- test_selected_config_failures.py::test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input -->
 - A readable Claude Code file beside a skipped one keeps its own label. <!-- test_selected_config_failures.py::test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order -->
@@ -585,6 +590,10 @@ Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
 - An empty file shows zero counts and doesn't claim the report covers the whole file. <!-- test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage -->
 - With `{}` in my home `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
 - When my home `hooks.json` links to a file, I see counts for `config.toml` alone. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
+- When I select `hooks.json` containing `{}` or just a description, Markdown and plain text say one file was read. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- With `{}` in my selected `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- With `"NaN"`, `"Infinity"` or `"-Infinity"` as the description in my selected `hooks.json`, I see one interpreted setting in Markdown, plain text and JSON. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
+- When my selected `hooks.json` contains `{}` or one of those quoted descriptions, the scan exits 0. <!-- test_counts.py::test_selected_hooks_without_programs_show_one_file_read_with_matching_counts -->
 - Two selected files each get their own counts under their own label. <!-- test_counts.py::test_each_selected_file_gets_its_own_counts -->
 - A server table Codex can't load, named by no "Not checked" item, counts as interpreted. <!-- test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it -->
 - A top-level setting named by a "Not checked" item counts as not checked. <!-- test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked -->

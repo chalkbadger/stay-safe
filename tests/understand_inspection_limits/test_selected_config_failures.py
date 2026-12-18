@@ -8,7 +8,7 @@ from unittest.mock import patch
 from stay_safe.cli import main
 from stay_safe.codex import open_input
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, closing_line, agent_home, run_home, section
+from tests.support import ConfigCase, ReportRuns, closing_line, agent_home, run_home, section
 
 MISSING = 'Selected config file is missing. Check the path supplied to --config.'
 SYMLINK = 'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.'
@@ -17,7 +17,50 @@ UTF8 = 'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select
 TOML = 'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.'
 
 
-class SelectedConfigFailureTests(ConfigCase):
+class SelectedConfigFailureTests(ConfigCase, ReportRuns):
+    # Why: #915
+    def test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings(self):
+        good = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                           'shell_environment_policy.inherit = "none"')
+        invalid = ("config-1: Selected hooks file is not a valid JSON object. "
+                   "Fix the JSON syntax locally, then run stay-safe again.")
+        hook_prefix = '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"demo","timeout":'
+        for number in ("NaN", "Infinity", "-Infinity"):
+            for content in ('{"description":' + number + '}',
+                            hook_prefix + number + '}]}]}}'):
+                with self.subTest(content=content):
+                    path = self.config(content, "hooks.json")
+                    out, err = io.StringIO(), io.StringIO()
+                    with redirect_stdout(out), redirect_stderr(err):
+                        status = main(["--config", str(path), "--config", str(good), "--format", "json"])
+                    report = json.loads(out.getvalue())
+                    self.assertEqual((status, err.getvalue(), report["inspection_gaps"]),
+                                     (2, closing_line(out.getvalue()), [invalid]))
+                    self.assertEqual(report["top_level_settings"], {"config-2": {
+                        "interpreted": 3, "not_checked": 0, "not_recognized": 0}})
+                    self.assertEqual(report["risks"], [])
+                    self.assertEqual({entry["source"] for entry in report["catalog"]}, {"config-2"})
+        path = self.config(hook_prefix + 'NaN}]}]}}', "hooks.json")
+        run = self.run_cli("--config", str(path), "--config", str(good), "--format", "markdown")
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        self.assertIn("stay-safe read one file: your Codex settings (`config-2`).", run.stdout)
+        self.assertIn("`config-2` has 3 top-level settings: stay-safe interpreted 3, lists 0 under Not checked "
+                      "and doesn't recognize 0.", run.stdout)
+        self.assertNotIn("`config-1` has", run.stdout)
+        self.assertIn("The selected file isn't a valid JSON object.", section(run.stdout, "Not checked"))
+        self.assertIn("Fix the JSON syntax locally, then run stay-safe again.", section(run.stdout, "Not checked"))
+
+    # Why: #915
+    def test_selected_hook_with_numeric_timeout_still_shows_the_program(self):
+        path = self.config('{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"demo",'
+                           '"timeout":10}]}]}}', "hooks.json")
+        run = self.run_cli("--config", str(path), "--format", "json")
+        report = json.loads(run.stdout)
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        self.assertEqual(report["inspection_gaps"], ["config-1: Hook execution policy is outside reader coverage."])
+        self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
+                         [("configured_program", "config-1:hooks.PreToolUse")])
+
     # Why: #369
     def test_denied_config_read_leaves_inheritance_unknown_for_that_file(self):
         path = self.config('[shell_environment_policy]\ninherit = "all"')
