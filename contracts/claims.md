@@ -443,6 +443,7 @@ Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause
 
 - When my readable system policy file grants write access to others in its mode, I see a warning naming the file and the mode risk in Markdown and JSON. <!-- test_claude_managed_settings_mode.py::test_other_write_warns_on_readable_policy_without_hiding_the_switch -->
 - When my other-writable system policy file contains a JSON array, I see the inspection gap without a mode finding. <!-- test_claude_managed_settings_mode.py::test_an_unusable_policy_object_gets_a_gap_without_a_mode_finding -->
+- When my other-writable system policy file contains an invalid hook switch, I still see the mode finding alongside the switch's inspection gap. <!-- test_claude_managed_settings_mode.py::test_an_invalid_switch_keeps_its_gap_and_the_mode_finding -->
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
@@ -502,6 +503,7 @@ Tests: [test_claude_startup_config.py](../tests/findings_say_what_to_do/test_cla
 Tests: [test_claude_managed_settings_mode.py](../tests/findings_say_what_to_do/test_claude_managed_settings_mode.py)
 
 - When my system policy gets a file mode finding, I see advice to ask my administrator to check the policy and secure the file's permissions. <!-- test_claude_managed_settings_mode.py::test_a_mode_finding_asks_an_administrator_to_review_and_secure_the_file -->
+- When my system policy gets a file mode finding, I see how ACLs and other access controls affect whether a program could have changed the file. <!-- test_claude_managed_settings_mode.py::test_a_mode_finding_asks_an_administrator_to_review_and_secure_the_file -->
 
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97

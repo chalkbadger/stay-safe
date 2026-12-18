@@ -16,6 +16,10 @@ class ManagedSettingsModeAdviceTests(ManagedSettingsCase):
         report = json.loads(json_run.stdout)
         findings = [risk for risk in report["risks"] if FILE in risk["explanation"]]
         self.assertEqual(len(findings), 1, report["risks"])
+        condition = "Depending on ACLs and other access controls, a program running as an ordinary user could have changed the file."
+        self.assertIn(condition, findings[0]["explanation"])
+        finding_block = markdown_run.stdout.partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
+        self.assertIn(condition, finding_block)
         advice = findings[0]["advice"]
         self.assertIn("Ask your administrator to check the policy", advice)
         self.assertIn("secure the file's permissions", advice)
