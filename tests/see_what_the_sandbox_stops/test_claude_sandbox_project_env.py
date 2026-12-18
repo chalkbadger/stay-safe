@@ -81,6 +81,29 @@ class ProjectEnvReadBlocks(ConfigCase):
                 self.assertEqual(blocked(opening), "")
 
     # Why: #940
+    def test_malformed_and_unplaceable_allow_reads_each_explain_unconfirmed_blocks(self):
+        malformed_note = "stay-safe couldn't check `sandbox.filesystem.allowRead` because it needs a list of paths."
+        entry_note = ("`sandbox.filesystem.allowRead` has an entry that isn't text, which stay-safe can't place, "
+                      "so it may re-open them.")
+        user_deny = {"denyRead": HOME_DENY}
+        project_deny = {"denyRead": ["**/.env"]}
+        for user_allow, project_allow in (({"allowRead": [5]}, {"allowRead": MARKER}),
+                                          ({"allowRead": None}, {"allowRead": [5]})):
+            with self.subTest(user_allow=user_allow, project_allow=project_allow):
+                opening = self.run_scan(sandbox({**user_deny, **user_allow}),
+                                        project({**project_deny, **project_allow}))
+                self.assertEqual(blocked(opening), "")
+                self.assertIn(malformed_note, opening)
+                self.assertIn(entry_note, opening)
+                opening = self.run_scan(sandbox(user_allow), project(project_allow))
+                self.assertIn(NONE, opening)
+                self.assertNotIn(malformed_note, opening)
+                self.assertNotIn(entry_note, opening)
+        opening = self.run_scan(sandbox({**user_deny, "allowRead": [5]}), project(project_deny))
+        self.assertIn(entry_note, opening)
+        self.assertNotIn(malformed_note, opening)
+
+    # Why: #940
     def test_leaving_allow_read_out_or_using_a_list_preserves_the_read_block_report(self):
         field_gap = "**Not checked: `sandbox.filesystem.allowRead`.**"
         for allow in ({}, {"allowRead": []}, {"allowRead": ["~/.ssh/config"]}):
