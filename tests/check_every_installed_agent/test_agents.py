@@ -74,6 +74,38 @@ raise SystemExit(main(["--format", "json"]))
                          ["# Codex configuration diagnostic", "# Claude Code configuration diagnostic"])
         self.assertIn(f"**{claude['risks'][0]['explanation']}**", run.stdout)
 
+    # Why: #909
+    def test_the_flag_requires_local_claude_discovery(self):
+        home = agent_home(self.root, claude=CLAUDE)
+        project = self.root / "project"
+        folder = project / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.local.json").write_text('{"disableAllHooks": true}', encoding="utf-8")
+        script = """
+import os
+import sys
+from stay_safe.cli import main
+
+def guard(event, args):
+    if event == "open" and isinstance(args[0], (str, bytes)):
+        if os.path.basename(os.fsdecode(args[0])) == "settings.local.json":
+            raise AssertionError("opened project-local settings")
+
+sys.addaudithook(guard)
+raise SystemExit(main(sys.argv[1:]))
+"""
+        for args, extra_env in (
+                (("--agent", "claude", "--config", str(home / ".claude/settings.json")), {}),
+                (("--rules", "default.rules"), {}),
+                (("--agent", "codex"), {}),
+                ((), {"CLAUDE_CODE_REMOTE": "true"})):
+            with self.subTest(args=args, env=extra_env):
+                run = subprocess.run([sys.executable, "-B", "-c", script, "--check-local-hooks", *args],
+                                     cwd=project, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **extra_env},
+                                     capture_output=True, text=True, timeout=10)
+                self.assertEqual((run.returncode, run.stdout), (1, ""), run.stderr)
+                self.assertIn("--check-local-hooks requires local Claude Code discovery", run.stderr)
+
     def test_without_a_claude_folder_the_default_run_is_the_codex_report(self):
         home = agent_home(self.root, codex=CODEX)
         for format_args in ((), ("--format", "json")):
