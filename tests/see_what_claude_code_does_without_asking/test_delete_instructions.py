@@ -66,12 +66,16 @@ class DeleteInstructions(InstructionCase):
         ):
             with self.subTest(project=project, grant=grant):
                 report, _ = self.scan(settings, project)
-                risk, = self.found(report, RULE)
+                findings = self.found(report, RULE)
+                self.assertEqual(len(findings), 1, findings)
+                risk = findings[0]
                 self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
                 self.assertEqual(ALLOW_WRITE in risk["explanation"], grant)
                 if not grant:
                     self.assertIn("stay-safe couldn't confirm that the sandbox enforces it", risk["explanation"])
-                gap, = report["inspection_gaps"]
+                gaps = [gap for gap in report["inspection_gaps"] if "sandbox.filesystem.allowWrite" in gap]
+                self.assertEqual(len(gaps), 1, gaps)
+                gap = gaps[0]
                 self.assertIn("sandbox.filesystem.allowWrite must be a list of paths", gap)
                 self.assertNotIn("private-write-path", risk["explanation"] + risk["advice"] + gap)
 

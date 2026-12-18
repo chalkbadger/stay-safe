@@ -41,7 +41,7 @@ class ClaudeReportSecretsTests(ConfigCase):
         checkout = copy_checkout(self.root / "checkout")
         args = ("--agent", "claude", "--config", str(path))
         outputs = {}
-        for format in ("plain", "markdown", "json"):
+        for format in ("markdown", "json"):
             run = run_checkout(checkout, *args, "--format", format, cwd=checkout)
             self.assertEqual(run.returncode, 2)
             outputs[format] = run.stdout
@@ -50,6 +50,11 @@ class ClaudeReportSecretsTests(ConfigCase):
         saved = run_checkout(checkout, *args, "--save", cwd=checkout)
         self.assertEqual(saved.returncode, 2)
         outputs["html"] = (checkout / REPORT).read_text(encoding="utf-8")
+        terminal = io.StringIO()
+        with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), \
+             redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(main(args), 2)
+        outputs["terminal"] = terminal.getvalue() + errors.getvalue()
         for format, content in outputs.items():
             with self.subTest(format=format):
                 for field in ("continueOnBlock", "sandbox.filesystem.allowWrite", "sandbox.filesystem.denyWrite"):
