@@ -154,7 +154,6 @@ class ClaudeTrustGapTests(ConfigCase):
         self.account.write_text(json.dumps({"projects": {
             str(denied): mark, str(link): mark, str(missing): mark, invalid: mark, ambiguous: mark}}), encoding="utf-8")
         script = """
-import os
 import stat
 import sys
 from pathlib import Path
@@ -162,16 +161,16 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from stay_safe.cli import main
 
-original = os.lstat
+original = Path.lstat
 denied, link = map(Path, sys.argv[1:])
-def lstat(path, *args, **kwargs):
-    if Path(path) == denied:
+def lstat(path):
+    if path == denied:
         raise PermissionError("seed-private-error")
-    if Path(path) == link:
+    if path == link:
         return SimpleNamespace(st_mode=stat.S_IFLNK)
-    return original(path, *args, **kwargs)
+    return original(path)
 
-with patch("os.lstat", lstat):
+with patch.object(Path, "lstat", lstat):
     sys.exit(main(["--agent", "claude", "--format", "json"]))
 """
         run = subprocess.run([sys.executable, "-B", "-c", script, str(denied), str(link)], cwd=self.project,

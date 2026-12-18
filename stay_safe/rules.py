@@ -120,6 +120,9 @@ FALLBACK = Rule("sandbox_fallback",
                 ("I11",))
 
 
+TRUST_INCIDENT = "trust-6a07b4"
+
+
 RULES = (
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
@@ -156,6 +159,9 @@ RULES = (
     Rule("startup_connection",
          "Claude Code is configured to connect to another surface when a session starts.",
          ("I15", "I21")),
+    Rule("broad_workspace_trust",
+         "Claude Code has a trust mark for a broad location.",
+         (TRUST_INCIDENT,)),
     Rule("computer_use",
          "Claude Code's built-in computer-use server lets Claude see your screen and control the apps you approve.",
          ("I65",)),

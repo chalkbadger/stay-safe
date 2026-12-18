@@ -219,12 +219,12 @@ def claude_home():
     return home, label, status
 
 
-def account_file():
+def account_file(config):
     override = os.environ.get("CLAUDE_CONFIG_DIR")
-    if override:
-        return Path(override) / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json", project_key()
     account = user_home()
-    return (account / ".claude.json", "~/.claude.json", project_key()) if account is not None else None
+    if override:
+        return config / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json", project_key(), account, config
+    return (account / ".claude.json", "~/.claude.json", project_key(), account, config) if account is not None else None
 
 
 def project_key():
@@ -373,7 +373,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents,
-                                 instructions_folder=Path("."), account_file=account_file()), files
+                                 instructions_folder=Path("."), account_file=account_file(home)), files
 
 
 def discover_runs(args, agents):

@@ -30,8 +30,12 @@ def table_rows(text):
 
 def incident_links():
     headings = re.findall(rf'^## ({INCIDENT_ID})\. (.+)$', (ROOT / 'incidents.md').read_text(encoding='utf-8'), re.M)
-    return {incident: '../incidents.md#' + re.sub(r'[^\w\- ]', '', f'{incident}. {title}'.lower()).replace(' ', '-')
-            for incident, title in headings}
+    targets = {incident: '../incidents.md#' + re.sub(r'[^\w\- ]', '', f'{incident}. {title}'.lower()).replace(' ', '-')
+               for incident, title in headings}
+    for file in (ROOT / 'incidents').glob('*.md'):
+        if re.fullmatch(INCIDENT_ID, file.stem) and file.read_text(encoding='utf-8').startswith(f'## {file.stem}. '):
+            targets[file.stem] = f'../incidents/{file.name}'
+    return targets
 
 
 class ReportOrderTableTests(unittest.TestCase):
