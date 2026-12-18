@@ -9,6 +9,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      JSON_STOPPED, MISSING_FILE_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
                      ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, BYPASS_DISABLE_INVALID, EXCLUDED_COMMANDS_FIELD,
+                     EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
@@ -401,8 +402,15 @@ GAPS = {
         "**Not checked: other names in `env`.** stay-safe checked `env` only for credential names it recognizes.",
         "Review the other names in `env` yourself."),
     "sandbox contains fields outside reader coverage; their values were withheld.": (
-        "**Not checked: other `sandbox` settings,** such as commands excluded from the sandbox or allowed domains.",
+        "**Not checked: other `sandbox` settings,** such as allowed domains.",
         "Review the `sandbox` block yourself."),
+    EXCLUDED_COMMAND_MATCHES: (
+        "**Not checked: command matching for `sandbox.excludedCommands`.** stay-safe found configured patterns. "
+        "Which commands match these patterns remains unchecked.",
+        "Review the patterns in `sandbox.excludedCommands` in your settings file."),
+    SANDBOX_FILESYSTEM_OBJECT: (
+        "**Not checked: `sandbox.filesystem`.** It needs a JSON object.",
+        "Put the filesystem settings in a JSON object, or remove the malformed value."),
     DISABLE_AUTO_GAP: (
         "**Not checked: `disableAutoMode`.** When it applies, sessions start in default mode instead of auto.",
         "Keep it to start sessions in default mode, or remove it to let them start in auto mode."),

@@ -92,8 +92,7 @@ class SandboxHosts(ConfigCase):
             with self.subTest(network=network):
                 settings = {**SETTINGS, "sandbox": {**SETTINGS["sandbox"], "network": network}}
                 text = render(self.selected(settings), "markdown")
-                self.assertIn("**Not checked: other `sandbox` settings,** such as commands excluded from the sandbox "
-                              "or allowed domains.", text)
+                self.assertIn("**Not checked: other `sandbox` settings,** such as allowed domains.", text)
                 self.assertNotIn("private-host.test", text)
                 self.assertNotIn("blocked-host.test", text)
         clean = render(self.selected(with_strict({**SETTINGS, "sandbox": {**SETTINGS["sandbox"], "network": {}}})),
