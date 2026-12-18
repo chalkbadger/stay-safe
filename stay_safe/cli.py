@@ -56,11 +56,13 @@ def codex_home():
                   "no default files were inspected.")
 
 
-def hooks_json(home):
+def hooks_json(home, *, include_unreadable=False):
     try:
-        return (home / "hooks.json").is_file()
-    except OSError:
+        return stat.S_ISREG((home / "hooks.json").stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
         return False
+    except OSError:
+        return include_unreadable
 
 
 def plugins_cache(home):
@@ -187,7 +189,7 @@ def system_config():
         if not SYSTEM.is_dir():
             return False
         names = ("config.toml", "managed_config.toml", "requirements.toml")
-        if hooks_json(SYSTEM) or any((SYSTEM / name).is_file() for name in names):
+        if any((SYSTEM / name).is_file() for name in names):
             return True
         return any(name.endswith(".rules") for name in os.listdir(SYSTEM / "rules"))
     except FileNotFoundError:
@@ -546,6 +548,7 @@ def codex_run(args, repo_files=None):
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
     gaps, files = [], {}
+    managed_hooks_source = None
     if args.rules:
         files["rules-1"] = None
     if defaults:
@@ -561,6 +564,10 @@ def codex_run(args, repo_files=None):
             if hooks_json(home):
                 paths.append(home / "hooks.json")
                 files["config-2"] = f"{base}/hooks.json"
+            if hooks_json(SYSTEM, include_unreadable=True):
+                paths.append(SYSTEM / "hooks.json")
+                managed_hooks_source = f"config-{len(paths)}"
+                files[managed_hooks_source] = "/etc/codex/hooks.json"
             cache_gap = plugins_cache(home)
             if cache_gap:
                 gaps.append(cache_gap)
@@ -572,4 +579,5 @@ def codex_run(args, repo_files=None):
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
-                   repo_files=repo_files, check_header_credentials=args.check_header_credentials), files
+                   repo_files=repo_files, check_header_credentials=args.check_header_credentials,
+                   managed_hooks_source=managed_hooks_source), files

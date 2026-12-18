@@ -186,7 +186,7 @@ PLAIN = {
         "**Not checked: your Codex folder.** `CODEX_HOME` isn't set and stay-safe couldn't find your home "
         "folder, so it read no files.",
     "System config folder: /etc/codex holds Codex configuration that was not inspected.":
-        "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings, hooks or rules that stay-safe "
+        "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings or rules that stay-safe "
         "doesn't read.",
     "Codex home: plugins/cache holds Codex plugins that were not inspected.":
         "**Not checked: your Codex plugins.** Your Codex folder has plugins in `plugins/cache`, which stay-safe "
