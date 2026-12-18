@@ -206,9 +206,6 @@ def read_local_hook_switch():
     try:
         folder = open_folder(".claude")
         try:
-            info = os.stat(name, dir_fd=folder, follow_symlinks=False)
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                return "unreadable"
             descriptor = open_input(name, dir_fd=folder)
         finally:
             os.close(folder)

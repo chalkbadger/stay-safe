@@ -379,7 +379,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
                                  local_hook_state=local_hook_state), files
 
 
-def discover_runs(args, agents):
+def discover_runs(args, agents, *, check_local_hooks=False):
     if agents == ["codex"]:
         return [codex_run(args)]
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
@@ -392,7 +392,7 @@ def discover_runs(args, agents):
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
     local_hook_state, local_gaps = None, []
     if has_local:
-        local_hook_state = read_local_hook_switch() if args.check_local_hooks else "skipped"
+        local_hook_state = read_local_hook_switch() if check_local_hooks else "skipped"
         local_gaps.append(claude_report.LOCAL_SWITCH_GAPS.get(local_hook_state, claude_report.PROJECT_LOCAL_GAP))
     root_gap = repository_local_gap(local_gaps, local_hook_state)
     if root_gap:
@@ -509,7 +509,7 @@ def main(argv=None):
         else:
             runs = [codex_run(args, repo_files=selected)]
     else:
-        runs = discover_runs(args, agents)
+        runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
     path = save(render_all(runs, "html")) if args.save else None
     if args.save and path is None:
