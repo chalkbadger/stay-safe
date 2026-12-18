@@ -216,7 +216,7 @@ MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project an
                     "Check your organization's policy before relying on these hooks.")
 
 
-def managed_settings_bytes(folder):
+def managed_settings_content(folder):
     directory = open_folder(folder.anchor)
     try:
         for part in folder.parts[1:]:
@@ -235,12 +235,13 @@ def managed_settings_bytes(folder):
                 raise ValueError("The file is a symbolic link.") from None
             raise
         with os.fdopen(descriptor, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            mode = os.fstat(stream.fileno()).st_mode
+            if not stat.S_ISREG(mode):
                 raise ValueError("Expected a regular file.")
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError("The file exceeds the 1 MiB size limit.")
-        return content
+        return content, mode
     finally:
         os.close(directory)
 
@@ -249,25 +250,26 @@ def read_managed_settings(folder):
     path = folder / MANAGED_SETTINGS_FILE
     reader = Reader(MANAGED_SETTINGS_SOURCE)
     try:
-        content = managed_settings_bytes(folder)
+        content, mode = managed_settings_content(folder)
     except FileNotFoundError:
-        return path, False, [], []
+        return path, False, [], [], False
     except OSError:
-        return path, False, [], [f"{path} could not be read."]
+        return path, False, [], [f"{path} could not be read."], False
     except ValueError as error:
-        return path, False, [], [f"{path}: {error}"]
+        return path, False, [], [f"{path}: {error}"], False
     try:
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
             raise ValueError
     except (ValueError, RecursionError):
-        return path, False, [], [f"{path} must contain a valid JSON object."]
+        return path, False, [], [f"{path} must contain a valid JSON object."], False
+    other_writable = bool(mode & stat.S_IWOTH)
     if MANAGED_HOOKS in data:
         value = data[MANAGED_HOOKS]
         if not boolean(value):
-            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."]
+            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."], other_writable
         reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
-    return path, True, reader.entries, []
+    return path, True, reader.entries, [], other_writable
 
 
 def cached_folder(install_path, home):
