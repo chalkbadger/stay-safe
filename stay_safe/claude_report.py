@@ -3217,8 +3217,12 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
-        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud, report))
-        groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
+        entries = groups.setdefault(entry["source"], [])
+        entries.append(setup_line(entry, files, cloud, report))
+        if entry["name"] == "sandbox.enabled" and "true" in entry["observations"]:
+            entries.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
+                           "even with `sandbox.allowAppleEvents` set to `false`.")
+        entries += effect_entries(entry, report.get("_hooks", {}), files, report)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
