@@ -62,6 +62,41 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertNotIn(MARKER, run.stdout)
         return run.stdout.split("stay-safe read", 1)[0]
 
+    # Why: #940
+    def test_a_malformed_allow_list_leaves_covered_reads_unconfirmed_across_settings_files(self):
+        unsure = (START + "but stay-safe couldn't confirm that `sandbox.filesystem.denyRead` blocks sandboxed "
+                  "commands from reading `~/.ssh`, `~/.aws`, `.env` files in your home folder or `.env` files in "
+                  "this project.")
+        for user_extra, project_extra in (({"allowRead": MARKER}, {}), ({}, {"allowRead": None})):
+            with self.subTest(user_extra=user_extra, project_extra=project_extra):
+                opening = self.run_scan(sandbox({"denyRead": HOME_DENY, **user_extra}),
+                                        project({"denyRead": ["**/.env"], **project_extra}))
+                self.assertIn(unsure, opening)
+                self.assertEqual(blocked(opening), "")
+                opening = self.run_scan(sandbox({"denyRead": ["~/.ssh"], **user_extra}),
+                                        project({"denyRead": ["**/.env"], **project_extra}))
+                self.assertIn(START + "but `sandbox.filesystem.denyRead` doesn't block sandboxed commands from "
+                              "reading `~/.aws` or `.env` files in your home folder. stay-safe couldn't confirm that "
+                              "it blocks `~/.ssh` or `.env` files in this project.", opening)
+                self.assertEqual(blocked(opening), "")
+
+    # Why: #940
+    def test_leaving_allow_read_out_or_using_a_list_preserves_the_read_block_report(self):
+        field_gap = "**Not checked: `sandbox.filesystem.allowRead`.**"
+        for allow in ({}, {"allowRead": []}, {"allowRead": ["~/.ssh/config"]}):
+            with self.subTest(allow=allow):
+                user = sandbox({"denyRead": HOME_DENY, **allow})
+                project_settings = project({"denyRead": ["**/.env"]})
+                opening = self.run_scan(user, project_settings)
+                if allow.get("allowRead"):
+                    self.assertEqual(blocked(opening), "`~/.aws` and " + PROJECT)
+                    self.assertIn("`sandbox.filesystem.allowRead` can re-open part of `~/.ssh` and "
+                                  "`.env` files in your home folder.", opening)
+                else:
+                    self.assertIn(ALL, opening)
+                run = run_home(self.home, "--agent", "claude", cwd=self.inside)
+                self.assertNotIn(field_gap, run.stdout)
+
     # Why: #633
     def test_a_project_env_deny_counts_this_projects_env_files(self):
         for deny in (["**/.env"], ["./**/.env"], ["~/**/.env"]):
