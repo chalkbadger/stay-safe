@@ -415,6 +415,23 @@ class ClaudeSettingsTests(ConfigCase):
                     self.assertNotIn(private, markdown.stdout)
                 self.assertNotIn(private, run.stdout + run.stderr)
 
+    # Why: #297
+    def test_malformed_deny_write_keeps_the_broad_allow_write_result(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                       "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                   "filesystem": {"allowWrite": ["/"], "denyWrite": "not-a-list"}}}),
+                           "settings.json")
+        run = run_home(agent_home(self.root), "--agent", "claude", "--config", str(path), "--format", "json")
+        report = json.loads(run.stdout)
+        self.assertEqual(run.returncode, 2)
+        self.assertTrue(any("sandbox.filesystem.denyWrite must be a list of paths" in gap
+                            for gap in report["inspection_gaps"]))
+        entry, = [entry for entry in report["catalog"] if entry["name"] == "sandbox.filesystem.allowWrite"]
+        self.assertIn("has a broad directory (withheld)", entry["observations"])
+        self.assertTrue(any(risk["rule"] == "sandbox_broad_writes" and risk["entry"] == entry["id"]
+                            for risk in report["risks"]))
+        self.assertNotIn("not-a-list", run.stdout)
+
     # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
