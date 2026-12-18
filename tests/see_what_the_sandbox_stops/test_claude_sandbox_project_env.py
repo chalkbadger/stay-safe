@@ -90,6 +90,14 @@ class ProjectEnvReadBlocks(ConfigCase):
             with self.subTest(deny=deny):
                 self.assertIn(ALL, self.run_scan(sandbox({"denyRead": deny}), project({})))
 
+    # Why: #798
+    def test_only_the_unpadded_project_deny_counts_as_a_block(self):
+        user = sandbox()
+        padded = self.run_scan(user, project({"denyRead": ["**/.env "]}))
+        self.assertIn(NONE, padded)
+        self.assertNotIn("**/.env ", padded)
+        self.assertIn(PROJECT_ONLY, self.run_scan(user, project({"denyRead": ["**/.env"]})))
+
     # Why: #633
     def test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project(self):
         settings = {**sandbox({"denyRead": ["**/.env", "~/**/.env"], "allowRead": ["~/other"]})}
