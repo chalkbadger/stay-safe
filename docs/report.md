@@ -39,6 +39,8 @@ In the JSON report, a Codex finding under `risks` can carry these optional field
 
 In a Claude Code report, the bypass finding for your user settings can carry `project_reliance` in JSON: [the statement about a project that relies on permission prompts](../contracts/claims.md#a-project-that-relies-on-prompts-my-bypass-mode-turns-off), which Markdown shows after the finding's explanation.
 
+Claude Code findings that depend on the recorded project trust mark can carry `workspace_trust` in JSON. Markdown shows this note in the finding details and SARIF includes it in the finding message.
+
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
 can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
 agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't

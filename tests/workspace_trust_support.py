@@ -48,4 +48,4 @@ class WorkspaceTrustCase(ConfigCase):
         risk, = [risk for risk in report["risks"] if risk["entry"] == entry]
         findings = section(markdown, "Claude Code findings")
         block, = [block for block in findings.split("\n\n---\n\n") if re.search(re.escape(f"`{entry}` ="), block)]
-        return block, risk["explanation"]
+        return block, f"{risk['explanation']} {risk['workspace_trust']}"

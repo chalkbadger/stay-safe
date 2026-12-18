@@ -841,13 +841,12 @@ def permission_trust(mark, setting):
             "Trusting a parent folder does not count.")
 
 
-def workspace_trust_notes(risks, entries, scopes, gap_notes):
+def explain_workspace_trust(risks, entries, scopes, gap_notes):
     mark = next((entry["facts"]["workspace_trust"] for entry in entries.values()
                  if entry["kind"] == TRUST_KIND), None)
     status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
     project_directories = any(entry["name"] == ADDITIONAL_DIRECTORIES and scopes.get(entry["source"]) == "project"
                               for entry in entries.values())
-    notes = {}
     for risk in risks:
         entry = entries[risk["entry"]]
         note = None
@@ -865,8 +864,7 @@ def workspace_trust_notes(risks, entries, scopes, gap_notes):
                 note = (TRUST_MET.format("the project's override of the user approval") if mark is True else
                         f"{status} Without exact-folder trust, the user approval still applies.")
         if note:
-            notes[risk["entry"]] = note
-            risk["explanation"] += " " + note
+            risk["workspace_trust"] = note
     for entry in entries.values():
         facts = entry["facts"]
         if facts.get("mcp_file") != MCP_FILE or not facts.get("mcp_helper_gap") or "state_note" in entry:
@@ -877,7 +875,6 @@ def workspace_trust_notes(risks, entries, scopes, gap_notes):
                           f"the {TRUST_DIALOG} naming its source. In an untrusted folder, `claude -p` and SDK sessions "
                           "skip the helper and print a warning. If the server connects before exact-folder trust, it uses its static "
                           "`headers` alone.")
-    return notes
 
 
 COMPUTER_USE_REACH = ("In an interactive session on macOS, Claude can then see your screen and open, click and type in "
@@ -1311,7 +1308,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         position = next(index for index, entry in enumerate(entries) if entry["source"] == listed)
         entries.insert(position, {"id": f"{listed}:mcpServers", "source": listed, "name": "mcpServers",
                                   "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
-    trust_notes = workspace_trust_notes(risks, by_id, source_scopes, gap_notes) if discovered and not cloud else {}
+    if discovered and not cloud:
+        explain_workspace_trust(risks, by_id, source_scopes, gap_notes)
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
@@ -1353,7 +1351,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries
                         if entry["kind"] != "sandbox reads"],
             "_source_scopes": source_scopes,
-            "_workspace_trust_notes": trust_notes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "local_off")
                                     if key in entry["facts"]}
@@ -3521,14 +3518,12 @@ def markdown(report, files=None):
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
-        trust_note = report.get("_workspace_trust_notes", {}).get(risk["entry"])
-        display = {**risk, "explanation": risk["explanation"].removesuffix(" " + trust_note)} if trust_note else risk
-        title, lead, how, step = finding(display, path, name.rsplit(".", 1)[-1],
+        title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
                                          report.get("_hosted", cloud))
-        if trust_note:
-            lead += f"\n\n{trust_note}"
+        if "workspace_trust" in risk:
+            lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
         titles.append(title)

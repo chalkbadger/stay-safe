@@ -23,5 +23,5 @@ class ProjectTrustPrivacy(WorkspaceTrustCase):
             for private in (self.project.name, other.name, "seed-current-account", "seed-other-account",
                             "seed-private-key"):
                 self.assertNotIn(private, output)
-        for text in (*self.finding(markdown, report, ALLOW), page):
+        for text in (*self.finding(markdown, report, ALLOW), sarif.stdout, page):
             self.assertIn(MARKED, text)
