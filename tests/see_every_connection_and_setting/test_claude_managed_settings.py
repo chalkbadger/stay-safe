@@ -1,5 +1,6 @@
 import json
 
+from stay_safe import claude
 from tests.managed_settings import FILE, KEY, SOURCE, ManagedSettingsCase
 
 
@@ -79,6 +80,16 @@ class ManagedSettingTests(ManagedSettingsCase):
         self.managed.unlink()
         self.assert_policy_report(names[2:], [False, True], "merge", ["drop-ins"], [])
 
+        self.write_managed({KEY: False, "disableAllHooks": True})
+        self.write_drop_in("10-first.json", {KEY: False, "managedSourcesBehavior": "first-wins"})
+        self.write_drop_in("20-last.json", {KEY: True, "managedSourcesBehavior": "merge"})
+        documents = claude.read_managed_documents(self.system, self.profile)
+        resolution = claude.resolve_managed_policy(documents)
+        source, = resolution.chosen
+        self.assertEqual((resolution.behavior, source.label), ("merge", "file + drop-ins"))
+        self.assertEqual(source.data, {KEY: True, "disableAllHooks": True, "managedSourcesBehavior": "merge"})
+        self.assertEqual([document.data[KEY] for document in documents], [False, False, True])
+
     def assert_policy_report(self, names, values, behavior, chosen, skipped):
         run = self.scan()
         markdown = self.scan("markdown")
@@ -95,7 +106,7 @@ class ManagedSettingTests(ManagedSettingsCase):
         self.assertEqual([document["path"].rsplit("/", 1)[-1] for document in documents], names)
         self.assertEqual([document["status"] for document in documents], ["read"] * len(names))
         self.assertEqual([document.get(KEY) for document in documents], values)
-        setup = markdown.stdout.partition("### Local managed policy")[2]
+        setup = markdown.stdout.partition("### Local managed policy")[2].partition("\n## ")[0]
         self.assertIn(f"Behavior: `{behavior}`", setup)
         self.assertIn("Chosen sources: " + ", ".join(f"`{name}`" for name in chosen), setup)
         self.assertIn("Skipped sources: " + (", ".join(f"`{name}`" for name in skipped) or "none"), setup)

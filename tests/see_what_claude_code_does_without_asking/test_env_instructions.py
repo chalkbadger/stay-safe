@@ -340,7 +340,7 @@ class EnvInstructions(ConfigCase):
         self.write("CLAUDE.md", NEVER)
         private_allow = "private-unplaceable-allow-path"
         for deny, allow, message, advice in (
-            (True, [f"~someone/{private_allow}"], UNSURE, "has an entry stay-safe can't place"),
+            (True, [f"/opt/{private_allow}"], UNSURE, "has an entry stay-safe can't place"),
             (True, private_allow, UNSURE, "Set `sandbox.filesystem.allowRead` to a list of paths"),
             (False, None, UNENFORCED, DENY_READ),
             (True, None, TOOLS_CAVEAT, None),
