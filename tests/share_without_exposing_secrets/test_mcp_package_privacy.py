@@ -1,6 +1,8 @@
 import json
+import re
 
-from tests.support import REPORT, copy_checkout, run_checkout
+from stay_safe.claude import TOKEN_PREFIXES, UVX_ARCHIVES
+from tests.support import REPORT, ROOT, copy_checkout, run_checkout
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import (ARCHIVE_SERVERS, DIGEST, TOKEN_SERVERS,
                                                                           McpPackageCase)
 
@@ -29,6 +31,24 @@ class McpPackagePrivacyTests(McpPackageCase):
 
     # Why: #921
     def test_only_the_package_and_version_appear_in_every_format(self):
+        contract = (ROOT / "contracts/claims.md").read_text(encoding="utf-8")
+        evidence = contract.partition("\n### Claude Code values left out of a shared report\n")[2].partition("\n### ")[0]
+        inline_list = r"`[^`\n]+`(?:(?:, (?:or )?| or )`[^`\n]+`)*"
+        documented = re.search(
+            rf"bare `uvx` filenames with the lowercase suffix ({inline_list}), "
+            rf"and package names and tags starting with ({inline_list})\. "
+            r"<!-- test_mcp_package_privacy\.py::test_only_the_package_and_version_appear_in_every_format -->",
+            evidence,
+        )
+        self.assertIsNotNone(documented, "Expected the archive suffix and token prefix lists in the cited privacy evidence")
+        with self.subTest(list="archive suffixes"):
+            self.assertSetEqual(set(re.findall(r"`([^`]+)`", documented[1])), set(UVX_ARCHIVES),
+                                "Archive suffixes differ between the privacy contract (first) and code (second)")
+        with self.subTest(list="token prefixes"):
+            self.assertSetEqual(set(re.findall(r"`([^`]+)`", documented[2].lower())),
+                                {prefix.lower() for prefix in TOKEN_PREFIXES},
+                                "Token prefixes differ between the privacy contract (first) and code (second)")
+
         home, folder = self.project(SERVERS)
         outputs = {name: self.scan(home, folder, *arguments) for name, arguments in
                    (("terminal", ()), ("markdown", ("--format", "markdown")), ("json", ("--format", "json")),
