@@ -76,7 +76,8 @@ def literal_list(item, *, empty=False):
 
 
 WORD_LIST = literal_list(STRING)
-EXAMPLE_LIST = re.compile(literal_list(rf'{STRING}|{WORD_LIST}', empty=True))
+SIMPLE_EXAMPLE = r'''"(?=[^"\n]*[^\s"'\\])[^"'\\\x00-\x1f]*"'''
+EXAMPLE_LIST = re.compile(literal_list(rf'{SIMPLE_EXAMPLE}|{WORD_LIST}', empty=True))
 ARGUMENT_VALUES = {
     'pattern': re.compile(WORD_LIST),
     'decision': re.compile(r'"allow"'),

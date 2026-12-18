@@ -78,7 +78,7 @@ prefix_rule(pattern=["curl"], decision="allow")
         multiline = ('prefix_rule(\n    pattern = ["git", "status"],\n'
                      '    decision = "allow",\n    justification = "reason",\n)\n')
         with_examples = ('prefix_rule (\n    match = ["git status", ["git", "status"],],\n'
-                         '    not_match = ["git push"],\n    pattern = [\n        "git", # comment\n'
+                         '    not_match = ["git push"],\n    pattern = [\n        # "curl" is another program\n        "git",\n'
                          '        "status",\n    ],\n)\n')
         for declaration in (multiline, with_examples):
             with self.subTest(declaration=declaration):
@@ -103,6 +103,8 @@ prefix_rule(pattern=["curl"], decision="allow")
                 self.assertEqual([(e['id'], e['kind'], e['observations']) for e in report['catalog']],
                                  [(f'rules-1:prefix_rule.{line}', 'saved approval',
                                    ['program: curl', 'tokens: 1', 'broad: one-token prefix']) for line in (1, 2)])
+                self.assertEqual([(r['rule'], r['entry']) for r in report['risks']],
+                                 [('saved_approval', f'rules-1:prefix_rule.{line}') for line in (1, 2)])
                 self.assertEqual(report['inspection_gaps'], [])
         path = self.rules(ALLOW + 'prefix_rule(\n    pattern=["private-secret"], decision="allow"\n)\n' + ALLOW)
         report = self.run_report(['--rules', str(path)])
@@ -188,6 +190,10 @@ prefix_rule(pattern=["curl"], decision="allow")
             'prefix_rule(pattern=["curl"], pattern=["git"])',
             'prefix_rule(pattern=["curl"], justification="    ")',
             'prefix_rule(pattern=["curl"], match=[["curl", 1]])',
+            'prefix_rule(pattern=["git", "status"], match=[""])',
+            "prefix_rule(pattern=[\"git\", \"status\"], match=[\"git 'status\"])",
+            'prefix_rule(pattern=["git", "status"], not_match=["   "])',
+            r'prefix_rule(pattern=["git", "status"], not_match=["git \u0027status"])',
             'prefix_rule(pattern=["curl"], not_match=examples)',
             'prefix_rule(pattern=["curl"], not_match=[[]])',
             'prefix_rule(pattern=["curl"]) + []',

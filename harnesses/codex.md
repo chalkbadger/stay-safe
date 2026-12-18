@@ -241,8 +241,9 @@ The [Codex writer][saved-writer] appends records such as
 `prefix_rule` candidates with a nonempty flat list of double-quoted pattern words
 and an explicit or [default `allow` decision][saved-parser]. Named arguments can
 appear in any order. The reader accepts a nonblank string `justification` and
-literal `match` and `not_match` lists of double-quoted strings or lists of such
-words. It uses only the pattern to identify the approval and check its risks.
+literal `match` and `not_match` lists. An example can be a literal list of words
+or a nonblank double-quoted command string with no embedded quotes or backslashes.
+It uses only the pattern to identify the approval and check its risks.
 It leaves Starlark context, example matches and effective policy unchecked.
 Pattern alternatives, `network_rule` records and other unsupported declarations
 leave an inspection gap. A `prompt` or `forbidden` decision could override a
