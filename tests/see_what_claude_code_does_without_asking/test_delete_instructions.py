@@ -55,6 +55,47 @@ class DeleteInstructions(InstructionCase):
                 self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
                 self.assertNotIn(TURN_ON, risk["advice"])
 
+    # Why: #297
+    def test_a_malformed_allow_write_preserves_the_warning_with_or_without_a_known_grant(self):
+        self.write("CLAUDE.md", NEVER)
+        for settings, project, grant, diagnosis in (
+            (user((), {**SANDBOX_ON, "filesystem": {"allowWrite": "private-write-path"}}), None, False,
+             "must be a list of paths"),
+            (user((), SANDBOX_ON), {"sandbox": {"filesystem": {"allowWrite": None}}}, False,
+             "must be a list of paths"),
+            (user((), {**SANDBOX_ON, "filesystem": {"allowWrite": [5]}}), None, False,
+             "should be a list of text entries"),
+            (user((), {**SANDBOX_ON, "filesystem": {"allowWrite": ["~/private-write-path"]}}),
+             {"sandbox": {"filesystem": {"allowWrite": None}}}, True, "must be a list of paths"),
+            (user((), {**SANDBOX_ON, "filesystem": {"allowWrite": ["~/private-write-path", 5]}}), None, True,
+             "should be a list of text entries"),
+        ):
+            with self.subTest(project=project, grant=grant):
+                report, _ = self.scan(settings, project)
+                findings = self.found(report, RULE)
+                self.assertEqual(len(findings), 1, findings)
+                risk = findings[0]
+                self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
+                self.assertEqual(ALLOW_WRITE in risk["explanation"], grant)
+                if not grant:
+                    self.assertIn("stay-safe found no way to confirm that the sandbox enforces it "
+                                  "because `sandbox.filesystem.allowWrite` needs a list of paths.",
+                                  risk["explanation"])
+                gaps = [gap for gap in report["inspection_gaps"] if "sandbox.filesystem.allowWrite" in gap]
+                self.assertEqual(len(gaps), 1, gaps)
+                gap = gaps[0]
+                self.assertIn(diagnosis, gap)
+                self.assertNotIn("private-write-path", risk["explanation"] + risk["advice"] + gap)
+
+    # Why: #297
+    def test_malformed_deny_write_does_not_create_a_deletion_warning(self):
+        self.write("CLAUDE.md", NEVER)
+        sandbox = {**SANDBOX_ON, "filesystem": {"denyWrite": "not-a-list"}}
+        report, _ = self.scan(user((), sandbox))
+        self.assertEqual(self.found(report, RULE), [])
+        self.assertTrue(any("sandbox.filesystem.denyWrite must be a list of paths" in gap
+                            for gap in report["inspection_gaps"]))
+
     def test_the_sandbox_on_without_allow_write_paths_clears_the_finding(self):
         self.write("CLAUDE.md", NEVER)
         for settings, project in ((user((), SANDBOX_ON), None),

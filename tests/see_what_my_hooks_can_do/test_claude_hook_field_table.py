@@ -57,3 +57,40 @@ class ClaudeHookFieldTableTests(ConfigCase):
         for kind in HOOKS:
             with self.subTest(kind=kind):
                 self.assert_same_report(f"{kind}-unknown", kind, {"asynk": "true", "Timeout": 0, "on_failure": "x"})
+
+    # Why: #297
+    def test_required_handler_fields_reject_missing_or_wrong_typed_values(self):
+        for kind, hook in HOOKS.items():
+            for field in hook:
+                with self.subTest(kind=kind, field=field):
+                    for name, handler in (
+                        ("missing", {name: value for name, value in hook.items() if name != field}),
+                        ("invalid", {**hook, field: 5}),
+                    ):
+                        status, _, data = self.report(f"{kind}-{field}-{name}", handler)
+                        report = json.loads(data)
+                        gap, = report["inspection_gaps"]
+                        self.assertIn("handler that is not a valid hook", gap)
+                        self.assertEqual((status, report["risks"]), (2, []))
+            _, _, data = self.report(f"{kind}-valid", hook)
+            report = json.loads(data)
+            self.assertTrue(any(entry["kind"] == "hook" for entry in report["catalog"]))
+            self.assertFalse(any("handler that is not a valid hook" in gap for gap in report["inspection_gaps"]))
+
+    # Why: #297
+    def test_command_if_and_args_accept_their_documented_shapes(self):
+        hook = HOOKS["command"]
+        for field, valid, invalid in (("if", "Bash", 5), ("args", ["seed-arg"], [5])):
+            for name, fields, status in (("missing", {}, 0), ("valid", {field: valid}, 0),
+                                         ("invalid", {field: invalid}, 2)):
+                with self.subTest(field=field, name=name):
+                    actual, _, data = self.report(f"command-{field}-{name}", {**hook, **fields})
+                    report = json.loads(data)
+                    self.assertEqual(actual, status)
+                    if status:
+                        gap, = report["inspection_gaps"]
+                        self.assertIn("handler that is not a valid hook", gap)
+                    else:
+                        self.assertEqual(report["inspection_gaps"], [])
+                    self.assertEqual([risk["rule"] for risk in report["risks"]],
+                                     [] if status else ["configured_program"])

@@ -28,6 +28,40 @@ PROJECT = {"hooks": {"SessionStart": [{"matcher": "seed-matcher", "hooks": [
 
 
 class ClaudeReportSecretsTests(ConfigCase):
+    # Why: #297
+    def test_malformed_hook_and_sandbox_values_stay_out_of_shareable_reports(self):
+        private_hook, private_path = "private-hook-marker", "private-path-marker"
+        settings = {"permissions": {"defaultMode": "default"},
+                    "hooks": {"Stop": [{"hooks": [
+                        {"type": "prompt", "prompt": "Synthetic prompt", "continueOnBlock": private_hook}
+                    ]}]},
+                    "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                "filesystem": {"allowWrite": private_path, "denyWrite": private_path}}}
+        path = self.config(json.dumps(settings), "settings.json")
+        checkout = copy_checkout(self.root / "checkout")
+        args = ("--agent", "claude", "--config", str(path))
+        outputs = {}
+        for format in ("markdown", "json"):
+            run = run_checkout(checkout, *args, "--format", format, cwd=checkout)
+            self.assertEqual(run.returncode, 2)
+            outputs[format] = run.stdout
+            self.assertNotIn(private_hook, run.stderr)
+            self.assertNotIn(private_path, run.stderr)
+        saved = run_checkout(checkout, *args, "--save", cwd=checkout)
+        self.assertEqual(saved.returncode, 2)
+        outputs["html"] = (checkout / REPORT).read_text(encoding="utf-8")
+        terminal = io.StringIO()
+        with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), \
+             redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(main(args), 2)
+        outputs["terminal"] = terminal.getvalue() + errors.getvalue()
+        for format, content in outputs.items():
+            with self.subTest(format=format):
+                for field in ("continueOnBlock", "sandbox.filesystem.allowWrite", "sandbox.filesystem.denyWrite"):
+                    self.assertIn(field, content)
+                self.assertNotIn(private_hook, content)
+                self.assertNotIn(private_path, content)
+
     # Why: #163
     def test_claude_code_report_excludes_private_values(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
