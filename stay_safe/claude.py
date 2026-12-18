@@ -2525,12 +2525,11 @@ def read_workspace_trust(reader, projects, project, label, home, config):
     if projects is None:
         return
     current = projects.get(project, {})
+    mark = current.get(TRUST_KEY, False) if project is not None and current is not None else None
     observations = []
-    if project is not None and current is not None:
-        mark = current.get(TRUST_KEY, False)
-        if mark is not None:
-            words = "a trust mark" if mark else "no trust mark"
-            observations.append(f"`{label}` records {words} for this project.")
+    if mark is not None:
+        words = "a trust mark" if mark else "no trust mark"
+        observations.append(f"`{label}` records {words} for this project.")
     marks = {folder: entry[TRUST_KEY] for folder, entry in projects.items()
              if entry is not None and TRUST_KEY in entry}
     invalid = {folder for folder, mark in marks.items() if mark is None}
@@ -2545,7 +2544,8 @@ def read_workspace_trust(reader, projects, project, label, home, config):
     broad = broad_trust_locations(marked, home, config) if marked else []
     reader.entries.append({"id": f"{TRUST_SOURCE}:{TRUST_KEY}", "source": TRUST_SOURCE,
                            "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations,
-                           "facts": {"broad_workspace_trust": bool(broad), "broad_locations": broad}})
+                           "facts": {"workspace_trust": mark, "broad_workspace_trust": bool(broad),
+                                     "broad_locations": broad}})
     read_marked_path_status(reader, marked, label)
 
 

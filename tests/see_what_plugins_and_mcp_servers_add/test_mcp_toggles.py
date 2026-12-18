@@ -280,7 +280,16 @@ class McpToggleTests(McpToggleCase):
                                 self.assertEqual(risk.get("state_note", ""), note)
                             else:
                                 gap, = [g for g in report["inspection_gaps"] if f"Server {label} sets headersHelper" in g]
-                                self.assertEqual(report.get("gap_notes", {}).get(gap, ""), note)
+                                expected = note
+                                if scope == "project" and name == ordinary:
+                                    expected = ("The account file records no trust mark for this project. Without exact-folder trust, "
+                                                "Claude Code holds `headersHelper` until you accept the interactive workspace trust "
+                                                "dialog naming its source. In an untrusted folder, `claude -p` and SDK sessions skip "
+                                                "the helper and print a warning. If the server connects before exact-folder trust, "
+                                                "it uses its static `headers` alone.")
+                                    self.assertIn(expected, markdown.stdout)
+                                    self.assertIn(expected, sarif.stdout)
+                                self.assertEqual(report.get("gap_notes", {}).get(gap, ""), expected)
                             if name == reserved:
                                 self.assertRegex(note, r"skipped by Claude Code.*reserved.*[Rr]ename")
                                 self.assertIn(note, markdown.stdout)

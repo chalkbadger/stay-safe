@@ -542,7 +542,7 @@ def named_gap(gap, label):
 
 
 MCP_WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
-                      "approved or not.")
+                      "approved or not. The SDK loads these servers only when `settingSources` includes project settings.")
 MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), "(.+)"))
                        for key, text in {**MCP_SERVER_GAPS, "plugin_helper": PLUGIN_MCP_HELPER}.items()}
 MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
@@ -846,6 +846,57 @@ def mcp_finding_text(entry, plugin_home):
             advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
                       f"then pin a reviewed version to limit future changes. {advice}")
     return f"{title} {details}", advice
+
+
+TRUST_UNKNOWN = "stay-safe could not determine this project's recorded trust mark."
+TRUST_UNMARKED = "The account file records no trust mark for this project."
+TRUST_MET = "A recorded trust mark satisfies the workspace trust requirement for {}."
+TRUST_DIALOG = "interactive workspace trust dialog"
+
+
+def permission_trust(mark, setting):
+    if mark is True:
+        return TRUST_MET.format(setting)
+    status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
+    return (f"{status} Without exact-folder trust, Claude Code holds {setting} until you accept the "
+            f"{TRUST_DIALOG}. In an untrusted folder, `claude -p` and SDK sessions skip {setting} and print a warning. "
+            "Trusting a parent folder does not count.")
+
+
+def explain_workspace_trust(risks, entries, scopes, gap_notes):
+    mark = next((entry["facts"]["workspace_trust"] for entry in entries.values()
+                 if entry["kind"] == TRUST_KIND), None)
+    status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
+    project_directories = any(entry["name"] == ADDITIONAL_DIRECTORIES and scopes.get(entry["source"]) == "project"
+                              for entry in entries.values())
+    for risk in risks:
+        entry = entries[risk["entry"]]
+        note = None
+        if entry["kind"] == "allow rule" and scopes.get(entry["source"]) == "project":
+            note = permission_trust(mark, "this allow rule")
+        elif risk["rule"] == BROAD_WRITES.id and project_directories:
+            note = permission_trust(mark, "the project's `additionalDirectories` entries")
+        elif entry["facts"].get("mcp_file") == MCP_FILE:
+            approval = entry["facts"]["mcp_approval"]
+            if approval and approval[2]:
+                note = (TRUST_MET.format("the repository's approval") if mark is True else
+                        f"{status} The repository's own approval does not count without exact-folder trust. "
+                        "An interactive session then asks before connecting unless another approval or exception applies.")
+            elif approval and approval[3]:
+                note = (TRUST_MET.format("the project's override of the user approval") if mark is True else
+                        f"{status} Without exact-folder trust, the user approval still applies.")
+        if note:
+            risk["workspace_trust"] = note
+    for entry in entries.values():
+        facts = entry["facts"]
+        if facts.get("mcp_file") != MCP_FILE or not facts.get("mcp_helper_gap") or "state_note" in entry:
+            continue
+        gap = f"{entry['source']}: {facts['mcp_helper_gap']}"
+        gap_notes[gap] = (TRUST_MET.format("this server's `headersHelper`") if mark is True else
+                          f"{status} Without exact-folder trust, Claude Code holds `headersHelper` until you accept "
+                          f"the {TRUST_DIALOG} naming its source. In an untrusted folder, `claude -p` and SDK sessions "
+                          "skip the helper and print a warning. If the server connects before exact-folder trust, it uses its static "
+                          "`headers` alone.")
 
 
 COMPUTER_USE_REACH = ("In an interactive session on macOS, Claude can then see your screen and open, click and type in "
@@ -1285,6 +1336,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         position = next(index for index, entry in enumerate(entries) if entry["source"] == listed)
         entries.insert(position, {"id": f"{listed}:mcpServers", "source": listed, "name": "mcpServers",
                                   "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
+    if discovered and not cloud:
+        explain_workspace_trust(risks, by_id, source_scopes, gap_notes)
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
@@ -3522,6 +3575,8 @@ def markdown(report, files=None):
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
                                          report.get("_hosted", cloud))
+        if "workspace_trust" in risk:
+            lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
         titles.append(title)
