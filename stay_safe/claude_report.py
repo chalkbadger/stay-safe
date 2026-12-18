@@ -1044,7 +1044,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
-    local_unread = bool(discovered_files) and any(gap in LOCAL_GAPS for gap in gaps)
+    local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
+    local_unread = bool(discovered_files) and local_settings_gap
     if local_unread:
         for entry in entries:
             if entry["kind"] == "hook":
@@ -1061,7 +1062,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             SOCKETS.id, FALLBACK.id):
             continue
         if risk["rule"] == "startup_connection":
-            risk["explanation"], risk["advice"] = startup_connection(entry["name"], account_file[1], local_unread)
+            risk["explanation"], risk["advice"] = startup_connection(
+                entry["name"], account_file[1], local_settings_gap)
             if entry["name"] != "claudeInChromeDefaultEnabled":
                 risk["incidents"] = []
         elif entry["kind"] == "monitor":
