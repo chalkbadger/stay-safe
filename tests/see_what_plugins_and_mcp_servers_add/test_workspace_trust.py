@@ -1,6 +1,6 @@
 import json
 
-from tests.workspace_trust_support import DIALOG, DOCS, MARKED, MCP, UNKNOWN, UNMARKED, WorkspaceTrustCase
+from tests.workspace_trust_support import DEFAULT, DIALOG, DOCS, MARKED, MCP, UNKNOWN, UNMARKED, WorkspaceTrustCase
 
 
 class ProjectMcpTrust(WorkspaceTrustCase):
@@ -42,3 +42,22 @@ class ProjectMcpTrust(WorkspaceTrustCase):
                     else:
                         for phrase in (DIALOG, "`claude -p` and SDK sessions skip", "static `headers`"):
                             self.assertIn(phrase, helper)
+
+    # Why: #924
+    def test_project_false_only_overrides_user_server_approval_when_the_workspace_is_trusted(self):
+        (self.home / ".claude" / "settings.json").write_text(
+            json.dumps({**DEFAULT, "enableAllProjectMcpServers": True}), encoding="utf-8")
+        self.write_settings(enableAllProjectMcpServers=False)
+        (self.project / ".mcp.json").write_text(
+            '{"mcpServers":{"project":{"command":"./fixture-program"}}}', encoding="utf-8")
+        for value in (True, False):
+            with self.subTest(value=value):
+                self.mark(value)
+                markdown, report = self.reports()
+                for text in self.finding(markdown, report, MCP):
+                    self.assertIn("an interactive session asks you before starting it", text)
+                    if value:
+                        self.assertIn(MARKED + " for the project's override of the user approval", text)
+                    else:
+                        self.assertIn(UNMARKED, text)
+                        self.assertIn("the user approval still applies", text)

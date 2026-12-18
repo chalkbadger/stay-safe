@@ -1792,6 +1792,7 @@ Tests: [test_workspace_trust.py](../tests/see_what_plugins_and_mcp_servers_add/t
 
 - A repository-approved server finding explains in Markdown and JSON when that approval counts and when headless sessions can connect without it. <!-- test_workspace_trust.py::test_project_server_approval_and_header_helper_have_different_trust_conditions -->
 - A project header helper gap explains in Markdown and JSON when trust permits the helper and when the server can use static headers alone. <!-- test_workspace_trust.py::test_project_server_approval_and_header_helper_have_different_trust_conditions -->
+- With user approval and project `false`, the finding explains in Markdown and JSON that the override depends on trust. <!-- test_workspace_trust.py::test_project_false_only_overrides_user_server_approval_when_the_workspace_is_trusted -->
 
 ### Claude Code plugins my settings turn on
 Tests: [test_enabled_plugins.py](../tests/see_what_plugins_and_mcp_servers_add/test_enabled_plugins.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py)
