@@ -707,17 +707,51 @@ finally:
                         self.assertNotIn(NOTHING, text)
                         self.assertEqual("and `PreToolUse` hooks" in text, working in handlers)
 
-    # Why: #905
+    # Why: #905, #916
     def test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control(self):
         home, folder = self.project(project={}, servers=None)
-        for background in (True, False):
-            with self.subTest(background=background):
-                command = {"type": "command", "command": "guard.sh", "async": background}
-                project = {"hooks": {"PreToolUse": [{"hooks": [command]}]}}
+        command = {"type": "command", "command": "guard.sh"}
+        limitation = ("The `PreToolUse` hook at matcher group 1, hook 1 runs in the background, so it can't block, "
+                      "approve or rewrite the call.")
+        for flags, foreground in (({}, True), ({"async": True}, False), ({"asyncRewake": True}, False),
+                                  ({"async": True}, True), ({"asyncRewake": True}, True)):
+            with self.subTest(flags=flags, foreground=foreground):
+                handlers = [{**command, **flags}] + ([command] if flags and foreground else [])
+                project = {"hooks": {"PreToolUse": [{"hooks": handlers}]}}
                 (folder / ".claude/settings.json").write_text(json.dumps(project), encoding="utf-8")
                 report, markdown = self.scan(home, folder)
-                risk, = [r for r in report["risks"] if r["entry"] == "settings-2:hooks"]
+                risk, = [r for r in report["risks"] if r["entry"] == "settings-2:hooks"
+                         and r["rule"] == "configured_program"]
                 self.assertIn("I69", risk["incidents"])
-                self.assertEqual("can't block, approve or rewrite" in risk["explanation"], background)
-                self.assertIn("`PreToolUse` hooks", self.bypass(report)["project_reliance"])
                 self.assertIn("I69", markdown)
+                self.assertEqual(limitation in risk["explanation"], bool(flags))
+                shown_limit = ("**Hook 1 runs in the background on `PreToolUse`.** "
+                               "It can't block, approve or rewrite the call.") if foreground and flags else limitation
+                self.assertEqual(shown_limit in markdown, bool(flags))
+                expected = (RELIES_ON_RULES.format("`PreToolUse` hooks") + " " + ONLY_RULES if foreground
+                            else RELIES + " " + NOTHING)
+                statement = f"{expected} {ADVICE}"
+                with self.subTest(format="json"):
+                    self.assertEqual(self.bypass(report)["project_reliance"], statement)
+                with self.subTest(format="markdown"):
+                    self.assertIn(statement, self.finding_block(markdown))
+
+        for flags in ({"async": True}, {"asyncRewake": True}, {}):
+            with self.subTest(flags=flags, switch="invalid"):
+                project = {"hooks": {"PreToolUse": [{"hooks": [{**command, **flags}]}]}, "disableAllHooks": "yes"}
+                (folder / ".claude/settings.json").write_text(json.dumps(project), encoding="utf-8")
+                report, markdown = self.scan(home, folder)
+                self.assertIn("settings-2: disableAllHooks has an invalid boolean; its behavior is unknown.",
+                              report["inspection_gaps"])
+                self.assertIn("**Not checked: `disableAllHooks`.**", markdown)
+                risk, = [r for r in report["risks"] if r["entry"] == "settings-2:hooks"
+                         and r["rule"] == "configured_program"]
+                self.assertEqual(limitation in risk["explanation"], bool(flags))
+                self.assertEqual(limitation in markdown, bool(flags))
+                expected = (f"{RELIES} {NOTHING}" if flags else "Your user settings turn off permission prompts. "
+                            "Hook state unknown. Check the PreToolUse settings before relying on them.")
+                statement = f"{expected} {ADVICE}"
+                with self.subTest(format="json"):
+                    self.assertEqual(self.bypass(report)["project_reliance"], statement)
+                with self.subTest(format="markdown"):
+                    self.assertIn(statement, self.finding_block(markdown))
