@@ -1,0 +1,80 @@
+import json
+
+from tests.managed_settings import FILE, KEY, SOURCE, ManagedSettingsCase
+
+
+class ManagedInspectionTests(ManagedSettingsCase):
+    # Why: #490
+    def test_missing_system_file_has_only_scope_limits(self):
+        for folder_exists in (True, False):
+            with self.subTest(folder_exists=folder_exists):
+                if not folder_exists:
+                    self.system.rename(self.system.with_name("absent"))
+                json_run = self.scan()
+                markdown_run = self.scan("markdown")
+                for run in (json_run, markdown_run):
+                    self.assertEqual((run.returncode, run.stderr), (0, ""))
+                report = json.loads(json_run.stdout)
+                self.assertEqual(report["inspection_gaps"], [])
+                for output in (" ".join(report["scope"]), markdown_run.stdout):
+                    for text in ("remote policy", "server-managed cache", "which policy Claude Code applies"):
+                        self.assertIn(text, output)
+
+    # Why: #490
+    def test_unusable_system_file_and_invalid_value_are_inspection_gaps(self):
+        for contents, access, reason in (
+            ("{}", "denied", "could not be read"),
+            (" " * (1024 * 1024 + 1), "read", "1 MiB"),
+            ('{"private-parse-value"', "read", "JSON object"),
+            ('{"allowManagedHooksOnly": NaN}', "read", "JSON object"),
+            ("[]", "read", "JSON object"),
+            ('{"allowManagedHooksOnly":"private-invalid-value"}', "read", f"{KEY} must be true or false"),
+            ('{"allowManagedHooksOnly":1}', "read", f"{KEY} must be true or false"),
+            ('{"allowManagedHooksOnly":null}', "read", f"{KEY} must be true or false"),
+        ):
+            with self.subTest(access=access, reason=reason):
+                self.managed.write_text(contents, encoding="utf-8")
+                self.assert_system_gap(reason, access)
+
+    # Why: #490
+    def test_system_settings_links_do_not_supply_policy(self):
+        outside = self.root.resolve() / "outside"
+        outside.mkdir()
+        target = outside / FILE
+        target.write_text(json.dumps({KEY: True}), encoding="utf-8")
+
+        self.managed.symlink_to(target)
+        self.assert_system_gap("symbolic link")
+        self.managed.unlink()
+
+        self.system.rename(self.system.with_name("original"))
+        self.system.symlink_to(outside, target_is_directory=True)
+        self.assert_system_gap("symbolic link")
+        self.system.unlink()
+
+        moved = self.system.parent.with_name("elsewhere")
+        replacement = moved / self.system.name
+        replacement.mkdir(parents=True)
+        (replacement / FILE).write_text(json.dumps({KEY: True}), encoding="utf-8")
+        self.system.parent.rename(self.system.parent.with_name("original-parent"))
+        self.system.parent.symlink_to(moved, target_is_directory=True)
+        self.assert_system_gap("symbolic link")
+
+    def assert_system_gap(self, reason, access="read"):
+        for fmt in ("json", "markdown"):
+            with self.subTest(format=fmt):
+                run = self.scan(fmt, access=access)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("1 thing not checked", run.stderr)
+                self.assertNotIn("private-", run.stdout + run.stderr)
+                if fmt == "json":
+                    report = json.loads(run.stdout)
+                    self.assertFalse(any(entry["source"] == SOURCE for entry in report["catalog"]))
+                    gaps = report["inspection_gaps"]
+                    self.assertEqual(len(gaps), 1, gaps)
+                    self.assertIn(FILE, gaps[0])
+                    self.assertIn(reason, gaps[0])
+                else:
+                    gaps = run.stdout.partition("## Claude Code not checked")[2].partition("## Claude Code setup")[0]
+                    self.assertIn(FILE, gaps)
+                    self.assertIn(reason, gaps)

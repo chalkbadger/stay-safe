@@ -1,0 +1,203 @@
+import json
+
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
+from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
+
+PROMPTED_BY = "https://github.com/anthropics/claude-code/issues/117131"
+OUR_REPLY = "https://github.com/anthropics/claude-code/issues/117131#issuecomment-7751988145"
+RULE = "auto_mode_pushes"
+AUTO = {"permissions": {"defaultMode": "auto"}}
+ASK = "`Bash(git push *)`"
+PR_ASK = "`Bash(gh pr create *)`"
+COVERING = ("Bash", "Bash(*)")
+PUSH_COVERING = ("Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
+PR_COVERING = ("Bash(gh pr create *)", "Bash(gh pr create:*)", "Bash(gh pr *)", "Bash(gh pr:*)", "Bash(gh *)",
+               "Bash(gh:*)")
+STRICT = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False}}
+
+
+class Pushes(ConfigCase):
+    def selected(self, *settings):
+        return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
+
+    def pushes(self, report):
+        return [risk for risk in report["risks"] if risk["rule"] == RULE]
+
+    def assert_warning(self, risk):
+        for words in ("auto mode", "push", "default branch", "without asking"):
+            self.assertIn(words, risk["explanation"])
+        for words in (ASK, PR_ASK, "`permissions.ask`", "as written", "script", "pull request"):
+            self.assertIn(words, risk["advice"])
+        self.assertIn("open pull requests", risk["explanation"])
+        self.assertEqual(risk["incidents"], ["I67", "I64"])
+
+    # Why: #678
+    def test_selected_auto_mode_warns_in_all_five_formats(self):
+        report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)"]}})
+        self.assertNotIn("unsandboxed_processes", [risk["rule"] for risk in report["risks"]])
+        risk, = self.pushes(report)
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        self.assert_warning(risk)
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output)
+                self.assertIn("default branch", text)
+                if output == "sarif":
+                    self.assertIn(f"docs/rules.md#{RULE}", text)
+                else:
+                    self.assertIn("Bash(git push *)", text)
+                    self.assertIn("Bash(gh pr create *)", text)
+                    self.assertIn("match the command as written, so a push written another way", text)
+
+    # Why: #678
+    def test_discovered_auto_mode_shows_the_push_finding(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        block, = [block for block in blocks if f"Rule `{RULE}`" in block]
+        for words in ("default branch", "without asking", "Bash(git push *)", "Bash(gh pr create *)", "permissions.ask",
+                      "as written", "I67", "I64", "settings-1:permissions.defaultMode"):
+            self.assertIn(words, block)
+
+    # Why: #678
+    def test_built_in_auto_mode_warns(self):
+        home = agent_home(self.root, claude=json.dumps({}))
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        risk, = self.pushes(json.loads(run.stdout))
+        self.assert_warning(risk)
+        risk, = self.pushes(self.selected({}))
+        self.assert_warning(risk)
+        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        for settings in ({"sandbox": "x"}, {"sandbox": {"enabled": "yes"}}):
+            with self.subTest(settings=settings):
+                report = self.selected(settings)
+                risk, = self.pushes(report)
+                self.assert_warning(risk)
+                self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+                self.assertIn("default branch", render(report, "markdown"))
+
+    # Why: #678
+    def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):
+        line = "setting `settings-1:permissions.defaultMode` = `absent`"
+        for settings in ({}, {"sandbox": {"enabled": True}}):
+            with self.subTest(settings=settings):
+                report = self.selected(settings)
+                risk, = self.pushes(report)
+                self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+                shown, = [risk for risk in json.loads(render(report, "json"))["risks"] if risk["rule"] == RULE]
+                self.assertEqual((shown["entry"], shown["configured_evidence"]),
+                                 ("settings-1:permissions.defaultMode", ["absent"]))
+                block, = [block for block in render(report, "markdown").split("\n\n")
+                          if f"`{RULE}`" in block and "· setting" in block]
+                self.assertIn(line, block)
+        report = self.selected({})
+        self.assertEqual({risk["rule"]: risk["entry"] for risk in report["risks"]
+                          if risk["rule"] in ("unsandboxed_reads", "unsandboxed_processes")},
+                         {"unsandboxed_reads": "settings-1:sandbox.enabled",
+                          "unsandboxed_processes": "settings-1:sandbox.enabled"})
+
+    # Why: #678
+    def test_the_sandbox_does_not_hide_the_warning(self):
+        for settings in ({**AUTO, **STRICT}, STRICT):
+            with self.subTest(settings=settings):
+                risk, = self.pushes(self.selected(settings))
+                self.assert_warning(risk)
+        home = agent_home(self.root, claude=json.dumps(STRICT))
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        risk, = self.pushes(json.loads(run.stdout))
+        self.assert_warning(risk)
+
+    # Why: #678
+    def test_a_covering_ask_or_deny_rule_clears_the_warning(self):
+        for key in ("ask", "deny"):
+            rules = ([[rule] for rule in COVERING] + [[push, PR_COVERING[0]] for push in PUSH_COVERING]
+                     + [[PUSH_COVERING[0], pr] for pr in PR_COVERING])
+            for covering in rules:
+                for settings in ({"permissions": {"defaultMode": "auto", key: covering}},
+                                 {"permissions": {key: covering}}):
+                    with self.subTest(key=key, rules=covering, settings=settings):
+                        self.assertEqual(self.pushes(self.selected(settings)), [])
+        report = self.selected({"permissions": {"defaultMode": "auto", "ask": ["Bash(git push *)"],
+                                                "deny": ["Bash(gh pr create *)"]}})
+        self.assertEqual(self.pushes(report), [])
+
+    # Why: #678
+    def test_one_covered_command_leaves_advice_for_the_other(self):
+        for key in ("ask", "deny"):
+            for rule in PUSH_COVERING:
+                with self.subTest(key=key, rule=rule):
+                    risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
+                    self.assertIn(PR_ASK, risk["advice"])
+                    self.assertNotIn(ASK, risk["advice"])
+                    self.assertIn("open pull requests", risk["explanation"])
+                    self.assertNotIn("default branch", risk["explanation"])
+                    self.assertEqual(risk["incidents"], ["I67", "I64"])
+            for rule in PR_COVERING:
+                with self.subTest(key=key, rule=rule):
+                    risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
+                    self.assertIn(ASK, risk["advice"])
+                    self.assertNotIn(PR_ASK, risk["advice"])
+                    self.assertIn("default branch", risk["explanation"])
+                    self.assertNotIn("pull request", risk["explanation"])
+
+    def test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text(self):
+        for key in ("ask", "deny"):
+            with self.subTest(key=key, rule="Bash(git push*)"):
+                risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: ["Bash(git push*)"]}}))
+                self.assertIn(PR_ASK, risk["advice"])
+                self.assertNotIn(ASK, risk["advice"])
+                self.assertNotIn("default branch", risk["explanation"])
+            with self.subTest(key=key, rule="Bash(gh pr create*)"):
+                settings = {"permissions": {"defaultMode": "auto", key: ["Bash(gh pr create*)"]}}
+                risk, = self.pushes(self.selected(settings))
+                self.assertIn(ASK, risk["advice"])
+                self.assertNotIn(PR_ASK, risk["advice"])
+                self.assertNotIn("pull request", risk["explanation"])
+            with self.subTest(key=key, rules="both"):
+                settings = {"permissions": {"defaultMode": "auto", key: ["Bash(git push*)", "Bash(gh pr create*)"]}}
+                self.assertEqual(self.pushes(self.selected(settings)), [])
+
+    def test_a_trailing_star_after_other_text_leaves_the_warning(self):
+        for key in ("ask", "deny"):
+            for rule in ("Bash(git pushx*)", "Bash(git push --force*)", "Bash(git push)"):
+                with self.subTest(key=key, rule=rule):
+                    risk, = self.pushes(self.selected({"permissions": {"defaultMode": "auto", key: [rule]}}))
+                    self.assert_warning(risk)
+
+    # Why: #678
+    def test_discovery_combines_push_rules_across_files(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        (self.root / ".claude").mkdir()
+        self.config(json.dumps({"permissions": {"ask": ["Bash(git push *)", "Bash(gh pr create *)"]}}),
+                    ".claude/settings.json")
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(self.pushes(json.loads(run.stdout)), [])
+
+    # Why: #678
+    def test_disabled_auto_and_other_modes_give_no_warning(self):
+        for settings in ({**AUTO, "disableAutoMode": "disable"}, {"permissions": {"disableAutoMode": "disable"}},
+                         *({"permissions": {"defaultMode": mode}}
+                           for mode in ("default", "plan", "acceptEdits", "bypassPermissions"))):
+            with self.subTest(settings=settings):
+                report = self.selected(settings, AUTO)
+                self.assertEqual([risk["entry"] for risk in self.pushes(report)],
+                                 ["settings-2:permissions.defaultMode"])
+
+    # Why: #678
+    def test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private(self):
+        report = self.selected({"permissions": {
+            "defaultMode": "auto", "ask": ["Bash(git push private-remote main)", "Bash(git -C private-dir push *)",
+                                           "Bash(gh pr create --base private-branch)"],
+            "deny": ["Bash(gitx *)", "Bash(git pushx *)", "Bash(git pu *)", "Bash(gi:*)", "Bash(gh pr cr *)",
+                     "Bash(gh -R private-org/repo pr create *)"]}})
+        risk, = self.pushes(report)
+        self.assert_warning(risk)
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output)
+                self.assertNotIn("private-remote", text)
+                self.assertNotIn("private-dir", text)
+                self.assertNotIn("private-branch", text)
+                self.assertNotIn("private-org", text)

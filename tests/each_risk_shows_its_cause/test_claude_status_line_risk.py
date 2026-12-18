@@ -8,6 +8,7 @@ HEADLINE = 'After you trust the workspace, Claude Code can run the command in `s
 
 
 class ClaudeStatusLineRiskTests(ConfigCase):
+    # Why: #351
     def test_status_line_finding_names_its_file_and_withholds_the_command(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         project = self.root / "repo"
@@ -25,6 +26,7 @@ class ClaudeStatusLineRiskTests(ConfigCase):
         self.assertIn("`statusLine.command`", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
+    # Why: #163
     def test_a_project_disable_all_hooks_turns_off_a_user_status_line(self):
         home = agent_home(self.root, claude=json.dumps({**USER, **PROJECT}))
         project = self.root / "repo"
@@ -53,6 +55,7 @@ class ClaudeStatusLineRiskTests(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual([risk["entry"] for risk in json.loads(run.stdout)["risks"]], ["settings-1:statusLine"])
 
+    # Why: #163
     def test_precedence_fallback_trust_and_independent_files(self):
         home = agent_home(self.root, claude=json.dumps({**USER, **PROJECT}))
         user_file = home / ".claude/settings.json"

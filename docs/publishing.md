@@ -18,10 +18,17 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
    [the hosted acceptance cases](https://github.com/chalkbadger/stay-safe/issues/300).
 3. Write `release-notes/vX.Y.Z.md`. Write `RELEASE_COMMIT` wherever the notes name
    or link the source commit; the workflow replaces it with the tagged commit.
-4. Open a pull request with those changes and merge it. `tests/test_version_pins.py`
+4. Open a pull request. Get [README approval](../CONTRIBUTING.md#readme-approval)
+   from @weiks on the final revision before merging. `tests/test_version_pins.py`
    fails if any install command names another version.
 
 ## Release
+
+Before tagging, check that the `Checks` run on the merge commit passed on macOS.
+Pull requests and the merge queue run Checks on Linux only; the run after each
+merge to `main` adds the macOS jobs. When that run is missing or failed, run Checks
+by hand (Actions, Checks, Run workflow on `main`) and tag only a commit whose macOS
+jobs all passed.
 
 Tag the merge commit on `main` and push the tag:
 
@@ -32,14 +39,16 @@ git push origin vX.Y.Z
 
 The workflow then:
 
-1. checks that the tagged commit is on `main`, that the tag matches every version
+1. checks that every macOS job of `Checks` passed on the tagged commit and prints
+   each job's result;
+2. checks that the tagged commit is on `main`, that the tag matches every version
    pin, and that the notes file exists;
-2. runs `python check_tests.py` and `python -m build`;
-3. uploads both distributions to PyPI with trusted publishing, so no token is stored;
-4. runs the public package with `uvx --python 3.11 stay-safe@X.Y.Z` on a committed
+3. runs `python check_tests.py` and `python -m build`;
+4. uploads both distributions to PyPI with trusted publishing, so no token is stored;
+5. runs the public package with `uvx --python 3.11 stay-safe@X.Y.Z` on a committed
    synthetic config, in Markdown and SARIF, and records the version, tagged commit,
    platform, Python, exit statuses and the report's own commit in the run summary;
-5. creates the GitHub release from the notes file.
+6. creates the GitHub release from the notes file.
 
 If a step before the upload fails, delete the tag, fix the problem and tag again.
 If a step after the upload fails, the version is spent: fix the problem and publish

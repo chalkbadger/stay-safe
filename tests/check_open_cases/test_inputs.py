@@ -9,7 +9,7 @@ from scripts.open_cases.inputs import INPUTS, check_input
 
 
 class InputTests(unittest.TestCase):
-    def test_scanner_receives_the_six_issue_inputs_and_their_one_setting_controls(self):
+    def test_scanner_receives_each_issue_input_and_its_one_setting_controls(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             package = root / 'stay_safe'

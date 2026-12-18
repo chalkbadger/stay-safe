@@ -12,6 +12,7 @@ from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
 
 class ShareableTests(ReportRuns, ConfigCase):
+    # Why: #320
     def test_named_environment_and_command_are_withheld_in_all_report_formats(self):
         path = self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n'
                            '[mcp_servers.remote_tool]\ncommand="private-launch-command"\n'
@@ -163,7 +164,7 @@ class ShareableTests(ReportRuns, ConfigCase):
         run = self.run_cli("--format", "json", env={"CODEX_HOME": str(path.parent)})
         self.assertEqual(run.returncode, 0)
         self.assertEqual([e["name"] for e in json.loads(run.stdout)["catalog"] if e["source"] == "config-1"],
-                         ["approval_policy", "features.apps", "sandbox_mode", "shell_environment_policy"])
+                         ["approval_policy", "approvals_reviewer", "features.apps", "sandbox_mode", "shell_environment_policy"])
         self.assertNotIn(str(path.parent), run.stdout)
 
     def test_symlink_nonregular_large_and_invalid_utf8_inputs_are_gaps(self):

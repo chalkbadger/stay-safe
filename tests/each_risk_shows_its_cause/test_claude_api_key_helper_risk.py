@@ -10,6 +10,7 @@ TRUST = (" Claude Code can use this helper without a trust prompt in `claude -p`
 
 
 class ClaudeApiKeyHelperRiskTests(ConfigCase):
+    # Why: #351
     def test_api_key_helper_finding_names_its_file_and_withholds_the_command(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         project = self.root / "repo"
@@ -28,6 +29,7 @@ class ClaudeApiKeyHelperRiskTests(ConfigCase):
         self.assertIn("`git log -p -- .claude/`", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
+    # Why: #163
     def test_discovery_reports_the_project_helper_and_falls_back_to_the_user_helper(self):
         home = agent_home(self.root, claude=json.dumps({**USER, "apiKeyHelper": "seed-user"}))
         project = self.root / "repo"
@@ -54,6 +56,7 @@ class ClaudeApiKeyHelperRiskTests(ConfigCase):
         path.write_text("{}")
         self.assertEqual(inspect(), ([user], {user: ["command withheld"]}))
 
+    # Why: #163
     def test_malformed_helper_explains_how_to_fix_it(self):
         home = agent_home(self.root, claude=json.dumps(USER))
         path = home / ".claude" / "settings.json"
