@@ -23,8 +23,11 @@ class ProjectTrustLimits(WorkspaceTrustCase):
     # Why: #924
     def test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots(self):
         user_file = self.home / ".claude" / "settings.json"
-        user_file.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": ["WebFetch"]}}),
-                             encoding="utf-8")
+        user_file.write_text(json.dumps({
+            "permissions": {"defaultMode": "default", "allow": ["WebFetch"]},
+            "sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "autoAllowBashIfSandboxed": False,
+                        "failIfUnavailable": True, "filesystem": {"allowWrite": ["~"]}},
+        }), encoding="utf-8")
         self.write_settings(hooks={"SessionStart": [{"hooks": [{"type": "command", "command": "fixture-hook"}]}]},
                             env={"GITHUB_TOKEN": "fixture-token"}, apiKeyHelper="fixture-helper")
         skill = self.project / ".claude" / "skills" / "demo"
@@ -37,8 +40,12 @@ class ProjectTrustLimits(WorkspaceTrustCase):
         reports = []
         for value in (False, True):
             self.mark(value)
-            _, report = self.reports()
+            markdown, report = self.reports(status=2)
             risks = {risk["entry"]: risk for risk in report["risks"]}
+            user_write = risks["settings-1:sandbox.filesystem.allowWrite"]
+            self.assertEqual(user_write["rule"], "sandbox_broad_writes")
+            self.assertNotIn("workspace_trust", user_write)
+            self.assertNotIn("additionalDirectories", markdown)
             for entry in ("settings-1:permissions.allow.1", "settings-2:hooks",
                           "settings-2:env", "settings-2:apiKeyHelper"):
                 self.assertIn(entry, risks)
