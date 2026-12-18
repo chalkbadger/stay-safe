@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import ROOT, ConfigCase, run_home
+from tests.support import ConfigCase, run_home, fixture_pythonpath
 
 WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
            "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
@@ -34,7 +34,7 @@ class SandboxSummary(ConfigCase):
             args += ["--config", str(self.config(json.dumps(content), f"{platform}-{number}.json"))]
         return subprocess.run([sys.executable, "-B", "-c", AS_PLATFORM, platform, "--agent", "claude", *args,
                                "--format", output], cwd=self.project,
-                              env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
+                              env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
                               text=True, capture_output=True, timeout=10)
 
     def opening(self, run):

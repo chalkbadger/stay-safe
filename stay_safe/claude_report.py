@@ -3,6 +3,7 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
+from . import claude
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
@@ -70,8 +71,8 @@ SCOPE = [
     "this scan. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
-    "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders, or "
-    "`.claude/settings.local.json`, managed settings and "
+    "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders. "
+    "For other MCP approvals, check `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config. Startup findings describe configured defaults. Sign-ins, live connections and "
     "per-session overrides are outside discovery.",
@@ -100,6 +101,11 @@ SCOPE = [
     "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs, and stay-safe "
     "doesn't read command-line flags.",
 ]
+MANAGED_POLICY_SCOPE = (
+    "On macOS and Linux, local discovery checks only `allowManagedHooksOnly` in the system `managed-settings.json`. "
+    "Other managed settings sources, including drop-ins, device management, remote policy and the server-managed cache, "
+    "are outside this scan. The file alone cannot show which policy Claude Code applies or whether a hook ran."
+)
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
                  "Hosted sessions with multiple repositories skip repository hooks. For either case or an unknown "
@@ -729,8 +735,8 @@ STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is alread
                    "ends, so exit any Claude Code session that is running.")
 MONITOR_RUNS = ("Claude Code runs its command in the background with your user permissions and outside the sandbox "
                 "until the session ends, and what it prints reaches Claude. It doesn't start in `claude -p` runs. "
-                "Managed settings, which stay-safe doesn't read, can stop monitors from plugins they don't "
-                "force-enable.")
+                "Managed settings can stop monitors from plugins they don't force-enable. "
+                "Stay-safe leaves managed plugin enablement unchecked.")
 
 
 def monitor_headline(facts):
@@ -1289,6 +1295,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             and not any(entry["name"] == "permissions.defaultMode" for entry in entries))
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit)
                        for source, explains_auto in mode_omissions.items())
+    report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
+    if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
+        path, read, managed_entries, managed_gaps = claude.read_managed_settings(folder)
+        entries.extend(managed_entries)
+        gaps.extend(managed_gaps)
+        if read:
+            sources_read.append(claude.MANAGED_SETTINGS_SOURCE)
+            if discovered_files is not None:
+                discovered_files[claude.MANAGED_SETTINGS_SOURCE] = str(path)
+        report_scope.append(MANAGED_POLICY_SCOPE)
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
@@ -1297,7 +1313,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if revision is None:
         gaps.append(GAP)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE) + read_note + parent_note(mcp_labels),
+            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_note(mcp_labels),
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
             "_cloud": cloud,
@@ -3396,6 +3412,9 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- Names in `bin/`, which Claude Code adds to the Bash tool's PATH while the plugin is on: {', '.join(names)}"
     if entry["kind"] == TRUST_KIND:
         return "\n".join(f"- {observation}" for observation in entry["observations"])
+    if entry["source"] == claude.MANAGED_SETTINGS_SOURCE:
+        value, *notes = entry["observations"]
+        return f"- `{entry['name']}` = `{value}`." + "".join(f" {note}" for note in notes)
     if entry["kind"] == LOCAL_MCP_COUNT:
         return f"- Other projects: {entry['observations'][0].removesuffix(' in other projects')}"
     if entry["kind"] == BUILT_IN_MCP:
@@ -3546,7 +3565,8 @@ def markdown(report, files=None):
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))
-                else "Global config" if source == GLOBAL_CONFIG_SOURCE else "Account" if source == TRUST_SOURCE else "Settings")
+                else "Global config" if source == GLOBAL_CONFIG_SOURCE else "Account" if source == TRUST_SOURCE
+                else "System managed settings" if source == claude.MANAGED_SETTINGS_SOURCE else "Settings")
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]

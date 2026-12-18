@@ -12,7 +12,7 @@ import tempfile
 import unittest
 import zipfile
 
-from tests.support import closing_line, ROOT
+from tests.support import closing_line, ROOT, fixture_pythonpath
 
 
 def run(*args, cwd, **kwargs):
@@ -116,7 +116,7 @@ class PackageTests(unittest.TestCase):
             work.mkdir()
             config = work / 'config.toml'
             config.write_text('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n[mcp_servers.sample]\nurl = "https://private.invalid"\n')
-            env = dict(os.environ, PYTHONPATH=str(install), PYTHONDONTWRITEBYTECODE='1')
+            env = dict(os.environ, PYTHONPATH=fixture_pythonpath(install), PYTHONDONTWRITEBYTECODE='1')
             args = ('-S', '-m', 'stay_safe', '--config', str(config))
             installed = run(sys.executable, *args, '--format', 'json', cwd=work, env=env)
             clone = run(sys.executable, *args, '--format', 'json', cwd=source)
