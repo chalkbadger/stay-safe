@@ -5,6 +5,7 @@ import stat
 import sys
 
 from . import claude_report
+from .claude import read_local_hook_switch
 from .codex import codex_home_override, public_name, user_home
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
@@ -275,7 +276,7 @@ def git_checkout(start):
     return worktree, gitdir, common, root, label
 
 
-def repository_local_gap(local_gaps):
+def repository_local_gap(local_gaps, local_hook_state=None):
     if sys.platform == "win32":
         return None
     try:
@@ -285,7 +286,11 @@ def repository_local_gap(local_gaps):
             return None
         worktree, gitdir, common, root, label = checkout
         if local_gaps:
-            local_gaps[0] = claude_report.LOCAL_GIT["starting folder", local_git_status(worktree, gitdir, common, start)][0]
+            status = local_git_status(worktree, gitdir, common, start)
+            if local_hook_state in claude_report.LOCAL_SWITCH_RESULTS:
+                local_gaps[0] = claude_report.LOCAL_SWITCH_GIT[status, local_hook_state][0]
+            else:
+                local_gaps[0] = claude_report.LOCAL_GIT["starting folder", status][0]
         home = user_home()
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
             return None
@@ -352,7 +357,7 @@ def parent_mcp_files():
     return found, gaps
 
 
-def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False):
+def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -373,10 +378,11 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents,
-                                 instructions_folder=Path("."), account_file=account_file(home)), files
+                                 instructions_folder=Path("."), account_file=account_file(home),
+                                 local_hook_state=local_hook_state), files
 
 
-def discover_runs(args, agents):
+def discover_runs(args, agents, *, check_local_hooks=False):
     if agents == ["codex"]:
         return [codex_run(args)]
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
@@ -387,8 +393,11 @@ def discover_runs(args, agents):
         return [*runs, (report, files)]
     home, label, status = claude_home()
     path, has_local, project_gap = claude_project(home if status == "directory" else None)
-    local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
-    root_gap = repository_local_gap(local_gaps)
+    local_hook_state, local_gaps = None, []
+    if has_local:
+        local_hook_state = read_local_hook_switch() if check_local_hooks else "skipped"
+        local_gaps.append(claude_report.LOCAL_SWITCH_GAPS.get(local_hook_state, claude_report.PROJECT_LOCAL_GAP))
+    root_gap = repository_local_gap(local_gaps, local_hook_state)
     if root_gap:
         local_gaps.append(root_gap)
     has_mcp = has_mcp_json()
@@ -405,7 +414,8 @@ def discover_runs(args, agents):
     runs = [codex_run(args)] if include_codex else []
     if include_claude:
         required = bool(agents) or configured or status != "missing"
-        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp))
+        runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
+                               local_hook_state=local_hook_state))
     return runs
 
 
@@ -447,6 +457,9 @@ def main(argv=None):
                              "Inspect this file independently; repeat for more files.")
     parser.add_argument("--check-header-credentials", action="store_true",
                         help="Check inline headers of enabled Codex HTTP servers for bearer tokens.")
+    parser.add_argument("--check-local-hooks", action="store_true",
+                        help="In local Claude Code discovery, read .claude/settings.local.json in the current folder "
+                             "for disableAllHooks only.")
     parser.add_argument("--workspace", action="append", metavar="DIR",
                         help="Compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
@@ -481,6 +494,9 @@ def main(argv=None):
     if args.sarif_repo_locations and args.format != "sarif":
         parser.exit(1, "--sarif-repo-locations needs --format sarif.\n")
     agents = list(dict.fromkeys(args.agent or []))
+    if args.check_local_hooks and (args.config or args.rules or agents == ["codex"]
+                                  or os.environ.get("CLAUDE_CODE_REMOTE") == "true"):
+        parser.exit(1, "--check-local-hooks requires local Claude Code discovery. Use --help.\n")
     if args.config and len(agents) > 1:
         parser.exit(1, "--config needs one --agent: choose codex or claude.\n")
     if args.workspace is not None and agents == ["claude"]:
@@ -496,7 +512,7 @@ def main(argv=None):
         else:
             runs = [codex_run(args, repo_files=selected)]
     else:
-        runs = discover_runs(args, agents)
+        runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
     path = save(render_all(runs, "html")) if args.save else None
     if args.save and path is None:
