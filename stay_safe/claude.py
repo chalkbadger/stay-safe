@@ -722,6 +722,7 @@ LOCAL_MCP_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP s
 LOCAL_PROJECT_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects` "
                           "and this project's entry there should each be an object. "
                           "stay-safe couldn't check this project's trust mark.")
+TRUST_TOTAL_UNUSABLE = " stay-safe couldn't count trust marks because `projects` isn't an object."
 LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's trust mark, local-scope MCP servers or which servers it turns "
                     "on or off in {}. It couldn't read this "
                     "folder's git metadata, which tells it which `projects` entry is this project's.")
@@ -2203,7 +2204,7 @@ def read_user_mcp(path, label, project=None, plugin_servers=()):
     projects = kept.get("projects", {})
     local = SettingsReader(LOCAL_MCP_SOURCE)
     if project is None:
-        local.gap(LOCAL_MCP_NO_KEY.format(label))
+        local.gap(LOCAL_MCP_NO_KEY.format(label) + (TRUST_TOTAL_UNUSABLE if projects is None else ""))
     else:
         read_local_mcp(local, projects, project, label)
     servers = kept.get("mcpServers", {})
@@ -2264,7 +2265,7 @@ def mcp_toggles(reader, entry, listed, label):
 
 def read_local_mcp(reader, projects, project, label):
     if projects is None:
-        reader.gap(LOCAL_PROJECT_UNUSABLE.format(label))
+        reader.gap(LOCAL_PROJECT_UNUSABLE.format(label) + TRUST_TOTAL_UNUSABLE)
         return
     entry = projects.get(project, {})
     servers = entry.get("mcpServers", {}) if entry is not None else None

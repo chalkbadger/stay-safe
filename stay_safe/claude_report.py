@@ -9,7 +9,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
                      BYPASS_DISABLE_INVALID, LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND,
-                     TRUST_SOURCE)
+                     TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, CREDENTIALS, FALLBACK, GOAL_INCIDENT, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS,
@@ -3004,8 +3004,9 @@ def gap(text, files, entries, gaps):
         detail = message.replace(TRUST_KEY, f"`{TRUST_KEY}`").replace(files[source], f"`{files[source]}`")
         lead_step = (f"**Not checked: workspace trust in `{files[source]}`.** {detail}",
                      f"Review `{TRUST_KEY}` under `projects` in that file.")
-    if user_file and message in (LOCAL_MCP_UNUSABLE.format(user_file), LOCAL_MCP_NO_KEY.format(user_file),
-                                  LOCAL_PROJECT_UNUSABLE.format(user_file)):
+    if user_file and message.removesuffix(TRUST_TOTAL_UNUSABLE) in (
+            LOCAL_MCP_UNUSABLE.format(user_file), LOCAL_MCP_NO_KEY.format(user_file),
+            LOCAL_PROJECT_UNUSABLE.format(user_file)):
         lead_step = (f"**Not checked: local-scope MCP servers for this project in `{user_file}`.** {message} Claude "
                      "Code loads these servers in this project.",
                      f"Check `projects` in `{user_file}` yourself. Claude Code keeps this project's entry under the "

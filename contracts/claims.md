@@ -455,6 +455,8 @@ Tests: [test_claude_trust_gaps.py](../tests/understand_inspection_limits/test_cl
 
 - When I replace a trust Boolean with an invalid value, the inspection is incomplete and its total still counts the true flags. <!-- test_claude_trust_gaps.py::test_invalid_trust_values_leave_the_report_incomplete_without_counting_as_marks -->
 - When I remove the repository's `.git/HEAD`, I see the Git metadata gap and the trust total without a trust mark result for this project. <!-- test_claude_trust_gaps.py::test_an_unresolved_project_key_keeps_the_git_gap_and_reports_only_the_total -->
+- When my `projects` map isn't an object, Markdown and JSON explain that both the current trust mark and the total were unchecked, even if Git metadata is unreadable. <!-- test_claude_trust_gaps.py::test_a_malformed_projects_map_explains_why_the_mark_and_total_are_unavailable -->
+- When this project's entry isn't an object, I see a gap for this project's trust mark and still see the total. <!-- test_claude_trust_gaps.py::test_a_malformed_current_entry_explains_the_missing_mark_and_keeps_the_total -->
 - With my account file missing or malformed, I see no trust mark result. <!-- test_claude_trust_gaps.py::test_a_missing_or_unreadable_account_file_gives_no_trust_result -->
 
 ### Selected files stay-safe can't read
