@@ -417,6 +417,12 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 - For a Bash rule like `Bash(git:* push)`, the finding says Claude Code reads `:*` as text. <!-- test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text -->
 - A `WebFetch` or `WebFetch(domain:*)` rule gets advice to remove it. <!-- test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence -->
 
+### Advice on npm rules in Claude Code user settings
+Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py)
+
+- An npm Bash allow rule found in my user settings explains in Markdown and JSON why a project can choose which script runs without a prompt. The report withholds the rule's arguments, and Markdown tells me how to remove it. <!-- test_npm_allowance.py::test_discovered_npm_user_allowance_explains_project_scripts_without_showing_arguments -->
+- Only a discovered user Bash allow rule for npm that the report does not mark as blocked gets the project script explanation. <!-- test_npm_allowance.py::test_npm_script_risk_is_absent_outside_discovered_unblocked_user_npm_rules -->
+
 ### Advice on Claude Code helper commands
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
 
