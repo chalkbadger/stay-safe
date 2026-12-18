@@ -2751,8 +2751,8 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
     hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
              for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"
-             and (not from_flag or not record["background"])]
-    pretool = any(record["state"] == "active" and not record["background"] for record in hooks)
+             and not record["background"]]
+    pretool = any(record["state"] == "active" for record in hooks)
     uncertain = any(record["state"] == "unknown" for record in hooks)
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
                                         ("`PreToolUse` hooks", pretool)) if found]
