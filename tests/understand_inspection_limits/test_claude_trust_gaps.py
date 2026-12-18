@@ -178,7 +178,8 @@ with patch("os.lstat", lstat):
                              env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
                              text=True, capture_output=True, timeout=10)
         report = json.loads(run.stdout)
-        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
         gap, = report["inspection_gaps"]
         self.assertIn("4 marked paths could not be checked", gap)
         self.assertIn("1 marked path is missing on this computer", run.stdout)

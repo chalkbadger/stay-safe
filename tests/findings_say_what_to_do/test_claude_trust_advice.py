@@ -43,6 +43,7 @@ class ClaudeTrustAdviceTests(ConfigCase):
                     continue
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
+                self.assertEqual(len(report["risks"]), 1, report["risks"])
                 risk, = report["risks"]
                 self.assertIn(expected, risk["explanation"])
                 self.assertIn(expected, markdown.stdout)
