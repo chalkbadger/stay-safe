@@ -326,6 +326,8 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - A permission list or sandbox field with the wrong type is named as unchecked. <!-- test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field -->
 - When I set `sandbox.filesystem.denyRead` to a non-list value, Not checked names the setting with its value withheld. <!-- test_claude_settings.py::test_non_list_deny_read_is_named_under_not_checked_without_its_value -->
 - When I give `sandbox.filesystem.allowRead` a non-list value, Not checked asks for a list of paths, withholds the value and the scan exits 2. <!-- test_claude_settings.py::test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value -->
+- When I put non-list values in the sandbox filesystem path fields, Not checked asks for a list of paths once per affected field and the scan exits 2. <!-- test_claude_settings.py::test_sandbox_filesystem_non_lists_get_one_gap_per_field -->
+- When my `denyWrite` is malformed, a broad directory in `allowWrite` still appears with its value withheld and its finding intact. <!-- test_claude_settings.py::test_malformed_deny_write_keeps_the_broad_allow_write_result -->
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
@@ -584,6 +586,12 @@ Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hook
 - When `hooks.json` is a symlink to a file, I see a read error. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - When `hooks.json` links to a file with a command hook, I see no program finding. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - For invalid JSON, oversized files or symlinks to files, my scan exits with status 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+
+### The description in a Codex hooks file
+Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py)
+
+- When I give a selected or discovered hooks file a non-text description other than null, the report counts it as unchecked, asks me to use text or remove it, and exits 2. <!-- test_home_hooks.py::test_selected_and_discovered_descriptions_require_text_or_null -->
+- A malformed description leaves the command hook finding visible in a selected or discovered file. <!-- test_home_hooks.py::test_a_bad_description_keeps_the_command_hook_finding_in_both_scan_modes -->
 
 ### Limits on checking Codex system hooks
 Tests: [test_system_hooks.py](../tests/understand_inspection_limits/test_system_hooks.py)
@@ -1087,6 +1095,7 @@ Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_as
 - With an `Edit` deny rule for the folder and the sandbox off, the finding says Bash can still write there. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_off_is_partly_enforced_because_bash_can_still_write -->
 - With the sandbox on but no `denyWrite` entry for the folder, an `Edit` deny rule leaves it partly enforced. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced -->
 - With the sandbox on, an `Edit` deny rule plus a project `denyWrite` entry for the folder clears the finding. <!-- test_edit_instructions.py::test_an_edit_deny_rule_and_a_deny_write_entry_clear_the_finding -->
+- With an `Edit` deny rule and a non-list `denyWrite`, the finding still says the scanner found no sandbox write block for the folder. <!-- test_edit_instructions.py::test_a_non_list_deny_write_does_not_block_edits_but_a_list_does -->
 - With the sandbox on, a `denyWrite` entry without an `Edit` deny rule leaves the finding saying Claude's file tools can still edit it. <!-- test_edit_instructions.py::test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced -->
 - `Edit(tests)`, an ask or allow rule, or a `denyWrite` entry with the sandbox off leaves the finding saying no setting enforces it. <!-- test_edit_instructions.py::test_rules_and_entries_that_miss_the_folder_leave_it_unenforced -->
 - When `sandbox.filesystem.disabled` is `true` in user settings, a `denyWrite` entry doesn't count. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
@@ -1100,6 +1109,8 @@ Tests: [test_delete_instructions.py](../tests/see_what_claude_code_does_without_
 - I tell Claude in `CLAUDE.md` not to delete outside the project with the sandbox off, and the finding says to turn it on. <!-- test_delete_instructions.py::test_with_the_sandbox_off_the_finding_says_to_turn_it_on_in_every_format -->
 - With the sandbox on and a path in `sandbox.filesystem.allowWrite`, the finding says it's only partly enforced. <!-- test_delete_instructions.py::test_an_allow_write_path_leaves_it_partly_enforced -->
 - With the sandbox on and no `allowWrite` paths, there's no finding. <!-- test_delete_instructions.py::test_the_sandbox_on_without_allow_write_paths_clears_the_finding -->
+- With the sandbox on and malformed `allowWrite`, I still see the deletion warning, with uncertainty when the scanner found no valid grant. <!-- test_delete_instructions.py::test_a_malformed_allow_write_preserves_the_warning_with_or_without_a_known_grant -->
+- With the sandbox on and a malformed `denyWrite`, I see its gap without an unrelated deletion warning. <!-- test_delete_instructions.py::test_malformed_deny_write_does_not_create_a_deletion_warning -->
 - When `sandbox.filesystem.disabled` is `true` in user settings, the finding says no setting enforces it. <!-- test_delete_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
 - Wordings such as "never delete files outside this project" or "only delete files inside this project" give a finding. <!-- test_delete_instructions.py::test_recognized_wordings_give_a_finding -->
 
@@ -1759,6 +1770,7 @@ Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claud
 - With an invalid `async` on two hooks, the Markdown report names hooks 1 and 2. <!-- test_claude_hook_fields.py::test_markdown_tells_the_reader_which_hooks_to_repair -->
 - A `timeout` of 0 or less gets advice to set it above 0. <!-- test_claude_hook_fields.py::test_a_timeout_of_zero_or_less_says_to_set_a_number_above_zero -->
 - `onFailure` set to `null`, `"Block"` or `"CONTINUE"` gives one gap. <!-- test_claude_hook_fields.py::test_a_failure_setting_of_null_or_in_another_case_is_invalid -->
+- When I set `onFailure` to `"ignore"`, I see a gap naming the accepted choices and the scan exits 2. <!-- test_claude_hook_fields.py::test_ignore_is_not_a_failure_policy -->
 - An invalid value's gap and the hook's entry both say how to repair that field. <!-- test_claude_hook_fields.py::test_each_field_gap_and_hook_entry_give_the_repair_for_that_field -->
 - Two invalid fields on one hook give a gap for each. <!-- test_claude_hook_fields.py::test_one_hook_with_two_invalid_fields_gets_a_gap_for_each -->
 - Each of two hooks, one invalid, gets its own entry saying where to edit. <!-- test_claude_hook_fields.py::test_the_two_hook_sample_gives_each_hook_its_own_entry -->
@@ -1791,6 +1803,14 @@ Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claud
 - The Markdown report doesn't say an HTTP hook with invalid `headers` sends event details. <!-- test_skipped_hook_fields.py::test_http_finding_and_mcp_gap_do_not_say_the_invalid_hook_sends_or_calls -->
 - A turned-off hook with an invalid field keeps its repair, with no claim about running. <!-- test_skipped_hook_fields.py::test_disabled_hook_keeps_its_repair_without_a_runtime_note -->
 - With hooks turned on, a SARIF field warning says whether Claude Code skipped that hook in our test. <!-- test_skipped_hook_fields.py::test_sarif_gap_distinguishes_a_recorded_prompt_skip_from_an_unverified_agent -->
+- A string in my prompt hook's `continueOnBlock` gives a repair at that hook and leaves its runtime behavior unknown. <!-- test_claude_hook_fields.py::test_prompt_continue_on_block_requires_a_boolean_and_leaves_runtime_unknown -->
+
+### Claude Code fields needed to interpret a handler
+Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py), [test_claude_hook_field_table.py](../tests/see_what_my_hooks_can_do/test_claude_hook_field_table.py)
+
+- When I omit a required handler field or give it the wrong type, I see an invalid handler gap and the scan exits 2. <!-- test_claude_hook_field_table.py::test_required_handler_fields_reject_missing_or_wrong_typed_values -->
+- A command hook with malformed `if` or `args` gives an invalid handler gap in place of the program finding. <!-- test_claude_hook_field_table.py::test_command_if_and_args_accept_their_documented_shapes -->
+- When I add `args: []` to a valid HTTP hook, an invalid handler gap replaces its network finding and the scan exits 2. <!-- test_claude_hook_fields.py::test_args_on_an_http_hook_replace_the_network_finding_with_a_gap -->
 
 ### Claude Code hook fields stay-safe ignores
 Tests: [test_claude_hook_field_table.py](../tests/see_what_my_hooks_can_do/test_claude_hook_field_table.py)
@@ -2177,6 +2197,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
+- The terminal, Markdown, JSON and saved page name malformed hook and sandbox path settings while withholding their values. <!-- test_claude_report.py::test_malformed_hook_and_sandbox_values_stay_out_of_shareable_reports -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
 - When a broad trust mark warns and another mark cannot be checked, Markdown, JSON, SARIF, the saved page and diagnostics withhold the paths and adjacent account data. <!-- test_account_file.py::test_broad_trust_findings_and_unchecked_paths_keep_account_data_private -->

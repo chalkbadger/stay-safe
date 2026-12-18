@@ -38,12 +38,14 @@ class ClaudeSandboxGapTests(ConfigCase):
                 for private in ("docker *", "/private-sandbox-write", "private-sandbox-host.example"):
                     self.assertNotIn(private, markdown + raw)
 
-    # Why: #935
+    # Why: #935, #297
     def test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix(self):
         for filesystem, field, reason in (
             ("private-filesystem-value", "sandbox.filesystem", "It needs a JSON object."),
             (None, "sandbox.filesystem", "It needs a JSON object."),
             ({"allowWrite": "private-filesystem-value"}, "sandbox.filesystem.allowWrite",
+             "**Not checked: `sandbox.filesystem.allowWrite`.** It needs a list of paths."),
+            ({"allowWrite": ["private-filesystem-value", 5]}, "sandbox.filesystem.allowWrite",
              "should be a list of text entries"),
         ):
             with self.subTest(filesystem=filesystem):
@@ -54,6 +56,9 @@ class ClaudeSandboxGapTests(ConfigCase):
                 self.assertIn(f"`{field}`", gaps)
                 self.assertIn(reason, gaps)
                 self.assertEqual("**Not checked: `sandbox.filesystem`.**" in gaps, field == "sandbox.filesystem")
+                if isinstance(filesystem, dict) and isinstance(filesystem["allowWrite"], str):
+                    self.assertIn("Set `sandbox.filesystem.allowWrite` to a list of paths sandboxed commands may "
+                                  "write to, or remove it.", gaps)
                 matching = [gap for gap in json.loads(raw)["inspection_gaps"] if field in gap]
                 self.assertEqual(len(matching), 1)
                 self.assertNotIn("private-filesystem-value", markdown + raw)
