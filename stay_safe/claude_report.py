@@ -12,12 +12,13 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, ALLOW_WRITE_LIST, BYPASS_DISABLE_INVALID,
                      DENY_WRITE_LIST, EXCLUDED_COMMANDS_FIELD, EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
-                     TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
+                     TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
+                    MANAGED_SETTINGS_MODE, PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS,
+                    SOCKETS, TRUST_INCIDENT, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -94,8 +95,9 @@ SCOPE = [
     "`.claude/settings.json` and `.mcp.json` in the current folder. "
     "Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths. "
     "It checks `hasTrustDialogAccepted` for this project and counts absolute project keys with a true flag, "
-    "withholding project paths. The file shows recorded marks. Who set them and what Claude Code ran are outside "
-    "this scan. "
+    "withholding project paths. It flags broad marks and uses a limited number of metadata checks to count missing "
+    "marked paths. It opens no files at those paths for this check. Who set the marks and what Claude Code ran are "
+    "outside this scan. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
     "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders. "
@@ -129,7 +131,8 @@ SCOPE = [
     "doesn't read command-line flags.",
 ]
 MANAGED_POLICY_SCOPE = (
-    "On macOS and Linux, local discovery checks only `allowManagedHooksOnly` in the system `managed-settings.json`. "
+    "On macOS and Linux, local discovery checks the file mode of the system `managed-settings.json` "
+    "and reads only its `allowManagedHooksOnly` setting. "
     "Other managed settings sources, including drop-ins, device management, remote policy and the server-managed cache, "
     "are outside this scan. The file alone cannot show which policy Claude Code applies or whether a hook ran."
 )
@@ -571,7 +574,7 @@ def named_gap(gap, label):
 
 
 MCP_WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
-                      "approved or not.")
+                      "approved or not. The SDK loads these servers only when `settingSources` includes project settings.")
 MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), "(.+)"))
                        for key, text in {**MCP_SERVER_GAPS, "plugin_helper": PLUGIN_MCP_HELPER}.items()}
 MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
@@ -875,6 +878,57 @@ def mcp_finding_text(entry, plugin_home):
             advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
                       f"then pin a reviewed version to limit future changes. {advice}")
     return f"{title} {details}", advice
+
+
+TRUST_UNKNOWN = "stay-safe could not determine this project's recorded trust mark."
+TRUST_UNMARKED = "The account file records no trust mark for this project."
+TRUST_MET = "A recorded trust mark satisfies the workspace trust requirement for {}."
+TRUST_DIALOG = "interactive workspace trust dialog"
+
+
+def permission_trust(mark, setting):
+    if mark is True:
+        return TRUST_MET.format(setting)
+    status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
+    return (f"{status} Without exact-folder trust, Claude Code holds {setting} until you accept the "
+            f"{TRUST_DIALOG}. In an untrusted folder, `claude -p` and SDK sessions skip {setting} and print a warning. "
+            "Trusting a parent folder does not count.")
+
+
+def explain_workspace_trust(risks, entries, scopes, gap_notes):
+    mark = next((entry["facts"]["workspace_trust"] for entry in entries.values()
+                 if entry["kind"] == TRUST_KIND), None)
+    status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
+    project_directories = any(entry["name"] == ADDITIONAL_DIRECTORIES and scopes.get(entry["source"]) == "project"
+                              for entry in entries.values())
+    for risk in risks:
+        entry = entries[risk["entry"]]
+        note = None
+        if entry["kind"] == "allow rule" and scopes.get(entry["source"]) == "project":
+            note = permission_trust(mark, "this allow rule")
+        elif risk["rule"] == BROAD_WRITES.id and project_directories:
+            note = permission_trust(mark, "the project's `additionalDirectories` entries")
+        elif entry["facts"].get("mcp_file") == MCP_FILE:
+            approval = entry["facts"]["mcp_approval"]
+            if approval and approval[2]:
+                note = (TRUST_MET.format("the repository's approval") if mark is True else
+                        f"{status} The repository's own approval does not count without exact-folder trust. "
+                        "An interactive session then asks before connecting unless another approval or exception applies.")
+            elif approval and approval[3]:
+                note = (TRUST_MET.format("the project's override of the user approval") if mark is True else
+                        f"{status} Without exact-folder trust, the user approval still applies.")
+        if note:
+            risk["workspace_trust"] = note
+    for entry in entries.values():
+        facts = entry["facts"]
+        if facts.get("mcp_file") != MCP_FILE or not facts.get("mcp_helper_gap") or "state_note" in entry:
+            continue
+        gap = f"{entry['source']}: {facts['mcp_helper_gap']}"
+        gap_notes[gap] = (TRUST_MET.format("this server's `headersHelper`") if mark is True else
+                          f"{status} Without exact-folder trust, Claude Code holds `headersHelper` until you accept "
+                          f"the {TRUST_DIALOG} naming its source. In an untrusted folder, `claude -p` and SDK sessions "
+                          "skip the helper and print a warning. If the server connects before exact-folder trust, it uses its static "
+                          "`headers` alone.")
 
 
 COMPUTER_USE_REACH = ("In an interactive session on macOS, Claude can then see your screen and open, click and type in "
@@ -1181,7 +1235,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
-        if risk["rule"] == "startup_connection":
+        if risk["rule"] == "broad_workspace_trust":
+            risk["configured_evidence"] = entry["facts"]["broad_locations"]
+            locations = series(risk["configured_evidence"], " and ")
+            risk["explanation"] = f"Claude Code records workspace trust for {locations}."
+            risk["advice"] = (f"Review the recorded trust marks under `projects` in `{account_file[1]}`. "
+                              f"If you don't recognize a broad mark, remove its `{TRUST_KEY}` flag.")
+        elif risk["rule"] == "startup_connection":
             risk["explanation"], risk["advice"] = startup_connection(
                 entry["name"], account_file[1], local_settings_gap, hook_check_requested=hook_check_requested)
             if entry["name"] != "claudeInChromeDefaultEnabled":
@@ -1324,6 +1384,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         position = next(index for index, entry in enumerate(entries) if entry["source"] == listed)
         entries.insert(position, {"id": f"{listed}:mcpServers", "source": listed, "name": "mcpServers",
                                   "kind": "MCP file", "observations": [MCP_WITHOUT_ASKING], "facts": {}})
+    if discovered and not cloud:
+        explain_workspace_trust(risks, by_id, source_scopes, gap_notes)
     if discovered_files is not None:
         discovered_files.update(plugin_files)
     sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
@@ -1350,13 +1412,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                        for source, explains_auto in mode_omissions.items())
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
     if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
-        path, read, managed_entries, managed_gaps = claude.read_managed_settings(folder)
+        path, read, managed_entries, managed_gaps, other_writable = claude.read_managed_settings(folder)
         entries.extend(managed_entries)
         gaps.extend(managed_gaps)
         if read:
             sources_read.append(claude.MANAGED_SETTINGS_SOURCE)
             if discovered_files is not None:
                 discovered_files[claude.MANAGED_SETTINGS_SOURCE] = str(path)
+        if other_writable:
+            risks.append({
+                "rule": MANAGED_SETTINGS_MODE.id,
+                "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:mode",
+                "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=path),
+                "configured_evidence": ["POSIX other-write bit set"],
+                "advice": "Ask your administrator to check the policy and secure the file's permissions.",
+                "incidents": list(MANAGED_SETTINGS_MODE.incidents),
+            })
         report_scope.append(MANAGED_POLICY_SCOPE)
     if discovered_files is not None:
         discovered_files.update(instruction_files)
@@ -3043,6 +3114,16 @@ def hook_advice(rule, details, path):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
+    if rule == MANAGED_SETTINGS_MODE.id:
+        title, _, detail = risk["explanation"].partition(". ")
+        title += "."
+        return (title, f"**{title}** {detail}", "Stay Safe read the mode from the opened policy file. "
+                "The related incident involved changes to project settings.",
+                f"*What to do:* {risk['advice']}")
+    if rule == "broad_workspace_trust":
+        title = risk["explanation"]
+        return (title, f"**{title}**", "Mitiga reported a trust mark recorded for a project before it was cloned.",
+                f"*What to do:* {risk['advice']}")
     if rule == "startup_connection":
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
@@ -3494,6 +3575,10 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- Names in `bin/`, which Claude Code adds to the Bash tool's PATH while the plugin is on: {', '.join(names)}"
     if entry["kind"] == TRUST_KIND:
         return "\n".join(f"- {observation}" for observation in entry["observations"])
+    if entry["kind"] == TRUST_PATH_KIND:
+        link = report["incident_links"].get(TRUST_INCIDENT) if report else None
+        notes = "\n".join(f"- {observation}" for observation in entry["observations"])
+        return notes.replace(TRUST_INCIDENT, f"[{TRUST_INCIDENT}]({link})") if link else notes
     if entry["source"] == claude.MANAGED_SETTINGS_SOURCE:
         value, *notes = entry["observations"]
         return f"- `{entry['name']}` = `{value}`." + "".join(f" {note}" for note in notes)
@@ -3580,6 +3665,8 @@ def markdown(report, files=None):
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
                                          report.get("_hosted", cloud))
+        if "workspace_trust" in risk:
+            lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
         titles.append(title)
@@ -3589,26 +3676,32 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] == "startup_connection":
+        if risk["rule"] in ("startup_connection", MANAGED_SETTINGS_MODE.id):
             evidence = f"*Evidence:* {how}"
             if citations:
                 evidence += f" *Related examples:* {citations} ({report['incident_status']})."
         else:
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
+        kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
+        if risk["rule"] == MANAGED_SETTINGS_MODE.id:
+            kind = "file mode"
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead, evidence, step,
-            f"*Rule {rule} · {'instruction file' if source.startswith(INSTRUCTION_SOURCE.format('')) else 'setting'} "
+            f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
     group = None
+    writable_policy = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             if number > 1:
                 lines.append("")
             label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
+            if group == 1 and writable_policy:
+                label = "Command permissions and file access"
             if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection") for other in risks):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")

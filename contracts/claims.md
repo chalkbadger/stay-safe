@@ -214,6 +214,8 @@ Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/
 
 - From a repository root, a subfolder or a folder outside Git, I see what `~/.claude.json` records for this project in Markdown and JSON. <!-- test_claude_project_trust.py::test_the_report_shows_the_mark_for_the_repository_root_or_the_folder_outside_git -->
 - With `CLAUDE_CONFIG_DIR` set, I see the total marks from that account file in Markdown and JSON, with a relative key excluded from the count. <!-- test_claude_project_trust.py::test_the_custom_account_file_counts_only_absolute_project_keys_and_shows_zero -->
+- When my saved trust marks include missing folders, Markdown and JSON show how many are missing, with a count of zero when the marked folder still exists. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
+- Beside the missing count, I see how a folder may have been deleted or marked before a clone, with the incident reference. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
 
 ### Codex settings listed from each config file
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
@@ -446,9 +448,22 @@ Tests: [test_claude_startup_config.py](../tests/each_risk_shows_its_cause/test_c
 
 - I turn on the three startup settings and each warning names my global config, the key and the connection it can start. <!-- test_claude_startup_config.py::test_startup_findings_name_the_global_config_and_reach -->
 
+### Claude Code system policy file warning
+Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause/test_claude_managed_settings_mode.py)
+
+- When my readable system policy file grants write access to others in its mode, I see a warning naming the file and the mode risk in Markdown and JSON. <!-- test_claude_managed_settings_mode.py::test_other_write_warns_on_readable_policy_without_hiding_the_switch -->
+- When my other-writable system policy file contains a JSON array, I see the inspection gap without a mode finding. <!-- test_claude_managed_settings_mode.py::test_an_unusable_policy_object_gets_a_gap_without_a_mode_finding -->
+- When my other-writable system policy file contains an invalid hook switch, I still see the mode finding alongside the switch's inspection gap. <!-- test_claude_managed_settings_mode.py::test_an_invalid_switch_keeps_its_gap_and_the_mode_finding -->
+
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
+
+### Claude Code allow rule advice when workspace trust applies
+Tests: [test_workspace_trust.py](../tests/findings_say_what_to_do/test_workspace_trust.py)
+
+- I record project trust beside a user Bash deny and see both the trust prerequisite and the block on the project allowance in Markdown and JSON. <!-- test_workspace_trust.py::test_trust_note_keeps_a_user_deny_and_the_allow_rule_edit_advice -->
+- I still see how to edit the blocked project allow rule in Markdown. <!-- test_workspace_trust.py::test_trust_note_keeps_a_user_deny_and_the_allow_rule_edit_advice -->
 
 ### Advice on Codex sandbox and approval findings
 Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
@@ -494,9 +509,26 @@ Tests: [test_claude_startup_config.py](../tests/findings_say_what_to_do/test_cla
 
 - I see what to change in my global config to turn off each startup default and how to skip Chrome for one session. <!-- test_claude_startup_config.py::test_startup_findings_explain_how_to_turn_off_each_default -->
 
+### Advice on Claude Code system policy file permissions
+Tests: [test_claude_managed_settings_mode.py](../tests/findings_say_what_to_do/test_claude_managed_settings_mode.py)
+
+- When my system policy gets a file mode finding, I see advice to ask my administrator to check the policy and secure the file's permissions. <!-- test_claude_managed_settings_mode.py::test_a_mode_finding_asks_an_administrator_to_review_and_secure_the_file -->
+- When my system policy gets a file mode finding, I see how ACLs and other access controls affect whether a program could have changed the file. <!-- test_claude_managed_settings_mode.py::test_a_mode_finding_asks_an_administrator_to_review_and_secure_the_file -->
+
+### Advice on Claude Code trust marks
+Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claude_trust_advice.py)
+
+- In Markdown and JSON, I see which broad location has a trust mark and which account setting to review, including with a custom configuration directory. <!-- test_claude_trust_advice.py::test_broad_recorded_marks_name_the_location_and_where_to_review_it -->
+
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
+
+### How missing trust information affects Claude Code findings
+Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_workspace_trust.py)
+
+- With a missing account file or invalid project mark, the project allow finding says in Markdown and JSON that the mark is unknown and explains when Claude Code skips the rule. <!-- test_workspace_trust.py::test_missing_or_invalid_trust_stays_unknown_in_the_project_allow_finding -->
+- When I flip the project mark, user allow and sandbox write findings, project hook, environment and credential helper findings, and the selected snapshot stay the same. <!-- test_workspace_trust.py::test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots -->
 
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
@@ -552,6 +584,8 @@ Tests: [test_claude_trust_gaps.py](../tests/understand_inspection_limits/test_cl
 - When my `projects` map isn't an object, Markdown and JSON explain that both the current trust mark and the total were unchecked, even if Git metadata is unreadable. <!-- test_claude_trust_gaps.py::test_a_malformed_projects_map_explains_why_the_mark_and_total_are_unavailable -->
 - When this project's entry isn't an object, I see a gap for this project's trust mark and still see the total. <!-- test_claude_trust_gaps.py::test_a_malformed_current_entry_explains_the_missing_mark_and_keeps_the_total -->
 - With my account file missing or malformed, I see no trust mark result. <!-- test_claude_trust_gaps.py::test_a_missing_or_unreadable_account_file_gives_no_trust_result -->
+- When my marks exceed the metadata lookup limit, Markdown and JSON report the gap and keep the missing count and broad warning. <!-- test_claude_trust_gaps.py::test_the_lookup_budget_keeps_confirmed_absences_and_broad_marks_after_the_limit -->
+- When a marked path is inaccessible, invalid or reached through a link, I see it counted as unchecked. <!-- test_claude_trust_gaps.py::test_invalid_paths_and_failed_metadata_checks_are_not_confirmed_missing -->
 
 ### Selected files stay-safe can't read
 Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
@@ -889,6 +923,12 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
+
+### Project permission grants and workspace trust in Claude Code
+Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_asking/test_workspace_trust.py)
+
+- With an exact-folder mark, Bash and MCP allow and broad additional directory findings say in Markdown and JSON that the trust prerequisite is met. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
+- With no exact-folder mark, those findings explain in Markdown and JSON that interactive Claude Code shows a trust dialog and headless sessions skip the grants, even with a parent mark. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
 
 ### MCP tools Claude Code can use without asking me
 Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_asking/test_mcp_allow_rules.py)
@@ -1828,6 +1868,13 @@ Tests: [test_claude_hook_field_table.py](../tests/see_what_my_hooks_can_do/test_
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_plugins_and_mcp_servers_add/](../tests/see_what_plugins_and_mcp_servers_add/)
 
+### Workspace trust for Claude Code project MCP servers
+Tests: [test_workspace_trust.py](../tests/see_what_plugins_and_mcp_servers_add/test_workspace_trust.py)
+
+- A repository-approved server finding explains in Markdown and JSON when that approval counts and when headless sessions can connect without it. <!-- test_workspace_trust.py::test_project_server_approval_and_header_helper_have_different_trust_conditions -->
+- A project header helper gap explains in Markdown and JSON when trust permits the helper and when the server can use static headers alone. <!-- test_workspace_trust.py::test_project_server_approval_and_header_helper_have_different_trust_conditions -->
+- With user approval and project `false`, the finding explains in Markdown and JSON that the override depends on trust. <!-- test_workspace_trust.py::test_project_false_only_overrides_user_server_approval_when_the_workspace_is_trusted -->
+
 ### Claude Code plugins my settings turn on
 Tests: [test_enabled_plugins.py](../tests/see_what_plugins_and_mcp_servers_add/test_enabled_plugins.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py)
 
@@ -2188,6 +2235,11 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
 
+### Private account values beside Claude Code trust explanations
+Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py)
+
+- When I share a scan with a project allow trust note, Markdown, JSON, SARIF and the saved page withhold the project keys and adjacent account values. <!-- test_workspace_trust.py::test_project_allow_trust_explanation_keeps_project_keys_and_account_values_private -->
+
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)
 
@@ -2205,6 +2257,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 - The terminal, Markdown, JSON and saved page name malformed hook and sandbox path settings while withholding their values. <!-- test_claude_report.py::test_malformed_hook_and_sandbox_values_stay_out_of_shareable_reports -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
+- When a broad trust mark warns and another mark cannot be checked, Markdown, JSON, SARIF, the saved page and diagnostics withhold the paths and adjacent account data. <!-- test_account_file.py::test_broad_trust_findings_and_unchecked_paths_keep_account_data_private -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal, Markdown, JSON, SARIF and saved report show an ordinary scoped npm name and one with `ghp_` after the slash, while withholding that same prefixed name without the scope. <!-- test_mcp_package_privacy.py::test_scoped_npm_names_check_the_prefix_from_the_start_of_the_full_name -->

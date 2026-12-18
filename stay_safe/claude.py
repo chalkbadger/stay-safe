@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
@@ -248,7 +248,7 @@ MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project an
                     "Check your organization's policy before relying on these hooks.")
 
 
-def managed_settings_bytes(folder):
+def managed_settings_content(folder):
     directory = open_folder(folder.anchor)
     try:
         for part in folder.parts[1:]:
@@ -267,12 +267,13 @@ def managed_settings_bytes(folder):
                 raise ValueError("The file is a symbolic link.") from None
             raise
         with os.fdopen(descriptor, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            mode = os.fstat(stream.fileno()).st_mode
+            if not stat.S_ISREG(mode):
                 raise ValueError("Expected a regular file.")
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError("The file exceeds the 1 MiB size limit.")
-        return content
+        return content, mode
     finally:
         os.close(directory)
 
@@ -281,25 +282,26 @@ def read_managed_settings(folder):
     path = folder / MANAGED_SETTINGS_FILE
     reader = Reader(MANAGED_SETTINGS_SOURCE)
     try:
-        content = managed_settings_bytes(folder)
+        content, mode = managed_settings_content(folder)
     except FileNotFoundError:
-        return path, False, [], []
+        return path, False, [], [], False
     except OSError:
-        return path, False, [], [f"{path} could not be read."]
+        return path, False, [], [f"{path} could not be read."], False
     except ValueError as error:
-        return path, False, [], [f"{path}: {error}"]
+        return path, False, [], [f"{path}: {error}"], False
     try:
         data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
             raise ValueError
     except (ValueError, RecursionError):
-        return path, False, [], [f"{path} must contain a valid JSON object."]
+        return path, False, [], [f"{path} must contain a valid JSON object."], False
+    other_writable = bool(mode & stat.S_IWOTH)
     if MANAGED_HOOKS in data:
         value = data[MANAGED_HOOKS]
         if not boolean(value):
-            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."]
+            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."], other_writable
         reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
-    return path, True, reader.entries, []
+    return path, True, reader.entries, [], other_writable
 
 
 def cached_folder(install_path, home):
@@ -817,8 +819,11 @@ ACCOUNT_KEYS = ("mcpServers", *STARTUP_KEYS)
 PROJECT_KEYS = ("mcpServers",)
 TRUST_SOURCE = "workspace-trust"
 TRUST_KIND = "workspace trust"
+TRUST_PATH_KIND = "marked path existence"
 TRUST_KEY = "hasTrustDialogAccepted"
 TRUST_INVALID = "{} in {} should be a Boolean (true or false) {}. stay-safe skipped those trust marks."
+TRUST_LOOKUP_LIMIT = 128
+TRUST_PATH_DEPTH_LIMIT = 32
 TOGGLE_KEYS = ("enabledMcpServers", "disabledMcpServers")
 COMPUTER_USE = "computer-use"
 BUILT_IN_MCP = "built-in MCP server"
@@ -2480,16 +2485,82 @@ def project_entries(projects, project=None):
     return kept
 
 
-def read_workspace_trust(reader, projects, project, label):
+def trust_locations(path):
+    if path is None:
+        return ()
+    absolute = path.absolute()
+    try:
+        return (absolute, path.resolve())
+    except (OSError, RuntimeError, ValueError):
+        return (absolute,)
+
+
+def broad_trust_locations(marked, home, config):
+    homes = set(trust_locations(home))
+    parents = {parent for folder in trust_locations(config) for parent in folder.parents}
+    locations = set()
+    for folder in marked:
+        path = Path(folder)
+        if path == Path(path.anchor):
+            locations.add("the filesystem root")
+        elif path in homes:
+            locations.add("your home folder")
+        elif path in parents:
+            locations.add("a folder containing the Claude Code configuration directory")
+    return sorted(locations)
+
+
+def marked_path_status(folder):
+    path = Path(folder)
+    if (path.anchor != "/" or ".." in path.parts or "\x00" in folder
+            or len(path.parts) > TRUST_PATH_DEPTH_LIMIT):
+        return "unchecked"
+    try:
+        if len(folder.encode("utf-8")) > 4096:
+            return "unchecked"
+        for parent in reversed(path.parents):
+            if not stat.S_ISDIR(parent.lstat().st_mode):
+                return "unchecked"
+        if stat.S_ISLNK(path.lstat().st_mode):
+            return "unchecked"
+    except FileNotFoundError:
+        return "missing"
+    except (OSError, ValueError):
+        return "unchecked"
+    return "present"
+
+
+def read_marked_path_status(reader, marked, label):
+    checked = [marked_path_status(folder) for folder in marked[:TRUST_LOOKUP_LIMIT]]
+    unchecked = checked.count("unchecked") + max(0, len(marked) - TRUST_LOOKUP_LIMIT)
+    if unchecked:
+        subject = "marked path" if unchecked == 1 else "marked paths"
+        reason = (" The metadata lookup limit was reached." if len(marked) > TRUST_LOOKUP_LIMIT else "")
+        reader.gap(f"{unchecked} {subject} could not be checked in {label}.{reason}")
+    if marked and unchecked == len(marked):
+        return
+    missing = checked.count("missing")
+    subject = "marked path is" if missing == 1 else "marked paths are"
+    observations = [f"{missing} {subject} missing on this computer."]
+    evidence = {}
+    if missing:
+        observations.append("Those folders may have been deleted, or trust may have been recorded before a clone "
+                            f"({TRUST_INCIDENT}).")
+        evidence["incidents"] = [TRUST_INCIDENT]
+    reader.entries.append({"id": f"{TRUST_SOURCE}:marked-paths", "source": TRUST_SOURCE,
+                           "name": "marked paths", "kind": TRUST_PATH_KIND, "observations": observations,
+                           "facts": {}, **evidence})
+
+
+def read_workspace_trust(reader, projects, project, label, home, config):
     if projects is None:
         return
     current = projects.get(project, {})
+    mark = current.get(TRUST_KEY, False) if project is not None and current is not None else None
     observations = []
-    if project is not None and current is not None:
-        mark = current.get(TRUST_KEY, False)
-        if mark is not None:
-            words = "a trust mark" if mark else "no trust mark"
-            observations.append(f"`{label}` records {words} for this project.")
+    if mark is not None:
+        words = "a trust mark" if mark else "no trust mark"
+        observations.append(f"`{label}` records {words} for this project.")
     marks = {folder: entry[TRUST_KEY] for folder, entry in projects.items()
              if entry is not None and TRUST_KEY in entry}
     invalid = {folder for folder, mark in marks.items() if mark is None}
@@ -2498,14 +2569,19 @@ def read_workspace_trust(reader, projects, project, label):
         if project in invalid:
             location = "for this project" if len(invalid) == 1 else "for this project and other projects"
         reader.gap(TRUST_INVALID.format(TRUST_KEY, label, location))
-    count = sum(mark is True for mark in marks.values())
-    folders = "folder" if count == 1 else "folders"
-    observations.append(f"`{label}` records {count} {folders} marked as trusted in total.")
+    marked = [folder for folder, mark in marks.items() if mark is True]
+    folders = "folder" if len(marked) == 1 else "folders"
+    observations.append(f"`{label}` records {len(marked)} {folders} marked as trusted in total.")
+    broad = broad_trust_locations(marked, home, config) if marked else []
     reader.entries.append({"id": f"{TRUST_SOURCE}:{TRUST_KEY}", "source": TRUST_SOURCE,
-                           "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations, "facts": {}})
+                           "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations,
+                           "facts": {"workspace_trust": mark, "broad_workspace_trust": bool(broad),
+                                     "broad_locations": broad}})
+    read_marked_path_status(reader, marked, label)
 
 
-def read_global_config(path, label, project=None, *, coverage, plugin_servers=(), remote_control_overridden=False):
+def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=(),
+                       remote_control_overridden=False):
     reader = SettingsReader(USER_MCP_SOURCE)
     kept, unread = read_account_file(path, project)
     if unread:
@@ -2536,7 +2612,7 @@ def read_global_config(path, label, project=None, *, coverage, plugin_servers=()
         coverage.switch = label
     trust = SettingsReader(TRUST_SOURCE)
     if "projects" in kept:
-        read_workspace_trust(trust, projects, project, label)
+        read_workspace_trust(trust, projects, project, label, home, config)
     startup = SettingsReader(GLOBAL_CONFIG_SOURCE)
     for key in STARTUP_KEYS:
         if key not in kept:

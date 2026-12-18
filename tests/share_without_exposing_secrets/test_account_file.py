@@ -87,3 +87,31 @@ class AccountFileTests(ConfigCase):
             for value in (*VALUES, folder.name, other.name, invalid.name,
                           "seed-other-trust-email", "seed-invalid-trust-token"):
                 self.assertNotIn(value, output)
+
+    # Why: #923
+    def test_broad_trust_findings_and_unchecked_paths_keep_account_data_private(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}').resolve()
+        folder = self.root.resolve() / "workspace"
+        folder.mkdir()
+        unsafe = str(folder / "seed-unchecked-trust-path") + "\x00"
+        projects = {str(home): {"hasTrustDialogAccepted": True, "email": "seed-broad-trust-email"},
+                    unsafe: {"hasTrustDialogAccepted": True, "token": "seed-unchecked-trust-token"}}
+        (home / ".claude.json").write_text(json.dumps({**ACCOUNT, "projects": projects}), encoding="utf-8")
+        outputs = []
+        for format_name in ("markdown", "json", "sarif"):
+            run = run_home(home, "--agent", "claude", "--format", format_name, cwd=folder)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertIn("your home folder", run.stdout)
+            self.assertIn("1 marked path could not be checked", run.stdout)
+            outputs.append(run.stdout + run.stderr)
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
+        self.assertEqual(saved.returncode, 2, saved.stderr)
+        page = (checkout / REPORT).read_text(encoding="utf-8")
+        self.assertIn("your home folder", page)
+        self.assertIn("1 marked path could not be checked", page)
+        for output in (*outputs, saved.stderr, page):
+            for private in (*VALUES, str(home), "seed-unchecked-trust-path", "seed-broad-trust-email",
+                            "seed-unchecked-trust-token"):
+                self.assertNotIn(private, output)

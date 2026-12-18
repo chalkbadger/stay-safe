@@ -120,7 +120,19 @@ FALLBACK = Rule("sandbox_fallback",
                 ("I11",))
 
 
+MANAGED_SETTINGS_MODE = Rule(
+    "writable_managed_settings",
+    "The other-write bit is set on {path}. Depending on ACLs and other access controls, "
+    "a program running as an ordinary user could have changed the file.",
+    ("I33",),
+)
+
+
+TRUST_INCIDENT = "trust-6a07b4"
+
+
 RULES = (
+    MANAGED_SETTINGS_MODE,
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
          ("I26", "I30")),
@@ -156,6 +168,9 @@ RULES = (
     Rule("startup_connection",
          "Claude Code is configured to connect to another surface when a session starts.",
          ("I15", "I21")),
+    Rule("broad_workspace_trust",
+         "Claude Code has a trust mark for a broad location.",
+         (TRUST_INCIDENT,)),
     Rule("computer_use",
          "Claude Code's built-in computer-use server lets Claude see your screen and control the apps you approve.",
          ("I65",)),
