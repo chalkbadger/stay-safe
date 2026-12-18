@@ -13,7 +13,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
@@ -1411,6 +1411,7 @@ SETUP_SHAPES = {("mcp_servers", 2): "MCP server {0}", ("mcp_servers", 3, "enable
                 ("model_providers", 2): "Model provider {0}", ("hooks", 2): "{0} hooks",
                 ("prefix_rule", 2): "Saved approval, line {line}"}
 SETUP_WORDS = {
+    TUI_PERMISSION_PLACEMENT: TUI_PERMISSION_PLACEMENT.replace("[tui]", "`[tui]`"),
     PROJECT_INHERIT_UNSET: "`inherit` unset in this project file (effective value unknown)",
     "app tool approval comes from [apps]": "app tool approval comes from `[apps]`",
     "configured enabled": "on", "disabled": "off", "enablement unknown": "on or off unknown",

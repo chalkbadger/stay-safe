@@ -149,6 +149,18 @@ class FullAccessProfileTests(ConfigCase):
                 self.assertNotIn("commands_without_prompts", rules)
                 self.assertNotIn(SANDBOX_OFF, render(report, "markdown"))
 
+    # Why: #787
+    def test_misplaced_permission_settings_leave_the_top_level_sandbox_warning(self):
+        for setting in ('sandbox_mode = "danger-full-access"\n', FULL):
+            for configured in ('', setting):
+                with self.subTest(setting=setting, configured=bool(configured)):
+                    report = self.report('approval_policy = "on-request"\n' + configured
+                                         + '[tui]\ndefault_permissions = ":danger-full-access"\n'
+                                         'sandbox_mode = "danger-full-access"\napproval_policy = "never"\n')
+                    findings = [entry for rule, entry in self.risks(report) if rule == "unrestricted_filesystem"]
+                    expected = ["config-1:" + setting.split()[0]] if configured else []
+                    self.assertEqual(findings, expected)
+
     def test_the_profile_carries_the_full_access_approval_facts(self):
         server = '[mcp_servers.r]\nurl = "https://example.com"\n'
         on_request = self.report('approval_policy = "on-request"\n' + FULL)

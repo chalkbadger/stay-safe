@@ -1337,6 +1337,7 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 - When I select a second full-access file, its advice suggests workspace-write when the first file's read-only mode is ignored. <!-- test_permission_profile.py::test_the_ignored_read_only_mode_does_not_guide_advice_for_another_file -->
 - A recognized mode beside the full-access profile leaves the permission definitions under Not checked. <!-- test_permission_profile.py::test_a_recognized_pair_keeps_unrelated_gaps_and_reports_each_selected_file_separately -->
 - Under `[tui]` or a `[profiles.<name>]` table, the full-access profile gives no sandbox warning. <!-- test_permission_profile.py::test_the_profile_under_a_table_gets_no_finding -->
+- With permission settings in `[tui]`, I get a full-access warning when the top-level sandbox mode or permission profile sets full access. <!-- test_permission_profile.py::test_misplaced_permission_settings_leave_the_top_level_sandbox_warning -->
 - With `on-request`, the full-access profile also warns that ordinary commands can run without asking. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - That command warning advises `default_permissions = ":workspace"` and keeping `on-request`, without mentioning `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `never`, the full-access profile's command warning advises `on-request` and `default_permissions = ":workspace"`, not `sandbox_mode`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
@@ -2040,6 +2041,12 @@ Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_my_settings/)
+
+### Codex permission settings in the TUI table
+Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui_settings.py)
+
+- For a permission setting directly in `[tui]`, the report names the setting, says Codex ignores it there and identifies where it belongs. <!-- test_tui_settings.py::test_misplaced_permission_settings_are_named_with_their_top_level_home -->
+- A TUI preference, a permission setting in a TUI subtable and a permission setting in a profile table get no placement note. <!-- test_tui_settings.py::test_a_tui_preference_and_other_tables_get_no_placement_note -->
 
 ### Codex App settings that stop Codex loading the file
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py), [test_app_template_settings.py](../tests/see_when_codex_skips_my_settings/test_app_template_settings.py)
