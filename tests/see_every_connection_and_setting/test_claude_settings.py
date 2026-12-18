@@ -165,6 +165,44 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertNotIn("set `permissions.defaultmode`", run.stdout.lower())
 
+    # Why: #949
+    def test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice(self):
+        home = agent_home(self.root, claude="{}")
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.json").write_text("{}", encoding="utf-8")
+        local = folder / "settings.local.json"
+        local.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
+        uncertainty = "The built-in mode depends on the version and how you start Claude Code."
+        automatic = "terminal and VS Code sessions start in auto mode from Claude Code 2.1.283."
+        advice = 'If you want to choose a mode in this file, set `permissions.defaultMode`'
+        for has_local in (True, False):
+            with self.subTest(local=has_local):
+                if not has_local:
+                    local.unlink()
+                args = ("--agent", "claude")
+                markdown = run_home(home, *args, "--format", "markdown", cwd=folder.parent)
+                data = run_home(home, *args, "--format", "json", cwd=folder.parent)
+                status = 2 if has_local else 0
+                for run in (markdown, data):
+                    self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
+                gaps = section(markdown.stdout, "Claude Code not checked")
+                report = json.loads(data.stdout)
+                note, = [entry for entry in report["catalog"] if entry["name"] == "permission_mode_omitted"]
+                for setup in (section(markdown.stdout, "Claude Code setup"), " ".join(note["observations"])):
+                    self.assertEqual(uncertainty in setup, has_local)
+                    self.assertEqual(automatic in setup, not has_local)
+                    self.assertEqual(advice in setup, not has_local)
+                if has_local:
+                    self.assertIn("`.claude/settings.local.json`.** This project-local file can override", gaps)
+                    gap, = report["inspection_gaps"]
+                    self.assertIn("settings.local.json", gap)
+                    self.assertIn("override", gap)
+                else:
+                    self.assertEqual(report["inspection_gaps"], [])
+                    self.assertEqual(gaps, "stay-safe checked every Claude Code setting it supports in the files it read.")
+                self.assertFalse(any(entry["name"] == "permissions.defaultMode" for entry in report["catalog"]))
+
     # Why: #273
     def test_absent_discovered_user_file_gets_optional_creation_advice(self):
         home = agent_home(self.root, claude="{}")

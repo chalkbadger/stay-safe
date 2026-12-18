@@ -16,9 +16,12 @@ MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassP
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
+           "excludedCommands"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+EXCLUDED_COMMAND_MATCHES = "sandbox.excludedCommands has configured patterns. Which commands match these patterns remains unchecked."
+SANDBOX_FILESYSTEM_OBJECT = "sandbox.filesystem needs a JSON object. stay-safe skipped it."
 ALLOW_WRITE = "sandbox.filesystem.allowWrite"
 ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
 EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
@@ -1430,7 +1433,12 @@ class SettingsReader(Reader):
             return
         network = value.get("network", {})
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
-        others = set(value) - SANDBOX or not isinstance(network, dict) or set(network) - {
+        filesystem = value.get("filesystem")
+        other_fields = set(value) - SANDBOX
+        if "filesystem" in other_fields and not isinstance(filesystem, dict):
+            self.gap(SANDBOX_FILESYSTEM_OBJECT)
+            other_fields.remove("filesystem")
+        others = other_fields or not isinstance(network, dict) or set(network) - {
             "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
@@ -1458,7 +1466,6 @@ class SettingsReader(Reader):
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
-        filesystem = value.get("filesystem")
         if isinstance(filesystem, dict):
             self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         opened = self.sockets(network)
@@ -1473,7 +1480,11 @@ class SettingsReader(Reader):
         if not text_list(value):
             self.gap(EXCEPTION_LIST_INVALID.format(field))
         elif any(matches(item) for item in value):
-            note = "has command patterns (withheld)" if field == EXCLUDED_COMMANDS_FIELD else "has a broad directory (withheld)"
+            if field == EXCLUDED_COMMANDS_FIELD:
+                self.gap(EXCLUDED_COMMAND_MATCHES)
+                note = "has command patterns (withheld)"
+            else:
+                note = "has a broad directory (withheld)"
             self.add(field.split("."), "setting", [note])
 
     def sockets(self, network):
