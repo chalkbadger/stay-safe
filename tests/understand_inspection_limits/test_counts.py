@@ -105,6 +105,31 @@ class TopLevelCountTests(ConfigCase, ReportRuns):
         for claim in ("all ", "every", "complete", "full", "whole", "entire"):
             self.assertNotIn(claim, intro.lower())
 
+    # Why: #915
+    def test_selected_hooks_without_programs_show_one_file_read_with_matching_counts(self):
+        for data in ({}, *({"description": word} for word in ("NaN", "Infinity", "-Infinity"))):
+            path = self.config(json.dumps(data), "hooks.json")
+            for fmt in ("json", "markdown", "plain"):
+                with self.subTest(data=data, fmt=fmt):
+                    out, err = io.StringIO(), io.StringIO()
+                    args = ["--config", str(path)]
+                    if fmt != "plain":
+                        args.extend(["--format", fmt])
+                    with patch("sys.stdout", out), patch("sys.stderr", err), \
+                            patch.object(out, "isatty", return_value=fmt == "plain"):
+                        self.assertEqual(main(args), 0)
+                    if fmt == "json":
+                        report = json.loads(out.getvalue())
+                        self.assertEqual(report["inspection_gaps"], [])
+                        self.assertEqual(report["top_level_settings"], {"config-1": {
+                            "interpreted": len(data), "not_checked": 0, "not_recognized": 0}})
+                    else:
+                        intro = introduction(out.getvalue()).replace("`", "")
+                        self.assertIn("stay-safe read one file: your Codex settings (config-1).", intro)
+                        self.assertIn(counts("config-1", len(data), len(data), 0, 0).replace("`", ""), intro)
+                    self.assertEqual(err.getvalue(), "Use --save to save a formatted HTML report.\n"
+                                     if fmt == "plain" else "")
+
     # Why: #313, #858
     def test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads(self):
         home = self.root / ".codex"
