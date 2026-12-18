@@ -832,6 +832,12 @@ class Reader:
         if "projects" in data:
             self.projects(data["projects"])
         self.profiles(data)
+        tui = data.get("tui")
+        if isinstance(tui, dict):
+            for key in ("default_permissions", "sandbox_mode", "approval_policy"):
+                if key in tui:
+                    self.add(["tui", key], "permission", [
+                        "Codex ignores this setting in `[tui]`. It belongs at the top level, before the first table."])
         self.settings = ("approval_policy",)
         self.approval(data)
         self.settings = ("approvals_reviewer",)
