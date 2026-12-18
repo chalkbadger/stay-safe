@@ -78,3 +78,81 @@ class ManagedInspectionTests(ManagedSettingsCase):
                     gaps = run.stdout.partition("## Claude Code not checked")[2].partition("## Claude Code setup")[0]
                     self.assertIn(FILE, gaps)
                     self.assertIn(reason, gaps)
+
+    # Why: #961
+    def test_unusable_ranked_documents_give_gaps_and_qualify_source_selection(self):
+        self.write_managed({KEY: True})
+        for document, name, valid in (
+            (self.profile, self.profile.name, lambda: self.write_profile({KEY: False})),
+            (self.drop_ins / "10-policy.json", "10-policy.json", lambda: self.write_drop_in("10-policy.json", {KEY: False})),
+        ):
+            with self.subTest(document=name):
+                valid()
+                self.assert_ranked_gap(name, "could not be read", access=f"deny:{name}")
+                document.write_bytes(b"private-malformed")
+                self.assert_ranked_gap(name, "valid", withheld="private-malformed")
+                document.write_bytes(b" " * (1024 * 1024 + 1))
+                self.assert_ranked_gap(name, "1 MiB")
+                document.unlink()
+                target = self.root / "outside.json"
+                target.write_text(json.dumps({KEY: True}), encoding="utf-8")
+                document.symlink_to(target)
+                self.assert_ranked_gap(name, "symbolic link")
+                document.unlink()
+        self.assert_ranked_gap("managed-settings.d", "could not be read", access="deny:managed-settings.d")
+        self.drop_ins.rename(self.drop_ins.with_name("actual-drop-ins"))
+        self.drop_ins.write_text("private-directory-value", encoding="utf-8")
+        self.assert_ranked_gap("managed-settings.d", "directory", withheld="private-directory-value")
+        self.drop_ins.unlink()
+        self.drop_ins.symlink_to(self.drop_ins.with_name("actual-drop-ins"), target_is_directory=True)
+        self.assert_ranked_gap("managed-settings.d", "symbolic link")
+        self.write_profile({KEY: False})
+        self.assert_ranked_gap("managed-settings.d", "symbolic link", uncertain=False)
+
+    def assert_ranked_gap(self, name, reason, access="read", uncertain=True, withheld=None):
+        for fmt in ("json", "markdown"):
+            with self.subTest(format=fmt):
+                run = self.scan(fmt, access=access)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("1 thing not checked", run.stderr)
+                if withheld:
+                    self.assertNotIn(withheld, run.stdout + run.stderr)
+                self.assertEqual("can't tell which source Claude Code uses" in run.stdout, uncertain)
+                if fmt == "json":
+                    report = json.loads(run.stdout)
+                    self.assertEqual(report["file_inspection"], "incomplete")
+                    self.assertEqual(report["managed_policy"]["uncertain"], uncertain)
+                    document, = [record for record in report["managed_policy"]["documents"]
+                                 if record["path"].endswith("/" + name)]
+                    self.assertEqual(document["status"], "unreadable")
+                    self.assertNotIn(KEY, document)
+                    gap, = report["inspection_gaps"]
+                else:
+                    gap = run.stdout.partition("## Claude Code not checked")[2].partition("## Claude Code setup")[0]
+                    self.assertIn("could not be read", run.stdout.partition("### Local managed policy")[2])
+                self.assertIn(name, gap)
+                self.assertIn(reason, gap)
+
+    # Why: #961
+    def test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits(self):
+        self.drop_ins.rename(self.drop_ins.with_name("absent"))
+        for chosen_helper in (False, True):
+            if chosen_helper:
+                self.write_profile({"policyHelper": "private-policy-helper"})
+                self.write_managed({KEY: True})
+            for fmt in ("json", "markdown"):
+                with self.subTest(chosen_helper=chosen_helper, format=fmt):
+                    run = self.scan(fmt)
+                    self.assertEqual((run.returncode, run.stderr), (0, ""))
+                    if fmt == "json":
+                        report = json.loads(run.stdout)
+                        self.assertEqual(report["inspection_gaps"], [])
+                        scope = " ".join(report["scope"])
+                    else:
+                        scope = run.stdout.partition("## What the Claude Code report can't see")[2]
+                    self.assertIn("rank above these local sources", scope)
+                    self.assertIn("computer-wide", scope)
+                    self.assertIn("per-user profiles", scope)
+                    self.assertEqual("helper's output can change the policy" in scope, chosen_helper)
+                    if chosen_helper:
+                        self.assertIn("doesn't run it", scope)
