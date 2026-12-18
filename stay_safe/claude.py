@@ -689,6 +689,10 @@ MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
 MCP_ALIASES = {"streamable-http": "http"}
 ACCOUNT_KEYS = ("mcpServers",)
 PROJECT_KEYS = ("mcpServers",)
+TRUST_SOURCE = "workspace-trust"
+TRUST_KIND = "workspace trust"
+TRUST_KEY = "hasTrustDialogAccepted"
+TRUST_INVALID = "{} in {} should be a Boolean (true or false) {}. stay-safe skipped those trust marks."
 TOGGLE_KEYS = ("enabledMcpServers", "disabledMcpServers")
 COMPUTER_USE = "computer-use"
 BUILT_IN_MCP = "built-in MCP server"
@@ -705,7 +709,7 @@ USER_MCP_SOURCE = "user-mcp"
 USER_SCOPE = "user scope"
 PRIVATE_ADDRESS = "loopback or private address"
 USER_MCP_UNREAD = ("{} should be a regular file holding a JSON object of at most 16 MiB, opened without a symbolic "
-                   "link; stay-safe listed none of its user-scope or local-scope MCP servers.")
+                   "link; stay-safe listed none of its user-scope or local-scope MCP servers or workspace trust marks.")
 USER_MCP_NOT_AN_OBJECT = "stay-safe listed none of the user-scope MCP servers in {}. Its mcpServers should be an object."
 USER_MCP_GAPS = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
 LOCAL_MCP_SOURCE = "local-mcp"
@@ -715,8 +719,11 @@ LOCAL_MCP_COUNT = "MCP server count"
 LOCAL_MCP_OTHERS = "{} local-scope MCP server{} in other projects"
 LOCAL_MCP_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects`, this "
                       "project's entry there and that entry's `mcpServers` should each be an object.")
-LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's local-scope MCP servers, or which servers it turns on or "
-                    "off, in {}. It couldn't read this "
+LOCAL_PROJECT_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects` "
+                          "and this project's entry there should each be an object. "
+                          "stay-safe couldn't check this project's trust mark.")
+LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's trust mark, local-scope MCP servers or which servers it turns "
+                    "on or off in {}. It couldn't read this "
                     "folder's git metadata, which tells it which `projects` entry is this project's.")
 MCP_ASKS = "an interactive session asks first"
 MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
@@ -2147,9 +2154,43 @@ def read_account_file(path, project=None):
 def project_entries(projects, project=None):
     if not isinstance(projects, dict):
         return None
-    return {folder: {key: entry[key] for key in PROJECT_KEYS + (TOGGLE_KEYS if folder == project else ())
-                     if key in entry} if isinstance(entry, dict) else None
-            for folder, entry in projects.items()}
+    kept = {}
+    for folder, entry in projects.items():
+        if not isinstance(entry, dict):
+            kept[folder] = None
+            continue
+        keys = PROJECT_KEYS + (TOGGLE_KEYS if folder == project else ())
+        fields = {key: entry[key] for key in keys if key in entry}
+        if TRUST_KEY in entry and Path(folder).is_absolute():
+            value = entry[TRUST_KEY]
+            fields[TRUST_KEY] = value if isinstance(value, bool) else None
+        kept[folder] = fields
+    return kept
+
+
+def read_workspace_trust(reader, projects, project, label):
+    if projects is None:
+        return
+    current = projects.get(project, {})
+    observations = []
+    if project is not None and current is not None:
+        mark = current.get(TRUST_KEY, False)
+        if mark is not None:
+            words = "a trust mark" if mark else "no trust mark"
+            observations.append(f"`{label}` records {words} for this project.")
+    marks = {folder: entry[TRUST_KEY] for folder, entry in projects.items()
+             if entry is not None and TRUST_KEY in entry}
+    invalid = {folder for folder, mark in marks.items() if mark is None}
+    if invalid:
+        location = "in project entries" if project is None else "for other projects"
+        if project in invalid:
+            location = "for this project" if len(invalid) == 1 else "for this project and other projects"
+        reader.gap(TRUST_INVALID.format(TRUST_KEY, label, location))
+    count = sum(mark is True for mark in marks.values())
+    folders = "folder" if count == 1 else "folders"
+    observations.append(f"`{label}` records {count} {folders} marked as trusted in total.")
+    reader.entries.append({"id": f"{TRUST_SOURCE}:{TRUST_KEY}", "source": TRUST_SOURCE,
+                           "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations, "facts": {}})
 
 
 def read_user_mcp(path, label, project=None, plugin_servers=()):
@@ -2159,23 +2200,28 @@ def read_user_mcp(path, label, project=None, plugin_servers=()):
         reader.gap(USER_MCP_UNREAD.format(label))
     if kept is None:
         return [], sorted(reader.gaps), False
+    projects = kept.get("projects", {})
     local = SettingsReader(LOCAL_MCP_SOURCE)
     if project is None:
         local.gap(LOCAL_MCP_NO_KEY.format(label))
     else:
-        read_local_mcp(local, kept.get("projects", {}), project, label)
+        read_local_mcp(local, projects, project, label)
     servers = kept.get("mcpServers", {})
     if not isinstance(servers, dict):
         reader.gap(USER_MCP_NOT_AN_OBJECT.format(label))
     else:
         mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, lambda name: (USER_SCOPE, None),
                     user_scope=label)
-    entry = (kept.get("projects") or {}).get(project) if project is not None else None
+    entry = (projects or {}).get(project) if project is not None else None
     if isinstance(entry, dict):
         listed = [server for server in [*reader.entries, *local.entries, *plugin_servers]
                   if server["kind"] == "MCP server"]
         mcp_toggles(local, entry, listed, label)
-    return reader.entries + local.entries, sorted(reader.gaps) + sorted(local.gaps), True
+    trust = SettingsReader(TRUST_SOURCE)
+    if "projects" in kept:
+        read_workspace_trust(trust, projects, project, label)
+    gaps = sorted(reader.gaps) + sorted(local.gaps) + sorted(trust.gaps)
+    return reader.entries + local.entries + trust.entries, gaps, True
 
 
 def mcp_toggles(reader, entry, listed, label):
@@ -2218,11 +2264,13 @@ def mcp_toggles(reader, entry, listed, label):
 
 def read_local_mcp(reader, projects, project, label):
     if projects is None:
-        reader.gap(LOCAL_MCP_UNUSABLE.format(label))
+        reader.gap(LOCAL_PROJECT_UNUSABLE.format(label))
         return
     entry = projects.get(project, {})
     servers = entry.get("mcpServers", {}) if entry is not None else None
-    if not isinstance(servers, dict):
+    if entry is None:
+        reader.gap(LOCAL_PROJECT_UNUSABLE.format(label))
+    elif not isinstance(servers, dict):
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))
     else:
         mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, lambda name: (LOCAL_SCOPE, None),
