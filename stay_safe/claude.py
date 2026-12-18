@@ -16,6 +16,11 @@ from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
 
+if sys.platform == "darwin":
+    from grp import getgrnam
+else:
+    getgrnam = None
+
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
@@ -340,10 +345,10 @@ def managed_link_may_leave(path, directory, system):
     except OSError:
         return True
     if target.parts[:1] == ("..",) and path.parent == system / MANAGED_DROP_INS:
-        candidate = system.joinpath(*target.parts[1:])
+        candidate = system / Path(*target.parts[1:])
     else:
         candidate = path.parent / target
-    return not candidate.is_relative_to(system) or ".." in candidate.parts
+    return (candidate != system and system not in candidate.parents) or ".." in candidate.parts
 
 
 def managed_link_document(source, path, directory, system):
@@ -428,6 +433,8 @@ def read_managed_documents(folder, profile_path=None, *, opened=None):
     try:
         directory = managed_folder(folder, opened)
     except FileNotFoundError:
+        if opened is not None:
+            opened.clear()
         return documents
     except (OSError, ValueError) as error:
         return [*documents, managed_gap("file", path, error)]
@@ -443,10 +450,9 @@ def read_managed_documents(folder, profile_path=None, *, opened=None):
 
 def managed_admin_groups():
     groups = {0}
-    if sys.platform == "darwin":
-        import grp
+    if sys.platform == "darwin" and getgrnam is not None:
         try:
-            groups.add(grp.getgrnam("admin").gr_gid)
+            groups.add(getgrnam("admin").gr_gid)
         except KeyError:
             pass
     return groups
