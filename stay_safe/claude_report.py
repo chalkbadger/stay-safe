@@ -615,6 +615,7 @@ def granted_note(note):
 
 MCP_ASKS_CORE = "asks you before starting it"
 MCP_ASKS_YOU = f"An interactive session {MCP_ASKS_CORE}."
+FLAG_BYPASS = "start Claude Code with `--dangerously-skip-permissions` and enter bypass mode"
 MCP_EXCEPTIONS = {
     "user bypass": (", except in bypass mode with `skipDangerousModePermissionPrompt` on, as your user settings set it",
                     ", except in bypass mode with skipDangerousModePermissionPrompt on"),
@@ -658,12 +659,17 @@ def mcp_unread_names(discovered_files, gaps, sources_read):
     return names + ([PROJECT_FOLDER_NAME] if PROJECT_FOLDER_GAP in gaps else [])
 
 
-def mcp_asks_wording(exception, unread_names, bypass_off):
+def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass):
     suffix, note = MCP_EXCEPTIONS.get(exception, ("", ""))
+    if flag_bypass:
+        join = ", or " if exception else ", except "
+        condition = f"after you trust the folder if you {FLAG_BYPASS}"
+        suffix += join + condition
+        note += join + condition.replace("`", "")
     if not unread_names:
-        return (f"{MCP_ASKS_CORE}{suffix}.", note) if exception else (None, None)
+        return (f"{MCP_ASKS_CORE}{suffix}.", note) if suffix else (None, None)
     files = series(unread_names, " or ")
-    if exception is None:
+    if not suffix:
         verb = "approves it" if bypass_off else "approves it or selects bypass mode"
         return (f"{MCP_ASKS_CORE} unless {files}, which stay-safe didn't read, {verb}.",
                 f" unless a settings file stay-safe didn't read {verb}")
@@ -1018,7 +1024,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules)
-    risks += socket_risks(by_id, gaps, discovered_files, sources_read)
+    risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
@@ -1147,16 +1153,29 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     exception = mcp_exception(servers_bypass or any(SERVERS_UNASKED in risk.get("project_reliance", "")
                                                     for risk in risks),
                               servers_unread, by_id, source_scopes)
+    skip = flag_bypass_setting(by_id, gaps, source_scopes) if discovered and not cloud else None
+    if skip is not None:
+        advice = project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files), project_unread,
+                                  from_flag=True)
+        if advice:
+            skip["advice"] = advice
     unread_names = mcp_unread_names(discovered_files, gaps, sources_read) if mcp_files else []
-    sentence, note = mcp_asks_wording(exception, unread_names, bypass_turned_off(by_id, source_scopes))
-    if sentence:
+    bypass_off = bypass_turned_off(by_id, source_scopes)
+    wording = mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=False)
+    flag_wording = (mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass=True)
+                    if skip is not None and mcp_files else wording)
+    if wording[0] or flag_wording[0]:
         for risk in risks:
             if from_mcp_file(risk["entry"]):
-                risk["explanation"] = risk["explanation"].replace(f"{MCP_ASKS_CORE}.", sentence)
-                risk["configured_evidence"] = [asks_note(item, note) for item in risk["configured_evidence"]]
+                sentence, note = flag_wording if "state_note" not in by_id[risk["entry"]] else wording
+                if sentence:
+                    risk["explanation"] = risk["explanation"].replace(f"{MCP_ASKS_CORE}.", sentence)
+                    risk["configured_evidence"] = [asks_note(item, note) for item in risk["configured_evidence"]]
         for entry in entries:
             if from_mcp_file(entry["source"]) and entry["kind"] == "MCP server":
-                entry["observations"] = [asks_note(item, note) for item in entry["observations"]]
+                _, note = flag_wording if "state_note" not in entry else wording
+                if note:
+                    entry["observations"] = [asks_note(item, note) for item in entry["observations"]]
     from .report import ordered
     first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])), None)
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])
@@ -2019,14 +2038,14 @@ def unsandboxed(sources, entries, gaps):
 EXCEPTIONS = "with exceptions in "
 SOCKET_SETTINGS = {
     "allowAllUnixSockets": (
-        "`sandbox.network.allowAllUnixSockets` lets sandboxed commands connect to every Unix socket, including the "
+        "`sandbox.network.allowAllUnixSockets` {access} sandboxed commands connect to every Unix socket, including the "
         "Docker socket when Docker runs, so they can control the Docker daemon and, through it, reach your whole "
         "machine.",
         "Set `sandbox.network.allowAllUnixSockets` to `false`, or remove it. On macOS, list only the sockets you "
         "need in `sandbox.network.allowUnixSockets`, leaving out Docker's. On Linux and WSL2, `false` blocks Unix "
         "sockets for sandboxed commands when the sandbox's seccomp filter is installed."),
     "allowUnixSockets": (
-        "On macOS, `sandbox.network.allowUnixSockets` lets sandboxed commands connect to a Docker socket, so they can "
+        "On macOS, `sandbox.network.allowUnixSockets` {access} sandboxed commands connect to a Docker socket, so they can "
         "control the Docker daemon and, through it, reach your whole machine. Claude Code ignores this list on "
         "Linux and WSL2.",
         "Remove the Docker socket's path from `sandbox.network.allowUnixSockets` and keep the entries for other "
@@ -2034,7 +2053,7 @@ SOCKET_SETTINGS = {
 }
 
 
-def socket_risks(entries, gaps, discovered_files, sources_read):
+def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
     risks = []
     for sources in [list(discovered_files)] if discovered_files else [[source] for source in sources_read]:
         if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
@@ -2045,6 +2064,19 @@ def socket_risks(entries, gaps, discovered_files, sources_read):
         key, source = ("allowAllUnixSockets", origin) if every == "true" else ("allowUnixSockets", next(iter(listed), None))
         if source is not None:
             explanation, advice = SOCKET_SETTINGS[key]
+            repository = (discovered_files or {}).get(source) in (".claude/settings.json", ".claude/settings.local.json")
+            explanation = explanation.format(access="can let" if repository else "lets")
+            if repository:
+                ignored = "the grant of all sockets" if key == "allowAllUnixSockets" else "the listed sockets"
+                explanation += (f" Claude Code v2.1.285 or later ignores {ignored} from this file "
+                                "when the sandbox is admin-required.")
+                users = [candidate for candidate in sources if scopes.get(candidate) == "user"]
+                if sandbox_setting("network.allowAllUnixSockets", users, entries, gaps)[0] == "true":
+                    explanation += (" Your user settings still allow every Unix socket, including Docker's, through "
+                                    "`sandbox.network.allowAllUnixSockets`.")
+                elif any(candidate in listed for candidate in users):
+                    explanation += (" On macOS, your user settings still allow a Docker socket through "
+                                    "`sandbox.network.allowUnixSockets`.")
             risks.append({"rule": SOCKETS.id, "entry": f"{source}:sandbox.network.{key}",
                           "incidents": list(SOCKETS.incidents), "explanation": explanation, "advice": advice})
     return risks
@@ -2531,7 +2563,19 @@ HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evalu
                 "hooks contains a handler that is not a valid hook; it was not evaluated.")
 
 
-def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread):
+def flag_bypass_setting(entries, gaps, scopes):
+    if bypass_turned_off(entries, scopes):
+        return None
+    user = next((source for source, scope in scopes.items() if scope == "user"), None)
+    skip = entries.get(f"{user}:skipDangerousModePermissionPrompt")
+    mode = entries.get(f"{user}:permissions.defaultMode")
+    if (skip and skip["observations"] == ["true"] and f"{user}: {MODE_INVALID}" not in gaps
+            and (mode is None or mode["observations"] != ["bypassPermissions"])):
+        return skip
+    return None
+
+
+def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread, *, from_flag=False):
     project = [source for source, scope in scopes.items() if scope == "project"]
     if not (project or mcp_present):
         return None
@@ -2550,19 +2594,24 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
             elif mode:
                 mode_set = True
             unread = unread or MODE_INVALID in mine
-    if mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
+    if not from_flag and mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
         return None
     if unread:
-        return SERVERS_UNREAD if servers_unasked(entries, scopes) else None
-    if project_bypass:
+        return SERVERS_UNREAD if not from_flag and servers_unasked(entries, scopes) else None
+    if project_bypass and not from_flag:
         return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
     hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
-             for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"]
+             for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"
+             and (not from_flag or not record["background"])]
     pretool = any(record["state"] == "active" for record in hooks)
     uncertain = any(record["state"] == "unknown" for record in hooks)
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
                                         ("`PreToolUse` hooks", pretool)) if found]
+    allows = any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values())
+    unasked = servers_unasked(entries, scopes, active_only=from_flag)
+    if from_flag:
+        return flag_reliance(named, uncertain, allows, unasked)
     if named:
         only = "" if uncertain else " They are the only rules left there."
         parts = [RELIES_ON_RULES.format(series(named, " and "), only)]
@@ -2572,19 +2621,39 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
         parts = [f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
     if uncertain:
         parts.append("Hook state unknown. Check the PreToolUse settings before relying on them.")
-    if any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values()):
+    if allows:
         parts.append(ALLOW_UNLIMITED)
-    if servers_unasked(entries, scopes):
+    if unasked:
         parts.append(SERVERS_UNASKED)
     return " ".join([*parts, RELIANCE_ADVICE])
 
 
-def servers_unasked(entries, scopes):
+def flag_reliance(named, uncertain, allows, unasked):
+    parts = [f"If you {FLAG_BYPASS}, Claude Code skips its usual permission prompts.",
+             "Your saved setting skips the bypass warning. Starting in bypass depends on how you launch Claude Code, "
+             "which stay-safe can't see."]
+    if named:
+        parts.append(f"Your inspected settings include {series(named, ' and ')}. stay-safe didn't check what they cover.")
+    elif not uncertain:
+        parts.append("With no deny rules, ask rules or active pre-tool hooks in these settings, the project relies on "
+                     "permission prompts.")
+    if uncertain:
+        parts.append("Check the pre-tool hooks before relying on them because their hook state is unknown.")
+    if allows:
+        parts.append("The project's allow rules won't limit commands in bypass mode.")
+    if unasked:
+        parts.append("In bypass mode a project server in `.mcp.json` can start without asking once you trust the folder.")
+    parts.append("Before trusting this folder, you can leave the flag off or open the project in a container.")
+    return " ".join(parts)
+
+
+def servers_unasked(entries, scopes, *, active_only=False):
     user = [source for source, scope in scopes.items() if scope == "user"]
     skips = any(entries.get(f"{source}:skipDangerousModePermissionPrompt", {}).get("observations") == ["true"]
                 for source in user)
     return skips and any(from_mcp_file(entry["source"]) and entry["kind"] == "MCP server"
-                         and not entry["observations"][-1].startswith("rejected") for entry in entries.values())
+                         and not entry["observations"][-1].startswith("rejected")
+                         and (not active_only or "state_note" not in entry) for entry in entries.values())
 
 
 def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
@@ -3178,7 +3247,10 @@ def setup_line(entry, files, cloud=False, report=None):
              "sandbox.network.allowAllUnixSockets": "Every Unix socket open to sandboxed commands",
              "sandbox.failIfUnavailable": "Stop when the sandbox can't start",
              "settings": "Settings file"}.get(entry["name"], f"`{entry['name']}`")
-    return f"- {label}: {', '.join(words)}"
+    line = f"- {label}: {', '.join(words)}"
+    if entry["name"] == "skipDangerousModePermissionPrompt" and "advice" in entry:
+        return f"{line}\n  - {entry['advice']}"
+    return line
 
 
 def markdown(report, files=None):
