@@ -8,7 +8,7 @@ from unittest.mock import patch
 from stay_safe.cli import main
 from stay_safe.codex import open_input
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, closing_line, agent_home, run_home, section
+from tests.support import ConfigCase, ReportRuns, closing_line, agent_home, run_home, section
 
 MISSING = 'Selected config file is missing. Check the path supplied to --config.'
 SYMLINK = 'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.'
@@ -17,7 +17,51 @@ UTF8 = 'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select
 TOML = 'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.'
 
 
-class SelectedConfigFailureTests(ConfigCase):
+class SelectedConfigFailureTests(ConfigCase, ReportRuns):
+    # Why: #915
+    def test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings(self):
+        good = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                           'shell_environment_policy.inherit = "none"')
+        invalid = ("config-1: Selected hooks file is not a valid JSON object. "
+                   "Fix the JSON syntax locally, then run stay-safe again.")
+        hook_prefix = '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"demo","timeout":'
+        for number in ("NaN", "Infinity", "-Infinity"):
+            for content in ('{"description":' + number + '}',
+                            hook_prefix + number + '}]}]}}'):
+                with self.subTest(content=content):
+                    path = self.config(content, "hooks.json")
+                    out, err = io.StringIO(), io.StringIO()
+                    with redirect_stdout(out), redirect_stderr(err):
+                        status = main(["--config", str(path), "--config", str(good), "--format", "json"])
+                    report = json.loads(out.getvalue())
+                    self.assertEqual((status, err.getvalue(), report["inspection_gaps"]),
+                                     (2, closing_line(out.getvalue()), [invalid]))
+                    self.assertEqual(report["top_level_settings"], {"config-2": {
+                        "interpreted": 3, "not_checked": 0, "not_recognized": 0}})
+                    self.assertEqual(report["risks"], [])
+                    self.assertEqual({entry["source"] for entry in report["catalog"]}, {"config-2"})
+        path = self.config(hook_prefix + 'NaN}]}]}}', "hooks.json")
+        run = self.run_cli("--config", str(path), "--config", str(good), "--format", "markdown")
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        self.assertIn("stay-safe read one file: your Codex settings (`config-2`).", run.stdout)
+        self.assertIn("`config-2` has 3 top-level settings: stay-safe interpreted 3, lists 0 under Not checked "
+                      "and doesn't recognize 0.", run.stdout)
+        self.assertNotIn("`config-1` has", run.stdout)
+        self.assertIn("The selected file isn't a valid JSON object.", section(run.stdout, "Not checked"))
+        self.assertIn("Fix the JSON syntax locally, then run stay-safe again.", section(run.stdout, "Not checked"))
+
+    # Why: #915
+    def test_selected_hook_with_numeric_timeout_still_shows_the_program(self):
+        path = self.config('{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"demo",'
+                           '"timeout":10}]}]}}', "hooks.json")
+        run = self.run_cli("--config", str(path), "--format", "json")
+        report = json.loads(run.stdout)
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        self.assertEqual(report["inspection_gaps"], ["config-1: Hook execution policy is outside reader coverage."])
+        self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
+                         [("configured_program", "config-1:hooks.PreToolUse")])
+
+    # Why: #369
     def test_denied_config_read_leaves_inheritance_unknown_for_that_file(self):
         path = self.config('[shell_environment_policy]\ninherit = "all"')
         title = "Stay-safe couldn't read your Codex config file."
@@ -37,6 +81,7 @@ class SelectedConfigFailureTests(ConfigCase):
         self.assertNotIn("GITHUB_TOKEN", missing)
         self.assertNotIn("--check-env", missing)
 
+    # Why: #16
     def test_each_failure_has_a_distinct_private_safe_reason_and_action_in_both_formats(self):
         good = self.config('approval_policy="never"\nsandbox_mode="read-only"', 'good.toml')
         missing = self.root / 'alice@example.com-missing.toml'
@@ -84,6 +129,7 @@ class SelectedConfigFailureTests(ConfigCase):
                         self.assertNotIn(private, text)
                     self.assertNotIn('readlink', text)
 
+    # Why: #361
     def test_skipped_claude_file_shows_its_reason_and_fix_without_exposing_private_input(self):
         home = agent_home(self.root)
         selected = self.root / 'private-filename.json'
@@ -109,6 +155,7 @@ class SelectedConfigFailureTests(ConfigCase):
                 for private in (str(self.root), selected.name, "private-content", "Expecting value"):
                     self.assertNotIn(private, run.stdout)
 
+    # Why: #361
     def test_skipped_claude_file_and_readable_finding_keep_their_labels_in_either_order(self):
         home = agent_home(self.root)
         missing = self.root / "private-missing.json"
@@ -124,3 +171,49 @@ class SelectedConfigFailureTests(ConfigCase):
                 self.assertIn("**stay-safe couldn't find the file you selected.**", gap)
                 self.assertIn(f"*File `{gap_source}`*", gap)
                 self.assertIn(f"setting `{finding_source}:apiKeyHelper`", section(run.stdout, "Claude Code findings"))
+
+    # Why: #499
+    def test_claude_mode_omission_only_exits_two_when_a_check_fails(self):
+        home = agent_home(self.root, claude="{}")
+        empty = self.config("{}", "empty.json")
+        invalid_mode = self.config('{"permissions":{"defaultMode":"private-unrecognized-mode"}}', "invalid.json")
+        malformed = self.config("{\n", "malformed.json")
+        unreadable = self.root / "unreadable.json"
+        unreadable.mkdir()
+        unrelated = self.config('{"sandbox":{"enabled":null}}', "unrelated.json")
+        cases = (
+            ((), None, None),
+            (("--config", str(empty)), None, None),
+            (("--config", str(empty), "--config", str(invalid_mode)),
+             "settings-2: permissions.defaultMode is unsupported or invalid; its value was withheld.",
+             "Set it to one of the modes in Claude Code's permission docs."),
+            (("--config", str(empty), "--config", str(malformed)),
+             "settings-2: The JSON parser stopped at line 2.", "Check the syntax around that line and run again."),
+            (("--config", str(empty), "--config", str(unreadable)),
+             "settings-2: Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld.",
+             "Check that the file exists, is readable and holds a JSON object"),
+            (("--config", str(unrelated)), "settings-1: sandbox.enabled has an invalid boolean; its behavior is unknown.",
+             "Set it to `true` or `false`."),
+        )
+        for args, gap, guidance in cases:
+            status = 2 if gap else 0
+            for output in ("markdown", "json"):
+                with self.subTest(args=args, output=output):
+                    run = run_home(home, "--agent", "claude", *args, "--format", output, cwd=self.root)
+                    self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if gap else ""))
+                    self.assertNotIn("private-unrecognized-mode", run.stdout)
+                    if output == "json":
+                        report = json.loads(run.stdout)
+                        self.assertEqual(report["inspection_gaps"], [gap] if gap else [])
+                        self.assertEqual(report["file_inspection"], "incomplete" if gap else "complete for supported fields")
+                        self.assertEqual([entry["source"] for entry in report["catalog"]
+                                          if entry["name"] == "permission_mode_omitted"], ["settings-1"])
+                    elif gap:
+                        self.assertIn("1 thing not checked.", run.stdout)
+                        notes = section(run.stdout, "Claude Code not checked")
+                        self.assertIn(guidance, notes)
+                        self.assertNotIn("This file omits", notes)
+                    else:
+                        self.assertIn("0 things not checked.", run.stdout)
+                        self.assertEqual(section(run.stdout, "Claude Code not checked"),
+                         "stay-safe checked every Claude Code setting it supports in the files it read.")

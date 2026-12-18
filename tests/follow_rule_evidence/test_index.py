@@ -19,8 +19,13 @@ NOTES = {
         (CODEX + 'shell-command/src/command_safety/is_dangerous_command.rs', '')]},
     'saved_approval': {'rules': [], 'incidents': [], 'external': [('/chalkbadger/stay-safe/issues/690', '')]},
     'unrestricted_filesystem': {'rules': [], 'incidents': [], 'external': [
+        (CODEX + 'protocol/src/models.rs', 'L415-L422'),
+        (CODEX + 'core/src/config/permissions.rs', 'L94-L121'),
         ('/openai/codex/issues/61669', ''),
         ('/openai/codex/issues/61669', 'issuecomment-7776971549')]},
+    'sandbox_fallback': {'rules': [], 'incidents': ['I11'], 'external': [
+        ('/anthropics/claude-code/issues/117158', ''),
+        ('/anthropics/claude-code/issues/117221', '')]},
     'configured_program': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/116910', ''),
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561')]},
@@ -30,6 +35,7 @@ FIELDS = ('- Settings:', '- Incidents:', '- Citations support:', '- Challenges:'
 
 
 class RuleIndexTests(ConfigCase):
+    # Why: #144
     def test_index_matches_rules_incidents_and_resolvable_links(self):
         index = ROOT / 'docs/rules.md'
         self.assertTrue(index.is_file(), 'The rule index is missing')
@@ -54,7 +60,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(fields, expected, 'Bullet fields in ' + rule.id)
                 incidents = next(line for line in bullets if line.startswith('- Incidents:'))
                 cited = dict(re.findall(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)', incidents))
-                self.assertCountEqual(re.findall(rf'\[({INCIDENT_ID})\]\(', incidents), rule.incidents)
+                self.assertEqual(re.findall(rf'\[({INCIDENT_ID})\]\(', incidents), list(rule.incidents))
                 note_sources = []
                 if rule.id in NOTES:
                     note = next(line for line in bullets if line.startswith('- Citations support:'))
@@ -110,6 +116,7 @@ class RuleIndexTests(ConfigCase):
                         'template': ['challenge.yml'], 'finding': ['Rule ' + rule.id]}),
                 ] + note_sources)
 
+    # Why: #133
     def test_saved_approval_links_to_both_incident_entries_in_the_report_and_index(self):
         rules = self.config('prefix_rule(pattern=["synthetic"], decision="allow")\n', 'default.rules')
         report = inspect([], rules_path=rules)
@@ -124,6 +131,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertIn(f'[{incident}]({REPO}/blob/{revision}/{target})', output)
                 self.assertIn(f'[{incident}](../{target})', index)
 
+    # Why: #604
     def test_readable_rule_links_follow_revision_and_unknown_stays_plain(self):
         config = self.config('approval_policy="never"\nsandbox_mode="danger-full-access"\n'
                              'notify=["private-command"]\n[mcp_servers.example]\nurl="https://example.invalid"\n'

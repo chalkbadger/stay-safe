@@ -14,7 +14,6 @@ INPUTS = {
     251: [{'model_providers': {'amazon-bedrock': {'aws': {}, 'supports_websockets': value}}}
           for value in (True, False)],
     252: ['prefix_rule(pattern=["curl", "-I"], decision="allow")', ''],
-    301: ['prefix_rule(pattern=["git", "status"])', 'prefix_rule(pattern=["git", "status"], decision="allow")'],
 }
 
 
@@ -23,7 +22,7 @@ class InvalidInput(ValueError):
 
 
 def check_input(issue, side, fmt, args, contents):
-    is_config = issue not in (252, 301)
+    is_config = issue != 252
     expected_args = ['--agent', 'codex', '--config' if is_config else '--rules',
                      'case.toml' if is_config else 'case.rules', '--format', fmt]
     if args != expected_args:

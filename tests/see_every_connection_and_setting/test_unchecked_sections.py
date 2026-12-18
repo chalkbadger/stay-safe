@@ -14,6 +14,10 @@ from tests.support import ConfigCase, ROOT
 BASE = {'approval_policy': 'on-request', 'sandbox_mode': 'read-only'}
 UNKNOWN = 'Configuration contains fields outside reader coverage; their values were withheld.'
 INCOMPLETE = 'projects contains malformed or unsupported data; its declarations could not be fully assessed.'
+UNTRUSTED = ('projects marks a project untrusted, and Codex is reported to still load its .codex/skills and '
+             '.agents/skills as instructions (https://github.com/openai/codex/issues/68473; reported for '
+             'codex-cli 0.167.0, not verified). sandbox_mode = "read-only" or --sandbox read-only limits what those '
+             'instructions can make commands do.')
 
 
 def checked(data):
@@ -42,7 +46,6 @@ class UncheckedSectionsTests(ConfigCase):
     def test_project_counts_distinguish_zero_invalid_and_partial_declarations(self):
         cases = [
             ({}, 0, False),
-            ({'/private/one': {'trust_level': 'untrusted'}}, 0, False),
             ({'/private/one': {'trust_level': 'trusted'}, '/private/two': {'trust_level': 'trusted'}}, 2, False),
             (False, None, True),
             ([], None, True),
@@ -60,6 +63,8 @@ class UncheckedSectionsTests(ConfigCase):
                 expected = ([count_message(count)] if count is not None else []) + ([INCOMPLETE] if incomplete else [])
                 self.assertEqual(gaps, sorted('config-1: ' + x for x in expected))
                 self.assertEqual(entries, checked(BASE))
+        self.assertEqual(Reader('config-1').read(BASE | {'projects': {'/private/one': {'trust_level': 'untrusted'}}})[1],
+                         sorted('config-1: ' + x for x in [count_message(0), UNTRUSTED]))
         self.assertEqual(Reader('config-1').read(BASE)[1], [])
 
     def test_both_formats_keep_file_counts_findings_and_private_identifiers_withheld(self):
@@ -84,7 +89,7 @@ trust_level = "untrusted"
 ''', 'second.toml')
         expected = sorted('config-1: ' + x for x in [UNKNOWN, INCOMPLETE, count_message(1),
             *[f'Unchecked section {s}; its settings were not evaluated.' for s in ('plugins', 'marketplaces', 'desktop')]])
-        expected += ['config-2: ' + count_message(0)]
+        expected += sorted('config-2: ' + x for x in [count_message(0), UNTRUSTED])
         reports = {}
         for fmt in ('json', 'markdown'):
             run = subprocess.run([sys.executable, '-B', '-m', 'stay_safe', '--config', str(one), '--config', str(two),

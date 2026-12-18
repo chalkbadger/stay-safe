@@ -67,6 +67,7 @@ class SingleAttributionTests(ConfigCase):
         self.assertEqual([e["observations"] for e in report["catalog"] if e["name"] == "mcp_servers.r.tools.read"],
                          [["configured enabled", "tool approval: approve"]])
 
+    # Why: #139
     def test_app_template_approval_applies_to_unnamed_apps_and_inherited_risks_to_enabled_named_apps(self):
         template = '[apps._default]\ndefault_tools_approval_mode="approve"\ndestructive_enabled=true\n'
         unnamed = [("automatic_tools", "apps._default"), ("destructive_tools", "apps._default")]

@@ -21,7 +21,7 @@
 The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
-- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows, where the sandbox advice needs WSL2 (issue 729)
+- Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows. When stay-safe runs on native Windows, the finding says to run Claude Code in WSL2 to get the sandbox.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unsandboxed_reads)
 
@@ -39,6 +39,41 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 
+## unenforced_push_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to push, and `permissions.ask` and `permissions.deny` for `git push`
+- Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_push_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_push_instruction)
+
+## unenforced_env_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to read `.env` files, `Read(…)` in `permissions.deny`, and `sandbox.filesystem.denyRead` and `allowRead`
+- Incidents: [I9](../incidents.md#i9-env-read-despite-an-ignore-file), [I75](../incidents.md#i75-zsh-modifier-read-a-env-past-a-deny-rule)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_env_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_env_instruction)
+
+## unenforced_edit_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to edit a folder, and `sandbox.enabled`
+- Incidents: [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_edit_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_edit_instruction)
+
+## unenforced_delete_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to delete outside the project, and `sandbox.enabled`
+- Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I4](../incidents.md#i4-repository-and-parent-folder-contents-deleted), [I6](../incidents.md#i6-uncommitted-work-lost-despite-a-claudemd-warning)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_delete_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_delete_instruction)
+
+## unenforced_network_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to use the network, `permissions.deny` with `Bash`, `Bash(*)` or `WebFetch`, and `sandbox.enabled`
+- Incidents: [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I63](../incidents.md#i63-malware-campaign-ran-opencode-to-upload-browser-cookies)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_network_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_network_instruction)
+
 ## auto_mode_peer_messages
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `crossSessionInbound` and `autoMode.classifyAllShell` with Bash and PowerShell allow rules
@@ -46,11 +81,54 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_peer_messages+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_peer_messages)
 
+## auto_mode_sandbox_hosts
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, `sandbox.enabled`, and `sandbox.network.strictAllowlist` with auto mode
+- Incidents: [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies); prompted by anthropics/claude-code#117473, a feature request, linked from the meanings row
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_sandbox_hosts+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_sandbox_hosts)
+
+## environment_credentials
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env`
+- Incidents: [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking), [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+environment_credentials+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+environment_credentials)
+
+## sandbox_docker_socket
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`
+- Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket), reported in Codex, Cursor and Gemini CLI; Claude Code's own docs warn that allowing the Docker socket effectively grants access to the host system, linked from the meanings row
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_docker_socket+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_docker_socket)
+
+## sandbox_excluded_commands
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) `sandbox.excludedCommands`
+- Incidents: [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_excluded_commands+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_excluded_commands)
+
+## sandbox_broad_writes
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) `sandbox.filesystem.allowWrite` and `permissions.additionalDirectories`
+- Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_broad_writes+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_broad_writes)
+
+## sandbox_fallback
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.failIfUnavailable`
+- Incidents: [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run)
+- Citations support: prompted by [anthropics/claude-code#117158](https://github.com/anthropics/claude-code/issues/117158) (reported, not verified), where `sandbox.failIfUnavailable: true` in managed settings stops Claude Code on native Windows, so shared settings can't require the sandbox everywhere, and [anthropics/claude-code#117221](https://github.com/anthropics/claude-code/issues/117221) (reported, not verified), where an approved cleanup on native Windows 11, which the sandbox doesn't cover, deleted files through folder links. [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) shows sandbox startup failing and the agent asking to run outside the sandbox.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_fallback+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_fallback)
+
 ## unrestricted_filesystem
 
-- Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `permissions`
+- Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `default_permissions`, `permissions`
 - Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals) (GitHub Copilot edited its own approval settings), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) (intruders edited Claude Code project settings)
-- Citations support: the Not checked item that a permission profile's read limits may not hold on the elevated Windows sandbox (`[windows] sandbox = "elevated"`, or the older `[features] elevated_windows_sandbox = true` when `[windows] sandbox` is unset) rests on [openai/codex#61669](https://github.com/openai/codex/issues/61669) (reported, not verified), with [our reply there](https://github.com/openai/codex/issues/61669#issuecomment-7776971549). It is a Not checked item, not a finding of this rule. See the `permissions` row for that sandbox in the [Codex meanings](../harnesses/codex.md).
+- Citations support: Codex turns its sandbox off for `sandbox_mode = "danger-full-access"` and for the built-in profile a top-level `default_permissions = ":danger-full-access"` selects ([built-in names](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/models.rs#L415-L422), [`:danger-full-access` → disabled sandbox](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/permissions.rs#L94-L121)). I1, I3 and I32 above show what a command can do without that sandbox. The Not checked item that a permission profile's read limits may not hold on the elevated Windows sandbox (`[windows] sandbox = "elevated"`, or the older `[features] elevated_windows_sandbox = true` when `[windows] sandbox` is unset) rests on [openai/codex#61669](https://github.com/openai/codex/issues/61669) (reported, not verified), with [our reply there](https://github.com/openai/codex/issues/61669#issuecomment-7776971549). It is a Not checked item, not a finding of this rule. See the `permissions` row for that sandbox in the [Codex meanings](../harnesses/codex.md).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unrestricted_filesystem+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unrestricted_filesystem)
 
@@ -61,13 +139,41 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+writable_project_settings+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+writable_project_settings)
 
+## known_worm_hook
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `hooks.SessionStart`
+- Incidents: [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+known_worm_hook+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+known_worm_hook)
+
 ## configured_program
 
-- Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.state`
+- Settings: [Codex meanings](../harnesses/codex.md) rows `mcp_servers.*.command`, `mcp_servers.*.http_headers_helper`, `notify`, `hooks.*`, `hooks.PreToolUse`, `hooks.state`
 - Incidents: [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor)
-- Citations support: the note that a Claude Code pre-tool hook with an `Edit` `if` rule may skip `Write` rests on [anthropics/claude-code#116910](https://github.com/anthropics/claude-code/issues/116910), item 1 (Claude Code 2.1.346; reported, not verified), with [our reply there](https://github.com/anthropics/claude-code/issues/116910#issuecomment-7753165561). See the `Edit` `if` rule row in the [Claude Code meanings](../harnesses/claude-code.md).
+- Citations support: the note that a Claude Code pre-tool hook with an `Edit` `if` rule may skip `Write` rests on [anthropics/claude-code#116910](https://github.com/anthropics/claude-code/issues/116910), item 1 (Claude Code 2.1.346; reported, not verified), with [our reply there](https://github.com/anthropics/claude-code/issues/116910#issuecomment-7753165561). See the `Edit` `if` rule row in the [Claude Code meanings](../harnesses/claude-code.md). During discovery, a command hook in a project's `.claude/settings.json` also cites I69 for the text that the checked-out branch supplies its hooks; see the Project hooks after a checkout row there. A command hook that can keep Claude, a subagent or a teammate working (on `Stop`, `SubagentStop` or `TeammateIdle`) also cites I52 as a related case: that unattended loop came from `/goal`, not from a hook in a settings file. A Codex command hook in a project's `.codex/config.toml` or `.codex/hooks.json`, selected with `--config` and identified with `--workspace`, also cites I69 for the text that the checked-out branch supplies its hooks and scripts; see [Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+configured_program+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+configured_program)
+
+## computer_use
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `projects["<path>"].enabledMcpServers` and `disabledMcpServers` in `~/.claude.json`
+- Incidents: [I65](../incidents.md#i65-powerpoint-automation-closed-open-presentations-without-saving)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+computer_use+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+computer_use)
+
+## startup_connection
+
+- Settings: [Claude Code startup connections](../harnesses/claude-code.md#startup-connections-and-older-global-copies) cover `claudeInChromeDefaultEnabled`, `autoConnectIde` and the older `remoteControlAtStartup`.
+- Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets). These are related examples of injected instructions in content a connected tool reads, for the browser finding only. Neither involved the startup keys.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+startup_connection+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+startup_connection)
+
+## writable_managed_settings
+
+- Settings: [Claude Code configuration meanings](../harnesses/claude-code.md) and the [system policy file mode check](usage.md#system-hook-policy-on-macos-and-linux).
+- Incidents: [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) shows the consequences of changes to Claude Code project settings. The finding's evidence comes from the system file mode.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+writable_managed_settings+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+writable_managed_settings)
 
 ## automatic_tools
 
@@ -75,6 +181,13 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+automatic_tools+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+automatic_tools)
+
+## approved_mcp_tools
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `mcp__<server>`, `mcp__<server>__*` and `mcp__<server>__<tool>` in `permissions.allow`
+- Incidents: [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop), [I15](../incidents.md#i15-prompt-injection-through-github-issues)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+approved_mcp_tools+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+approved_mcp_tools)
 
 ## destructive_tools
 
@@ -94,7 +207,7 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_workspace_write.network_access`
 - Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets)
-- Citations support: [I15](../incidents.md#i15-prompt-injection-through-github-issues) shows injected instructions arriving in GitHub issues, and [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) shows such instructions reaching workflow secrets. A network channel is how data like that could be sent out. This rule reports `sandbox_workspace_write.network_access` only. Full access is reported by [`unrestricted_filesystem`](#unrestricted_filesystem), not by a separate network finding.
+- Citations support: [I15](../incidents.md#i15-prompt-injection-through-github-issues) shows injected instructions arriving in GitHub issues, and [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) shows such instructions reaching workflow secrets. A network channel is how data like that could be sent out. For Codex, this rule reports `sandbox_workspace_write.network_access` only. Full access is reported by [`unrestricted_filesystem`](#unrestricted_filesystem), not by a separate network finding. A Claude Code HTTP hook that can keep Claude, a subagent or a teammate working (on `Stop`, `SubagentStop` or `TeammateIdle`) also cites I52 as a related case: that unattended loop came from `/goal`, not from a hook in a settings file.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+network_access+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+network_access)
 
@@ -111,3 +224,10 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Incidents: [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+environment_inheritance+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+environment_inheritance)
+
+## broad_workspace_trust
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `projects["<path>"].hasTrustDialogAccepted`
+- Incidents: [trust-6a07b4](../incidents/trust-6a07b4.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+broad_workspace_trust+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+broad_workspace_trust)

@@ -168,8 +168,8 @@ PLAIN = {
         "**Not checked: your rules file.** stay-safe couldn't read it: it's unreadable, a symlink, or not valid "
         "UTF-8. Error details are left out of this report.",
     "Rules contain lines that are not inspected.":
-        "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
-        "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
+        "**Not checked: some lines in your rules file.** stay-safe lists literal `prefix_rule` approvals, including "
+        "multiline rules and rules that default to allow. Unchecked rules may ask first or forbid commands that a listed approval allows.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
         "**Not checked: other rules files.** stay-safe couldn't list your `rules` folder, so there may be rules "
         "files it didn't read.",
@@ -186,7 +186,7 @@ PLAIN = {
         "**Not checked: your Codex folder.** `CODEX_HOME` isn't set and stay-safe couldn't find your home "
         "folder, so it read no files.",
     "System config folder: /etc/codex holds Codex configuration that was not inspected.":
-        "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings, hooks or rules that stay-safe "
+        "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings or rules that stay-safe "
         "doesn't read.",
     "Codex home: plugins/cache holds Codex plugins that were not inspected.":
         "**Not checked: your Codex plugins.** Your Codex folder has plugins in `plugins/cache`, which stay-safe "
@@ -194,9 +194,10 @@ PLAIN = {
     "features.apps has an invalid boolean; its behavior is unknown.":
         "**Not checked: the ChatGPT Apps connection.** Your `features.apps` isn't true or false, so stay-safe can't "
         "tell whether Codex adds the ChatGPT Apps connection.",
-    "Codex home: hooks.json exists and was not inspected.":
-        "**Not checked: your `hooks.json` file.** Your Codex folder has a `hooks.json` file, which stay-safe "
-        "doesn't read.",
+    "Could not read hooks.json. Check that it is a readable file and not a symlink.":
+        "**Not checked: your `hooks.json` file.** Stay-safe couldn't read it.",
+    "hooks.json is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again.":
+        "**Not checked: your `hooks.json` file.** It isn't a valid JSON object. Parser details are left out of this report.",
     "Codex home: skills holds Codex skills that were not inspected.":
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
@@ -344,7 +345,10 @@ STEPS = {
         "Point `CODEX_HOME` at your Codex folder, or unset it to use `~/.codex`.",
     "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.":
         "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
-    "Codex home: hooks.json exists and was not inspected.": "Review the hooks in `hooks.json` yourself.",
+    "Could not read hooks.json. Check that it is a readable file and not a symlink.":
+        "Check that it is a readable file and not a symlink.",
+    "hooks.json is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again.":
+        "Fix the JSON syntax locally, then run stay-safe again.",
     "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "Check that you can open `skills` in your Codex folder.",
@@ -398,6 +402,7 @@ def labelled(message):
 
 
 class PlainGapTests(ConfigCase):
+    # Why: #330
     def test_absent_settings_say_there_is_no_config_file_when_none_was_found(self):
         self.require_no_system_folder()
         home = self.root / "empty-codex-home"
@@ -409,6 +414,7 @@ class PlainGapTests(ConfigCase):
                                                      for gap in gaps])
         self.assertNotIn("isn't in your config file", runs[1].stdout)
 
+    # Why: #330
     def test_an_omitted_approval_policy_offers_inheritance_before_the_on_request_edit(self):
         config = self.config('sandbox_mode = "read-only"\nshell_environment_policy.inherit = "none"\n')
         report = inspect([config])

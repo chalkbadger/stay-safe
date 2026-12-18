@@ -11,6 +11,7 @@ TIMING = {
 
 
 class ClaudeHelperRiskTests(ConfigCase):
+    # Why: #163
     def test_each_project_helper_names_its_file_and_withholds_the_command(self):
         home = agent_home(self.root, claude='{"permissions": {"defaultMode": "default"}}')
         project = self.root / "repo"
@@ -35,6 +36,7 @@ class ClaudeHelperRiskTests(ConfigCase):
         self.assertNotIn("ask Claude Code", markdown)
         self.assertNotIn("seed", run.stdout + markdown)
 
+    # Why: #163
     def test_project_helper_overrides_user_helper_only_during_discovery(self):
         user = {"awsAuthRefresh": "seed-user", "otelHeadersHelper": "seed-otel"}
         home = agent_home(self.root, claude=json.dumps(user))

@@ -7,6 +7,7 @@ from tests.support import ConfigCase, closing_line, REPORT, copy_checkout, run_c
 
 
 class HeaderPrivacyTests(ConfigCase):
+    # Why: #358
     def test_checked_header_values_and_private_names_stay_out_of_every_cli_output(self):
         path = self.config('[mcp_servers.example]\nurl="https://example.invalid"\n'
                            'http_headers={Authorization="Bearer secretSeed.123", X-Seed-Name="secretSeedValue"}')
