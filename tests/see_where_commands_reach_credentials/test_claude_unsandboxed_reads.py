@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import ROOT, ConfigCase, run_home, section, without_rule_links
+from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links
 
 RULE = "unsandboxed_reads"
 PROCESSES = "unsandboxed_processes"
@@ -169,7 +169,7 @@ class UnsandboxedReads(ConfigCase):
         run = self.scan({}, None)
         block = self.finding(run)
         self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.", block)
-        self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code not checked"))
+        self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
         self.assertEqual(self.risks({}), BUILT_IN_RISKS)
         self.assertEqual(self.risks({"sandbox": FULL}),
                          [(PUSHES, "settings-1:sandbox.enabled"), (HOSTS, "settings-1:sandbox.enabled")])
@@ -244,7 +244,8 @@ class UnsandboxedReads(ConfigCase):
         for settings, headline, count in cases:
             with self.subTest(settings=settings):
                 run = self.selected(settings)
-                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                status = 2 if "sandbox" in settings else 0
+                self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
                 self.assertIn(f"{count} findings,", run.stdout)
                 block = self.finding(run)
                 self.assertIn(f"**{headline}**", block)
@@ -260,12 +261,16 @@ class UnsandboxedReads(ConfigCase):
                 setup = section(run.stdout, "Claude Code setup")
                 self.assertIn("This file omits `permissions.defaultMode`. This scan cannot establish your "
                               "session’s starting mode from the selected file.", setup)
-                self.assertNotIn("## Claude Code not checked", run.stdout)
+                gaps = section(run.stdout, "Claude Code not checked")
+                self.assertNotIn("This file omits", gaps)
+                expected = ("sandbox.autoAllowBashIfSandboxed" if status else
+                            "stay-safe checked every Claude Code setting it supports in the files it read.")
+                self.assertIn(expected, gaps)
 
     # Why: #621
     def test_selected_files_keep_their_safeguards(self):
         cases = (
-            ({"sandbox": FULL}, None),
+            ({"sandbox": FULL}, "sandbox.autoAllowBashIfSandboxed is unset"),
             ({"permissions": {"deny": ["Bash"]}}, None),
             ({"permissions": {"disableAutoMode": "disable"}}, "disableAutoMode is set."),
             ({"disableAutoMode": "disable"}, "disableAutoMode is set."),
@@ -314,9 +319,9 @@ class UnsandboxedReads(ConfigCase):
                         self.assertIn(f"**Settings file `{source}`, the file you passed with `--config`**",
                                       section(run.stdout, "Claude Code setup"))
                         notes = section(run.stdout, "Claude Code setup").split("**Settings file ")
-                        note, = (note for note in notes if unknown_mode in note)
-                        self.assertTrue(note.startswith(f"`{source}`,"), note)
-                        self.assertNotIn("## Claude Code not checked", run.stdout)
+                        self.assertEqual([note.split("`")[1] for note in notes if unknown_mode in note],
+                                         ["settings-1", "settings-2"])
+                        self.assertNotIn(unknown_mode, section(run.stdout, "Claude Code not checked"))
                         continue
                     if output == "json":
                         report = json.loads(run.stdout)
@@ -324,8 +329,9 @@ class UnsandboxedReads(ConfigCase):
                                           for risk in report["risks"]],
                                          [(RULE, entry, f"{headline} {SHELL_PATHS}"), (PROCESSES, entry, process),
                                           (PUSHES, mode, push)])
-                        note, = [item for item in report["catalog"] if unknown_mode in " ".join(item["observations"])]
-                        self.assertEqual(note["source"], source)
+                        self.assertEqual([item["source"] for item in report["catalog"]
+                                          if unknown_mode in " ".join(item["observations"])],
+                                         ["settings-1", "settings-2"])
                         gaps = report["inspection_gaps"]
                     else:
                         report = json.loads(run.stdout)["runs"][0]
@@ -336,7 +342,12 @@ class UnsandboxedReads(ConfigCase):
                                           (PUSHES, push, mode)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices]
-                    self.assertEqual(gaps, [])
+                    other = "settings-2" if source == "settings-1" else "settings-1"
+                    self.assertCountEqual([gap.split(". ", 1)[0].rstrip(".") for gap in gaps], [
+                        f"{source}: permissions.deny contains rules that can take precedence over allow",
+                        f"{other}: disableAutoMode is set",
+                        f"{other}: sandbox.autoAllowBashIfSandboxed is unset",
+                    ])
 
     # Why: #621
     def test_no_output_format_shows_configured_rule_text(self):
@@ -434,7 +445,7 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(case=case):
                 runs = self.outputs(case, "win32")
                 for run in runs.values():
-                    self.assertEqual(run.returncode, 2, run.stderr)
+                    self.assertEqual(run.returncode, 2 if case == "auto" else 0, run.stderr)
                 block = self.finding(runs["markdown"])
                 self.assertEqual(block.count(WINDOWS), 1, block)
                 self.assertNotIn(WINDOWS, block.split("*What to do:*", 1)[1])
@@ -461,7 +472,7 @@ class UnsandboxedReads(ConfigCase):
             mac, linux = self.outputs(case, "darwin"), self.outputs(case, "linux")
             for output in ("markdown", "json", "sarif"):
                 with self.subTest(case=case, output=output):
-                    self.assertEqual(mac[output].returncode, 2, mac[output].stderr)
+                    self.assertEqual(mac[output].returncode, 2 if case == "auto" else 0, mac[output].stderr)
                     self.assertEqual(mac[output].stdout, linux[output].stdout)
                     self.assertIn(SHELL_PATHS, mac[output].stdout)
                     self.assertNotIn("WSL2", mac[output].stdout)

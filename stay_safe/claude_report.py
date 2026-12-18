@@ -6,7 +6,7 @@ from pathlib import Path
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
-                     JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
+                     JSON_STOPPED, MISSING_FILE_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
                      BYPASS_DISABLE_INVALID, LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND,
                      TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
@@ -310,35 +310,24 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
 AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
               "Agent SDK start in `default`.")
-STARTS_IN_AUTO = {MISSING_MODE: "permissions.defaultMode is absent, " + AUTO_START,
-                  MISSING_FILE_MODE: "Settings file was not found, " + AUTO_START}
+MISSING_FILE_AUTO = "Settings file was not found, " + AUTO_START
+MODE_OMITTED = "permission_mode_omitted"
+CHOOSE_MODE = ("If you want to choose a mode in this file, set `permissions.defaultMode` to the mode you want, "
+               "such as `default`.")
+BUILT_IN_MODE = "The built-in mode depends on the version and how you start Claude Code."
 SELECTED_START_LIMIT = "This scan cannot establish your session’s starting mode from the selected file."
-SELECTED_MODE_GAP = "permissions.defaultMode is absent. " + SELECTED_START_LIMIT
+CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
+                        "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
     MISSING_FILE_MODE: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found. "
-        "The built-in mode depends on the version and how you start Claude Code.",
-        CHECK_MODE + " If you want to choose a startup mode, you can create the user settings file and set "
-        "`permissions.defaultMode` to the mode you want, such as `default`."),
-    MISSING_MODE: (
-        "**Not checked: which permission mode Claude Code starts in.** This file omits `permissions.defaultMode`. "
-        "The built-in mode depends on the version and how you start Claude Code.",
-        CHECK_MODE + " If you want to choose a "
-        "mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
-    SELECTED_MODE_GAP: (
-        "**Not checked: which permission mode Claude Code starts in.** This file omits `permissions.defaultMode`. "
-        + SELECTED_START_LIMIT,
-        "If you want to choose a mode in this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
-    **{STARTS_IN_AUTO[message]: (f"**Not checked: how you start Claude Code.** {opening}, {AUTO_START}",
-                                  GAPS_STEP) for message, opening, GAPS_STEP in (
-        (MISSING_MODE, "This file omits `permissions.defaultMode`", CHECK_MODE + " If you want to choose a mode in "
-         "this file, set `permissions.defaultMode` to the mode you want, such as `default`."),
-        (MISSING_FILE_MODE, "The settings file was not found", CHECK_MODE + " If you want to choose a startup mode, "
-         "you can create the user settings file and set `permissions.defaultMode` to the mode you want, such as "
-         "`default`."))},
+        + BUILT_IN_MODE, CREATE_USER_SETTINGS),
+    MISSING_FILE_AUTO: (
+        "**Not checked: how you start Claude Code.** The settings file was not found, " + AUTO_START,
+        CREATE_USER_SETTINGS),
     PROJECT_LOCAL_GAP: (
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
@@ -915,12 +904,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     repo_locations = {}
     competing_rules = {}
     marketplaces = {}
+    mode_omissions = {}
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
                                    scope=scopes[index - 1], location=selected, competing_rules=competing_rules, cloud=cloud,
-                                   marketplaces=marketplaces)
+                                   marketplaces=marketplaces, mode_omissions=mode_omissions)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
@@ -929,7 +919,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.extend(missing)
     if discovered and any(entry["name"] == "permissions.defaultMode" and
                           entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
-        gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
+        gaps = [gap for gap in gaps if gap.partition(": ")[2] != MISSING_FILE_MODE]
+        mode_omissions.clear()
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
     coverage = McpCoverage()
@@ -1017,10 +1008,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
-    risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules)
+    risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread,
+                            competing_rules, mode_omissions)
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     if not discovered:
-        risks += selected_default_risks(by_id, gaps, competing_rules)
+        risks += selected_default_risks(by_id, gaps, competing_rules, mode_omissions)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
     local_unread = bool(discovered_files) and any(gap in LOCAL_GAPS for gap in gaps)
@@ -1184,6 +1176,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             sources_read.append(TRUST_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
     goal_loop_hooks(entries)
+    if mode_omissions:
+        offer_edit = not discovered or (
+            not any(gap in LOCAL_GAPS for gap in gaps)
+            and not any(entry["name"] == "permissions.defaultMode" for entry in entries))
+        entries.extend(mode_omission(source, discovered, explains_auto, offer_edit)
+                       for source, explains_auto in mode_omissions.items())
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
@@ -2421,12 +2419,27 @@ def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread
     return risks
 
 
-def selected_default_risks(entries, gaps, competing_rules):
+def mode_omission(source, discovered, explains_auto, offer_edit):
+    opening = "This file omits `permissions.defaultMode`"
+    if explains_auto:
+        explanation = f"{opening}, {AUTO_START}"
+    elif discovered:
+        explanation = f"{opening}. {BUILT_IN_MODE}"
+    else:
+        explanation = f"{opening}. {SELECTED_START_LIMIT} {BUILT_IN_MODE}"
+    observations = [explanation]
+    if discovered:
+        observations.append(CHECK_MODE)
+    if offer_edit:
+        observations.append(CHOOSE_MODE)
+    return {"id": f"{source}:{MODE_OMITTED}", "name": MODE_OMITTED, "source": source, "kind": "setup note",
+            "observations": observations, "facts": {}}
+
+
+def selected_default_risks(entries, gaps, competing_rules, mode_omissions):
     risks = []
-    for index, gap in enumerate(gaps):
-        source, _, message = gap.partition(": ")
-        if (message != MISSING_MODE or f"{source}: {DISABLE_AUTO_GAP}" in gaps
-                or f"{source}: permissions must be a table." in gaps):
+    for source in mode_omissions:
+        if f"{source}: {DISABLE_AUTO_GAP}" in gaps:
             continue
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
@@ -2436,9 +2449,6 @@ def selected_default_risks(entries, gaps, competing_rules):
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
         state = unsandboxed((source,), entries, gaps)
-        if state is None and not pushes:
-            continue
-        gaps[index] = f"{source}: {SELECTED_MODE_GAP}"
         if state:
             risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
                           "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": read_what(),
@@ -2448,7 +2458,8 @@ def selected_default_risks(entries, gaps, competing_rules):
     return risks
 
 
-def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules):
+def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
+                    mode_omissions):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
@@ -2484,11 +2495,12 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                              READ_CHECKS["project"].format(project) if project else "")
                 restated = False
                 if mode is None:
-                    for index, gap in enumerate(gaps):
-                        source, _, message = gap.partition(": ")
-                        if source == user and message in STARTS_IN_AUTO:
-                            gaps[index] = f"{source}: {STARTS_IN_AUTO[message]}"
-                            restated = True
+                    if user in mode_omissions:
+                        mode_omissions[user] = True
+                        restated = True
+                    elif (missing := f"{user}: {MISSING_FILE_MODE}") in gaps:
+                        gaps[gaps.index(missing)] = f"{user}: {MISSING_FILE_AUTO}"
+                        restated = True
                 if not restated:
                     notes.append(READ_CHECKS["version"])
             notes.append(READ_CHECKS.get(state, ""))
@@ -2989,7 +3001,7 @@ def gap(text, files, entries, gaps):
         diagnosis, repair = message.split(". ", 1)
         diagnosis = re.sub(r"\b(sshHostCommands|sshConfigs|id|name|command)\b", r"`\1`", diagnosis)
         lead_step = (f"**{diagnosis}.**", repair)
-    elif message in (MISSING_MODE, MISSING_FILE_MODE, *STARTS_IN_AUTO.values()) and files and (
+    elif message in (MISSING_FILE_MODE, MISSING_FILE_AUTO) and files and (
             any(g in LOCAL_GAPS for g in gaps)
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
@@ -3100,6 +3112,8 @@ def gap_blocks(gaps, files, entries, notes):
 
 
 def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] == MODE_OMITTED:
+        return "- " + " ".join(entry["observations"])
     if entry["name"] == AUTO_CONTINUE:
         value, *notes = entry["observations"]
         value = {"true (default)": "on (Claude Code's default)"}.get(value, f"`{value}`")

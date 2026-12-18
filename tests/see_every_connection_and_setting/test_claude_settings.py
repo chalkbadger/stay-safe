@@ -87,6 +87,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn(".claude/settings.json", markdown.stdout)
         self.assertIn("Permission mode: `plan`", markdown.stdout)
         self.assertNotIn("which permission mode Claude Code starts in", markdown.stdout)
+        self.assertNotIn("set `permissions.defaultMode`", section(markdown.stdout, "Claude Code setup"))
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
 
         for paths in ((user_file,), (user_file, project_file), ()):
@@ -105,10 +106,16 @@ class ClaudeSettingsTests(ConfigCase):
             with self.subTest(project_mode=restricted):
                 project_file.write_text(json.dumps({"permissions": {"defaultMode": restricted}}), encoding="utf-8")
                 run = run_home(home, *args, "--format", "json", cwd=project)
-                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                status = 2 if restricted == "auto" else 0
+                self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
                 report = json.loads(run.stdout)
-                gap, = report["inspection_gaps"]
-                self.assertTrue(gap.startswith("settings-2: permissions.defaultMode"), gap)
+                gaps = report["inspection_gaps"]
+                if restricted == "auto":
+                    gap, = gaps
+                    self.assertIn("settings-2: permissions.defaultMode is auto.", gap)
+                    self.assertIn("classifier's decisions are not assessed.", gap)
+                else:
+                    self.assertEqual(gaps, [])
                 self.assertIn("This file omits `permissions.defaultMode`", run.stdout)
                 self.assertNotIn("If you want to choose a mode in this file", run.stdout)
 
@@ -136,7 +143,8 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn("If you want to choose a mode in this file", setup)
                 self.assertIn("set `permissions.defaultMode`", setup)
                 self.assertIn("`default`", setup)
-                self.assertNotIn("## Claude Code not checked", run.stdout)
+                self.assertEqual(section(run.stdout, "Claude Code not checked"),
+                         "stay-safe checked every Claude Code setting it supports in the files it read.")
                 data = run_home(home, *args, "--format", "json", cwd=folder.parent)
                 self.assertEqual((data.returncode, data.stderr), (0, ""))
                 note, = [item for item in json.loads(data.stdout)["catalog"]
@@ -190,10 +198,11 @@ class ClaudeSettingsTests(ConfigCase):
 
         local.write_text("{}", encoding="utf-8")
         report, markdown = reports(status=2)
-        gap, = report["inspection_gaps"]
-        self.assertIn("settings file was not found", gap.lower())
+        self.assertEqual(len(report["inspection_gaps"]), 2)
+        self.assertTrue(any("settings file was not found" in gap.lower() for gap in report["inspection_gaps"]))
+        self.assertTrue(any(".claude/settings.local.json" in gap for gap in report["inspection_gaps"]))
         self.assertIn(".claude/settings.local.json", markdown)
-        self.assertIn("This file omits `permissions.defaultMode`", section(markdown, "Claude Code setup"))
+        self.assertNotIn("This file omits", markdown)
         self.assertNotIn("create", markdown.lower())
         project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
         local.unlink()

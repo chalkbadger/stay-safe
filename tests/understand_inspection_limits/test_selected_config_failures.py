@@ -163,10 +163,14 @@ class SelectedConfigFailureTests(ConfigCase):
                         report = json.loads(run.stdout)
                         self.assertEqual(report["inspection_gaps"], [gap] if gap else [])
                         self.assertEqual(report["file_inspection"], "incomplete" if gap else "complete for supported fields")
+                        self.assertEqual([entry["source"] for entry in report["catalog"]
+                                          if entry["name"] == "permission_mode_omitted"], ["settings-1"])
                     elif gap:
+                        self.assertIn("1 thing not checked.", run.stdout)
                         notes = section(run.stdout, "Claude Code not checked")
                         self.assertIn(guidance, notes)
                         self.assertNotIn("This file omits", notes)
                     else:
                         self.assertIn("0 things not checked.", run.stdout)
-                        self.assertNotIn("## Claude Code not checked", run.stdout)
+                        self.assertEqual(section(run.stdout, "Claude Code not checked"),
+                         "stay-safe checked every Claude Code setting it supports in the files it read.")
