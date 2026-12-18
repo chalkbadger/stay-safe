@@ -503,10 +503,12 @@ Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hook
 ### Limits on checking Codex system hooks
 Tests: [test_system_hooks.py](../tests/understand_inspection_limits/test_system_hooks.py)
 
-- With a system command hook, I see that hook trust and enablement still need checking. <!-- test_system_hooks.py::test_a_system_command_leaves_hook_execution_policy_unchecked -->
-- When a system command hook leaves its execution policy unchecked, my scan exits with status 2. <!-- test_system_hooks.py::test_a_system_command_leaves_hook_execution_policy_unchecked -->
+- With a system command hook, I see its program finding without a trust or enablement warning for that hook. <!-- test_system_hooks.py::test_a_system_command_gets_a_program_finding_without_a_per_hook_trust_gap -->
+- With a system command hook and no other gaps, my scan exits with status 0. <!-- test_system_hooks.py::test_a_system_command_gets_a_program_finding_without_a_per_hook_trust_gap -->
+- With a user hook beside a system hook, I still see the trust and enablement gap for my user hook. <!-- test_system_hooks.py::test_a_home_command_beside_a_system_hook_keeps_its_trust_gap -->
 - When the system hooks file contains invalid JSON, exceeds 1 MiB or links to another file, I see a gap for that file. <!-- test_system_hooks.py::test_an_invalid_oversized_or_linked_system_file_gives_a_specific_gap -->
 - When the system hooks file can't be opened, I see a read error for that file. <!-- test_system_hooks.py::test_a_system_hooks_file_denied_at_open_gets_a_file_specific_read_gap -->
+- When stay-safe can't look for files in the system folder, I see a read error for its hooks file beside the folder gap. <!-- test_system_hooks.py::test_a_system_folder_that_cannot_be_searched_gets_the_hooks_read_gap -->
 - With invalid system hooks alongside unchecked system settings and rules, I see the system folder gap beside the hooks file error. <!-- test_system_hooks.py::test_other_system_configuration_still_gives_the_folder_gap_beside_invalid_hooks -->
 - With `{}` in the system hooks file, I see no inspection gap for it. <!-- test_system_hooks.py::test_empty_system_hooks_add_no_gap_and_suppress_ruled_out_statements -->
 - With `{}` in the system hooks file, I see no ruled-out statements for my Codex settings. <!-- test_system_hooks.py::test_empty_system_hooks_add_no_gap_and_suppress_ruled_out_statements -->

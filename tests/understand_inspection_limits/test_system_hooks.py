@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.codex import open_input
@@ -29,15 +30,32 @@ class SystemHooksTests(ConfigCase):
         return status, out
 
     # Why: #908
-    def test_a_system_command_leaves_hook_execution_policy_unchecked(self):
+    def test_a_system_command_gets_a_program_finding_without_a_per_hook_trust_gap(self):
         self.hooks.write_text(COMMAND)
+        for fmt in ('json', 'markdown'):
+            with self.subTest(format=fmt):
+                status, out = self.scan(fmt)
+                if fmt == 'json':
+                    report = json.loads(out)
+                    self.assertEqual([(risk['rule'], risk['entry']) for risk in report['risks']],
+                                     [('configured_program', 'config-2:hooks.PreToolUse')])
+                    self.assertEqual(report['inspection_gaps'], [])
+                else:
+                    self.assertIn('Your `PreToolUse` hooks can start a program', out)
+                    self.assertIn('## Not checked (0)', out)
+                self.assertEqual(status, 0)
+
+    # Why: #908
+    def test_a_home_command_beside_a_system_hook_keeps_its_trust_gap(self):
+        self.hooks.write_text(COMMAND)
+        (self.root / '.codex' / 'hooks.json').write_text(COMMAND)
         status, out = self.scan('markdown')
         self.assertEqual(status, 2)
         self.assertEqual(gap_items(out), [
             "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
             "decide whether Codex runs your hooks, so it treats each hook command as able to run.\n\n"
             "*What to do:* Check which hooks Codex trusts and has turned on, and remove any you don't use.\n\n"
-            + FILE_LABEL])
+            "*File `~/.codex/hooks.json`*"])
 
     # Why: #908
     def test_an_invalid_oversized_or_linked_system_file_gives_a_specific_gap(self):
@@ -76,6 +94,36 @@ class SystemHooksTests(ConfigCase):
         self.assertIn("Stay-safe couldn't read it.", gaps[0])
         self.assertTrue(gaps[0].endswith(FILE_LABEL), gaps[0])
         self.assertNotIn('Your `PreToolUse` hooks can start a program', out)
+
+    # Why: #908
+    def test_a_system_folder_that_cannot_be_searched_gets_the_hooks_read_gap(self):
+        self.hooks.write_text(COMMAND)
+        path_stat = Path.stat
+
+        def denied_stat(path, *args, **kwargs):
+            if path.parent == self.system:
+                raise PermissionError(13, 'private-system-stat-error')
+            return path_stat(path, *args, **kwargs)
+
+        def denied_open(path):
+            if path == self.hooks:
+                raise PermissionError(13, 'private-system-open-error')
+            return open_input(path)
+
+        with patch.object(Path, 'stat', denied_stat), patch('stay_safe.codex.open_input', side_effect=denied_open):
+            status, out = self.scan('markdown')
+        self.assertEqual(status, 2)
+        gaps = gap_items(out)
+        self.assertEqual(len(gaps), 2, gaps)
+        self.assertIn("**Not checked: Codex's system folder.**", gaps[0])
+        self.assertIn("Stay-safe couldn't read it.", gaps[1])
+        self.assertTrue(gaps[1].endswith(FILE_LABEL), gaps[1])
+        self.assertNotIn('Your `PreToolUse` hooks can start a program', out)
+
+        status, out = self.scan('markdown')
+        self.assertEqual(status, 0)
+        self.assertIn('Your `PreToolUse` hooks can start a program', out)
+        self.assertIn('## Not checked (0)', out)
 
     # Why: #908
     def test_other_system_configuration_still_gives_the_folder_gap_beside_invalid_hooks(self):
