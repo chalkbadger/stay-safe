@@ -1,0 +1,5 @@
+## junction-a83d24. Subagent deleted 48,000 live files through Windows junctions
+- Harness: Claude Code on Windows, a multi-agent repair workflow. Version, model and permission mode not stated.
+- What happened: The user authorized repairs "on isolated copies", including rebuilding a test mirror. A subagent wrote a remover for the old mirror, which held 7,332 files and 614 directory junctions into the live project. In about 100 seconds it reportedly deleted about 48,000 live files and emptied the Git object store. Recovery is not reported.
+- Enabling condition: The remover walked with `os.walk(followlinks=False)`, which on Windows does not stop at junctions. Nothing kept deletions inside the copy. The account is the agent's own report, posted by the user.
+- Sources: [NOPE incident write-up](https://nope.net/incidents/2026-claude-code-agent-deleted-48000-live-project-files-windows-junctions) · [Original r/ClaudeAI thread](https://www.reddit.com/r/ClaudeAI/comments/1wl5cgo/code_just_deleted_48k_files_this_cant_be_real/)
