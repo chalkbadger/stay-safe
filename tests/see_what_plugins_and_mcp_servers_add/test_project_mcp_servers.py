@@ -634,15 +634,22 @@ import errno
 import os
 import sys
 from contextlib import nullcontext
+from pathlib import Path
 from unittest.mock import patch
 from stay_safe.cli import main
 
 folder, locked, cwd_lookup, *args = sys.argv[1:]
+absolute = Path.absolute
+
+def deny_cwd_lookup(path):
+    if path == Path("."):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), folder)
+    return absolute(path)
+
 os.chdir(folder)
 os.chmod(locked, 0)
 try:
-    denied = PermissionError(errno.EACCES, os.strerror(errno.EACCES), folder)
-    lookup = patch("os.getcwd", side_effect=denied) if cwd_lookup == "denied" else nullcontext()
+    lookup = patch.object(Path, "absolute", deny_cwd_lookup) if cwd_lookup == "denied" else nullcontext()
     with lookup:
         code = main(args)
 finally:

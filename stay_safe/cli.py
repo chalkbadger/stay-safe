@@ -332,7 +332,7 @@ def has_mcp_json():
 
 def parent_mcp_files():
     try:
-        folders = Path(os.getcwd()).parents
+        folders = Path().absolute().parents
     except PermissionError:
         return [], [claude_report.MCP_PARENT_UNCHECKED.format("../" + claude_report.MCP_FILE),
                     claude_report.MCP_HIGHER_PARENTS_UNCHECKED]
