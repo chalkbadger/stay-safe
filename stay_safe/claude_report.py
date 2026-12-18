@@ -1994,14 +1994,14 @@ def unsandboxed(sources, entries, gaps):
 EXCEPTIONS = "with exceptions in "
 SOCKET_SETTINGS = {
     "allowAllUnixSockets": (
-        "`sandbox.network.allowAllUnixSockets` lets sandboxed commands connect to every Unix socket, including the "
+        "`sandbox.network.allowAllUnixSockets` {access} sandboxed commands connect to every Unix socket, including the "
         "Docker socket when Docker runs, so they can control the Docker daemon and, through it, reach your whole "
         "machine.",
         "Set `sandbox.network.allowAllUnixSockets` to `false`, or remove it. On macOS, list only the sockets you "
         "need in `sandbox.network.allowUnixSockets`, leaving out Docker's. On Linux and WSL2, `false` blocks Unix "
         "sockets for sandboxed commands when the sandbox's seccomp filter is installed."),
     "allowUnixSockets": (
-        "On macOS, `sandbox.network.allowUnixSockets` lets sandboxed commands connect to a Docker socket, so they can "
+        "On macOS, `sandbox.network.allowUnixSockets` {access} sandboxed commands connect to a Docker socket, so they can "
         "control the Docker daemon and, through it, reach your whole machine. Claude Code ignores this list on "
         "Linux and WSL2.",
         "Remove the Docker socket's path from `sandbox.network.allowUnixSockets` and keep the entries for other "
@@ -2020,6 +2020,12 @@ def socket_risks(entries, gaps, discovered_files, sources_read):
         key, source = ("allowAllUnixSockets", origin) if every == "true" else ("allowUnixSockets", next(iter(listed), None))
         if source is not None:
             explanation, advice = SOCKET_SETTINGS[key]
+            repository = (discovered_files or {}).get(source) in (".claude/settings.json", ".claude/settings.local.json")
+            explanation = explanation.format(access="can let" if repository else "lets")
+            if repository:
+                ignored = "the grant of all sockets" if key == "allowAllUnixSockets" else "the listed sockets"
+                explanation += (f" Claude Code v2.1.285 or later ignores {ignored} from this file "
+                                "when the sandbox is admin-required.")
             risks.append({"rule": SOCKETS.id, "entry": f"{source}:sandbox.network.{key}",
                           "incidents": list(SOCKETS.incidents), "explanation": explanation, "advice": advice})
     return risks
