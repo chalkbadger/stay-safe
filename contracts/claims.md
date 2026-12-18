@@ -135,6 +135,7 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - Outside Git, a copy only in a parent folder gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - When my home folder is the Git root, a copy there gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - With `--check-local-hooks` in a subfolder or linked worktree, the copy at the repository root or main checkout stays unopened. <!-- test_local_settings.py::test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout -->
+- When I check the starting folder's switch and an unchecked repository-root copy remains, the blocking-hook advice still says the other copy leaves the hook state uncertain. <!-- test_local_settings.py::test_an_unchecked_root_copy_still_qualifies_the_hook_failure_advice -->
 
 ## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
@@ -1615,6 +1616,9 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - When my local file is skipped, the branch finding says the file could turn the hooks off and offers `--check-local-hooks`. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
 - With `--check-local-hooks`, the branch finding says what the private switch sets or that its value is unknown. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- When I check a private file with no switch, the branch finding says the file does not set `disableAllHooks`. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- When I check the switch, the branch finding's blocking-hook advice no longer calls the starting folder's private file unread. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- When my private file turns the hooks off, the branch finding still tells me to review the branch changes without asking me to set the switch again. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
 - I still see the project hook, branch warning and I69 when my private file turns the hooks off. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
 
 ### Codex project hooks after a branch checkout
