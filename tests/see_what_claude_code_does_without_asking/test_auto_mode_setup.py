@@ -67,7 +67,7 @@ class AutoModeSetup(ConfigCase):
     # Why: #656
     def test_the_setup_draft_in_user_settings_shows_each_item_and_the_fix_clears_them(self):
         run = self.discovered(DRAFT)
-        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assert_draft_items(run.stdout, "In your user settings,")
         self.assert_draft_items(render(self.selected(DRAFT), "markdown"), "If this file is your user settings,")
         fixed = self.discovered(FIXED)
