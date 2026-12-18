@@ -37,8 +37,11 @@ class AppleEventsCaveatTests(ConfigCase):
 
     # Why: #630
     def test_sandbox_off_keeps_the_status_without_an_apple_events_caveat(self):
-        settings = {"sandbox": {"enabled": False, "allowAppleEvents": False}}
-        path = self.config(json.dumps(settings), "settings.json")
-        report = render(inspect([path]), "markdown")
-        self.assertIn("- Sandbox: off", section(report, "Claude Code setup"))
-        self.assertNotIn("Apple Events", section(report, "Claude Code setup"))
+        for sandbox, status in (({"enabled": False, "allowAppleEvents": False}, "- Sandbox: off"),
+                                ({}, "- Sandbox: off (Claude Code's default)")):
+            with self.subTest(sandbox=sandbox):
+                path = self.config(json.dumps({"sandbox": sandbox}), "settings.json")
+                report = render(inspect([path]), "markdown")
+                setup = section(report, "Claude Code setup")
+                self.assertIn(status, setup.splitlines())
+                self.assertNotIn("Apple Events", setup)
