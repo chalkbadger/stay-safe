@@ -35,7 +35,7 @@ Each claim says what you see, and links the tests that show it.
 - [Follow agent releases](contracts/claims.md#for-maintainers-follow-agent-releases) that change what the report says.
 - [Contribute incidents](contracts/claims.md#for-maintainers-contribute-incidents) without renumbering.
 
-Stay Safe skips your project's private `.claude/settings.local.json` unless you ask it to read that file. Add [`--check-local-hooks`](docs/usage.md#check-your-private-hook-switch) (source checkout only for now) to check whether it turns off Claude Code's project hooks.
+Stay Safe skips your project's private `.claude/settings.local.json` unless you ask it to read that file. Add [`--check-local-hooks`](docs/usage.md#check-your-private-hook-switch) to check whether it turns off Claude Code's project hooks.
 
 What stay-safe doesn't do:
 
