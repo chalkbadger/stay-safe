@@ -220,6 +220,12 @@ Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py
 - An MCP server name with a period stays whole, quoted in its JSON entry ID. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example prints the tool-description flag for `team.api` beside its `approve` policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
 
+### Codex inheritance left unset in a project file
+Tests: [test_codex_project_inheritance.py](../tests/see_every_connection_and_setting/test_codex_project_inheritance.py)
+
+- When I select my workspace's `.codex/config.toml` and it leaves `inherit` out, Markdown setup and the JSON catalog show that it is unset in the file and its effective value is unknown. <!-- test_codex_project_inheritance.py::test_selected_project_setup_shows_unset_inheritance_and_supported_policy_fields -->
+- The same setup still shows `ignore_default_excludes` when my project sets it. <!-- test_codex_project_inheritance.py::test_selected_project_setup_shows_unset_inheritance_and_supported_policy_fields -->
+
 ### Hooks in the Codex home
 Tests: [test_hooks_json.py](../tests/see_every_connection_and_setting/test_hooks_json.py)
 
@@ -637,6 +643,16 @@ Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_crede
 - The warning's last step tells me to rerun with only `--check-env` in my Codex session. <!-- test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session -->
 - The usage guide's manual command prints variable names only, even for multi-line values. <!-- test_what_to_do.py::test_environment_check_lists_variable_names_without_values -->
 - Policy fields stay-safe doesn't read get a note that the final environment is unchecked. <!-- test_codex_environment_risks.py::test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown -->
+
+### Command environment findings for selected Codex project files
+Tests: [test_codex_project_inheritance.py](../tests/see_where_commands_reach_credentials/test_codex_project_inheritance.py)
+
+- When my selected workspace config leaves out `inherit`, I see no inheritance finding or advice to edit that setting. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- I still see the selected project's MCP server finding. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- I still see the gaps for settings the scan cannot check. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- When the project sets `inherit = "all"`, I see the explicit inheritance finding. <!-- test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance -->
+- Where I scan without a config or select a file whose role as workspace config is unconfirmed, I still see the default inheritance finding, including for my user config when it shares the workspace's `.codex` folder. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
+- When I select user and project configs in the same scan, the default inheritance finding belongs to the user file. <!-- test_codex_project_inheritance.py::test_other_codex_configs_keep_default_inheritance_and_each_file_keeps_its_own_result -->
 
 ### Codex server headers to review before sharing settings
 Tests: [test_headers.py](../tests/see_where_commands_reach_credentials/test_headers.py)
