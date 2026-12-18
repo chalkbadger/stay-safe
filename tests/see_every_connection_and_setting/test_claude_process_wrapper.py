@@ -28,6 +28,7 @@ class ClaudeProcessWrapperTests(ConfigCase):
         return {entry["name"]: [entry["observations"], entry["facts"].get("configured_program")]
                 for entry in entries if entry["kind"] == "program"}
 
+    # Why: #163
     def test_process_wrapper_is_listed_with_its_command_withheld(self):
         for scope, expected in EXPECTED:
             with self.subTest(scope=scope):
@@ -36,6 +37,7 @@ class ClaudeProcessWrapperTests(ConfigCase):
                 self.assertEqual(gaps, [])
                 self.assertNotIn("seed", json.dumps([entries, gaps]))
 
+    # Why: #163
     def test_malformed_process_wrapper_names_the_setting(self):
         for name, value, message in INVALID:
             with self.subTest(name=name, value=value):

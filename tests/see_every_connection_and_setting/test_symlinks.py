@@ -10,7 +10,7 @@ from tests.support import ConfigCase
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 ALLOW = 'prefix_rule(pattern=["curl"], decision="allow")\n'
 CONFIG_GAP = 'config-1: Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.'
-CONFIG_IDS = ['config-1:approval_policy', 'config-1:features.apps', 'config-1:sandbox_mode', 'config-1:shell_environment_policy']
+CONFIG_IDS = ['config-1:approval_policy', 'config-1:approvals_reviewer', 'config-1:features.apps', 'config-1:sandbox_mode', 'config-1:shell_environment_policy']
 RULES_GAP = 'rules-1: Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.'
 RULES_IDS = ['rules-1:prefix_rule.1']
 

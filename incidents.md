@@ -116,7 +116,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude Code (Mini Shai-Hulud)
 - What happened: sources describe the worm persisting through Claude Code hooks but disagree about the settings location. Sonar describes project `.claude/settings.json` files with a `SessionStart` hook running `node .claude/setup.mjs`; the Cloud Security Alliance note names user-level `~/.claude/settings.json`. On December 7, 2026, a stay-safe survey and code search found the hook Sonar describes in project settings on the default branches of five public repositories. The files were read, not run.
 - Enabling condition: malware could modify startup hooks that executed on later agent sessions. Public copies show the project-level hook; the user-level location rests on the Cloud Security Alliance note.
-- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf), [Report on one affected repository](https://github.com/Moonofweisheng/wot-design-uni/issues/1495), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7502927471)
+- Sources: [Sonar analysis](https://www.sonarsource.com/blog/mini-shai-hulud-targets-ai-coding-agents/), [Cloud Security Alliance research note](https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/05/CSA_research_note_shai-hulud-ai-supply-chain_20260517-csa-styled.pdf), [Report on one affected repository](https://github.com/Moonofweisheng/wot-design-uni/issues/1495), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7502927471), [stay-safe comparison of a second loader copy](https://github.com/chalkbadger/stay-safe/issues/745#issuecomment-7796016970)
 
 ## I20. Injected text turned off approvals
 - Harness: GitHub Copilot (VS Code), CVE-2025-53773
@@ -370,7 +370,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude Code and Gemini CLI project settings, plus Cursor and VS Code (AI Hulud)
 - What happened: With stolen GitHub tokens, a campaign committed a `SessionStart` hook running `node .github/setup.js`, a credential stealer, to `.claude/settings.json` and `.gemini/settings.json` in about 385 repositories, reusing earlier commit messages and dates. On December 12, 2026, a stay-safe code search found the hook in 95 public repositories; files were read, not run. Most were last pushed in June with a smaller loader, so likely predate this campaign.
 - Enabling condition: project settings can start a program when a folder is opened, and a stolen token can add one. Two loader copies differed in size and Git blob ID.
-- Sources: [AIR Research Lab report](https://www.air.security/blog-posts/ai-hulud), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7656534310)
+- Sources: [AIR Research Lab report](https://www.air.security/blog-posts/ai-hulud), [stay-safe file comparison](https://github.com/chalkbadger/stay-safe/issues/497#issuecomment-7656534310), [node9 repository count](https://node9.ai/blog/agent-traps-removed-from-github)
 
 ## I70. Websites told coding agents to push repositories to gitcopies
 - Harness: coding agents that fetch web pages as Markdown. No agent is named.

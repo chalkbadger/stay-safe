@@ -51,6 +51,43 @@
     ]
   },
   {
+    "setting": "approvals_reviewer",
+    "value": "auto_review",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"auto_review\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "guardian_subagent",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"guardian_subagent\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "user",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"user\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "omitted",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "with approval_policy never",
+    "config": "approval_policy=\"never\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"auto_review\"\n",
+    "entry": "approvals_reviewer"
+  },
+  {
+    "setting": "approvals_reviewer",
+    "value": "invalid",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\napprovals_reviewer=\"human\"\n",
+    "entry": "approvals_reviewer",
+    "gaps": ["Codex cannot load this configuration file because approvals_reviewer is not user, auto_review or guardian_subagent."]
+  },
+  {
     "setting": "sandbox_mode",
     "value": "read-only",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"",
@@ -88,6 +125,12 @@
   },
   {
     "setting": "default_permissions",
+    "value": ":danger-full-access",
+    "config": "approval_policy=\"never\"\ndefault_permissions=\":danger-full-access\"",
+    "entry": "default_permissions"
+  },
+  {
+    "setting": "default_permissions",
     "value": "selected with sandbox_mode",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"danger-full-access\"\ndefault_permissions=\":read-only\"",
     "entry": "sandbox_mode",
@@ -95,6 +138,12 @@
       "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.",
       "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown."
     ]
+  },
+  {
+    "setting": "tui.default_permissions",
+    "value": "directly in the TUI table",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[tui]\ndefault_permissions=\":danger-full-access\"",
+    "entry": "tui.default_permissions"
   },
   {
     "setting": "permissions",
@@ -557,8 +606,8 @@
   {
     "setting": "hooks.*",
     "value": "command handler with nonempty command",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nmatcher=\"shell\"\nhooks=[{type=\"command\",command=\"synthetic-command\",timeout=30}]",
-    "entry": "hooks.PreToolUse",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nmatcher=\"shell\"\nhooks=[{type=\"command\",command=\"synthetic-command\",timeout=30}]",
+    "entry": "hooks.PostToolUse",
     "gaps": [
       "Hook execution policy is outside reader coverage."
     ]
@@ -566,8 +615,8 @@
   {
     "setting": "hooks.*",
     "value": "command handler with empty command and nonempty Windows command",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"\",commandWindows=\"synthetic-command\"}]",
-    "entry": "hooks.PreToolUse",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nhooks=[{type=\"command\",command=\"\",commandWindows=\"synthetic-command\"}]",
+    "entry": "hooks.PostToolUse",
     "gaps": [
       "Hook execution policy is outside reader coverage."
     ]
@@ -575,8 +624,8 @@
   {
     "setting": "hooks.*",
     "value": "no command handler with nonempty command",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"prompt\"},{type=\"agent\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\"},{type=\"command\",command=\"\"}]",
-    "entry": "hooks.PreToolUse",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nhooks=[{type=\"prompt\"},{type=\"agent\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\"},{type=\"command\",command=\"\"}]",
+    "entry": "hooks.PostToolUse",
     "gaps": [
       "Hook execution policy is outside reader coverage."
     ]
@@ -584,9 +633,46 @@
   {
     "setting": "hooks.state",
     "value": "trusts, distrusts or disables a hook",
-    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\"}]\n[hooks.state.\"/home/user/.codex/config.toml:pre_tool_use:0:0\"]\nenabled=false",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PostToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\"}]\n[hooks.state.\"/home/user/.codex/config.toml:post_tool_use:0:0\"]\nenabled=false",
+    "entry": "hooks.PostToolUse",
+    "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "command or MCP tool handler with onFailure unset or continue",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\",onFailure=\"continue\"}]",
     "entry": "hooks.PreToolUse",
     "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "command or MCP tool handler with onFailure block",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\",onFailure=\"block\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\",onFailure=\"block\"}]",
+    "entry": "hooks.PreToolUse",
+    "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "handlers with and without onFailure block",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\",onFailure=\"block\"},{type=\"mcp_tool\",server=\"synthetic\",tool=\"synthetic\"}]",
+    "entry": "hooks.PreToolUse",
+    "gaps": [
+      "Hook execution policy is outside reader coverage."
+    ]
+  },
+  {
+    "setting": "hooks.PreToolUse",
+    "value": "onFailure other than continue or block",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[[hooks.PreToolUse]]\nhooks=[{type=\"command\",command=\"synthetic-command\",onFailure=\"deny\"},{type=\"command\",command=\"synthetic-command\",onFailure=\"block\"}]",
+    "entry": "hooks.PreToolUse",
+    "gaps": [
+      "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked.",
       "Hook execution policy is outside reader coverage."
     ]
   },

@@ -17,6 +17,15 @@ DEFAULT_CONFIG_UNREADABLE = "Default config file could not be read. " + CONFIG_R
 SELECTED_CONFIG_UNREADABLE = "Selected config file could not be read. " + CONFIG_READ_ACTION
 APPROVALS = ("auto", "prompt", "writes", "approve")
 AUTO_REVIEW_VALUES = ("auto_review", "guardian_subagent")
+REVIEWERS = ("user", *AUTO_REVIEW_VALUES)
+AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
+AI_REVIEWER_ANSWERS = "an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval"
+USER_REVIEWER = "Codex asks you"
+NO_APPROVAL_REQUESTS = "with approval_policy never, Codex sends no approval requests"
+DESKTOP_REVIEWER_DEFAULT = ("the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
+                            f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})")
+INVALID_REVIEWER = ("Codex cannot load this configuration file because approvals_reviewer is not "
+                    "user, auto_review or guardian_subagent.")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
                          "A policy can require human review. The effective reviewer was not checked.")
 PROFILE_LOADER_VERSION = "0.172.0"
@@ -52,9 +61,23 @@ WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
 CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
                           "and the allowed search modes were not checked.")
 SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
+FULL_ACCESS_PROFILE = ":danger-full-access"
+
 HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptSubmit",
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
+HOOKS_FILE = {"description", "hooks"}
+HOOK_DESCRIPTION_INVALID = "The description in hooks.json must be text or null."
+HOOKS_NOT_OBJECT = "Write hooks as a JSON object in hooks.json, then run stay-safe again."
+JSON_ACTION = "Fix the JSON syntax locally, then run stay-safe again."
+HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_ACTION
+HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
+HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
+UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
+ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
+              frozenset({"block"}): "on failure: the tool call stops",
+              frozenset({"continue", "block"}): "on failure: the tool call runs for some hooks"}
+BACKGROUND_HOOK = "background hooks cannot stop the tool call"
 UNKNOWN = object()
 EXTRA_ROOTS = ("sandbox_workspace_write.writable_roots lists extra folders commands may write, "
                "some possibly outside the workspace. Their paths are withheld. ")
@@ -64,6 +87,8 @@ ROOTS_SCOPE = EXTRA_ROOTS + ("Only a direct grant to project .codex is checked. 
                              "Aliases and other effects of extra folders are unassessed.")
 ROOTS_CONFIG_UNKNOWN = EXTRA_ROOTS + ("Stay-safe could not tell whether the selected file is the project's settings "
                                      "file, so the direct grant with its legacy profile setting was not checked.")
+HOOKS_CONFIG_UNKNOWN = ("Stay-safe could not tell whether the selected file is the project's settings file, so it "
+                        "didn't say whether its hooks come from the checked-out branch.")
 ROOT_HOME_UNKNOWN = ("sandbox_workspace_write.writable_roots contains a home-relative path but HOME is missing "
                      "or is not absolute. The home-relative roots could not be compared with project .codex.")
 WORKSPACE_UNKNOWN = ("The project .codex comparison depends on an unresolved path, symlink or directory "
@@ -76,6 +101,14 @@ WINDOWS_READ_LIMITS_REPLY = WINDOWS_READ_LIMITS_ISSUE + "#issuecomment-777697154
 WINDOWS_READ_LIMITS = ("Users report that the elevated Windows sandbox lets Codex read files that a permission profile's "
                        f"\"deny\" filesystem entries should block ({WINDOWS_READ_LIMITS_ISSUE}; reported, not verified; "
                        f"our reply: {WINDOWS_READ_LIMITS_REPLY}). Stay-safe did not check whether these read limits hold.")
+UNTRUSTED_SKILLS_ISSUE = "https://github.com/openai/codex/issues/68473"
+UNTRUSTED_SKILLS_VERSION = "codex-cli 0.167.0"
+UNTRUSTED_PROJECT_SKILLS = ("projects marks a project untrusted, and Codex is reported to still load its .codex/skills "
+                            f"and .agents/skills as instructions ({UNTRUSTED_SKILLS_ISSUE}; reported for "
+                            f"{UNTRUSTED_SKILLS_VERSION}, not verified). sandbox_mode = \"read-only\" or --sandbox "
+                            "read-only limits what those instructions can make commands do.")
+TUI_PERMISSION_PLACEMENT = ("Codex ignores this setting in [tui]. "
+                            "It belongs at the top level, before the first table.")
 PREFERENCES = {"model", "review_model", "model_reasoning_effort", "model_reasoning_summary",
                "model_verbosity", "service_tier", "personality", "tui", "notice", "history",
                "check_for_update_on_startup", "disable_paste_burst", "hide_agent_reasoning",
@@ -84,7 +117,22 @@ UNCHECKED_SECTIONS = {"plugins", "marketplaces", "desktop"}
 TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
     "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
     "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
-    "profiles", "features"}
+    "profiles", "features", "approvals_reviewer"}
+
+
+def full_access_profile(data):
+    mode = data.get("sandbox_mode")
+    return data.get("default_permissions") == FULL_ACCESS_PROFILE and (
+        "sandbox_mode" not in data or (isinstance(mode, str) and mode in SANDBOXES))
+
+
+def user_home():
+    if os.environ.get("HOME") != "":
+        try:
+            return Path.home()
+        except RuntimeError:
+            pass
+    return None
 
 
 def codex_home_override():
@@ -101,6 +149,24 @@ def codex_home_override():
 def app_bundle_program(command):
     return (command.startswith("/Applications/Codex.app/Contents/") and not command.endswith("/")
             and ".." not in command.split("/") and not command.endswith("/."))
+
+
+def runs_command(handler):
+    return (isinstance(handler, dict) and handler.get("type") == "command" and isinstance(handler.get("command"), str)
+            and any(isinstance(handler.get(key), str) and bool(handler[key].strip())
+                    for key in ("command", "commandWindows", "command_windows")))
+
+
+def can_stop_call(handler):
+    if runs_command(handler):
+        return handler.get("async") is not True
+    return (isinstance(handler, dict) and handler.get("type") == "mcp_tool"
+            and all(isinstance(handler.get(key), str) and bool(handler[key].strip()) for key in ("server", "tool")))
+
+
+def failure_policy(handler):
+    value = handler.get("onFailure", "continue")
+    return value if isinstance(value, str) and value in ("continue", "block") else None
 
 
 def denies(value):
@@ -157,14 +223,30 @@ def file_identity(info):
     return info.st_dev, info.st_ino
 
 
-def matches_project_config(path, workspace, info):
+def matches_project_config(path, workspace, info, name="config.toml"):
     project_dir = Path(workspace) / ".codex"
     try:
         parent_info = project_dir.stat()
     except (FileNotFoundError, NotADirectoryError):
         return False
     return (file_identity(path.parent.stat()) == file_identity(parent_info)
-            and file_identity(info) == file_identity((project_dir / "config.toml").lstat()))
+            and file_identity(info) == file_identity((project_dir / name).lstat()))
+
+
+def outside_codex_home(config_dir):
+    override = codex_home_override()
+    if override:
+        home = Path(override)
+    else:
+        user = user_home()
+        if user is None:
+            return False
+        home = user / ".codex"
+    try:
+        home_info = home.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    return file_identity(config_dir.stat()) != file_identity(home_info)
 
 
 def directory_identity(path):
@@ -189,6 +271,7 @@ def unresolved_home_alias(target, home):
             unicodedata.normalize("NFD", target[1].casefold()) == unicodedata.normalize("NFD", home[1].casefold()))
 
 
+PROJECT_INHERIT_UNSET = "inherit: unset in this project file (effective value unknown)"
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
 APPS_SERVER_OFF = "disabled by mcp_servers.codex_apps.enabled = false"
@@ -198,12 +281,15 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None, *, check_header_credentials=False, folder_gaps=()):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
+                 managed_hooks=False):
         self.check_header_credentials = check_header_credentials
-        self.folder_gaps = folder_gaps
+        self.suppress_ruled_out = suppress_ruled_out
+        self.managed_hooks = managed_hooks
         self.source = source
         self.workspace = workspace
         self.project_config = False
+        self.project_only_config = False
         self.entries = []
         self.gaps = set()
         self.settings = ()
@@ -214,8 +300,8 @@ class Reader:
         self.gaps.add(text)
         self.named_by.setdefault(text, set()).update(settings or self.settings)
 
-    def top_level(self, data):
-        return {key: (key in TOP_LEVEL, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
+    def top_level(self, data, known=TOP_LEVEL):
+        return {key: (key in known, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
 
     def add(self, parts, kind, observations, facts=None):
         name = config_name(parts)
@@ -268,6 +354,19 @@ class Reader:
         else:
             self.gap("approval_policy is unsupported or invalid; its value was withheld.")
 
+    def reviewer(self, data):
+        value = data.get("approvals_reviewer", "not set")
+        if value != "not set" and not (isinstance(value, str) and value in REVIEWERS):
+            self.gap(INVALID_REVIEWER)
+            return
+        if data.get("approval_policy") == "never":
+            meaning = NO_APPROVAL_REQUESTS
+        elif value == "not set":
+            meaning = DESKTOP_REVIEWER_DEFAULT
+        else:
+            meaning = USER_REVIEWER if value == "user" else AI_REVIEWER_ANSWERS
+        self.add(["approvals_reviewer"], "permission", [value, meaning])
+
     def writable_roots(self, roots, selected_profile):
         if self.workspace is None:
             self.gap(ROOTS_NO_WORKSPACE)
@@ -307,18 +406,26 @@ class Reader:
     def sandbox(self, data):
         self.settings = ("sandbox_mode",)
         profile = "default_permissions" in data
-        if profile or "permissions" in data:
+        full_profile = full_access_profile(data)
+        if full_profile:
+            self.add(["default_permissions"], "permission", [FULL_ACCESS_PROFILE], {"unrestricted_filesystem": True})
+        if (profile and not full_profile) or "permissions" in data:
             self.gap("Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.",
-                     "default_permissions", "permissions")
+                     *(("permissions",) if full_profile else ("default_permissions", "permissions")))
         mode = data.get("sandbox_mode")
         if isinstance(mode, str) and mode in SANDBOXES:
-            self.add(["sandbox_mode"], "permission", [mode, "permission-profile selection is uninspected"] if profile else [mode],
+            observations = [mode]
+            if full_profile:
+                observations.append("ignored by Codex because this file sets default_permissions")
+            elif profile:
+                observations.append("permission-profile selection is uninspected")
+            self.add(["sandbox_mode"], "permission", observations,
                      {"unrestricted_filesystem": not profile and mode == "danger-full-access"})
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
             self.gap(MISSING_SANDBOX)
-        if profile and "sandbox_mode" in data:
+        if profile and not full_profile and "sandbox_mode" in data:
             self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.",
                      "default_permissions", "sandbox_mode")
         self.settings = ("sandbox_workspace_write",)
@@ -364,9 +471,9 @@ class Reader:
         unchecked = bool(policy.keys() - {"inherit", "ignore_default_excludes"})
         if unchecked:
             self.gap(ENV_GAP)
-        inherit = policy.get("inherit", "all")
+        inherit = policy.get("inherit", None if self.project_only_config else "all")
         ignore = policy.get("ignore_default_excludes", True)
-        inherit_valid = isinstance(inherit, str) and inherit in {"all", "core", "none"}
+        inherit_valid = inherit is None or (isinstance(inherit, str) and inherit in {"all", "core", "none"})
         ignore_valid = type(ignore) is bool
         if not inherit_valid:
             self.gap(f"{label}.inherit is unsupported or invalid; its value was withheld.")
@@ -374,8 +481,10 @@ class Reader:
             self.gap(f"{label}.ignore_default_excludes has an invalid boolean; its behavior is unknown.")
         if not inherit_valid or not ignore_valid:
             return
-        observations = [f"{key}: {value} ({'explicit' if key in policy else 'default'})"
-                        for key, value in (("inherit", inherit), ("ignore_default_excludes", str(ignore).lower()))]
+        inherit_origin = "explicit" if "inherit" in policy else "default"
+        ignore_origin = "explicit" if "ignore_default_excludes" in policy else "default"
+        observations = [PROJECT_INHERIT_UNSET if inherit is None else f"inherit: {inherit} ({inherit_origin})",
+                        f"ignore_default_excludes: {str(ignore).lower()} ({ignore_origin})"]
         if unchecked:
             observations.append("final environment not checked")
         self.add([label], "permission", observations,
@@ -654,6 +763,8 @@ class Reader:
                     continue
                 trust = project.get("trust_level")
                 count += trust == "trusted"
+                if trust == "untrusted":
+                    self.gap(UNTRUSTED_PROJECT_SKILLS)
                 if not isinstance(trust, str) or trust not in {"trusted", "untrusted"} or project.keys() - {"trust_level"}:
                     incomplete = True
             self.gap(f"projects contains {count} recognized trusted declarations; project settings were not inspected.")
@@ -673,6 +784,53 @@ class Reader:
             for value in self.table(profiles, "profiles").values():
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
+    def hooks(self, data, *, json_file=False):
+        self.settings = ("hooks",)
+        if "hooks" in data:
+            if json_file and not isinstance(data["hooks"], dict):
+                self.gap(HOOKS_NOT_OBJECT)
+                hooks = {}
+            else:
+                hooks = self.table(data["hooks"], "hooks")
+            self.unknown(hooks, HOOKS if json_file else HOOKS | {"state"}, "hooks")
+            for name in HOOKS & hooks.keys():
+                if not isinstance(hooks[name], list):
+                    self.gap("hooks contains an invalid event configuration.")
+                    continue
+                program, policies = False, set()
+                for group in hooks[name]:
+                    if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
+                        self.gap("hooks contains an invalid handler group.")
+                        continue
+                    program = program or any(runs_command(h) for h in group.get("hooks", []))
+                    if name == "PreToolUse":
+                        policies.update("background" if runs_command(h) and h.get("async") is True
+                                        else failure_policy(h) for h in group.get("hooks", [])
+                                        if runs_command(h) or can_stop_call(h))
+                observations = ["contents withheld"]
+                if None in policies:
+                    self.gap(UNKNOWN_ON_FAILURE)
+                elif policies - {"background"}:
+                    observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
+                    if "background" in policies:
+                        observations.append(BACKGROUND_HOOK)
+                if program and self.project_config is UNKNOWN:
+                    self.gap(HOOKS_CONFIG_UNKNOWN)
+                self.add(["hooks", name], "automation", observations,
+                         {"configured_program": program, "from_branch": program and self.project_config is True})
+            if not self.managed_hooks:
+                self.gap("Hook execution policy is outside reader coverage.")
+
+    def read_hooks_file(self, data):
+        self.hooks(data, json_file=True)
+        self.settings = ()
+        description = data.get("description")
+        if description is not None and not isinstance(description, str):
+            self.gap(HOOK_DESCRIPTION_INVALID, "description")
+        self.unknown(data, HOOKS_FILE, "hooks.json")
+        self.entries.sort(key=lambda e: e["name"])
+        return self.entries, sorted(self.gaps)
+
     def read(self, data):
         for section in UNCHECKED_SECTIONS & data.keys():
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
@@ -680,12 +838,20 @@ class Reader:
         if "projects" in data:
             self.projects(data["projects"])
         self.profiles(data)
+        tui = data.get("tui")
+        if isinstance(tui, dict):
+            for key in ("default_permissions", "sandbox_mode", "approval_policy"):
+                if key in tui:
+                    self.add(["tui", key], "permission", [TUI_PERMISSION_PLACEMENT])
         self.settings = ("approval_policy",)
         self.approval(data)
+        self.settings = ("approvals_reviewer",)
+        self.reviewer(data)
         self.sandbox(data)
         windows = self.windows_read_limits(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
-        full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
+        full_profile = full_access_profile(data)
+        full = full_profile or (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
         self.settings = ("shell_environment_policy",)
         self.shell_environment(data)
         self.settings = ("mcp_servers",)
@@ -718,26 +884,7 @@ class Reader:
                 self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
-        self.settings = ("hooks",)
-        if "hooks" in data:
-            hooks = self.table(data["hooks"], "hooks")
-            self.unknown(hooks, HOOKS | {"state"}, "hooks")
-            for name in HOOKS & hooks.keys():
-                if not isinstance(hooks[name], list):
-                    self.gap("hooks contains an invalid event configuration.")
-                    continue
-                program = False
-                for group in hooks[name]:
-                    if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
-                        self.gap("hooks contains an invalid handler group.")
-                        continue
-                    program = program or any(
-                        isinstance(h, dict) and h.get("type") == "command" and isinstance(h.get("command"), str)
-                        and any(isinstance(h.get(key), str) and bool(h[key].strip())
-                                for key in ("command", "commandWindows", "command_windows"))
-                        for h in group.get("hooks", []))
-                self.add(["hooks", name], "automation", ["contents withheld"], {"configured_program": program})
-            self.gap("Hook execution policy is outside reader coverage.")
+        self.hooks(data)
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")
@@ -767,36 +914,39 @@ class Reader:
         self.settings = ()
         self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
         if approval and full:
-            self.full_access(approval, apps_enabled is True and not apps_server_off)
-        if not (self.gaps or self.folder_gaps):
+            self.full_access(approval, apps_enabled is True and not apps_server_off,
+                             FULL_ACCESS_PROFILE if full_profile else "danger-full-access")
+        if not (self.gaps or self.suppress_ruled_out):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
     def rule_out(self, data):
-        restricted = data.get("sandbox_mode") in ("read-only", "workspace-write")
+        restricted = ("default_permissions" not in data
+                      and data.get("sandbox_mode") in ("read-only", "workspace-write"))
         on_request = data.get("approval_policy") == "on-request"
+        asks_you = data.get("approvals_reviewer") not in AUTO_REVIEW_VALUES
         for entry in self.entries:
             facts, ruled_out = entry["facts"], []
-            if entry["name"] == "approval_policy" and on_request and restricted:
+            if entry["name"] == "approval_policy" and on_request and restricted and asks_you:
                 ruled_out.append("commands_without_prompts")
             if entry["name"] == "sandbox_mode" and restricted:
                 ruled_out.append("unrestricted_filesystem")
-            if entry["kind"] == "MCP server" and on_request and facts.get("asks_each_call"):
+            if entry["kind"] == "MCP server" and on_request and asks_you and facts.get("asks_each_call"):
                 ruled_out.append("automatic_tools")
             if ruled_out:
                 facts["ruled_out"] = ruled_out
 
-    def full_access(self, approval, apps_connection):
+    def full_access(self, approval, apps_connection, setting):
         if approval["observations"] == ["on-request"]:
-            approval["observations"].append("with danger-full-access, ordinary commands can run without asking")
+            approval["observations"].append(f"with {setting}, ordinary commands can run without asking")
             approval["facts"]["commands_without_prompts"] = True
         elif approval["observations"] == ["never"]:
             reachable = apps_connection or any(e["kind"] in {"MCP server", "app policy"}
                                                and e["name"] not in {"mcp_servers.codex_apps", "apps._default"}
                                                and "configured enabled" in e["observations"] for e in self.entries)
             if reachable:
-                approval["observations"].append("with danger-full-access, MCP and app tool calls can run without asking")
+                approval["observations"].append(f"with {setting}, MCP and app tool calls can run without asking")
                 approval["facts"]["automatic_tools"] = True
 
 
@@ -815,16 +965,22 @@ def open_input(path, *, dir_fd=None):
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
+def reject_json_constant(value):
+    raise ValueError
+
+
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, folder_gaps=()):
+              coverage=None, suppress_ruled_out=False, managed_hooks=False):
     path = Path(path)
-    reader = Reader(source, workspace, check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
+    hooks_file = path.name.casefold() == "hooks.json"
+    reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
+                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks)
     try:
         try:
             fd = open_input(path)
         except FileNotFoundError:
-            if not discovered:
+            if not discovered or hooks_file:
                 raise
             reader.add(["config"], "configuration file", [
                 "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.",
@@ -839,9 +995,17 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         if len(content) > MAX_BYTES:
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
-        data = toml.loads(content.decode("utf-8"))
+        text = content.decode("utf-8")
+        if hooks_file:
+            data = json.loads(text, parse_constant=reject_json_constant)
+            if not isinstance(data, dict):
+                raise ValueError
+        else:
+            data = toml.loads(text)
     except (OSError, RecursionError, ValueError) as error:
-        if not discovered and isinstance(error, FileNotFoundError):
+        if discovered and hooks_file and isinstance(error, OSError):
+            reader.gap(HOME_HOOKS_UNREADABLE)
+        elif not discovered and isinstance(error, FileNotFoundError):
             reader.gap('Selected config file is missing. Check the path supplied to --config.')
         elif not discovered and isinstance(error, OSError) and error.errno == errno.ELOOP:
             reader.gap('Selected config file is a symlink and was not followed. Select its target file explicitly with --config.')
@@ -850,19 +1014,28 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
             reader.gap(DEFAULT_CONFIG_UNREADABLE if discovered else SELECTED_CONFIG_UNREADABLE)
         elif not discovered and isinstance(error, UnicodeDecodeError):
             reader.gap('Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.')
+        elif hooks_file and isinstance(error, (RecursionError, ValueError)):
+            reader.gap(HOME_HOOKS_INVALID if discovered else HOOKS_FILE_INVALID)
         elif not discovered and isinstance(error, toml.TOMLDecodeError):
             reader.gap('Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.')
         else:
             reader.gap("Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.")
         return [], sorted(reader.gaps)
-    if not discovered and workspace is not None and "profile" in data and path.name.casefold() == "config.toml":
+    name = path.name.casefold()
+    if (not discovered and workspace is not None
+            and (name == "config.toml" or (hooks_file and ("profile" in data or "hooks" in data)))):
         try:
-            reader.project_config = matches_project_config(path, workspace, info)
+            reader.project_config = matches_project_config(path, workspace, info, name)
         except (OSError, ValueError):
             reader.project_config = UNKNOWN
+        if name == "config.toml" and reader.project_config is True:
+            try:
+                reader.project_only_config = outside_codex_home(path.parent)
+            except (OSError, ValueError):
+                pass
     if location:
         location.capture(info, content, "Codex")
-    result = reader.read(data)
+    result = reader.read_hooks_file(data) if hooks_file else reader.read(data)
     if coverage is not None:
-        coverage[source] = reader.top_level(data)
+        coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)
     return result

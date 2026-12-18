@@ -4,7 +4,7 @@ Start in the project where you use your agent. The [README](../README.md#run-it-
 
 ## Choose what to scan
 
-From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` and `.mcp.json` in the current directory. A project settings file or `.mcp.json` alone is enough for a Claude Code report.
+From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json`, `.mcp.json` and the [instruction files](../harnesses/claude-code.md) `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current directory. It reads the instruction files only for instructions not to push, read `.env` files, edit a folder, delete outside the project or use the network. It also looks for `.mcp.json` in each folder above the current one and lists those servers, naming each file by its relative path, such as `../.mcp.json`. A project settings file or a `.mcp.json` in the current directory alone is enough for a Claude Code report; one in a folder above it isn't.
 
 Append `--agent codex` or `--agent claude` to choose one agent. Append `--agent codex --agent claude` to request both. A requested agent with an unavailable settings folder gets an inspection gap alongside the other agent’s report. With neither agent detected and no flags, stay-safe assesses Codex defaults. A nonempty, decodable `CODEX_HOME` or a nonempty `CLAUDE_CONFIG_DIR` selects that folder even when it cannot be inspected.
 
@@ -12,13 +12,21 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also lists the names in the plugin's `bin/` folder without opening any file there. Account data, managed settings and the rest of each plugin are outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also lists the names in the plugin's `bin/` folder without opening any file there. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. The rest of each plugin is outside discovery. A project containing `.claude/settings.local.json` gets a Claude Code report naming its contents as unchecked and exit status 2. Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
 For each local settings file it finds in a supported Git checkout, stay-safe reports whether Git already tracks it or an ordinary `git add .` from the repository root would pick it up. A tracked file stays tracked after you ignore it. For untracked files, the check considers global, repository and per-folder [Git ignore rules](https://git-scm.com/docs/gitignore). The result describes this checkout today. It cannot tell whether anyone received a copy.
 
 stay-safe reads Git metadata without running Git, opening local settings or printing ignore rules. It supports ordinary indexes and common ignore patterns, including negation and ignored parent folders. If a setup needs other Git configuration, a split or sparse index, or rules it cannot interpret, the report gives a read-only Git command for that copy. The contents remain unchecked in every case.
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
+
+### System hook policy on macOS and Linux
+
+During local Claude Code discovery, stay-safe checks `allowManagedHooksOnly` in the [system policy file](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#L97-L107), `/Library/Application Support/ClaudeCode/managed-settings.json` on macOS and `/etc/claude-code/managed-settings.json` on Linux. The report shows the configured Boolean alongside your hook findings. When it is true, check whether that policy applies before relying on user, project or local hooks. See [what the switch controls](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3631-L3640).
+
+A missing file or key supplies no switch. A symbolic link in the path, an unreadable or malformed file, a file over 1 MiB or a value other than a Boolean gives an inspection gap and exit status 2. Stay-safe leaves other managed values private. Discovery leaves drop-ins, device management, remote policy and its local cache unread. The system file alone cannot establish which policy Claude Code applies. A selected `--config` snapshot or Codex-only scan leaves the Claude Code system file unopened.
+
+When stay-safe reads the system policy as a JSON object, it warns if the file's POSIX other-write bit is set, even if the hook switch is absent. Ownership, group access, directory permissions and ACLs are outside the scope of this check. The configured switch stays visible when present, and the warning alone leaves the scan complete.
 
 ## Check which credential names a command receives
 
@@ -35,6 +43,8 @@ Anyone who can read that terminal can see a reveal. In Codex, the names enter th
 | [GitHub CLI](https://cli.github.com/manual/gh_help_environment) | `GH_TOKEN`, `GITHUB_TOKEN` |
 | [OpenAI API](https://developers.openai.com/api/docs/quickstart) | `OPENAI_API_KEY` |
 | [Anthropic API](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python) | `ANTHROPIC_API_KEY` |
+| [Gemini API](https://ai.google.dev/gemini-api/docs/api-key) | `GEMINI_API_KEY`, `GOOGLE_API_KEY` |
+| [AWS](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html) | `AWS_SECRET_ACCESS_KEY` |
 
 An empty variable still counts as present. A match tells you which variable to remove from the environment you use to start Codex. The check reads only names. Credentials stored under other names go undetected.
 
@@ -189,7 +199,8 @@ python3 -m stay_safe --save
 ```
 
 Explicit `--config` and `--rules` options inspect only the selected files as
-independent snapshots. Select at most one rules file. The report goes to standard
+independent snapshots. With Codex, a selected file named `hooks.json` is read as a Codex hooks file in JSON
+([Codex hooks in a selected `hooks.json`](../harnesses/codex.md#codex-hooks-in-a-selected-hooksjson)). Select at most one rules file. The report goes to standard
 output and nothing is written. Redirect it to a new file to share it; never redirect onto an input file.
 
 To check whether a Codex settings file explicitly grants sandboxed commands write access to a
@@ -211,12 +222,17 @@ See the [Codex meanings](../harnesses/codex.md) for the configured boundary.
 
 ## How files are found
 
-For a Codex report with no file arguments, the reader opens `config.toml` and `rules/default.rules`
+For a Codex report with no file arguments, the reader looks for `config.toml`, `hooks.json` and `rules/default.rules`
 under `$CODEX_HOME`. If the variable is unset or empty, the reader falls back to `~/.codex`.
 It uses the same fallback for invalid UTF-8 on Unix or an unpaired UTF-16 surrogate on Windows, as
-Codex does. Other `.rules` files in that `rules/` directory are not read; their
+Codex does. See [hooks in the Codex home](../contracts/claims.md#hooks-in-the-codex-home)
+and [limits on checking them](../contracts/claims.md#limits-on-checking-hooks-in-the-codex-home).
+A normal Codex scan also reads [system hooks](../contracts/claims.md#system-hooks-in-a-normal-codex-scan)
+from `/etc/codex/hooks.json`.
+
+Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).
-So are a `hooks.json` file, plugins in `plugins/cache`, user skills and an
+So are plugins in `plugins/cache`, user skills and an
 `environments.toml` file, which are not read, an `environments.toml` that is not a
 file, and a failure to check the last three. The default scan looks for visible user
 skills under `$CODEX_HOME/skills` and `~/.agents/skills`. It skips hidden folders, including the bundled
@@ -237,7 +253,9 @@ python3 -m stay_safe --format sarif > stay-safe.sarif
 
 Open the file in a SARIF 2.1.0 viewer. Each agent has a run containing findings
 as results and inspection gaps as warnings in its invocation. A logical location
-identifies the setting. Review visible configuration names before sharing.
+identifies the setting. Each result's `properties.incidents` lists the incident
+IDs its finding cites, in the same order as the JSON report's `incidents`.
+Review visible configuration names before sharing.
 A complete inspection with no findings produces no results or warnings and exits 0.
 An incomplete inspection still writes the document and exits 2. For example, if
 your selected rules file is missing, its run contains a warning about the file.
@@ -309,8 +327,10 @@ with `O_NOFOLLOW`, which [fails when the last part of the path is a link](https:
 
 ## Platforms
 
-stay-safe runs only on Unix. CI runs the test suite on Linux and macOS with
-Python 3.9, 3.10, 3.11, and the latest stable 3.x; Windows is untested.
+stay-safe runs only on Unix. CI runs the test suite with Python 3.9, 3.10, 3.11,
+and the latest stable 3.x: on Linux for every pull request, and on macOS after each
+merge to `main`, nightly and when run by hand. A release is published only from a commit
+whose macOS run passed. Windows is untested.
 
 ## Exit status
 

@@ -3,7 +3,7 @@
 stay-safe helps people check their Codex and Claude Code settings. Its report
 explains each warning and suggests what to do.
 
-It reads Codex settings and saved approvals, and Claude Code user and project settings. Only some settings are covered.
+It reads Codex settings and saved approvals, and Claude Code user and project settings and the project's `CLAUDE.md` and `AGENTS.md` files. Only some settings are covered.
 It does not test live connections or what Codex will actually allow. The
 [full scope](report.md#full-scope) explains the limits.
 

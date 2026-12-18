@@ -36,6 +36,7 @@ class SpendLimitScopeTests(ConfigCase):
         return [run_home(home, "--agent", "claude", *selected, "--format", output, cwd=project, **env)
                 for output in formats]
 
+    # Why: #445
     def test_every_claude_code_report_says_its_settings_cannot_limit_spending(self):
         cases = {
             "auto mode in user settings": ("user", '{"permissions":{"defaultMode":"auto"}}', {}),
@@ -50,6 +51,7 @@ class SpendLimitScopeTests(ConfigCase):
                 self.assertEqual(limits.count("- " + SPEND), 1, limits)
                 self.assertEqual(json.loads(data.stdout)["scope"].count(SPEND), 1)
 
+    # Why: #445
     def test_the_report_does_not_say_whether_a_limit_is_set(self):
         markdown, data = self.scan("user", '{"permissions":{"defaultMode":"auto"}}', "markdown", "json")
         for output in (markdown.stdout, data.stdout):

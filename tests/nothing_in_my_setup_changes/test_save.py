@@ -69,6 +69,7 @@ class SaveTests(ConfigCase):
             self.assertEqual({k: v for k, v in after.items() if k != str(report)},
                              {k: v for k, v in before.items() if k != str(report)})
 
+    # Why: #432
     def test_plain_scan_preserves_an_existing_saved_report(self):
         report = self.checkout / REPORT
         previous = b"an older saved report\n"
@@ -120,6 +121,7 @@ class SaveTests(ConfigCase):
                 last = output.getvalue().splitlines()[-1]
                 self.assertEqual(shlex.split(last[len(OPEN_WITH):]), [opener, str(page)])
 
+    # Why: #52
     def test_when_the_report_cannot_be_written_one_line_says_so_then_the_markdown_report_follows(self):
         cases = [("report path is a folder", None)]
         if os.geteuid() == 0:
