@@ -442,6 +442,12 @@ Tests: [test_claude_startup_config.py](../tests/each_risk_shows_its_cause/test_c
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
 
+### Claude Code allow rule advice when workspace trust applies
+Tests: [test_workspace_trust.py](../tests/findings_say_what_to_do/test_workspace_trust.py)
+
+- I record project trust beside a user Bash deny and see both the trust prerequisite and the block on the project allowance in Markdown and JSON. <!-- test_workspace_trust.py::test_trust_note_keeps_a_user_deny_and_the_allow_rule_edit_advice -->
+- I still see how to edit the blocked project allow rule in Markdown. <!-- test_workspace_trust.py::test_trust_note_keeps_a_user_deny_and_the_allow_rule_edit_advice -->
+
 ### Advice on Codex sandbox and approval findings
 Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 
@@ -489,6 +495,12 @@ Tests: [test_claude_startup_config.py](../tests/findings_say_what_to_do/test_cla
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
+
+### How missing trust information affects Claude Code findings
+Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_workspace_trust.py)
+
+- With a missing account file or invalid project mark, the project allow finding says in Markdown and JSON that the mark is unknown and explains when Claude Code skips the rule. <!-- test_workspace_trust.py::test_missing_or_invalid_trust_stays_unknown_in_the_project_allow_finding -->
+- When I flip the project mark, user allow and sandbox write findings, project hook, environment and credential helper findings, and the selected snapshot stay the same. <!-- test_workspace_trust.py::test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots -->
 
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
@@ -881,6 +893,12 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
+
+### Project permission grants and workspace trust in Claude Code
+Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_asking/test_workspace_trust.py)
+
+- With an exact-folder mark, Bash and MCP allow and broad additional directory findings say in Markdown and JSON that the trust prerequisite is met. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
+- With no exact-folder mark, those findings explain in Markdown and JSON that interactive Claude Code shows a trust dialog and headless sessions skip the grants, even with a parent mark. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
 
 ### MCP tools Claude Code can use without asking me
 Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_asking/test_mcp_allow_rules.py)
@@ -1814,6 +1832,13 @@ Tests: [test_claude_hook_field_table.py](../tests/see_what_my_hooks_can_do/test_
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_plugins_and_mcp_servers_add/](../tests/see_what_plugins_and_mcp_servers_add/)
 
+### Workspace trust for Claude Code project MCP servers
+Tests: [test_workspace_trust.py](../tests/see_what_plugins_and_mcp_servers_add/test_workspace_trust.py)
+
+- A repository-approved server finding explains in Markdown and JSON when that approval counts and when headless sessions can connect without it. <!-- test_workspace_trust.py::test_project_server_approval_and_header_helper_have_different_trust_conditions -->
+- A project header helper gap explains in Markdown and JSON when trust permits the helper and when the server can use static headers alone. <!-- test_workspace_trust.py::test_project_server_approval_and_header_helper_have_different_trust_conditions -->
+- With user approval and project `false`, the finding explains in Markdown and JSON that the override depends on trust. <!-- test_workspace_trust.py::test_project_false_only_overrides_user_server_approval_when_the_workspace_is_trusted -->
+
 ### Claude Code plugins my settings turn on
 Tests: [test_enabled_plugins.py](../tests/see_what_plugins_and_mcp_servers_add/test_enabled_plugins.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py)
 
@@ -2173,6 +2198,11 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+### Private account values beside Claude Code trust explanations
+Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py)
+
+- When I share a scan with a project allow trust note, Markdown, JSON, SARIF and the saved page withhold the project keys and adjacent account values. <!-- test_workspace_trust.py::test_project_allow_trust_explanation_keeps_project_keys_and_account_values_private -->
 
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)

@@ -2011,7 +2011,7 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        message = risk["explanation"] + (" " + risk["state_note"] if "state_note" in risk else "")
+        message = " ".join(risk[key] for key in ("explanation", "workspace_trust", "state_note") if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})

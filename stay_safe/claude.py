@@ -2455,12 +2455,11 @@ def read_workspace_trust(reader, projects, project, label):
     if projects is None:
         return
     current = projects.get(project, {})
+    mark = current.get(TRUST_KEY, False) if project is not None and current is not None else None
     observations = []
-    if project is not None and current is not None:
-        mark = current.get(TRUST_KEY, False)
-        if mark is not None:
-            words = "a trust mark" if mark else "no trust mark"
-            observations.append(f"`{label}` records {words} for this project.")
+    if mark is not None:
+        words = "a trust mark" if mark else "no trust mark"
+        observations.append(f"`{label}` records {words} for this project.")
     marks = {folder: entry[TRUST_KEY] for folder, entry in projects.items()
              if entry is not None and TRUST_KEY in entry}
     invalid = {folder for folder, mark in marks.items() if mark is None}
@@ -2473,7 +2472,8 @@ def read_workspace_trust(reader, projects, project, label):
     folders = "folder" if count == 1 else "folders"
     observations.append(f"`{label}` records {count} {folders} marked as trusted in total.")
     reader.entries.append({"id": f"{TRUST_SOURCE}:{TRUST_KEY}", "source": TRUST_SOURCE,
-                           "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations, "facts": {}})
+                           "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations,
+                           "facts": {"workspace_trust": mark}})
 
 
 def read_global_config(path, label, project=None, *, coverage, plugin_servers=(), remote_control_overridden=False):
