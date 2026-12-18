@@ -1807,7 +1807,7 @@ def option_gaps(kind, records, disabled):
     return gaps
 
 
-def handler_note(record, disabled):
+def handler_note(record, disabled, discovered):
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     if record["invalid"]:
         if record["exec"]:
@@ -1830,7 +1830,8 @@ def handler_note(record, disabled):
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if "worm" in record:
-        notes.append(f"runs {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
+        verb = "specifies" if disabled and discovered else "runs"
+        notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
         notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
@@ -1906,7 +1907,7 @@ def resolve(entries, discovered, local=False):
         facts["allowlist"] = facts["kind"] == "http" and bool(entry["source"] in lists or discovered and lists)
         heads = ["known worm command"] if facts.get("worm_hooks") else list(HEADS[facts["kind"]])
         observations = heads + ([ALLOWLIST] if facts["allowlist"] else [])
-        observations += [handler_note(record, disabled) for record in facts["handlers"]]
+        observations += [handler_note(record, disabled, discovered) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
             observations.append(DISABLED if winner["source"] == entry["source"]
