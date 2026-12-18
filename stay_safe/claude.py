@@ -2459,7 +2459,7 @@ def read_workspace_trust(reader, projects, project, label, home, config):
     read_marked_path_status(reader, marked, label)
 
 
-def read_global_config(path, label, project, home, config, *, coverage, plugin_servers=(),
+def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=(),
                        remote_control_overridden=False):
     reader = SettingsReader(USER_MCP_SOURCE)
     kept, unread = read_account_file(path, project)
