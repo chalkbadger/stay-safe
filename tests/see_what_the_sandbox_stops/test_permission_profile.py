@@ -85,6 +85,12 @@ class FullAccessProfileTests(ConfigCase):
                                   markdown)
 
     # Why: #788
+    def test_the_ignored_read_only_mode_does_not_rule_out_risks_when_there_are_no_gaps(self):
+        report = self.report('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + FULL)
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual(report["ruled_out"], [])
+
+    # Why: #788
     def test_unresolved_selector_pairs_keep_their_exact_inspection_gaps(self):
         invalid = "config-1: sandbox_mode is unsupported or invalid; its value was withheld."
         cases = ((FULL, 'sandbox_mode = "unrecognized"', [PROFILE_GAP, invalid, CONFLICT_GAP]),
@@ -110,6 +116,24 @@ class FullAccessProfileTests(ConfigCase):
             "config-1": {"interpreted": 3, "not_checked": 1, "not_recognized": 0},
             "config-2": {"interpreted": 2, "not_checked": 0, "not_recognized": 0},
         })
+
+    # Why: #788
+    def test_the_ignored_read_only_mode_does_not_guide_advice_for_another_file(self):
+        read_only = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+        full_access = self.config(read_only.replace('"read-only"', '"danger-full-access"'), "full-access.toml")
+        for profile in (FULL, ""):
+            with self.subTest(profile=profile):
+                first = self.config(read_only + profile)
+                markdown = render(inspect([first, full_access]), "markdown")
+                for rule, setting in (("commands_without_prompts", "approval_policy"),
+                                      ("unrestricted_filesystem", "sandbox_mode")):
+                    item, = [item for item in finding_items(markdown)
+                             if f"*Rule `{rule}` · setting `config-2:{setting}`" in item]
+                    if profile:
+                        self.assertIn('*What to do:* Set `sandbox_mode = "workspace-write"`', item)
+                        self.assertNotIn('as `config-1` does', item)
+                    else:
+                        self.assertIn('Set `sandbox_mode = "read-only"`, as `config-1` does', item)
 
     def test_the_profile_under_a_table_gets_no_finding(self):
         for table in ("[tui]", "[profiles.work]"):
