@@ -101,6 +101,21 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Incidents: [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket), reported in Codex, Cursor and Gemini CLI; Claude Code's own docs warn that allowing the Docker socket effectively grants access to the host system, linked from the meanings row
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_docker_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_docker_socket)
+
+## sandbox_excluded_commands
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) `sandbox.excludedCommands`
+- Incidents: [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_excluded_commands+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_excluded_commands)
+
+## sandbox_broad_writes
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) `sandbox.filesystem.allowWrite` and `permissions.additionalDirectories`
+- Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_broad_writes+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_broad_writes)
+
 ## sandbox_fallback
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.failIfUnavailable`

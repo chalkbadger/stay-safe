@@ -56,6 +56,18 @@ SOCKETS = Rule("sandbox_docker_socket",
                ("I16",))
 
 
+EXCLUDED_COMMANDS = Rule("sandbox_excluded_commands",
+                         "Commands matching `sandbox.excludedCommands` can run outside the Bash sandbox with your "
+                         "account's access. Claude Code still applies its normal permission rules.",
+                         ("I11",))
+
+
+BROAD_WRITES = Rule("sandbox_broad_writes",
+                    "{} can give sandboxed commands write access across your home directory. Sandbox deny rules "
+                    "and protected paths can still limit writes.",
+                    ("I1",))
+
+
 INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
                          "Claude Code treats instructions as context, not enforced rules.",
@@ -127,6 +139,8 @@ RULES = (
     HOSTS,
     CREDENTIALS,
     SOCKETS,
+    EXCLUDED_COMMANDS,
+    BROAD_WRITES,
     FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",

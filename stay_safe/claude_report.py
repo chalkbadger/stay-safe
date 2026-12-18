@@ -8,12 +8,12 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
-                     BYPASS_DISABLE_INVALID)
+                     ADDITIONAL_DIRECTORIES, ALLOW_WRITE, BYPASS_DISABLE_INVALID, EXCLUDED_COMMANDS_FIELD)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
-from .rules import (BRANCH_INCIDENT, CREDENTIALS, FALLBACK, GOAL_INCIDENT, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS,
-                    INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PROCESSES, PUSHES,
-                    READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
+from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
+                    INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
+                    PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -221,6 +221,8 @@ WHY = {
                     "its output.",
     SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses: access to the Docker "
                 "socket effectively grants access to the host system.",
+    EXCLUDED_COMMANDS.id: "The sandbox's file and network limits no longer constrain a matching command that runs.",
+    BROAD_WRITES.id: "A mistaken or injected command could change or delete files beyond the project.",
     FALLBACK.id: "The sandbox's limits on which files and addresses commands can reach don't apply there, so a "
                  "mistaken or injected command can reach whatever your account can.",
     PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
@@ -1004,6 +1006,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules)
     risks += socket_risks(by_id, gaps, discovered_files, sources_read)
+    risks += configured_sandbox_exceptions(discovered_files, sources_read, by_id, gaps, project_unread)
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
@@ -1022,7 +1025,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
-                            SOCKETS.id, FALLBACK.id):
+                            SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
         if entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
@@ -2025,6 +2028,46 @@ def socket_risks(entries, gaps, discovered_files, sources_read):
     return risks
 
 
+def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps, project_unread):
+    risks = []
+    for sources in known_sandbox_snapshots(discovered_files, sources_read, entries, gaps, project_unread):
+        enabled, origin = sandbox_setting("enabled", sources, entries, gaps)
+        if enabled != "true":
+            continue
+        opened = []
+        for rule, fields in ((EXCLUDED_COMMANDS, (EXCLUDED_COMMANDS_FIELD,)),
+                             (BROAD_WRITES, (ALLOW_WRITE, ADDITIONAL_DIRECTORIES))):
+            matches = [(source, field) for field in fields for source in sources if f"{source}:{field}" in entries]
+            if not matches:
+                continue
+            names = list(dict.fromkeys(field for _, field in matches))
+            opened.extend(names)
+            settings = series([f"`{field}`" for field in names], " and ")
+            locations = series([f"`{field}` in `{source}`" for source, field in matches], " and ")
+            advice = (f"Remove patterns you don't need from {settings}." if rule == EXCLUDED_COMMANDS else
+                      f"Replace broad entries in {settings} with the specific directories the command needs.")
+            source, field = matches[0]
+            risks.append({"rule": rule.id, "entry": f"{source}:{field}", "incidents": list(rule.incidents),
+                          "explanation": rule.explanation.format(settings), "advice": advice,
+                          "exception_locations": locations})
+        if opened:
+            state = entries[f"{origin}:sandbox.enabled"]["observations"]
+            fields = socket_exception_fields(sources, entries, gaps) + opened
+            state[1:] = [EXCEPTIONS + series(fields, " and ")]
+    return risks
+
+
+def socket_exception_fields(sources, entries, gaps):
+    fields = []
+    listed = "sandbox.network.allowUnixSockets"
+    if any((entry := entries.get(f"{source}:{listed}")) and entry["observations"][0] != "no paths"
+           for source in sources):
+        fields.append(listed)
+    if sandbox_setting("network.allowAllUnixSockets", sources, entries, gaps)[0] == "true":
+        fields.append("sandbox.network.allowAllUnixSockets")
+    return fields
+
+
 def process_risks(entry, sources, competing_rules):
     covered = set()
     for source in sources:
@@ -2362,16 +2405,20 @@ FALLBACK_ADVICE = ("Where every machine using these settings supports the sandbo
                    "count on the sandbox on those machines.")
 
 
-def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread, paths):
+def known_sandbox_snapshots(discovered_files, sources_read, entries, gaps, project_unread):
     if discovered_files:
         user = next(iter(discovered_files))
         fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
         if project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
                 source not in sources_read and not (fresh and source == user) for source in discovered_files):
             return []
-        snapshots = [list(discovered_files)]
-    else:
-        snapshots = [[f"settings-{index}"] for index in range(1, len(paths) + 1)]
+        return [list(discovered_files)]
+    return [[source] for source in sources_read]
+
+
+def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread, paths):
+    snapshots = (known_sandbox_snapshots(discovered_files, sources_read, entries, gaps, project_unread)
+                 if discovered_files else [[f"settings-{index}"] for index in range(1, len(paths) + 1)])
     risks = []
     for sources in snapshots:
         enabled, source = sandbox_setting("enabled", sources, entries, gaps)
@@ -2838,6 +2885,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = f"*Change it:* Edit `sandbox.network` in {path}. Keep any other entries."
         check = (f"*Check:* Look at `allowUnixSockets` and `allowAllUnixSockets` under `sandbox.network` in {path}, "
                  "then scan again. Other settings files, `--settings` and managed settings can add sockets too.")
+    elif rule in (EXCLUDED_COMMANDS.id, BROAD_WRITES.id):
+        return title, f"{lead} {why}", how, "\n\n".join([
+            f"*What to do:* {what}",
+            f"*Check:* Review {risk['exception_locations']} locally, then scan again."])
     elif rule == FALLBACK.id:
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set "
                   "`sandbox.failIfUnavailable` to `true`; show only what you change.\"")
@@ -3110,7 +3161,7 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- MCP server {name}: {', '.join(words)}"
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else
-                       re.sub(r"(sandbox\.network\.\w+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else
+                       re.sub(r"((?:sandbox|permissions)(?:\.\w+)+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else
                        o.removeprefix("tool: "))
              for o in entry["observations"]]
     if entry["name"] == "autoMode" or keys[0] == "autoMode" and keys[1] in AUTO_MODE_LISTS:

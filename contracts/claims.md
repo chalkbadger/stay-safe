@@ -1069,6 +1069,17 @@ Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/tes
 - With `sandbox.autoAllowBashIfSandboxed` off, the advice just says to remove my broad Bash rule. <!-- test_claude_sandbox_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on -->
 - With the Bash rule and sandbox in separate selected files, the advice skips auto-approval. <!-- test_claude_sandbox_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice -->
 
+### Claude Code sandbox command exclusions and broad write grants
+Tests: [test_claude_sandbox_exceptions.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_exceptions.py)
+
+- With the sandbox on, a configured command exclusion warns that matching commands can run outside it and tells me what to change. <!-- test_claude_sandbox_exceptions.py::test_excluded_patterns_warn_once_even_with_retry_off_and_empty_list_clears_it -->
+- A write list that covers my home directory gives a warning that identifies the setting. <!-- test_claude_sandbox_exceptions.py::test_root_home_and_home_ancestors_warn_from_either_write_list -->
+- Narrow write paths and patterns stay outside the broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_narrow_paths_and_uninterpreted_patterns_do_not_give_a_broad_write_warning -->
+- With separately selected files, each snapshot gets its own findings and setup names its exceptions. <!-- test_claude_sandbox_exceptions.py::test_selected_files_have_separate_warnings_and_name_all_exceptions_in_setup -->
+- With the sandbox off or unknown, these two warnings stay out and the inspection gap remains. <!-- test_claude_sandbox_exceptions.py::test_off_or_unknown_sandbox_gives_no_warnings_and_keeps_the_inspection_gap -->
+- Malformed lists appear by setting under Not checked. <!-- test_claude_sandbox_exceptions.py::test_malformed_lists_are_named_under_not_checked -->
+- During discovery, the warnings and setup follow the combined user and project settings. <!-- test_claude_sandbox_exceptions.py::test_discovery_reports_one_warning_of_each_kind_from_combined_files -->
+
 ### Claude Code sandbox access to the Docker socket
 Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 
@@ -1080,7 +1091,7 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - With an empty list or `allowAllUnixSockets: false`, the sandbox line says just "on". <!-- test_sockets.py::test_closed_sockets_leave_the_sandbox_line_plain -->
 - With the sandbox off, unset or invalid, there's no socket finding. <!-- test_sockets.py::test_sandbox_off_or_absent_gives_no_finding -->
 - Removing the Docker socket entry clears the finding. <!-- test_sockets.py::test_removing_the_entry_clears_the_finding -->
-- Sandbox fields stay-safe doesn't read, such as `excludedCommands`, still appear under Not checked. <!-- test_sockets.py::test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap -->
+- Sandbox details outside reader coverage, including command pattern matching, still give a Not checked item. <!-- test_sockets.py::test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap -->
 - A socket setting with the wrong type is listed under Not checked. <!-- test_sockets.py::test_invalid_socket_settings_are_not_checked -->
 - During discovery, my project's socket list counts with the sandbox my user file turns on. <!-- test_sockets.py::test_discovery_combines_the_socket_settings_across_files -->
 - Scanning without `--config` shows the finding in the Markdown report. <!-- test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report -->
@@ -1903,13 +1914,15 @@ Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py),
 - With `--check-header-credentials`, private header names and values stay out of every output. <!-- test_header_privacy.py::test_checked_header_values_and_private_names_stay_out_of_every_cli_output -->
 
 ### Claude Code values left out of a shared report
-Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)
+Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secrets/test_claude_sandbox_exceptions.py), [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+
+- Sandbox command patterns and writable directory paths stay out of every report format. <!-- test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
 
 ### Names to check before sharing a report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_page.py](../tests/share_without_exposing_secrets/test_page.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)

@@ -128,8 +128,10 @@ class ClaudeSandboxExceptions(ConfigCase):
         for folder in (home, project):
             (folder / ".claude").mkdir(parents=True)
         user = settings(excluded=["first private pattern"], writes=[str(home.parent)])
-        for folder, data in ((home, user), (project, {"sandbox": {"excludedCommands": ["second private pattern"]},
-                                                      "permissions": {"additionalDirectories": ["~/"]}})):
+        shared = {"sandbox": {"excludedCommands": ["second private pattern"],
+                              "network": {"allowUnixSockets": ["agent.sock"]}},
+                  "permissions": {"additionalDirectories": ["~/"]}}
+        for folder, data in ((home, user), (project, shared)):
             (folder / ".claude" / "settings.json").write_text(json.dumps(data), encoding="utf-8")
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=project, USERPROFILE=str(home))
         self.assertEqual(run.returncode, 2, run.stderr)
@@ -140,5 +142,5 @@ class ClaudeSandboxExceptions(ConfigCase):
         self.assertIn(DIRECTORIES, write["advice"])
         setup = section(render(report, "markdown"), "Claude Code setup")
         line, = [line for line in setup.splitlines() if line.startswith("- Sandbox: on")]
-        for field in (EXCLUDED, WRITES, DIRECTORIES):
+        for field in (EXCLUDED, WRITES, DIRECTORIES, SOCKETS):
             self.assertIn(f"`{field}`", line)
