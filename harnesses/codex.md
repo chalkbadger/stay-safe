@@ -146,7 +146,7 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 | `model_providers.*.gateway_oauth.credential_export` | `present` | Added in Codex 0.169.0 and checked at 0.172.0. Stay-safe lists the setting under "Not checked" whenever it is present, even with a malformed value. It does not work out whether this provider is selected. Catalog: `configured; endpoint and credentials withheld`. Rules: none. Gap: yes. | [gateway-export] | documented in source |
 | `otel.headers_helper` | `present` | Added in Codex 0.170.0 and checked at 0.172.0. Stay-safe lists the helper under "Not checked" whenever it is present, even with a malformed value. It does not check [whether the exporter is active][otel-helper-start] or read the rest of `[otel]`. Catalog: none. Rules: none. Gap: yes. | [otel-helper] | documented in source |
 | `notify` | `command list with nonempty program` | On turn completion the configured notification program can receive [the turn’s input messages and last assistant message][notify-payload]. Removing this setting stops its handoff. [Built-in terminal notifications are separate][notify-terminal]. The program and arguments are withheld. Catalog: `notification command configured; command withheld`. Rules: `configured_program`. Gap: no. | [notify-program] | documented in source |
-| `hooks.*` | `command handler with nonempty command` | Codex runs a `type = "command"` handler whose command is not empty, in each matcher group of each [event][hook-events] whose matcher is a valid pattern ([groups][hook-groups]), whatever events the [matcher][hook-matcher] selects and whatever its [options][hook-handlers] such as `timeout`; the reader does not check matcher patterns, and trust and enablement in `hooks.state` are uninspected. When the file is the project's own `.codex/config.toml`, selected with `--config` and identified with `--workspace`, see [Codex project hooks after a checkout](#codex-project-hooks-after-a-checkout). For the same hooks in a `hooks.json`, see [Codex hooks in a selected `hooks.json`](#codex-hooks-in-a-selected-hooksjson). Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
+| `hooks.*` | `command handler with nonempty command` | Codex runs a `type = "command"` handler whose command is not empty, in each matcher group of each [event][hook-events] whose matcher is a valid pattern ([groups][hook-groups]), whatever events the [matcher][hook-matcher] selects and whatever its [options][hook-handlers] such as `timeout`; the reader does not check matcher patterns, and trust and enablement in `hooks.state` are uninspected for hooks from a user or project file. When the file is the project's own `.codex/config.toml`, selected with `--config` and identified with `--workspace`, see [Codex project hooks after a checkout](#codex-project-hooks-after-a-checkout). For the same hooks in a `hooks.json`, see [Codex hooks in a selected `hooks.json`](#codex-hooks-in-a-selected-hooksjson). Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `hooks.*` | `command handler with empty command and nonempty Windows command` | On Windows, Codex runs the handler's `commandWindows` (alias `command_windows`) in place of `command` when it is set ([field][hook-command-windows], [choice][hook-windows-choice]); on other platforms it skips the empty `command`. The file may be used on either platform, so the handler counts. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `hooks.*` | `no command handler with nonempty command` | Codex skips `prompt` and `agent` handlers ([source][hook-skipped]) and empty commands ([source][hook-empty]); an `mcp_tool` handler calls a tool on an MCP server ([source][hook-mcp-tool]). Catalog: `contents withheld`. Rules: none. Gap: yes. | [hooks] | documented in source |
 | `hooks.state` | `trusts, distrusts or disables a hook` | Codex runs a hook from the user's `config.toml` only when this state enables and trusts it ([gate][hook-trust], [trust check][hook-trust-check], [state source][hook-state]); the reader does not inspect it, so a command handler keeps its risk. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
@@ -296,16 +296,18 @@ and [runtime sandbox handling][saved-runtime] establish the declared meaning.
 
 A run with no file arguments finds the Codex home as Codex does ([home][codex-home]): `$CODEX_HOME`, or
 `~/.codex` when it is unset or empty. A set `CODEX_HOME` must be an existing folder, or Codex refuses to start.
-Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the user's `hooks.json`,
+Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the two `hooks.json` files,
 the default rules file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
 the reader does not read their contents; each one it finds is an inspection gap.
 
 - `hooks.json`: Codex loads hooks from `hooks.json` in each layer's config folder ([load][hooks-json],
   [folder][config-folder]): the folder holding the Codex home's `config.toml` for the User layer, and
-  `/etc/codex` for the System layer. The User layer is added even without a `config.toml`
-  ([missing file][user-layer-missing], [layer][user-layer]). Codex loads the file only when Rust's
-  `Path::is_file` is true ([check][hooks-json-is-file]), which follows links and is true only for a regular
-  file ([Rust 1.99.1][rust-is-file], [toolchain][rust-toolchain]). Stay-safe checks the user file
+  `/etc/codex` for the System layer. Codex adds the [User][user-layer] and [System][system-config]
+  layers even when their `config.toml` files are [missing][user-layer-missing]. Codex loads the file only
+  when Rust's `Path::is_file` is true ([check][hooks-json-is-file]), which follows links and is true only for
+  a regular file ([Rust 1.99.1][rust-is-file], [toolchain][rust-toolchain]). Codex marks System-layer
+  hooks as [managed][system-hooks-managed], so per-hook trust and enablement settings do not apply to them.
+  Stay-safe checks both files
   with the [same reader as a selected hooks file](#codex-hooks-in-a-selected-hooksjson). A symlink to
   a regular file gives a gap because stay-safe opens the file without following links.
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
@@ -378,9 +380,9 @@ Checked against openai/codex at `3d86e43b075adeba2193ec5c22ac92f55afd82e6` for [
 - Codex loads `hooks.json` from each config layer's folder ([load][hooks-json]). For the Project layer that folder is the project's `.codex/` ([folder][config-folder]), so a project can keep its hooks in `.codex/hooks.json` instead of `[hooks]` in `.codex/config.toml`. When a layer has hooks in both, Codex loads both and warns ([both][hooks-json-both]).
 - The file is a JSON object with two fields, `description` and `hooks`; Codex refuses any other field ([format][hooks-file]). `hooks` holds the same events, matcher groups and handlers as `[hooks]` in `config.toml` ([events][hook-events], [handlers][hook-handlers]), but no `state`: that table belongs to `config.toml` ([state][hooks-toml]). Codex skips a file it can't parse, with a warning ([parse][hooks-json-parse]).
 - Codex approves a hook from `hooks.json` by the same hash of its entry as one from `config.toml` ([hash][hook-hash-forms]), so [Codex project hooks after a checkout](#codex-project-hooks-after-a-checkout) applies to both files.
-- When stay-safe discovers the user’s `hooks.json` or you select a file named `hooks.json`, it reads the file as JSON and its `hooks` with the same reader as `[hooks]` in `config.toml`, so the `hooks.*` and `hooks.PreToolUse` rows of the meanings table apply.
+- When stay-safe discovers a [user or system hooks file](#files-in-the-codex-home-and-system-folder) or you select a file named `hooks.json`, it reads the file as JSON and its `hooks` with the same reader as `[hooks]` in `config.toml`, so the `hooks.*` and `hooks.PreToolUse` rows of the meanings table apply.
 - A `hooks.json` that isn't a JSON object is listed under "Not checked", with no TOML error. So are fields other than `description` and `hooks`, and keys under `hooks` other than the events, such as `state`. stay-safe still lists the hooks in a file with other top-level fields, though Codex refuses that file.
-- Out of scope: system hooks in `/etc/codex`, which remain under "Not checked" ([#908](https://github.com/chalkbadger/stay-safe/issues/908)). In a linked Git worktree, Codex reads project hooks, from either file, in the main checkout's matching `.codex/` ([folder][worktree-hooks-folder], [merge][worktree-hooks-merge]); stay-safe doesn't check whether the workspace is a linked worktree.
+- In a linked Git worktree, Codex reads project hooks, from either file, in the main checkout's matching `.codex/` ([folder][worktree-hooks-folder], [merge][worktree-hooks-merge]); stay-safe doesn't check whether the workspace is a linked worktree.
 
 ## Facts behind the advice
 
@@ -583,6 +585,7 @@ observations, not source readings. The environment Check lists variable names wi
 [environments-load]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/exec-server/src/environment.rs#L194-L209
 [environments-program]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/exec-server/src/environment_toml.rs#L183-L198
 [environments-read]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/exec-server/src/environment_toml.rs#L330-L341
+[system-hooks-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L1011-L1056
 [system-config]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L277-L292
 [system-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/layer_io.rs#L223-L233
 [system-requirements]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L774-L777
