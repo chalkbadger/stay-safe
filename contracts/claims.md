@@ -1816,7 +1816,6 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
 - An image on another registry host, a package name or version starting with a prefix on stay-safe's token list such as `ghp_`, or an uppercase npm package name shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
-
 - For an unpinned npm package with a lookalike scope, I see which package to verify against the vendor’s documentation and how to limit future updates. <!-- test_mcp_lookalike_scopes.py::test_unpinned_lookalike_scopes_show_the_package_warning_and_vendor_advice -->
 - When I configure a credential for a server with a lookalike package, its warning asks me to check before running. <!-- test_mcp_lookalike_scopes.py::test_only_configured_credentials_raise_the_warning_urgency -->
 - I still see the usual package finding for an exact pin or a scope outside the lookalike list. <!-- test_mcp_lookalike_scopes.py::test_exact_pins_and_other_scopes_keep_the_usual_finding -->
@@ -1982,7 +1981,6 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
-
 - When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->
 
 ### Names to check before sharing a report
