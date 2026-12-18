@@ -65,7 +65,7 @@ class VerdictTests(unittest.TestCase):
         self.assertIn('#182 probe markdown run 1: known wrong answer', lines)
         self.assertEqual([s.rstrip() for s in lines if not s.endswith(('known wrong answer', 'expected answer'))],
                          ['#182 probe markdown run 2: scanner crash (exit -9):'])
-        self.assertEqual(lines[-1], '#301 control sarif run 2: expected answer')
+        self.assertEqual(lines[-1], '#252 control sarif run 2: expected answer')
 
     def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
         extra = 999
@@ -97,7 +97,6 @@ class VerdictTests(unittest.TestCase):
             186: 'Codex cannot load this config because HTTP server demo sets args.',
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
-        approval = ('saved_approval', 'rules-1:prefix_rule.1')
         for fmt in FORMATS:
             for issue, gap in correct_gaps.items():
                 with self.subTest(issue=issue, fmt=fmt):
@@ -108,9 +107,6 @@ class VerdictTests(unittest.TestCase):
                         passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, gaps=[changed]))
                         self.assertFalse(passed)
                         self.assertIn('different wrong answer', msg)
-            passed, msg = outcome(301, 'probe', fmt, response(fmt, 0, [approval + ('Saved approval.',)]))
-            self.assertFalse(passed)
-            self.assertIn('no longer reproduces: exit 0', msg)
 
     def test_a_changed_saved_approval_explanation_points_to_252_without_judging_the_wording(self):
         for fmt in FORMATS:
@@ -193,7 +189,7 @@ class VerdictTests(unittest.TestCase):
                     self.assertFalse(passed)
                     self.assertIn('control changed: exit 0', msg)
                     self.assertIn('network_access', msg)
-            passed, msg = outcome(301, 'control', fmt, response(fmt, 0))
+            passed, msg = outcome(186, 'control', fmt, response(fmt, 0))
             self.assertFalse(passed)
             self.assertIn('control changed: exit 0, findings []', msg)
 
@@ -224,7 +220,7 @@ class VerdictTests(unittest.TestCase):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
         for text in ('#183 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
-                     '#301 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
+                     '#252 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
         self.assertNotIn(': known wrong answer', output.getvalue())

@@ -7,6 +7,7 @@ from tests.support import ConfigCase, ROOT, agent_home, run_home
 
 
 class ClaudeSettingsCommandTests(ConfigCase):
+    # Why: #356
     def test_report_command_finds_the_selected_files_credential_helper(self):
         home = agent_home(self.root)
         advice = run_home(home, "--agent", "claude", cwd=self.root)
@@ -19,6 +20,7 @@ class ClaudeSettingsCommandTests(ConfigCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Claude Code can run the command in `apiKeyHelper`", result.stdout)
 
+    # Why: #356
     def test_help_explains_agent_selection_and_independent_files(self):
         result = run_home(agent_home(self.root), "--help")
         self.assertEqual(result.returncode, 0, result.stderr)

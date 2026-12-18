@@ -9,6 +9,10 @@ from fastjsonschema.draft06 import CodeGeneratorDraft06
 from tests.support import COPY_REVISION, closing_line, SEEDED, SEEDS, ConfigCase, copy_checkout, run_checkout
 
 
+def prompt_hook(command):
+    return {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": command}]}]}}
+
+
 SCHEMA = Path(__file__).with_name("sarif-schema-2.1.0.json")
 QUIET = """approval_policy = "on-request"
 sandbox_mode = "read-only"
@@ -30,8 +34,8 @@ class SarifTests(ConfigCase):
         super().setUp()
         self.checkout = copy_checkout(self.root / "checkout")
 
-    def export(self, *args, status, env=None):
-        result = run_checkout(self.checkout, "--format", "sarif", *args, cwd=self.root, env=env)
+    def export(self, *args, status, env=None, cwd=None):
+        result = run_checkout(self.checkout, "--format", "sarif", *args, cwd=cwd or self.root, env=env)
         self.assertEqual(result.returncode, status, result.stderr)
         self.assertEqual(result.stderr, closing_line(result.stdout) if status else "")
         document = json.loads(result.stdout)
@@ -75,7 +79,7 @@ class SarifTests(ConfigCase):
         self.assertEqual([(n["level"], n["message"]["text"]) for n in notes],
                          [("warning", "Revision unknown; checkout source links are withheld.")])
 
-    def test_two_agents_keep_their_own_results_and_notifications(self):
+    def two_agent_homes(self):
         self.require_no_system_folder()
         codex = self.root / "codex"
         (codex / "rules").mkdir(parents=True)
@@ -84,13 +88,50 @@ class SarifTests(ConfigCase):
         claude = self.root / "claude"
         claude.mkdir()
         (claude / "settings.json").write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
-        runs = self.export("--agent", "codex", "--agent", "claude", status=2,
-                           env={"CODEX_HOME": str(codex), "CLAUDE_CONFIG_DIR": str(claude)})["runs"]
+        return {"CODEX_HOME": str(codex), "CLAUDE_CONFIG_DIR": str(claude)}
+
+    def test_two_agents_keep_their_own_results_and_notifications(self):
+        runs = self.export("--agent", "codex", "--agent", "claude", status=2, env=self.two_agent_homes())["runs"]
         self.assertEqual([r["automationDetails"]["id"] for r in runs], ["Codex", "Claude Code"])
         self.assertEqual([[r["ruleId"] for r in run["results"]] for run in runs],
                          [["saved_approval"], ["commands_without_prompts", "unsandboxed_reads"]])
         self.assertEqual([[n["message"]["text"] for n in run["invocations"][0].get("toolExecutionNotifications", [])]
                           for run in runs], [["rules-1: Rules contain lines that are not inspected."], []])
+
+    def test_each_result_lists_the_incident_ids_its_json_finding_cites(self):
+        env = self.two_agent_homes()
+        runs = self.export("--agent", "codex", "--agent", "claude", status=2, env=env)["runs"]
+        result = run_checkout(self.checkout, "--agent", "codex", "--agent", "claude", "--format", "json",
+                              cwd=self.root, env=env)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        reports = json.loads(result.stdout)["reports"]
+        expected = [[(risk["rule"], risk["incidents"]) for risk in report["risks"]] for report in reports]
+        self.assertEqual([[rule for rule, _ in run] for run in expected],
+                         [["saved_approval"], ["commands_without_prompts", "unsandboxed_reads"]])
+        self.assertTrue(all(incidents for run in expected for _, incidents in run))
+        self.assertEqual([[(r["ruleId"], r.get("properties", {}).get("incidents")) for r in run["results"]]
+                          for run in runs], expected)
+        self.assertEqual(expected[1][1], ("unsandboxed_reads", ["I34", "I35", "I55", "I57", "I59"]))
+
+        claude = self.root / "hooks-home"
+        claude.mkdir()
+        (claude / "settings.json").write_text(json.dumps({"permissions": {"defaultMode": "default"},
+                                                          **prompt_hook("python3 ~/user-hook.py")}))
+        project = self.root / "hooks-project"
+        (project / ".claude").mkdir(parents=True)
+        (project / ".claude" / "settings.json").write_text(json.dumps(prompt_hook("python3 .claude/project-hook.py")))
+        subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+        env = {"CLAUDE_CONFIG_DIR": str(claude)}
+        run, = self.export("--agent", "claude", status=0, env=env, cwd=project)["runs"]
+        result = run_checkout(self.checkout, "--agent", "claude", "--format", "json", cwd=project, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        findings = [(risk["rule"], risk["entry"], risk["incidents"]) for risk in json.loads(result.stdout)["risks"]]
+        hooks = [(entry, incidents) for rule, entry, incidents in findings if rule == "configured_program"]
+        self.assertEqual([entry for entry, _ in hooks], ["settings-1:hooks", "settings-2:hooks"])
+        self.assertNotEqual(hooks[0][1], hooks[1][1])
+        self.assertIn("I69", hooks[1][1])
+        self.assertEqual([(r["ruleId"], r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+                           r["properties"]["incidents"]) for r in run["results"]], findings)
 
     def test_private_inputs_stay_withheld_throughout_the_document(self):
         path = self.config(SEEDED, "private-settings-path.toml")
@@ -135,6 +176,7 @@ class SarifTests(ConfigCase):
         self.assertTrue(invocation["executionSuccessful"])
         self.assertEqual(warning["descriptor"]["id"], "no-repository-locations")
 
+    # Why: #350
     def test_save_rejects_sarif_before_writing_any_report(self):
         result = run_checkout(self.checkout, "--save", "--format", "sarif", cwd=self.root)
         self.assertEqual((result.returncode, result.stdout), (1, ""))

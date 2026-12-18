@@ -10,6 +10,7 @@ from tests.support import ROOT
 
 
 class PythonCompatibilityTests(unittest.TestCase):
+    # Why: #339
     def test_supported_python_reports_valid_and_malformed_codex_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -5,13 +5,14 @@ import stat
 import sys
 
 from . import claude_report
-from .codex import codex_home_override
+from .codex import codex_home_override, public_name, user_home
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
 from .report import count, inspect, render_all, report_problems
 from .repo_locations import selected_files
 from .save import NAME, save
 from .provenance import INSTALLED
+from .rules import CREDENTIAL_SERVICES
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 SAVE_FOLDER = "the current directory" if INSTALLED else "the stay-safe folder"
@@ -38,15 +39,6 @@ class Parser(argparse.ArgumentParser):
         self.exit(1, "Invalid arguments. Use --help.\n")
 
 
-def user_home():
-    if os.environ.get("HOME") != "":
-        try:
-            return Path.home()
-        except RuntimeError:
-            pass
-    return None
-
-
 def codex_home():
     value = codex_home_override()
     if value:
@@ -64,11 +56,13 @@ def codex_home():
                   "no default files were inspected.")
 
 
-def hooks_json(home):
+def hooks_json(home, *, include_unreadable=False):
     try:
-        return (home / "hooks.json").is_file()
-    except OSError:
+        return stat.S_ISREG((home / "hooks.json").stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
         return False
+    except OSError:
+        return include_unreadable
 
 
 def plugins_cache(home):
@@ -175,12 +169,27 @@ def environments_toml(home):
     return "Codex home: environments.toml exists and was not inspected."
 
 
+def profile_files(home):
+    try:
+        names = sorted(name for name in os.listdir(home)
+                       if name.casefold().endswith(".config.toml") and (home / name).is_file())
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    except OSError:
+        return ["Codex home: Could not check for profile files. Check that you can open your Codex folder."]
+    shown = [f"Codex home: {name} is a profile file that was not inspected." for name in names
+             if public_name(name[:-len(".config.toml")]) and not name.startswith(".")]
+    if len(shown) < len(names):
+        shown.append("Codex home: A profile file whose name was withheld was not inspected.")
+    return shown
+
+
 def system_config():
     try:
         if not SYSTEM.is_dir():
             return False
         names = ("config.toml", "managed_config.toml", "requirements.toml")
-        if hooks_json(SYSTEM) or any((SYSTEM / name).is_file() for name in names):
+        if any((SYSTEM / name).is_file() for name in names):
             return True
         return any(name.endswith(".rules") for name in os.listdir(SYSTEM / "rules"))
     except FileNotFoundError:
@@ -210,46 +219,71 @@ def claude_home():
     return home, label, status
 
 
+def account_file(config):
+    override = os.environ.get("CLAUDE_CONFIG_DIR")
+    account = user_home()
+    if override:
+        return config / ".claude.json", "$CLAUDE_CONFIG_DIR/.claude.json", project_key(), account, config
+    return (account / ".claude.json", "~/.claude.json", project_key(), account, config) if account is not None else None
+
+
+def project_key():
+    try:
+        start = Path(".").resolve(strict=True)
+        checkout = git_checkout(start)
+        return str(start if checkout is None else checkout[3])
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def git_checkout(start):
+    for root in (start, *start.parents):
+        marker = root / ".git"
+        try:
+            mode = marker.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        break
+    else:
+        return None
+
+    worktree = root
+    gitdir = common = marker
+    label = "repository root"
+    if stat.S_ISREG(mode):
+        pointer = os.fsdecode(metadata(marker, 8192, single_link=True)).rstrip("\r\n")
+        if not pointer.startswith("gitdir: ") or not pointer[8:]:
+            raise ValueError("invalid gitdir pointer")
+        gitdir = (root / pointer[8:]).resolve(strict=True)
+        common = gitdir
+        try:
+            common_path = os.fsdecode(metadata(gitdir / "commondir", 8192, single_link=True)).rstrip("\r\n")
+        except FileNotFoundError:
+            if gitdir.parent.name == "worktrees":
+                raise ValueError("worktree without commondir")
+            (gitdir / "HEAD").stat()
+        else:
+            common = (gitdir / common_path).resolve(strict=True)
+            if not common_path or common.name != ".git" or not stat.S_ISDIR(common.stat().st_mode):
+                raise ValueError("invalid commondir")
+            (common / "HEAD").stat()
+            root, label = common.parent, "main checkout"
+    elif not stat.S_ISDIR(mode):
+        raise ValueError("invalid .git entry")
+    else:
+        (marker / "HEAD").stat()
+    return worktree, gitdir, common, root, label
+
+
 def repository_local_gap(local_gaps):
     if sys.platform == "win32":
         return None
     try:
         start = Path(".").resolve(strict=True)
-        for root in (start, *start.parents):
-            marker = root / ".git"
-            try:
-                mode = marker.lstat().st_mode
-            except FileNotFoundError:
-                continue
-            break
-        else:
+        checkout = git_checkout(start)
+        if checkout is None:
             return None
-
-        worktree = root
-        gitdir = common = marker
-        label = "repository root"
-        if stat.S_ISREG(mode):
-            pointer = os.fsdecode(metadata(marker, 8192, single_link=True)).rstrip("\r\n")
-            if not pointer.startswith("gitdir: ") or not pointer[8:]:
-                return claude_report.LOCAL_LOCATION_GAP
-            gitdir = (root / pointer[8:]).resolve(strict=True)
-            common = gitdir
-            try:
-                common_path = os.fsdecode(metadata(gitdir / "commondir", 8192, single_link=True)).rstrip("\r\n")
-            except FileNotFoundError:
-                if gitdir.parent.name == "worktrees":
-                    return claude_report.LOCAL_LOCATION_GAP
-                (gitdir / "HEAD").stat()
-            else:
-                common = (gitdir / common_path).resolve(strict=True)
-                if not common_path or common.name != ".git" or not stat.S_ISDIR(common.stat().st_mode):
-                    return claude_report.LOCAL_LOCATION_GAP
-                (common / "HEAD").stat()
-                root, label = common.parent, "main checkout"
-        elif not stat.S_ISDIR(mode):
-            return claude_report.LOCAL_LOCATION_GAP
-        else:
-            (marker / "HEAD").stat()
+        worktree, gitdir, common, root, label = checkout
         if local_gaps:
             local_gaps[0] = claude_report.LOCAL_GIT["starting folder", local_git_status(worktree, gitdir, common, start)][0]
         home = user_home()
@@ -296,6 +330,28 @@ def has_mcp_json():
     return True
 
 
+def parent_mcp_files():
+    try:
+        folders = Path().absolute().parents
+    except PermissionError:
+        return [], [claude_report.MCP_PARENT_UNCHECKED.format("../" + claude_report.MCP_FILE),
+                    claude_report.MCP_HIGHER_PARENTS_UNCHECKED]
+    except OSError:
+        return [], [claude_report.MCP_PARENTS_UNKNOWN]
+    found, gaps = [], []
+    for level, folder in enumerate(folders, 1):
+        label = "../" * level + claude_report.MCP_FILE
+        try:
+            (folder / claude_report.MCP_FILE).lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            gaps.append(claude_report.MCP_PARENT_UNCHECKED.format(label))
+            continue
+        found.append((label, folder / claude_report.MCP_FILE))
+    return found, gaps
+
+
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
@@ -303,9 +359,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     elif required:
         reason = {"missing": "was not found", "not a directory": "is not a directory",
                   "unreadable": "could not be checked"}[status]
-        inspected = ("only the project's .claude/settings.json was inspected" if path
-                     else "no Claude Code files were inspected")
-        gaps.append(f"Claude Code home: {label} {reason}; {inspected}.")
+        gaps.append(f"Claude Code home: {label} {reason}; no files in it were inspected.")
     if path is not None:
         paths.append(path)
         scopes.append("project")
@@ -313,9 +367,13 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(local_gaps)
     if project_gap:
         gaps.append(project_gap)
+    parents, unchecked = parent_mcp_files()
+    gaps.extend(unchecked)
+    mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
-                                 mcp_json=Path(".mcp.json") if has_mcp else None), files
+                                 mcp_files=mcp_files + parents,
+                                 instructions_folder=Path("."), account_file=account_file(home)), files
 
 
 def discover_runs(args, agents):
@@ -349,14 +407,6 @@ def discover_runs(args, agents):
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp))
     return runs
-
-
-CREDENTIAL_SERVICES = {
-    "ANTHROPIC_API_KEY": "Anthropic",
-    "GH_TOKEN": "GitHub",
-    "GITHUB_TOKEN": "GitHub",
-    "OPENAI_API_KEY": "OpenAI",
-}
 
 
 def check_environment_names():
@@ -501,6 +551,7 @@ def codex_run(args, repo_files=None):
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
     gaps, files = [], {}
+    managed_hooks_source = None
     if args.rules:
         files["rules-1"] = None
     if defaults:
@@ -514,7 +565,12 @@ def codex_run(args, repo_files=None):
             base = "$CODEX_HOME" if codex_home_override() else "~/.codex"
             files = {"config-1": f"{base}/config.toml", "rules-1": f"{base}/rules/default.rules"}
             if hooks_json(home):
-                gaps.append("Codex home: hooks.json exists and was not inspected.")
+                paths.append(home / "hooks.json")
+                files["config-2"] = f"{base}/hooks.json"
+            if hooks_json(SYSTEM, include_unreadable=True):
+                paths.append(SYSTEM / "hooks.json")
+                managed_hooks_source = f"config-{len(paths)}"
+                files[managed_hooks_source] = "/etc/codex/hooks.json"
             cache_gap = plugins_cache(home)
             if cache_gap:
                 gaps.append(cache_gap)
@@ -522,7 +578,9 @@ def codex_run(args, repo_files=None):
             environment_gap = environments_toml(home)
             if environment_gap:
                 gaps.append(environment_gap)
+            gaps.extend(profile_files(home))
             if system_config():
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
-                   repo_files=repo_files, check_header_credentials=args.check_header_credentials), files
+                   repo_files=repo_files, check_header_credentials=args.check_header_credentials,
+                   managed_hooks_source=managed_hooks_source), files

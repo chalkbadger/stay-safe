@@ -37,6 +37,7 @@ class ReleaseArchiveTests(GitCase):
     def test_unzipped_archive_reports_archived_commit_and_links_in_both_formats(self):
         self.check_archive(self.checkout(), ("I2", "I3", "I24"))
 
+    # Why: #681
     def test_unzipped_archive_links_numbered_and_separate_incidents_in_one_finding(self):
         checkout = self.checkout()
         (checkout / "incidents" / f"{FIRST}.md").write_text(entry(FIRST), encoding="utf-8")

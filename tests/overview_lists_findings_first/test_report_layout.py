@@ -64,5 +64,10 @@ class ReportLayoutTests(ReportLayoutCase):
                                           'shell_environment_policy = { inherit = "none" }\n')
         (home / "hooks.json").write_text("{}")
         runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]
-        self.assertEqual(len(json.loads(runs[0].stdout)["inspection_gaps"]), 1)
+        self.assertEqual(json.loads(runs[0].stdout)["inspection_gaps"], [])
+        self.assertIn("0 findings, 0 things not checked.", runs[1].stdout.splitlines())
+        (home / "hooks.json").write_text('{"hooks": {"PermissionRequest": []}}')
+        runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]
+        self.assertEqual(json.loads(runs[0].stdout)["inspection_gaps"],
+                         ["config-2: Hook execution policy is outside reader coverage."])
         self.assertIn("0 findings, 1 thing not checked.", runs[1].stdout.splitlines())

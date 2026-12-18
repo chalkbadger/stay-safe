@@ -45,7 +45,7 @@ respectively. Gap says whether that fixture needs an inspection gap. The
 [table test](../tests/see_every_connection_and_setting/test_meanings.py) compares the reader's result to these
 authored expectations; it does not derive expectations from the reader or its rules.
 Additional positive and negative cases live under
-[each_risk_shows_its_cause](../tests/each_risk_shows_its_cause/test_conditions.py).
+[tests/see_what_the_sandbox_stops](../tests/see_what_the_sandbox_stops/test_conditions.py).
 
 Unless a row or section names another release,
 Codex source links are pinned to OpenAI Codex `rust-v0.172.0`
@@ -56,6 +56,10 @@ explains how the report handles each change since 0.171.0.
 The configuration reference was read on 2026-11-02 for retired values.
 The `auto` default is defined by [AppToolApproval][tool-default].
 
+For a confirmed project file that leaves out `shell_environment_policy.inherit`,
+see the contract for [setup](../contracts/claims.md#codex-inheritance-left-unset-in-a-project-file)
+and [findings](../contracts/claims.md#command-environment-findings-for-selected-codex-project-files).
+
 | Setting | Value | Meaning stay-safe uses | Source | Status |
 | --- | --- | --- | --- | --- |
 | `approval_policy` | `never` | Permitted commands do not ask for approval; the sandbox remains separate. Catalog: `never`. Rules: `commands_without_prompts`. Gap: no. | [approval] | documented |
@@ -65,12 +69,20 @@ The `auto` default is defined by [AppToolApproval][tool-default].
 | `approval_policy` | `untrusted` | The configuration reference retires this unsupported value; the reader leaves it unhandled. Catalog: none. Rules: none. Gap: yes. | [configuration-reference] | documented: retired |
 | `approval_policy` | `on-failure` | The configuration reference deprecates this spelling. Codex parses it as `on-request` ([alias][approval-alias]) and the reader leaves it unhandled. Catalog: none. Rules: none. Gap: yes. | [configuration-reference] | documented: deprecated |
 | `approval_policy` | `granular` | A disabled category rejects requests in that category. Turning off sandbox-escalation prompts still permits certain dangerous commands to request approval within existing permissions ([decision][rule-prompts]). The reader leaves this policy unhandled. Catalog: none. Rules: none. Gap: yes. | [approval-granular] | open |
+| `approvals_reviewer` | `auto_review` | From Codex `rust-v0.177.4`, the top-level setting picks who answers approval requests ([field][top-level-reviewer], [values][top-level-reviewer-values]). `auto_review` sends them to an AI reviewer. The [Auto-review docs][auto-review-docs] list escalated sandbox commands and MCP or app tool calls that need approval among the requests it answers, so "Ruled out" leaves out the lines that Codex asks before those. A managed policy can require or forbid a reviewer; the reader doesn't check it. Catalog: `auto_review`, `an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval`. Rules: none. Gap: no. | [top-level-reviewer] | documented in source |
+| `approvals_reviewer` | `guardian_subagent` | Codex accepts this older spelling as `auto_review` ([alias][top-level-reviewer-values]); the reader treats it the same way. Catalog: `guardian_subagent`, `an AI reviewer, not you, answers requests to run outside the sandbox or call tools that need approval`. Rules: none. Gap: no. | [top-level-reviewer-values] | documented in source |
+| `approvals_reviewer` | `user` | Codex sends approval requests to you ([values][top-level-reviewer-values]). "Ruled out" keeps its lines that Codex asks. Catalog: `user`, `Codex asks you`. Rules: none. Gap: no. | [top-level-reviewer-values] | documented in source |
+| `approvals_reviewer` | `omitted` | Without the setting, the CLI uses `user` unless a managed requirement forbids it ([default][top-level-reviewer-default]). The [Auto-review docs][auto-review-docs] say the desktop app makes Approve for me, the AI reviewer, the default for accounts with no approval setting or workspace policy. The reader doesn't read the app's state, so it names that default and the setting that keeps requests with you. The "Ruled out" lines that say Codex asks add that the desktop app may send these requests to an AI reviewer instead. Catalog: `not set`, `the Codex desktop app picks an AI reviewer by default for accounts with no approval setting or policy; approvals_reviewer = "user" keeps the decision with you (https://learn.chatgpt.com/docs/sandboxing/auto-review)`. Rules: none. Gap: no. | [top-level-reviewer-default] | documented in source |
+| `approvals_reviewer` | `with approval_policy never` | With `approval_policy = "never"`, Codex sends no interactive approval requests to the reviewer ([Auto-review docs][auto-review-docs]), so the reader doesn't say who answers them. Catalog: `auto_review`, `with approval_policy never, Codex sends no approval requests`. Rules: none. Gap: no. | [top-level-reviewer] | documented in source |
+| `approvals_reviewer` | `invalid` | Any other value fails to deserialize ([values][top-level-reviewer-values]), and Codex stops loading the configuration ([load][config-deserialize]). The reader withholds the value and names the setting under "Not checked". Catalog: none. Rules: none. Gap: yes. | [top-level-reviewer-values] | documented in source |
 | `sandbox_mode` | `read-only` | The configured legacy sandbox is read-only. Catalog: `read-only`. Rules: none. Gap: no. | [sandbox] | documented |
 | `sandbox_mode` | `workspace-write` | The configured legacy sandbox permits workspace writes. Catalog: `workspace-write`. Rules: none. Gap: no. | [sandbox] | documented |
 | `sandbox_mode` | `danger-full-access` | The configured legacy policy [removes sandbox restrictions][unrestricted-policy]. `workspace-write` [protects the project’s top-level `.codex` directory by default][project-metadata-protection], even before it exists. `danger-full-access` removes that sandbox protection. Catalog: `danger-full-access`. Rules: `unrestricted_filesystem`. Gap: no. | [full-access-selection] | documented in source |
 | `profile` | `top-level string` | Codex 0.172.0 rejects the old selector in the effective configuration. Its project loader [lists both legacy keys][project-profile-keys] and [removes them][project-profile-filter]. Stay-safe explains how to move the profile settings to a separate file. A selector alongside profile definitions produces one profile message. Codex 0.100.0 [selected an inline profile][historical-inline-selector] and could [use its sandbox setting ahead of the top-level setting][historical-inline-sandbox]. Catalog: none. Rules: none. Gap: yes. | [old-config-selector] | documented in source |
 | `profiles.*` | `named tables without a selector` | In Codex 0.172.0 a matching `--profile` name conflicts with a table in the base user config. An [unrelated table can coexist with the selected file][unrelated-config-profile]. Stay-safe reports the condition without reading the startup flag or applying profile values. Catalog: none. Rules: none. Gap: yes. | [config-profile-loader] | documented in source |
-| `default_permissions` | `selected with sandbox_mode` | Named-profile selection is unhandled and conflicts with the legacy selector; legacy risk facts are suppressed. Catalog: `danger-full-access`, `permission-profile selection is uninspected`. Rules: none. Gap: yes. | [schema] | open |
+| `default_permissions` | `:danger-full-access` | At a config file's top level, this built-in profile [maps to a disabled sandbox][builtin-full-access] ([built-in names][builtin-profile-names]), the same result as `sandbox_mode = "danger-full-access"`. The command and MCP tool approval paths and the cached web search fallback read the resulting profile, not the key that chose it ([commands][full-access-commands], [tools][full-access-tools], [web search][web-search-turn]), so the full-access rows above apply to it too. With this profile, those rows' catalog text says `with :danger-full-access, …` in place of `with danger-full-access, …`. Codex reserves names starting with `:` for built-in profiles ([reserved][reserved-profile-names]), so a `[permissions]` table can't redefine it. Codex reads `default_permissions` only at the top level; `[tui]` and `[profiles.*]` don't carry it. With a recognized `sandbox_mode` in the same file, [Codex selects the profile][sandbox-profile] and the sandbox warning identifies the ignored mode ([observed in 0.179.0](https://github.com/chalkbadger/stay-safe/issues/788#issuecomment-7831479456)). Incidents: I1, I3, I32. Catalog: `:danger-full-access`. Rules: `unrestricted_filesystem`. Gap: no. | [builtin-full-access] | documented in source |
+| `default_permissions` | `selected with sandbox_mode` | With an unhandled profile or unsupported mode, the reader leaves the selection unresolved and suppresses legacy sandbox risk facts. Catalog: `danger-full-access`, `permission-profile selection is uninspected`. Rules: none. Gap: yes. | [schema] | open |
+| `tui.default_permissions` | `directly in the TUI table` | The [TUI fields][tui-fields] exclude `default_permissions`, `sandbox_mode` and `approval_policy`. The [0.179.0 observation](https://github.com/chalkbadger/stay-safe/issues/787#issuecomment-7832770407) also covers all three keys. Catalog: `Codex ignores this setting in [tui]. It belongs at the top level, before the first table.`. Rules: none. Gap: no. | [tui-fields] | documented in source |
 | `permissions` | `definitions without selection` | Unselected profile definitions remain unhandled without erasing the explicit legacy sandbox setting. Catalog: `danger-full-access`. Rules: `unrestricted_filesystem`. Gap: yes. | [schema] | open |
 | `permissions` | `deny entry with elevated Windows sandbox` | Codex's sandbox enforces a profile's `deny` filesystem entries; `none` is an older spelling of `deny` ([mode][filesystem-deny]). Codex uses `[windows] sandbox` when it is set and otherwise falls back to `[features] elevated_windows_sandbox = true` ([resolution][windows-sandbox-legacy]). Users report that with the elevated sandbox, reads outside the folders a profile allows still succeed: [openai/codex#61669](https://github.com/openai/codex/issues/61669) (reported, not verified) · [our reply](https://github.com/openai/codex/issues/61669#issuecomment-7776971549). Any profile in the file counts, since the Codex app can pick a profile that `default_permissions` doesn't name. `[windows] sandbox = "unelevated"` gets no item, even beside the older setting, and so does a file with neither setting. The reader doesn't interpret what a profile allows. When the item appears, `windows` counts under Not checked. Catalog: none. Rules: none. Gap: yes. | [schema] | open |
 | `sandbox_workspace_write.network_access` | `true` | This workspace-write option controls outbound network access. Catalog: `true`, `workspace-write option`. Rules: `network_access`. Gap: no. | [sandbox] | documented |
@@ -135,10 +147,14 @@ The `auto` default is defined by [AppToolApproval][tool-default].
 | `model_providers.*.gateway_oauth.credential_export` | `present` | Added in Codex 0.169.0 and checked at 0.172.0. Stay-safe lists the setting under "Not checked" whenever it is present, even with a malformed value. It does not work out whether this provider is selected. Catalog: `configured; endpoint and credentials withheld`. Rules: none. Gap: yes. | [gateway-export] | documented in source |
 | `otel.headers_helper` | `present` | Added in Codex 0.170.0 and checked at 0.172.0. Stay-safe lists the helper under "Not checked" whenever it is present, even with a malformed value. It does not check [whether the exporter is active][otel-helper-start] or read the rest of `[otel]`. Catalog: none. Rules: none. Gap: yes. | [otel-helper] | documented in source |
 | `notify` | `command list with nonempty program` | On turn completion the configured notification program can receive [the turn’s input messages and last assistant message][notify-payload]. Removing this setting stops its handoff. [Built-in terminal notifications are separate][notify-terminal]. The program and arguments are withheld. Catalog: `notification command configured; command withheld`. Rules: `configured_program`. Gap: no. | [notify-program] | documented in source |
-| `hooks.*` | `command handler with nonempty command` | Codex runs a `type = "command"` handler whose command is not empty, in each matcher group of each [event][hook-events] whose matcher is a valid pattern ([groups][hook-groups]), whatever events the [matcher][hook-matcher] selects and whatever its [options][hook-handlers] such as `timeout`; the reader does not check matcher patterns, and trust and enablement in `hooks.state` are uninspected. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
+| `hooks.*` | `command handler with nonempty command` | Codex runs a `type = "command"` handler whose command is not empty, in each matcher group of each [event][hook-events] whose matcher is a valid pattern ([groups][hook-groups]), whatever events the [matcher][hook-matcher] selects and whatever its [options][hook-handlers] such as `timeout`; the reader does not check matcher patterns, and trust and enablement in `hooks.state` are uninspected for hooks from a user or project file. When the file is the project's own `.codex/config.toml`, selected with `--config` and identified with `--workspace`, see [Codex project hooks after a checkout](#codex-project-hooks-after-a-checkout). For the same hooks in a `hooks.json`, see [Codex hooks in a selected `hooks.json`](#codex-hooks-in-a-selected-hooksjson). Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `hooks.*` | `command handler with empty command and nonempty Windows command` | On Windows, Codex runs the handler's `commandWindows` (alias `command_windows`) in place of `command` when it is set ([field][hook-command-windows], [choice][hook-windows-choice]); on other platforms it skips the empty `command`. The file may be used on either platform, so the handler counts. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `hooks.*` | `no command handler with nonempty command` | Codex skips `prompt` and `agent` handlers ([source][hook-skipped]) and empty commands ([source][hook-empty]); an `mcp_tool` handler calls a tool on an MCP server ([source][hook-mcp-tool]). Catalog: `contents withheld`. Rules: none. Gap: yes. | [hooks] | documented in source |
 | `hooks.state` | `trusts, distrusts or disables a hook` | Codex runs a hook from the user's `config.toml` only when this state enables and trusts it ([gate][hook-trust], [trust check][hook-trust-check], [state source][hook-state]); the reader does not inspect it, so a command handler keeps its risk. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
+| `hooks.PreToolUse` | `command or MCP tool handler with onFailure unset or continue` | A synchronous `PreToolUse` command or MCP tool handler fails open: when it fails, Codex runs the tool call anyway ([default][hook-on-failure], [policy][hook-failure-policy]). See [Codex hooks that fail](#codex-hooks-that-fail). Reports of hooks that failed or were skipped while the session carried on: [openai/codex#68177](https://github.com/openai/codex/issues/68177), [#68352](https://github.com/openai/codex/issues/68352), [#68301](https://github.com/openai/codex/issues/68301) (reported, not verified). Catalog: `contents withheld`, `on failure: the tool call runs`. Rules: `configured_program`. Gap: yes. | [hook-failure-policy] | documented in source |
+| `hooks.PreToolUse` | `command or MCP tool handler with onFailure block` | From Codex 0.173.0 ([openai/codex#62831](https://github.com/openai/codex/pull/62831)), a failed check stops the tool call ([policy][hook-failure-policy], [stop][hook-pre-tool-stop]). See [Codex hooks that fail](#codex-hooks-that-fail). Catalog: `contents withheld`, `on failure: the tool call stops`. Rules: `configured_program`. Gap: yes. | [hook-failure-policy] | documented in source |
+| `hooks.PreToolUse` | `handlers with and without onFailure block` | Each handler follows its own `onFailure` ([field][hook-on-failure-command], [MCP field][hook-on-failure-mcp]), so the handlers without `block` let the call run when they fail. Catalog: `contents withheld`, `on failure: the tool call runs for some hooks`. Rules: `configured_program`. Gap: yes. | [hook-failure-policy] | documented in source |
+| `hooks.PreToolUse` | `onFailure other than continue or block` | Codex accepts only `continue` and `block` ([values][hook-on-failure]). Whether Codex rejects the hook or the file for another value is not checked, and the report gives no failure text for this event. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hook-on-failure] | documented in source |
 | `web_search` | `disabled` | The reader records this recognized configured mode without inferring live network availability. Catalog: `disabled`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `cached` | The reader records the configured preference. See the next row when the same file selects full access. Catalog: `cached`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `cached with danger-full-access` | Full access [disables the sandbox][legacy-profile]. With a cached preference Codex tries live search first when the provider supports external web access and the search-mode requirements permit it. Stay-safe checks neither condition. Codex tests [default capabilities][web-search-full-test] and [a restriction on live search][web-search-restriction]. Catalog: `cached`, `Codex can switch this preference to live search with full access`. Rules: none. Gap: yes. | [web-search-turn] | documented in source |
@@ -192,7 +208,8 @@ tell whether what it skipped changes the settings a rule reads. For example, a
 `PermissionRequest` hook can approve a command or MCP tool call without asking
 ([hook decision][permission-hook-decision], [tool calls][permission-hook-tools]).
 This covers the file's own gaps and, when stay-safe finds the file in the Codex
-folder, gaps about that folder, such as an uninspected `hooks.json`. Gaps about
+folder, gaps about that folder. A neighboring `hooks.json` also suppresses statements for
+`config.toml`, even when the hooks file contains just `{}`. Gaps about
 stay-safe itself, such as its revision or one of its own files, and gaps in a
 separate rules file don't block statements.
 
@@ -225,11 +242,17 @@ separate rules file don't block statements.
 
 The [Codex writer][saved-writer] appends records such as
 `prefix_rule(pattern=["curl"], decision="allow")` to the
-[default rules file][saved-runtime]. This reader covers that one-line layout,
-with a nonempty JSON string array and an explicit `allow` decision. Other
-layouts and `network_rule` records remain outside coverage, as do `prompt` and
-`forbidden` records, whose stricter decision could override a listed `allow`.
-It inventories matching lines, not the structure of a Starlark program. A record covers every command whose
+[default rules file][saved-runtime]. The reader lists single-line and multiline
+`prefix_rule` candidates with a nonempty flat list of double-quoted pattern words
+and an explicit or [default `allow` decision][saved-parser]. Named arguments can
+appear in any order. The reader accepts a nonblank string `justification` and
+literal `match` and `not_match` lists. An example can be a literal list of words
+or a nonblank double-quoted command string with no embedded quotes or backslashes.
+It uses only the pattern to identify the approval and check its risks.
+It leaves Starlark context, example matches and effective policy unchecked.
+Pattern alternatives, `network_rule` records and other unsupported declarations
+leave an inspection gap. A `prompt` or `forbidden` decision could override a
+listed approval. A record covers every command whose
 first words equal its pattern ([matching][saved-match]), so a pattern with more words covers
 fewer commands.
 
@@ -274,16 +297,20 @@ and [runtime sandbox handling][saved-runtime] establish the declared meaning.
 
 A run with no file arguments finds the Codex home as Codex does ([home][codex-home]): `$CODEX_HOME`, or
 `~/.codex` when it is unset or empty. A set `CODEX_HOME` must be an existing folder, or Codex refuses to start.
-Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the default rules
-file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
+Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the two `hooks.json` files,
+the default rules file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
 the reader does not read their contents; each one it finds is an inspection gap.
 
 - `hooks.json`: Codex loads hooks from `hooks.json` in each layer's config folder ([load][hooks-json],
   [folder][config-folder]): the folder holding the Codex home's `config.toml` for the User layer, and
-  `/etc/codex` for the System layer. The User layer is added even without a `config.toml`
-  ([missing file][user-layer-missing], [layer][user-layer]). Codex loads the file only when Rust's
-  `Path::is_file` is true ([check][hooks-json-is-file]), which follows links and is true only for a regular
-  file ([Rust 1.99.1][rust-is-file], [toolchain][rust-toolchain]).
+  `/etc/codex` for the System layer. Codex adds the [User][user-layer] and [System][system-config]
+  layers even when their `config.toml` files are [missing][user-layer-missing]. Codex loads the file only
+  when Rust's `Path::is_file` is true ([check][hooks-json-is-file]), which follows links and is true only for
+  a regular file ([Rust 1.99.1][rust-is-file], [toolchain][rust-toolchain]). Codex marks System-layer
+  hooks as [managed][system-hooks-managed], so per-hook trust and enablement settings do not apply to them.
+  Stay-safe checks both files
+  with the [same reader as a selected hooks file](#codex-hooks-in-a-selected-hooksjson). A symlink to
+  a regular file gives a gap because stay-safe opens the file without following links.
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
   regular file whose extension is exactly `rules`. A missing folder gives none; any other listing error
   fails ([collect][collect-policy-files]).
@@ -305,6 +332,13 @@ the reader does not read their contents; each one it finds is an inspection gap.
   path that is not a folder, or is missing, holds no skills ([not a folder][skill-not-folder],
   [missing][skill-missing]). A skill can name an MCP server that Codex installs and starts
   ([dependencies][skill-mcp]).
+- `<name>.config.toml`: a profile file. Codex adds `${CODEX_HOME}/<name>.config.toml` as a second user layer on
+  top of `config.toml` when you start it with `--profile <name>` ([profile file][profile-file],
+  [layer][profile-file-layer]). The reader lists each regular file in the Codex home whose name ends in
+  `.config.toml` under "Not checked", naming it when its profile name can be shown, and doesn't read it. Because
+  the profile can replace any setting, the gap removes the file's "Ruled out" statements, and the overview leaves
+  out that commands in the read-only sandbox can't change files. A profile table or `profile` key in the file
+  leaves that sentence out too.
 - `environments.toml`: Codex reads it from the Codex home ([path][environments-path],
   [load][environments-load]), and an entry can name a `program` with `args` that Codex runs
   ([program][environments-program]). Codex reads it with `read_to_string`: a missing file or broken link is
@@ -312,6 +346,44 @@ the reader does not read their contents; each one it finds is an inspection gap.
 - `/etc/codex`: the System layer reads `config.toml` ([config][system-config]), `managed_config.toml`
   ([managed][system-managed]) and `requirements.toml` ([requirements][system-requirements]) there, and
   `hooks.json` and `rules/` as above.
+
+## Codex projects marked untrusted
+
+- A file can mark a project `trust_level = "untrusted"` under `[projects."<path>"]`. A source-level report on codex-cli 0.167.0, [openai/codex#68473](https://github.com/openai/codex/issues/68473), says Codex then skips the project's `config.toml` and `AGENTS.md` but still loads its `.codex/skills` and `.agents/skills` into the developer instructions (reported, not verified).
+- stay-safe gives one Not checked item for a file that marks any project untrusted, without the project's path. It points to `sandbox_mode = "read-only"` or `--sandbox read-only` as what limits what those instructions can make commands do. It doesn't read the skills.
+
+## Codex hooks that fail
+
+Checked against openai/codex at `93fa3c4db59f6e85703253ce68cd54c8fac4f958` for [#707](https://github.com/chalkbadger/stay-safe/issues/707).
+
+- A `PreToolUse` handler of `type = "command"` or `type = "mcp_tool"` reads `onFailure` ([command][hook-on-failure-command], [MCP tool][hook-on-failure-mcp]); its values are `continue`, the default, and `block` ([values][hook-on-failure]). Codex added it in 0.173.0 ([openai/codex#62831](https://github.com/openai/codex/pull/62831)).
+- The handler's run counts as failed when it can't start or errors (including a timeout), exits with a code other than 0 or 2, exits with code 2 and nothing on stderr, prints JSON Codex can't parse, or prints an answer Codex doesn't accept ([parse][hook-pre-tool-parse]). Answers Codex doesn't accept include `"permissionDecision": "ask"`, `"continue": false`, and `"permissionDecision": "deny"` with no reason ([checks][hook-pre-tool-output], [universal fields][hook-pre-tool-universal]). [openai/codex#68411](https://github.com/openai/codex/issues/68411) reports these four forms letting the call go ahead (reported, not verified).
+- With `continue`, a failed run doesn't block, so the tool call goes ahead. With `block`, a failed run of a synchronous handler blocks ([policy][hook-failure-policy], [synchronous only][hook-failure-block]), and the tool call is refused ([stop][hook-pre-tool-stop]).
+- A command handler with `async = true` can't block, and Codex skips one that also sets `onFailure = "block"` ([check][hook-block-async]). stay-safe gives no failure text when the only hooks are background hooks. Beside other hooks, a background hook counts as one that lets the call run, and the report says it can't stop the call.
+- Codex skips an MCP tool handler with an empty `server` or `tool` ([check][hook-mcp-empty]), so stay-safe doesn't count it.
+- A hook Codex skips, such as an untrusted project hook ([trust check][hook-trust-check]), doesn't run, so `onFailure` doesn't apply; [openai/codex#68301](https://github.com/openai/codex/issues/68301) reports reviewed hooks shown as untrusted (reported, not verified).
+- stay-safe reads `onFailure` only for `PreToolUse`; other events and why a hook failed are out of scope.
+
+## Codex project hooks after a checkout
+
+Checked against openai/codex at `3d86e43b075adeba2193ec5c22ac92f55afd82e6` for [#756](https://github.com/chalkbadger/stay-safe/issues/756).
+
+- Codex approves a hook by a hash of its entry: the event, the matcher and the handler, including `command` as written and fields such as `timeout` and `async` ([hash][hook-hash]). For a hook outside a plugin, that hash is all Codex compares; only a plugin hook adds a hash of the plugin's files ([current hash][hook-current-hash]). The script a command runs is not part of it.
+- Codex compares that hash with the `trusted_hash` saved for the hook: the same hash is trusted, a different one is modified, and none is untrusted; managed hooks need no approval ([status][hook-trust-check]). It runs trusted and managed hooks and skips untrusted and modified ones, unless hook trust is bypassed ([gate][hook-trust]).
+- So a project's hooks, and any project script they run, come from the branch that's checked out. A branch that changes a hook's script but keeps its entry runs the new script under your earlier approval. A branch that changes the entry makes the hook modified, and Codex skips it until you approve it again. [openai/codex#68409](https://github.com/openai/codex/issues/68409) reports the same (reported, not verified).
+- When a file selected with `--config` is the project's `.codex/config.toml` or `.codex/hooks.json` named by `--workspace`, the finding for an event with a command hook says this, adds the review step to *Check* and cites I69. The JSON report's `branch_note` repeats the sentence. Without `--workspace`, for user config, and for events whose hooks run no command, the finding is unchanged.
+- The report gives no step to review a branch with project hooks off: stay-safe found no documented Codex switch for that. It doesn't check whether a script changed since you approved its hook.
+
+## Codex hooks in a selected `hooks.json`
+
+Checked against openai/codex at `3d86e43b075adeba2193ec5c22ac92f55afd82e6` for [#821](https://github.com/chalkbadger/stay-safe/issues/821).
+
+- Codex loads `hooks.json` from each config layer's folder ([load][hooks-json]). For the Project layer that folder is the project's `.codex/` ([folder][config-folder]), so a project can keep its hooks in `.codex/hooks.json` instead of `[hooks]` in `.codex/config.toml`. When a layer has hooks in both, Codex loads both and warns ([both][hooks-json-both]).
+- The file is a JSON object with two fields, `description` and `hooks`; Codex refuses any other field ([format][hooks-file]). `hooks` holds the same events, matcher groups and handlers as `[hooks]` in `config.toml` ([events][hook-events], [handlers][hook-handlers]), but no `state`: that table belongs to `config.toml` ([state][hooks-toml]). Codex skips a file it can't parse, with a warning ([parse][hooks-json-parse]).
+- Codex approves a hook from `hooks.json` by the same hash of its entry as one from `config.toml` ([hash][hook-hash-forms]), so [Codex project hooks after a checkout](#codex-project-hooks-after-a-checkout) applies to both files.
+- When stay-safe discovers a [user or system hooks file](#files-in-the-codex-home-and-system-folder) or you select a file named `hooks.json`, it reads the file as JSON and its `hooks` with the same reader as `[hooks]` in `config.toml`, so the `hooks.*` and `hooks.PreToolUse` rows of the meanings table apply.
+- The optional [`description`][hooks-file] accepts text or null. A description of another type gives a field gap while stay-safe still lists independently recognized hooks. A `hooks.json` that isn't a JSON object is listed under "Not checked", with no TOML error. So are fields other than `description` and `hooks`, and keys under `hooks` other than the events, such as `state`. stay-safe still lists the hooks in a file with other top-level fields, though Codex refuses that file.
+- In a linked Git worktree, Codex reads project hooks, from either file, in the main checkout's matching `.codex/` ([folder][worktree-hooks-folder], [merge][worktree-hooks-merge]); stay-safe doesn't check whether the workspace is a linked worktree.
 
 ## Facts behind the advice
 
@@ -335,6 +407,7 @@ The two refusals were observed with Codex 0.167.0 when the advice was reviewed, 
 observations, not source readings. The environment Check lists variable names with awk's `ENVIRON`:
 `env | cut -d= -f1` would print each line of a multi-line value that has no `=`.
 
+[saved-parser]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/parser.rs#L349-L382
 [saved-writer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/amend.rs
 [saved-runtime]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs
 [saved-match]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/rule.rs#L55-L72
@@ -346,6 +419,8 @@ observations, not source readings. The environment Check lists variable names wi
 [old-config-selector]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/mod.rs#L3664-L3671
 [historical-inline-selector]: https://github.com/openai/codex/blob/8272f9a71ee7364d8de992418103628f8a17eb6f/codex-rs/core/src/config/mod.rs#L1432-L1448
 [historical-inline-sandbox]: https://github.com/openai/codex/blob/8272f9a71ee7364d8de992418103628f8a17eb6f/codex-rs/core/src/config/mod.rs#L1158-L1172
+[profile-file]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L133-L134
+[profile-file-layer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L295-L343
 [config-profile-loader]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L295-L343
 [unrelated-config-profile]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/tests.rs#L1030-L1064
 [schema]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/config.schema.json
@@ -374,6 +449,11 @@ observations, not source readings. The environment Check lists variable names wi
 [app-reviewer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/connectors.rs#L511-L561
 [reviewer-values]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/config_types.rs#L183-L190
 [reviewer-routing]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/ext/guardian-reviewer/src/routing.rs#L59-L67
+[top-level-reviewer]: https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/config/src/config_toml.rs#L208-L211
+[top-level-reviewer-values]: https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/protocol/src/config_types.rs#L190-L203
+[top-level-reviewer-default]: https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/config/mod.rs#L4703-L4716
+[config-deserialize]: https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/core/src/config/mod.rs#L2400-L2409
+[auto-review-docs]: https://learn.chatgpt.com/docs/sandboxing/auto-review
 [app-tool-policy]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/connectors/src/app_tool_policy.rs#L274-L300
 [app-config]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/types.rs#L548-L590
 [app-default-destructive]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/types.rs#L472-L477
@@ -403,6 +483,9 @@ observations, not source readings. The environment Check lists variable names wi
 [web-search-restriction]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/config_tests.rs#L7204-L7226
 [legacy-profile]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/permission_config.rs#L80-L103
 [project-metadata-protection]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions.rs#L2422-L2429
+[builtin-full-access]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/permissions.rs#L94-L121
+[builtin-profile-names]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/models.rs#L415-L422
+[reserved-profile-names]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/permissions.rs#L123-L142
 [full-access-selection]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions.rs#L2096-L2102
 [unrestricted-policy]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions.rs#L630-L636
 [project-settings-write]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/permissions_tests.rs#L774-L861
@@ -435,6 +518,8 @@ observations, not source readings. The environment Check lists variable names wi
 [hook-mcp-tool]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L738-L790
 [hook-trust]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L928-L934
 [hook-trust-check]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L1011-L1038
+[hook-hash]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L983-L1009
+[hook-current-hash]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L847-L851
 [hook-state]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/config_rules.rs#L15-L45
 [notify-payload]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/legacy_notify.rs#L17-L42
 [notify-terminal]: https://developers.openai.com/codex/config-advanced/#notifications
@@ -457,10 +542,18 @@ observations, not source readings. The environment Check lists variable names wi
 [mcp-unknown-environment]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/runtime.rs#L1314-L1321
 [mcp-command]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs#L399-L403
 [mcp-headers-helper]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs#L417
+[tui-fields]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/types.rs#L918-L1010
 [sandbox-profile]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/permission_config.rs#L62-L74
 [never-refuses]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L1923-L1931
 [codex-home]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/utils/home-dir/src/lib.rs#L13-L62
 [hooks-json]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L177-L182
+[hooks-file]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/hook_config.rs#L12-L19
+[hooks-toml]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/hook_config.rs#L21-L27
+[hooks-json-parse]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L411-L419
+[hooks-json-both]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L184-L195
+[hook-hash-forms]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L983-L1009
+[worktree-hooks-folder]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L1172-L1182
+[worktree-hooks-merge]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L2015-L2038
 [config-folder]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/state.rs#L225-L250
 [user-layer-missing]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L657-L659
 [user-layer]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L295-L330
@@ -494,7 +587,19 @@ observations, not source readings. The environment Check lists variable names wi
 [environments-load]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/exec-server/src/environment.rs#L194-L209
 [environments-program]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/exec-server/src/environment_toml.rs#L183-L198
 [environments-read]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/exec-server/src/environment_toml.rs#L330-L341
+[system-hooks-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/hooks/src/engine/discovery.rs#L1011-L1056
 [system-config]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L277-L292
 [system-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/layer_io.rs#L223-L233
 [system-requirements]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L774-L777
 [rust-is-file]: https://github.com/rust-lang/rust/blob/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/path.rs#L3584-L3615
+[hook-on-failure]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/protocol/src/hooks.rs#L231-L237
+[hook-on-failure-command]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/protocol/src/hooks.rs#L164-L167
+[hook-on-failure-mcp]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/protocol/src/hooks.rs#L198-L201
+[hook-failure-policy]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/events/common.rs#L75-L90
+[hook-failure-block]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/mod.rs#L252-L279
+[hook-pre-tool-parse]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/events/pre_tool_use.rs#L216-L322
+[hook-pre-tool-output]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/output_parser.rs#L444-L475
+[hook-pre-tool-universal]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/output_parser.rs#L372-L382
+[hook-block-async]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/discovery.rs#L694-L713
+[hook-pre-tool-stop]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/core/src/hook_runtime.rs#L284-L304
+[hook-mcp-empty]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/discovery.rs#L815-L824
