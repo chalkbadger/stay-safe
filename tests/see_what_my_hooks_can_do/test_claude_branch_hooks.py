@@ -50,6 +50,46 @@ class BranchHookTests(ClaudeHookReportCase):
             for word in PRISMOR_WORDS:
                 self.assertNotIn(word, output.lower())
 
+    # Why: #909
+    def test_the_private_switch_note_keeps_the_branch_warning_and_i69(self):
+        project = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+            {"type": "command", "command": "./check.sh", "onFailure": "block"}]}]}}
+        home, folder = self.case("local-switch", project=project)
+        local = folder / ".claude/settings.local.json"
+        flag = ("--check-local-hooks",)
+        for args, settings, note, detail in (
+                ((), {"disableAllHooks": True}, "stay-safe skipped", "which stay-safe didn't read"),
+                (flag, {"disableAllHooks": True}, "turned off in your private local settings", "if hooks are turned back on"),
+                (flag, {"disableAllHooks": False}, "does not turn these hooks off", "if this hook fails or times out."),
+                (flag, {"disableAllHooks": "yes"}, "stay-safe could not determine whether", "as long as hooks stay on"),
+                (flag, {}, "Your private local settings do not set disableAllHooks", "if this hook fails or times out.")):
+            with self.subTest(args=args, settings=settings):
+                local.write_text(json.dumps(settings), encoding="utf-8")
+                run = run_home(home, "--format", "json", *args, cwd=folder)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                report = json.loads(run.stdout)
+                markdown = run_home(home, *args, cwd=folder).stdout
+                sarif = run_home(home, "--format", "sarif", *args, cwd=folder).stdout
+                hook, = [item for item in report["catalog"] if item["name"] == "hooks"]
+                risk, = report["risks"]
+                self.assertEqual((risk["entry"], risk["rule"]), (hook["id"], "configured_program"))
+                self.assertIn("I69", risk["incidents"])
+                self.assertIn("[I69](", markdown)
+                self.assertIn("I69", sarif)
+                self.assertIn(note, risk.get("state_note", ""))
+                self.assertIn(detail, markdown)
+                for output in (markdown, self.sarif_text(sarif)[0]):
+                    self.assertIn("the branch that's checked out", output)
+                    self.assertIn(note, output)
+                if not args:
+                    self.assertIn("could turn these hooks off", risk["state_note"])
+                    self.assertIn("--check-local-hooks", risk["state_note"])
+                else:
+                    self.assertNotIn("which stay-safe didn't read", markdown)
+                if args and settings.get("disableAllHooks") is True:
+                    self.assertIn("read its changes to `.claude/` and to the scripts these hooks run", markdown)
+                    self.assertNotIn('set `"disableAllHooks": true` in `.claude/settings.local.json`', markdown)
+
     def test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts(self):
         home, folder = self.case("before", project=(PRISMOR / "2a782e9" / "settings.json").read_text("utf-8"))
         run, report, markdown, sarif = self.outputs(home, folder)

@@ -68,6 +68,21 @@ class GitStatusTests(ConfigCase):
         ignore.write_text(LOCAL + "\n")
         self.compare(self.repo, self.gaps(self.repo)[0], TRACKED)
 
+    # Why: #909
+    def test_checking_the_hook_switch_keeps_the_git_status_of_the_private_file(self):
+        (self.repo / LOCAL).write_text('{"disableAllHooks": false}', encoding="utf-8")
+        (self.repo / ".gitignore").write_text(LOCAL + "\n", encoding="utf-8")
+        for status in (IGNORED, TRACKED):
+            with self.subTest(status=status):
+                for format_name in ("json", "markdown"):
+                    run = run_home(self.home, "--check-local-hooks", "--format", format_name,
+                                   cwd=self.repo, GIT_CONFIG_NOSYSTEM="1")
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                    self.assertIn(status, run.stdout)
+                    self.assertIn("Other settings were not checked", run.stdout)
+            if status == IGNORED:
+                self.git(self.repo, "add", "-f", "--", LOCAL)
+
     # Why: #80
     def test_global_repository_and_nearer_rules_follow_git(self):
         global_dir = self.home / ".config/git"
