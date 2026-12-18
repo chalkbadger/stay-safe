@@ -9,7 +9,7 @@ from stay_safe import codex_rules
 
 from tests.support import closing_line
 from tests.support import (ConfigCase, HARD_WORDS, NEAR_PROGRAMS, PROGRAMS, REPORT, ROOT, copy_checkout,
-                           gap_items, run_checkout, section)
+                           gap_items, run_checkout, run_home, section)
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 
 
@@ -41,6 +41,32 @@ class ShareableRulesTests(ConfigCase):
                     self.assertEqual(gap_items(run.stdout), [gap_text(gap)])
                 for leaked in ('private', raw_error.split(':')[0], str(path)):
                     self.assertNotIn(leaked, run.stdout)
+
+    # Why: #301
+    def test_multiline_approval_withholds_private_words_and_uses_only_the_pattern_for_risks(self):
+        sensitive = 'TOKEN=pattern_value_private'
+        example_secret = 'TOKEN=example_value_private'
+        justification = 'justification_value_private'
+        other_example = 'rejected_example_private'
+        compact = self.config(
+            f'prefix_rule(pattern=["curl", "{sensitive}"], decision="allow")\n\n\n'
+            'prefix_rule(pattern=["git", "status"], decision="allow")\n', 'compact.rules')
+        multiline = self.config(
+            f'prefix_rule(\n    pattern=["curl", "{sensitive}"],\n)\n'
+            f'prefix_rule(\n    pattern=["git", "status"],\n    justification="{justification}",\n'
+            f'    match=[["git", "status", "{example_secret}"]],\n    not_match=["{other_example}"],\n)\n',
+            'multiline.rules')
+        for fmt in ('markdown', 'json', 'sarif'):
+            with self.subTest(format=fmt):
+                reports = []
+                for path in (compact, multiline):
+                    run = run_home(self.root, '--rules', str(path), '--format', fmt)
+                    self.assertEqual((run.returncode, run.stderr), (0, ''))
+                    for private in (sensitive, example_secret, justification, other_example):
+                        self.assertNotIn(private, run.stdout)
+                    reports.append(run.stdout)
+                self.assertEqual(reports[0], reports[1])
+                self.assertIn('The saved approval on line 1 may contain a credential.', reports[0])
 
     def test_no_saved_approval_word_other_than_a_listed_first_word_appears_in_any_output(self):
         private = [
