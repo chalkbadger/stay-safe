@@ -549,6 +549,7 @@ Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/
 - With `sandbox_mode = "read-only"`, I still see the warning that Codex may load untrusted projects' skills. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When I set `sandbox_mode = "read-only"` without `default_permissions`, the Markdown skills warning acknowledges my choice. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When `default_permissions` conflicts with my read-only `sandbox_mode`, the Markdown skills warning recommends `--sandbox read-only`. <!-- test_untrusted_project_skills.py::test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file -->
+- When `default_permissions` conflicts with my writable `sandbox_mode`, the Markdown skills warning explains the conflict and recommends `--sandbox read-only` without suggesting a `sandbox_mode` edit. <!-- test_untrusted_project_skills.py::test_writable_sandbox_conflicts_change_the_skills_advice_for_that_file -->
 - When I mark the project trusted instead, I get no such item. <!-- test_untrusted_project_skills.py::test_a_trusted_project_gives_no_untrusted_skills_item -->
 
 ### Codex cached web search with full access
