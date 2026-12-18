@@ -1357,11 +1357,13 @@ def gap(text, absent, files, contexts=None):
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
-    if message == UNTRUSTED_PROJECT_SKILLS and contexts and contexts.get(source, {}).get("sandbox") == "read-only":
-        if contexts[source]["own_profile"]:
+    if message == UNTRUSTED_PROJECT_SKILLS and contexts:
+        context = contexts.get(source, {})
+        sandbox = context.get("sandbox")
+        if sandbox and context.get("own_profile"):
             step = ("`default_permissions` and `sandbox_mode` conflict in this file. "
                     "Open repositories you don't trust with `--sandbox read-only`.")
-        else:
+        elif sandbox == "read-only":
             step = "This file already requests a read-only sandbox. Review the project's skills before you use them."
     if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
         step = CACHED_FULL_ACCESS_PROFILE_STEP

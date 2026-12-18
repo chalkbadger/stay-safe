@@ -158,6 +158,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
+- When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -549,6 +550,7 @@ Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/
 - With `sandbox_mode = "read-only"`, I still see the warning that Codex may load untrusted projects' skills. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When I set `sandbox_mode = "read-only"` without `default_permissions`, the Markdown skills warning acknowledges my choice. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When `default_permissions` conflicts with my read-only `sandbox_mode`, the Markdown skills warning recommends `--sandbox read-only`. <!-- test_untrusted_project_skills.py::test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file -->
+- When `default_permissions` conflicts with my writable `sandbox_mode`, the Markdown skills warning explains the conflict and recommends `--sandbox read-only` without suggesting a `sandbox_mode` edit. <!-- test_untrusted_project_skills.py::test_writable_sandbox_conflicts_change_the_skills_advice_for_that_file -->
 - When I mark the project trusted instead, I get no such item. <!-- test_untrusted_project_skills.py::test_a_trusted_project_gives_no_untrusted_skills_item -->
 
 ### Codex cached web search with full access
@@ -1069,7 +1071,7 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - Without `skipDangerousModePermissionPrompt` `true` in my user settings, a skipped deny rule leaves the server finding saying the session asks. <!-- test_project_reliance.py::test_a_read_setting_that_rules_bypass_out_keeps_the_server_finding_plain -->
 - When my project selects bypass and my user settings choose another mode, or none, and skip the bypass warning, the server finding says the session asks, except in that mode before v2.1.257. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
 - In that case, the server's setup line and evidence name the same exception. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
-- With a project mode other than bypass, no skip setting, or bypass turned off, the server finding says the session asks. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
+- With no saved skip setting or with bypass turned off, the server finding says the session asks. <!-- test_project_reliance.py::test_a_project_bypass_mode_with_my_skip_setting_gives_the_server_finding_the_older_version_exception -->
 - When stay-safe skips `.claude/settings.local.json` or can't read my user or project settings, the server finding names that file. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - The finding then says the session asks unless that file approves the server or selects bypass mode. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
 - With bypass turned off in my user settings, it says the unread file can approve the server, leaving out bypass. <!-- test_project_reliance.py::test_a_settings_file_stay_safe_did_not_read_is_named_in_the_server_finding -->
@@ -1080,6 +1082,23 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - Selecting my user and project files with `--config` still gives the bypass finding, but no statement. <!-- test_project_reliance.py::test_files_selected_with_config_get_no_combined_statement -->
 - The scan opens `.mcp.json` once and starts no program. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
 - The scan opens no network connection. <!-- test_project_reliance.py::test_the_scan_opens_mcp_json_once_and_starts_no_process_or_connection -->
+
+### The bypass warning my user settings skip
+Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_asking/test_project_reliance.py)
+
+- With my user settings skipping the bypass warning and the project set to `plan`, Markdown and JSON show one explanation on the saved setting about the prompts I can lose if the launch flag starts bypass. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
+- The explanation says the saved setting skips the warning and stay-safe cannot see how I started Claude Code. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
+- With a project allow rule, the explanation says the allow rules won't limit commands in bypass mode. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
+- With no deny rule, ask rule or active pre-tool hook, I see that the project relies on permission prompts. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
+- The explanation tells me I can leave the flag off or open the project in a container before trusting it. <!-- test_project_reliance.py::test_my_saved_warning_setting_explains_flag_bypass_even_with_project_plan -->
+- When I set a non-bypass mode and scan a project with just `.mcp.json`, I see that a server can start without asking in bypass, with no advice about an allow list. <!-- test_project_reliance.py::test_mcp_json_without_project_settings_gets_flag_advice_with_each_other_user_mode -->
+- I see the deny and ask rules and active pre-tool hooks in my inspected settings, with a note that stay-safe didn't check their coverage. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
+- When a hook is off or its state is unknown, the explanation leaves it out of the rules and hooks I can rely on. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
+- With a rejected server, the explanation leaves out the advice that it can start without asking. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
+- With a reserved project server, I see why Claude Code skips it in Markdown and JSON, and the saved setting leaves out the advice that it can start without asking. <!-- test_project_reliance.py::test_flag_advice_names_rules_and_counts_only_active_pre_tool_hooks -->
+- With no project input, unread settings that determine project reliance, or separate `--config` snapshots, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
+- With bypass disabled, an invalid mode, or a saved setting that's absent, false, invalid or project-only, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
+- With bypass already selected in my user settings, I see the existing bypass finding and its project explanation without the conditional advice. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -1145,6 +1164,14 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - A socket setting with the wrong type is listed under Not checked. <!-- test_sockets.py::test_invalid_socket_settings_are_not_checked -->
 - During discovery, my project's socket list counts with the sandbox my user file turns on. <!-- test_sockets.py::test_discovery_combines_the_socket_settings_across_files -->
 - Scanning without `--config` shows the finding in the Markdown report. <!-- test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report -->
+- A literal Docker socket path with trailing slashes still gives the macOS warning. <!-- test_sockets.py::test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private -->
+- The setup identifies the Docker socket even with trailing slashes. <!-- test_sockets.py::test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private -->
+- A socket path with trailing slashes stays out of every output format. <!-- test_sockets.py::test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private -->
+- During discovery, the project socket warning explains when an admin-required sandbox makes Claude Code ignore that grant. <!-- test_sockets.py::test_discovery_qualifies_the_repository_socket_grant_in_the_markdown_finding -->
+- The admin-required caveat applies to a discovered repository source, including project-local attribution. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
+- A user-file finding or a separately selected snapshot keeps the warning without the repository caveat. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
+- The project warning tells me when my user settings still allow the Docker socket under an admin-required sandbox. <!-- test_sockets.py::test_the_project_warning_explains_what_the_user_socket_grant_still_allows -->
+- Trailing slashes on other names or glob spellings give no Docker socket warning. <!-- test_sockets.py::test_trailing_slashes_do_not_match_other_names_or_glob_spellings -->
 
 ### Credential locations in my home folder that the Claude Code sandbox blocks
 Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
@@ -1781,6 +1808,10 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - A server name outside the shareable rule shows as "MCP server 1 (name withheld)". <!-- test_project_mcp_servers.py::test_a_server_name_outside_the_shareable_rule_is_withheld -->
 - Scanning servers that are all approved starts no process and opens no connection. <!-- test_project_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->
 - Without approval settings, the finding says an interactive session asks before starting each server. <!-- test_project_mcp_servers.py::test_without_approval_settings_an_interactive_session_asks_and_claude_p_does_not -->
+- When my user file skips the bypass warning and the project sets `plan`, Markdown and JSON name flag-started bypass as an exception to the server prompt. <!-- test_project_mcp_servers.py::test_when_my_user_file_skips_the_warning_the_server_prompt_names_flag_bypass -->
+- With the flag exception, the setup line and the finding's configured evidence show the same condition. <!-- test_project_mcp_servers.py::test_when_my_user_file_skips_the_warning_the_server_prompt_names_flag_bypass -->
+- The flag exception appears alongside the older project bypass or unread settings exception when either applies. <!-- test_project_mcp_servers.py::test_when_my_user_file_skips_the_warning_the_server_prompt_names_flag_bypass -->
+- When the user's approval applies until trust, the flag exception qualifies the prompt that would follow trust. <!-- test_project_mcp_servers.py::test_when_my_user_file_skips_the_warning_the_server_prompt_names_flag_bypass -->
 - When the bypass statement says servers can start without asking, the finding names bypass as the exception to asking. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_that_an_interactive_session_asks -->
 - With bypass and `skipDangerousModePermissionPrompt` `false` in my user settings, the finding still says an interactive session asks before starting the server. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_that_an_interactive_session_asks -->
 - When the bypass statement says servers can start without asking, setup and the finding's configured value show the bypass exception too, in Markdown and JSON. <!-- test_project_mcp_servers.py::test_user_bypass_with_the_skip_setting_qualifies_the_setup_and_rule_lines -->
@@ -1814,7 +1845,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->
 
 ### Which package a Claude Code MCP server runs
-Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py)
+Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py), [test_mcp_lookalike_scopes.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_lookalike_scopes.py)
 
 - An `npx -y @scope/server@1.2.0` server shows tool ID `npm:@scope/server@1.2.0`, pin `exact`, in Markdown and JSON. <!-- test_mcp_packages.py::test_an_exact_npx_package_shows_its_tool_id_and_exact_pin_in_markdown_and_json -->
 - An `npx -y @scope/server` server shows pin `none`, and `@latest` or `@^1.2` shows `range or tag`. <!-- test_mcp_packages.py::test_an_unversioned_package_has_pin_none_and_latest_or_a_range_is_a_range_or_tag -->
@@ -1828,6 +1859,9 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
 - An image on another registry host, a package name or version starting with a prefix on stay-safe's token list such as `ghp_`, or an uppercase npm package name shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
+- For an unpinned npm package with a lookalike scope, I see which package to verify against the vendor documentation and how to limit future updates. <!-- test_mcp_lookalike_scopes.py::test_unpinned_lookalike_scopes_show_the_package_warning_and_vendor_advice -->
+- When I configure a credential for a server with a lookalike package, its warning asks me to check before running. <!-- test_mcp_lookalike_scopes.py::test_only_configured_credentials_raise_the_warning_urgency -->
+- I still see the usual package finding for an exact pin or a scope outside the lookalike list. <!-- test_mcp_lookalike_scopes.py::test_exact_pins_and_other_scopes_keep_the_usual_finding -->
 
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)
@@ -1990,6 +2024,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+- When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->
 
 - Sandbox command patterns and writable directory paths stay out of every report format. <!-- test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
 
