@@ -293,6 +293,11 @@ class ManagedResolution:
     skipped: list[ManagedSource]
     uncertain: bool
 
+    def hook_lock_source(self):
+        if self.uncertain:
+            return None
+        return next((source.label for source in self.chosen if source.data.get(MANAGED_HOOKS) is True), None)
+
 
 def open_managed_folder(name, parent=None):
     try:

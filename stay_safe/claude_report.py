@@ -1188,6 +1188,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     names = [f"`{name}`" for name in instruction_files.values()]
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
+    documents, resolution = [], None
+    if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
+        opened = {}
+        documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
+        resolution = claude.resolve_managed_policy(documents)
+        if (lock_source := resolution.hook_lock_source()) is not None:
+            for entry in entries:
+                if entry["kind"] == "hook" and source_scopes.get(entry["source"]) in ("user", "project"):
+                    entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
+                                           f"(`{lock_source}`), if this policy applies.")
+                    entry["facts"]["managed_hook_block"] = True
     risks = evaluate(entries)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
@@ -1418,12 +1429,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                        for source, explains_auto in mode_omissions.items())
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
     managed_policy = {}
-    if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
-        opened = {}
-        documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
+    if resolution is not None:
         for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents):
             risks.append(managed_access_risk(folder, path, causes, is_folder))
-        resolution = claude.resolve_managed_policy(documents)
         if documents:
             managed_policy = managed_policy_report(documents, resolution, gaps)
         report_scope.append(MANAGED_POLICY_SCOPE)
@@ -1463,7 +1471,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
-                                                                    "private_hooks_off")
+                                                                    "private_hooks_off", "managed_hook_block")
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
@@ -1820,7 +1828,9 @@ def hook_trust(running, details, cloud, *, named=0):
         valid = details.get("from_project") and not cloud and any(not record["invalid"] for record in running)
         return PLUGIN_TRUST if valid else ""
     if details["project"] and not cloud:
-        trust = TRUST if not details.get("private_hooks_off") else TRUST.replace(" Claude Code runs", " With hooks on, Claude Code runs")
+        trust = TRUST
+        if details.get("private_hooks_off") or details.get("managed_hook_block"):
+            trust = trust.replace(" Claude Code runs", " With hooks on, Claude Code runs")
         if all(not record["invalid"] for record in running):
             if named:
                 return trust.format("this hook" if len(running) == 1 else
@@ -1849,7 +1859,7 @@ def branch_notes(rule, details, cloud):
     branch = ""
     if from_branch(rule, details, cloud):
         branch = BRANCH
-        if details.get("private_hooks_off"):
+        if details.get("private_hooks_off") or details.get("managed_hook_block"):
             branch = branch.replace("Claude Code runs that branch's versions", "with hooks on, Claude Code can run that branch's versions")
     return branch + rejects
 
@@ -1864,7 +1874,7 @@ def hook_headline(rule, facts, cloud):
     invalid = any(record["invalid"] for record in running)
     plugin = f"The cached hooks file of {facts['from_plugin']}" if "from_plugin" in facts else None
     source = plugin or "This file's `hooks` setting"
-    if invalid or facts.get("private_hooks_off"):
+    if invalid or facts.get("private_hooks_off") or facts.get("managed_hook_block"):
         lead = f"{plugin or 'This file'} configures {count}: {places}."
     elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
@@ -1925,7 +1935,8 @@ SELECTED_WORM_STEP = ("If this is a project's `.claude/settings.json`, run stay-
 def worm_headline(entry, cloud):
     records = entry["facts"]["handlers"]
     disabled = disabled_hook(entry)
-    verb = "specifies" if disabled else "runs"
+    managed = entry["facts"].get("managed_hook_block")
+    verb = "specifies" if disabled or managed else "runs"
     sentences = []
     for record in records:
         opening = f"{subject(record)} {verb}"
@@ -1941,10 +1952,10 @@ def worm_headline(entry, cloud):
     elif cloud:
         sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
                          "cloud workspace.")
-    elif all(runs(record) and not record["invalid"] for record in records):
+    elif not managed and all(runs(record) and not record["invalid"] for record in records):
         sentences.append(f"Claude Code runs {pronoun} when a session starts in this folder once you trust it."
                          + TRUST.format(pronoun))
-    else:
+    elif not managed:
         sentences.append("Other fields of the hook may stop Claude Code from running it; see the setting below.")
     return " ".join(sentences)
 
@@ -3258,16 +3269,20 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         what, change, check, why = hook_advice(rule, details, path)
         if from_branch(rule, details, cloud):
             check += BRANCH_REVIEW
-            if not details.get("private_hooks_off"):
+            if not (details.get("private_hooks_off") or details.get("managed_hook_block")):
                 check += BRANCH_CHECK
         if rule == "configured_program":
             records = details["handlers"]
-            decision = command_decision(records, None if hosted else source_scope or "selected")
+            decision = command_decision(records, None if hosted or details.get("managed_hook_block")
+                                        else source_scope or "selected")
             running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
+                if details.get("managed_hook_block"):
+                    title = "If this hook policy does not apply, " + title[0].lower() + title[1:]
                 if permission and not hosted and "from_plugin" not in details:
-                    check += KEEP_COPY if source_scope == "project" else ""
+                    if source_scope == "project" and not details.get("managed_hook_block"):
+                        check += KEEP_COPY
                     if stated is None or KEEP_LIMIT not in stated:
                         check += KEEP_LIMIT
                     if stated is not None:
@@ -3286,6 +3301,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                           "permissions in place. To undo, restore that handler in its original position. "
                           "Rerun stay-safe to check the result.")
         how += GOAL_LOOP if keeps_working(details) else ""
+        if details.get("managed_hook_block"):
+            what = ("Check with your administrator before relying on this hook. Review the hook as described below "
+                    "if it can run in another setup. " + what)
         if "from_plugin" in details:
             return (title, f"{lead} {why}", how,
                     "\n\n".join(filter(None, [f"*What to do:* {details['plugin_advice']}", change])))
