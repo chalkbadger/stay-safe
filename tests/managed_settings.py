@@ -1,0 +1,64 @@
+import json
+import subprocess
+import sys
+
+from tests.startup_config import StartupConfigCase
+from tests.support import ROOT
+
+KEY = "allowManagedHooksOnly"
+SOURCE = "managed-settings"
+FILE = "managed-settings.json"
+SCAN = """
+import os
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from stay_safe import claude, cli
+
+def guard(event, args):
+    if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "socket.connect"}:
+        raise AssertionError(event)
+    if event == "open":
+        name, _, flags = args
+        if flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC):
+            raise AssertionError("scan tried to write")
+        if isinstance(name, (str, bytes, Path)):
+            leaf = Path(os.fsdecode(name)).name
+            if leaf == "remote-settings.json" or leaf == "managed-settings.d":
+                raise AssertionError("scan opened an out-of-scope source")
+            if str(name).startswith(("/etc/claude-code", "/Library/Application Support/ClaudeCode")):
+                raise AssertionError("scan opened actual system settings")
+            if leaf == "managed-settings.json":
+                if sys.argv[2] == "forbid":
+                    raise AssertionError("scan opened settings outside Claude Code discovery")
+                if sys.argv[2] == "denied":
+                    raise PermissionError(name)
+
+sys.addaudithook(guard)
+with patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: Path(sys.argv[1])}, create=True):
+    sys.exit(cli.main(sys.argv[3:]))
+"""
+
+
+class ManagedSettingsCase(StartupConfigCase):
+    def setUp(self):
+        super().setUp()
+        if sys.platform not in ("darwin", "linux"):
+            self.skipTest("system managed settings discovery is supported on macOS and Linux")
+        self.system = self.root.resolve() / "organization" / "system"
+        self.system.mkdir(parents=True)
+        self.managed = self.system / FILE
+        (self.home / ".claude" / "remote-settings.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
+        (self.system / "managed-settings.d").mkdir()
+        (self.system / "managed-settings.d" / "ignored.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
+
+    def scan(self, fmt="json", *args, access="read", agent="claude"):
+        return subprocess.run(
+            [sys.executable, "-B", "-c", SCAN, str(self.system), access, "--agent", agent, "--format", fmt, *args],
+            cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
+            capture_output=True, text=True, timeout=10,
+        )
+
+    def write_managed(self, data):
+        self.managed.write_text(json.dumps(data), encoding="utf-8")

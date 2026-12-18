@@ -345,6 +345,13 @@ Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting
 - `statusLine` is listed with its command withheld. <!-- test_claude_status_line.py::test_status_line_is_listed_with_its_command_withheld -->
 - An invalid `statusLine` command names the setting that needs attention. <!-- test_claude_status_line.py::test_malformed_status_line_names_the_setting -->
 
+### Claude Code system hook policy
+Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_managed_settings.py)
+
+- When my system file sets `allowManagedHooksOnly`, I see its Boolean and source alongside my user hook in Markdown and JSON. <!-- test_claude_managed_settings.py::test_system_boolean_and_user_hook_appear_in_both_reports -->
+- When the file or key is absent, I see no configured switch from that source. <!-- test_claude_managed_settings.py::test_missing_system_file_or_absent_key_supplies_no_switch -->
+- When I select a settings snapshot or scan Codex alone, the system Claude Code file stays unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_the_system_file_unopened -->
+
 ### Claude Code startup connections
 Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting/test_claude_startup_config.py)
 
@@ -483,6 +490,13 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
+
+### Claude Code system policy inspection limits
+Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py)
+
+- When my optional system file is absent, I see the remote policy and cache scope limits without an inspection error. <!-- test_claude_managed_settings.py::test_missing_system_file_has_only_scope_limits -->
+- When my system file or its switch cannot be read as supported input, I see the reason and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_system_file_and_invalid_value_are_inspection_gaps -->
+- When a symbolic link leads outside the system folder, I see a gap and no policy from its target. <!-- test_claude_managed_settings.py::test_system_settings_links_do_not_supply_policy -->
 
 ### Claude Code startup connection limits
 Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)
@@ -2140,6 +2154,11 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 - When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->
 
 - Sandbox command patterns and writable directory paths stay out of every report format. <!-- test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
+
+### Claude Code system policy values left out of a shared report
+Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py)
+
+- When I scan my system policy file, private values stay out of the report, the file stays unchanged and the server-managed cache stays unopened. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
 
 ### Claude Code startup config values left out of a shared report
 Tests: [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py)
