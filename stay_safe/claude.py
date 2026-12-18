@@ -462,6 +462,9 @@ FIELD_TABLE = {
     "prompt": HookField(("prompt", "agent"), nonempty, presence="required"),
     "continueOnBlock": HookField(("prompt",), boolean, "true or false")}
 HANDLER_SHAPES = {name: row for name, row in FIELD_TABLE.items() if row.presence}
+HOOK_FIELDS = {kind: tuple(name for name, row in HANDLER_SHAPES.items()
+                           if row.presence == "required" and kind in row.kinds)
+               for kind in ALL_TYPES}
 OPTIONAL_HOOK_FIELDS = {name: row for name, row in FIELD_TABLE.items() if row.accepts and not row.presence}
 FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *OPTIONAL_HOOK_FIELDS)) +
                        r") under hooks\.([A-Za-z]+) in matcher group ([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
