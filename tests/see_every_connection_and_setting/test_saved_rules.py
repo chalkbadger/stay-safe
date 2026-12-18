@@ -98,16 +98,20 @@ prefix_rule(pattern=["curl"], decision="allow")
         ):
             with self.subTest(declaration=declaration):
                 path = self.root / 'selected.rules'
-                path.write_bytes((declaration + '\n').encode())
+                path.write_bytes((declaration + '\n' + ALLOW).encode())
                 report = self.run_report(['--rules', str(path)])
                 self.assertEqual([(e['id'], e['kind'], e['observations']) for e in report['catalog']],
-                                 [('rules-1:prefix_rule.1', 'saved approval',
-                                   ['program: curl', 'tokens: 1', 'broad: one-token prefix'])])
+                                 [(f'rules-1:prefix_rule.{line}', 'saved approval',
+                                   ['program: curl', 'tokens: 1', 'broad: one-token prefix']) for line in (1, 2)])
                 self.assertEqual(report['inspection_gaps'], [])
-        path = self.rules('prefix_rule(\n    pattern=["private-secret"], decision="allow"\n)')
+        path = self.rules(ALLOW + 'prefix_rule(\n    pattern=["private-secret"], decision="allow"\n)\n' + ALLOW)
         report = self.run_report(['--rules', str(path)])
         self.assertEqual([(e['id'], e['observations']) for e in report['catalog']],
-                         [('rules-1:prefix_rule.1', ['tokens: 1', 'broad: one-token prefix'])])
+                         [('rules-1:prefix_rule.1', ['program: curl', 'tokens: 1', 'broad: one-token prefix']),
+                          ('rules-1:prefix_rule.2', ['tokens: 1', 'broad: one-token prefix']),
+                          ('rules-1:prefix_rule.5', ['program: curl', 'tokens: 1', 'broad: one-token prefix'])])
+        self.assertEqual([r['entry'] for r in report['risks']],
+                         [f'rules-1:prefix_rule.{line}' for line in (1, 2, 5)])
         self.assertEqual(report['inspection_gaps'], [])
         self.assertNotIn('private-secret', json.dumps(report))
         self.assertNotIn('private-secret', self.run_report(['--rules', str(path)], format_name='markdown'))
@@ -216,16 +220,17 @@ prefix_rule(pattern=["curl"], decision="allow")
                       'Codex may ignore every rules file.')
         for broken, gaps in [('private-secret = "unterminated', [UNSUPPORTED, unbalanced]),
                              ('prefix_rule(', [UNSUPPORTED, unbalanced]), ('\0private-secret', [UNSUPPORTED])]:
-            with self.subTest(broken=broken):
-                path = self.rules(ALLOW + broken + '\n' + 'prefix_rule(\n    pattern=["curl"],\n)\n')
-                report = self.run_report(['--rules', str(path)], status=2)
-                ids = ['rules-1:prefix_rule.1', f'rules-1:prefix_rule.{len(broken.splitlines()) + 2}']
-                self.assertEqual([e['id'] for e in report['catalog']], ids)
-                self.assertEqual([r['entry'] for r in report['risks']], ids)
-                self.assertEqual(report['inspection_gaps'], gaps)
-                self.assertNotIn('private-secret', json.dumps(report))
-                markdown = self.run_report(['--rules', str(path)], status=2, format_name='markdown')
-                self.assertNotIn('private-secret', markdown)
+            for approval in (ALLOW, 'prefix_rule(\n    pattern=["curl"],\n)\n'):
+                with self.subTest(broken=broken, approval=approval):
+                    path = self.rules(ALLOW + broken + '\n' + approval)
+                    report = self.run_report(['--rules', str(path)], status=2)
+                    ids = ['rules-1:prefix_rule.1', f'rules-1:prefix_rule.{len(broken.splitlines()) + 2}']
+                    self.assertEqual([e['id'] for e in report['catalog']], ids)
+                    self.assertEqual([r['entry'] for r in report['risks']], ids)
+                    self.assertEqual(report['inspection_gaps'], gaps)
+                    self.assertNotIn('private-secret', json.dumps(report))
+                    markdown = self.run_report(['--rules', str(path)], status=2, format_name='markdown')
+                    self.assertNotIn('private-secret', markdown)
 
     def test_file_selection_keeps_configuration_and_rules_independent(self):
         config = self.config(CONFIG)
