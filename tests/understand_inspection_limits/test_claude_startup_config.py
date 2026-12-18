@@ -50,3 +50,23 @@ class ClaudeStartupConfigLimitsTests(StartupConfigCase):
                 self.assertIn(REMOTE, findings)
                 self.assertEqual(findings[REMOTE]["entry"], f"global-config:{REMOTE}")
                 self.assertIn("unread local settings can turn it off", findings[REMOTE]["explanation"])
+
+    # Why: #483
+    def test_unread_local_settings_qualify_the_fallback_when_global_config_is_the_only_source(self):
+        claude_home = self.home / ".claude"
+        (claude_home / "settings.json").unlink()
+        claude_home.rmdir()
+        self.write_config({REMOTE: True})
+        self.write_settings({REMOTE: False}, "local")
+        run = self.scan()
+        self.assertEqual(run.returncode, 2)
+        report = json.loads(run.stdout)
+        self.assertTrue(any("settings.local.json is present and was not inspected" in gap
+                            for gap in report["inspection_gaps"]))
+        self.assertIn("unread local settings can turn it off", self.findings(report)[REMOTE]["explanation"])
+
+        (self.project / ".claude" / "settings.local.json").unlink()
+        control = json.loads(self.scan().stdout)
+        self.assertFalse(any("settings.local.json is present and was not inspected" in gap
+                             for gap in control["inspection_gaps"]))
+        self.assertNotIn("unread local settings can turn it off", self.findings(control)[REMOTE]["explanation"])
