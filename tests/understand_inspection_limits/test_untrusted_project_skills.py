@@ -88,6 +88,28 @@ class UntrustedProjectSkillsTests(ConfigCase, ReportRuns):
         self.assertIn("`default_permissions` and `sandbox_mode` conflict", first)
         self.assertNotIn("already requests a read-only sandbox", first)
 
+    # Why: #920
+    def test_writable_sandbox_conflicts_change_the_skills_advice_for_that_file(self):
+        control = self.config(ISSUE_CONFIG, "control.toml")
+        cases = (("workspace-write", ":danger-full-access"), ("danger-full-access", ":workspace"))
+        for mode, profile in cases:
+            with self.subTest(mode=mode, profile=profile):
+                conflict = self.config(f'default_permissions = "{profile}"\n' + ISSUE_CONFIG.replace("workspace-write", mode))
+                run = self.run_cli("--agent", "codex", "--config", str(conflict), "--config", str(control))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                items = [item for item in gap_items(run.stdout) if ISSUE in item]
+                self.assertEqual(len(items), 2)
+                conflicting, = [item for item in items if item.endswith("*File `config-1`*")]
+                unconflicted, = [item for item in items if item.endswith("*File `config-2`*")]
+                self.assertIn("still load", unconflicted)
+                self.assertIn('`sandbox_mode = "read-only"`', unconflicted)
+                self.assertIn("`--sandbox read-only`", unconflicted)
+                self.assertNotIn("`default_permissions` and `sandbox_mode` conflict", unconflicted)
+                self.assertIn("still load", conflicting)
+                self.assertIn("`default_permissions` and `sandbox_mode` conflict", conflicting)
+                self.assertIn("`--sandbox read-only`", conflicting)
+                self.assertNotIn('sandbox_mode = "read-only"', conflicting)
+
     def test_a_trusted_project_gives_no_untrusted_skills_item(self):
         markdown, report, notices = self.scan(ISSUE_CONFIG.replace('"untrusted"', '"trusted"'))
         self.assertNotIn("68473", markdown)
