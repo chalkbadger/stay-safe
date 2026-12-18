@@ -184,10 +184,10 @@ FINDINGS = {
                "commands' environment, without asking. A user reported that an agent that could read a production "
                "database URL dropped all 22 production tables with a migration command."},
     "sandbox_excluded_commands": {
-        "how": "A user reported that when the sandbox could not start, Claude Code asked to run its command without "
-               "the sandbox."},
+        "how": "In a related case, sandbox startup failed and Claude Code showed a prompt for approval to run "
+               "outside the sandbox."},
     "sandbox_broad_writes": {
-        "how": "A user reported that Claude Code deleted their home directory while cleaning up after a test."},
+        "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
     "sandbox_docker_socket": {
         "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
                "and Gemini CLI escape their sandboxes."},

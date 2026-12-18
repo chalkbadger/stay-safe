@@ -1376,7 +1376,7 @@ class SettingsReader(Reader):
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
         filesystem = value.get("filesystem")
         if isinstance(filesystem, dict):
-            self.sandbox_exception_list(filesystem, ALLOW_WRITE, broad_write_path)
+            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
@@ -1440,13 +1440,17 @@ class SettingsReader(Reader):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
 
 
+def sandbox_write_path(item):
+    if item.startswith("//") and not item.startswith("///"):
+        item = item[1:]
+    return broad_write_path(item)
+
+
 def broad_write_path(item):
     if item in ("~", "~/", "/"):
         return True
-    if any(char in item for char in "*?[") or "\0" in item:
-        return False
     path = Path(item)
-    if not path.is_absolute() or ".." in path.parts:
+    if not path.is_absolute():
         return False
     if path.parent == path:
         return True

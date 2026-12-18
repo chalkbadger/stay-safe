@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, run_home, section
+from tests.support import ConfigCase, run_home, section, without_rule_links
 
 EXCLUDED = "sandbox.excludedCommands"
 WRITES = "sandbox.filesystem.allowWrite"
@@ -56,6 +56,32 @@ class ClaudeSandboxExceptions(ConfigCase):
                     self.assertEqual(risk["entry"], f"settings-1:{field}")
                     self.assertIn("home directory", risk["explanation"])
                     self.assertIn(field, risk["advice"])
+
+    # Why: #730
+    def test_selected_allow_write_accepts_the_sandbox_absolute_path_prefix(self):
+        home = self.root / "personal-home"
+        home.mkdir()
+        path = str(home) if home.drive else f"/{home}"
+        for listing in (settings(writes=[path]), settings(writes=[str(home)])):
+            config = self.config(json.dumps(listing), "settings.json")
+            run = run_home(home, "--agent", "claude", "--config", str(config), "--format", "markdown",
+                           USERPROFILE=str(home))
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertIn(f"Rule `{WRITE_RULE}`", without_rule_links(run.stdout))
+            self.assertIn(f"- Sandbox: on, with exceptions in `{WRITES}`", run.stdout)
+            self.assertNotIn("personal-home", run.stdout)
+        if not home.drive:
+            self.assertEqual(exceptions(self.selected(settings(directories=[path]))), [])
+            parent = self.selected(settings(writes=[f"/{home.parent}"]))
+            self.assertEqual([risk["rule"] for risk in exceptions(parent)], [WRITE_RULE])
+            narrow = self.selected(settings(writes=[f"/{home / 'build'}"]))
+            self.assertEqual(exceptions(narrow), [])
+
+    # Why: #730
+    def test_a_filesystem_root_still_warns_when_it_differs_from_the_home_root(self):
+        root = "//server/share/" if self.root.drive else "//"
+        report = self.selected(settings(directories=[root]))
+        self.assertEqual([risk["rule"] for risk in exceptions(report)], [WRITE_RULE])
 
     # Why: #730
     def test_narrow_paths_and_uninterpreted_patterns_do_not_give_a_broad_write_warning(self):
