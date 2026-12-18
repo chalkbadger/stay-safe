@@ -490,7 +490,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         for case, handlers, expected in (
                 ("skipped", [skipped], unchecked),
                 ("uncertain", [uncertain], unchecked),
-                ("working", [skipped, valid], MCP_GAP)):
+                ("working", [skipped, valid], unchecked)):
             with self.subTest(case):
                 project = {"hooks": {"Stop": [{"hooks": handlers}]}}
                 run, report = self.run_json(*self.case(case, {}, project))
@@ -500,4 +500,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertEqual("Claude Code skipped such a hook" in notes, case != "uncertain")
                 self.assertEqual("can't tell whether Claude Code runs it" in notes, case == "uncertain")
                 self.assertEqual([gap for gap in report["inspection_gaps"] if "MCP tool hooks" in gap], [expected])
+                note = report.get("gap_notes", {}).get(expected, "")
+                self.assertIn("state unknown" if case == "uncertain" else "skipped by Claude Code", note)
+                self.assertNotIn("hook 2", note)
                 self.assertNotIn("seed", run.stdout)

@@ -562,7 +562,12 @@ finally:
         project = {"hooks": {"PreToolUse": [{"hooks": [hook]}]}}
         report, markdown = self.scan(*self.project(project=project, servers=None))
         self.assertIn("stay-safe can't tell whether Claude Code runs it", markdown)
-        self.assert_absent(report, markdown)
+        risk = self.bypass(report)
+        self.assertTrue(set(INCIDENTS) <= set(risk["incidents"]))
+        for text in (risk.get("project_reliance", ""), self.finding_block(markdown)):
+            self.assertIn("state unknown", text)
+            self.assertNotIn("relies on the `PreToolUse` hooks", text)
+            self.assertNotIn(NOTHING, text)
 
     # Why: #905
     def test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook(self):
@@ -586,3 +591,18 @@ finally:
                         self.assertNotIn("only rules left", text)
                         self.assertNotIn(NOTHING, text)
                         self.assertEqual("and `PreToolUse` hooks" in text, working in handlers)
+
+    # Why: #905
+    def test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control(self):
+        home, folder = self.project(project={}, servers=None)
+        for background in (True, False):
+            with self.subTest(background=background):
+                command = {"type": "command", "command": "guard.sh", "async": background}
+                project = {"hooks": {"PreToolUse": [{"hooks": [command]}]}}
+                (folder / ".claude/settings.json").write_text(json.dumps(project), encoding="utf-8")
+                report, markdown = self.scan(home, folder)
+                risk, = [r for r in report["risks"] if r["entry"] == "settings-2:hooks"]
+                self.assertIn("I69", risk["incidents"])
+                self.assertEqual("can't block, approve or rewrite" in risk["explanation"], background)
+                self.assertIn("`PreToolUse` hooks", self.bypass(report)["project_reliance"])
+                self.assertIn("I69", markdown)

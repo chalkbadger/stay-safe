@@ -154,7 +154,7 @@ class WormHookTests(ConfigCase):
         return risks[0]
 
     # Why: #905
-    def test_a_skipped_startup_command_keeps_the_incident_without_claiming_it_runs(self):
+    def test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip(self):
         for command, incident in ((I69_COMMAND, "I69"), (I19_COMMAND, "I19")):
             for timeout in ("abc", 5):
                 settings = startup(command, handler={"timeout": timeout})
@@ -173,24 +173,26 @@ class WormHookTests(ConfigCase):
                         if args:
                             self.assertIn("which project this file belongs to", gaps)
                             text = gaps
+                            indicator, = [gap for gap in report["inspection_gaps"] if f"({incident})" in gap]
+                            note = report.get("gap_notes", {}).get(indicator, "")
                         else:
                             risk = self.worm_risk(report)
                             self.assertIn(incident, risk["incidents"])
                             text = risk["explanation"]
                             self.assertIn("Remove this hook" if env else "Keep this project's hooks off", shown.stdout)
-                            self.assertEqual((HOSTED if env else RUNS) in text, not skipped)
+                            self.assertEqual((HOSTED if env else RUNS) in text, bool(env) or not skipped)
+                            note = risk.get("state_note", "")
                         for output in (text, shown.stdout):
                             self.assertIn(f"({incident})", output)
                             self.assertIn(f"`{command}`", output)
-                            self.assertEqual(f"{SUBJECT} runs `{command}`" in output, not skipped)
-                            if skipped:
-                                self.assertIn("configured", output)
-                                self.assertNotIn("When this hook runs", output)
+                            self.assertIn(f"{SUBJECT} runs `{command}`", output)
+                        self.assertEqual("skipped by Claude Code" in note, skipped)
+                        self.assertIn(note, shown.stdout)
                         if skipped:
                             self.assertIn("Set `timeout` to a number of seconds above 0", shown.stdout)
 
     # Why: #905
-    def test_only_the_working_sibling_runs_when_both_startup_commands_match(self):
+    def test_the_skip_note_identifies_the_affected_startup_hook_beside_a_working_one(self):
         settings = startup(I69_COMMAND, handler={"timeout": "abc"})
         settings["hooks"]["SessionStart"][0]["hooks"].append({"type": "command", "command": I19_COMMAND})
         home, folder = self.project(settings, LOADER)
@@ -200,8 +202,12 @@ class WormHookTests(ConfigCase):
                 self.assertEqual(record["forbidden"], [])
                 text = self.worm_risk(report)["explanation"]
                 self.assertIn("hook 2 runs `node .claude/setup.mjs`", text)
-                self.assertNotIn("hook 1 runs", text)
-                self.assertNotIn("can run them", text)
+                self.assertIn("hook 1 runs", text)
+                note = self.worm_risk(report).get("state_note", "")
+                self.assertIn("hook 1", note)
+                self.assertIn("skipped by Claude Code", note)
+                self.assertNotIn("hook 2", note)
+                self.assertEqual("can run them" in text, bool(env))
                 self.assertIn("I69", text)
 
     # Why: #905
@@ -223,11 +229,14 @@ class WormHookTests(ConfigCase):
                     self.assertIn("turned off by disableAllHooks in this file", hooks[f"settings-{off}"])
                     self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "configured_program"],
                                      [f"settings-{on}:hooks"])
-                    for index, action in ((off, "is configured with"), (on, "runs")):
+                    for index in (off, on):
                         gap, = [g for g in report["inspection_gaps"] if g.startswith(f"settings-{index}: ")
                                 and f"({incident})" in g]
                         self.assertIn("which project this file belongs to", gap)
-                        self.assertIn(f"{SUBJECT} {action} `{command}`", gap)
+                        self.assertIn(f"{SUBJECT} runs `{command}`", gap)
+                        note = report.get("gap_notes", {}).get(gap, "")
+                        self.assertEqual("turned off by disableAllHooks" in note, index == off)
+                        self.assertIn(note, shown.stdout)
                         self.assertIn(gap.partition(": ")[2], shown.stdout)
 
     # Why: #497

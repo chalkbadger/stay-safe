@@ -173,7 +173,7 @@ class McpToggleTests(McpToggleCase):
                 self.assertIn(f"`{key}`", self.scan(home, folder).stdout)
 
     # Why: #905, #903
-    def test_only_active_user_and_plugin_servers_get_header_command_gaps(self):
+    def test_user_and_plugin_header_gaps_keep_their_servers_switch_state(self):
         for off in ([], ["vault", "plugin:convex:db"]):
             with self.subTest(off=off):
                 home, folder = self.toggle_case("off" if off else "on", disabledMcpServers=off)
@@ -190,7 +190,10 @@ class McpToggleTests(McpToggleCase):
                 self.assertTrue(any("Server active sets headersHelper" in gap for gap in gaps))
                 for name, entry in (("vault", "user-mcp:mcpServers.vault"), ("db", SERVER_ENTRIES["plugin"])):
                     self.assertEqual(DISABLED in self.catalog(report)[entry], bool(off))
-                    self.assertEqual(any(f"Server {name} sets headersHelper" in gap for gap in gaps), not off)
+                    gap, = [gap for gap in gaps if f"Server {name} sets headersHelper" in gap]
+                    note = report.get("gap_notes", {}).get(gap, "")
+                    self.assertEqual("turned off for this project" in note, bool(off))
+                self.assertNotIn("Server active", str(report.get("gap_notes", {})))
                 self.assertNotIn("seed-get-token", run.stdout)
 
     # Why: #905, #903
@@ -212,12 +215,16 @@ class McpToggleTests(McpToggleCase):
                     _, report = self.report(home, folder)
                     source = "mcp-1" if scope == "project" else f"{scope}-mcp"
                     key = f"{source}:mcpServers.computer-use"
-                    self.assertNotIn(key, self.program_findings(report))
+                    self.assertIn(key, self.program_findings(report))
                     self.assertIn(SERVER_ENTRIES["user"], self.program_findings(report))
-                    self.assertRegex(" ".join(self.catalog(report)[key]), "skips.*reserved")
+                    risk, = [r for r in report["risks"] if r["entry"] == key]
+                    self.assertRegex(risk.get("state_note", ""), "skipped by Claude Code.*reserved")
+                    entry, = [e for e in report["catalog"] if e["id"] == key]
+                    self.assertEqual(entry["state_note"], risk["state_note"])
+                    self.assertEqual(entry["observations"], risk["configured_evidence"])
                     self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "computer_use"],
                                      [COMPUTER_USE] if enabled else [])
                     text = self.scan(home, folder).stdout
-                    self.assertRegex(text, r"MCP server `computer-use`: .*skips.*reserved")
-                    self.assertNotIn("MCP server `computer-use`: stdio, starts", text)
-                    self.assertNotIn("start the servers in `.mcp.json` without asking", text)
+                    self.assertIn(risk["state_note"], text)
+                    self.assertIn("MCP server `computer-use`: stdio, starts", text)
+                    self.assertEqual("start the servers in `.mcp.json` without asking" in text, scope == "project")

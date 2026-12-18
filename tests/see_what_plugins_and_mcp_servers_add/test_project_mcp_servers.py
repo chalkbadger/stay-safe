@@ -68,16 +68,22 @@ class ProjectMcpServerTests(ConfigCase):
         return {risk["entry"]: risk["explanation"] for risk in report["risks"]}
 
     # Why: #905
-    def test_a_rejected_or_reserved_server_has_no_header_command_gap(self):
+    def test_a_rejected_or_reserved_server_keeps_the_header_command_gap_with_its_reason(self):
         server = {**HTTP, "headersHelper": "seed-helper"}
         home, folder = self.project({"rejected": server, "computer-use": server},
                                     user={"disabledMcpjsonServers": ["rejected"]})
         run, report = self.report(home, folder)
         self.assertIn("rejected by disabledMcpjsonServers", str(self.server(report, "rejected")["observations"]))
-        self.assertEqual(report["inspection_gaps"], [])
-        self.assertEqual(run.returncode, 0)
-        self.assertIn("reserved", str(self.server(report, "computer-use")["observations"]))
-        self.assertNotIn(WITHOUT_ASKING, self.scan(home, folder).stdout)
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(len(report["inspection_gaps"]), 2)
+        markdown = self.scan(home, folder).stdout
+        for name, reason in (("computer-use", "reserved"), ("rejected", "disabledMcpjsonServers")):
+            gap, = [g for g in report["inspection_gaps"] if f"Server {name} sets headersHelper" in g]
+            note = report.get("gap_notes", {}).get(gap, "")
+            self.assertIn(reason, note)
+            self.assertIn(note, markdown)
+            self.assertEqual(self.server(report, name)["state_note"], note)
+        self.assertIn(WITHOUT_ASKING, markdown)
 
     # Why: #632
     def test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format(self):
