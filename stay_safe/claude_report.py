@@ -132,6 +132,9 @@ SCOPE = [
 ]
 MANAGED_POLICY_SCOPE = (
     "On macOS and Linux, local discovery reads the system `managed-settings.json` and its drop-ins. "
+    "It checks ownership and mode on those files, `managed-mcp.json` and their folders. ACLs and other access "
+    "controls remain unchecked. It judges symbolic links by their text and leaves their targets unread. "
+    "The contents of `managed-mcp.json` remain unread. "
     "On macOS it checks the computer-wide configuration profile and leaves per-user profiles unread. "
     "Fetched remote settings rank above these local sources. stay-safe can't read remote policy or the server-managed "
     "cache. The local documents alone can't establish which policy Claude Code applies or whether a hook ran."
@@ -1416,7 +1419,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
     managed_policy = {}
     if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
-        documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform))
+        opened = {}
+        documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
+        for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents):
+            risks.append(managed_access_risk(folder, path, causes, is_folder))
         resolution = claude.resolve_managed_policy(documents)
         if documents:
             managed_policy = managed_policy_report(documents, resolution, gaps)
@@ -1434,15 +1440,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 observations = ["true", claude.MANAGED_HOOKS_ON] if value else ["false"]
                 entries.append({"id": f"{managed_source}:{claude.MANAGED_HOOKS}", "source": managed_source,
                                 "name": claude.MANAGED_HOOKS, "kind": "setting", "observations": observations})
-            if base.other_writable:
-                risks.append({
-                    "rule": MANAGED_SETTINGS_MODE.id,
-                    "entry": f"{managed_source}:mode",
-                    "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=base.path),
-                    "configured_evidence": ["POSIX other-write bit set"],
-                    "advice": "Ask your administrator to check the policy and secure the file's permissions.",
-                    "incidents": list(MANAGED_SETTINGS_MODE.incidents),
-                })
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
@@ -1475,15 +1472,43 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             **({"managed_policy": managed_policy} if managed_policy else {})}
 
 
+def managed_path_label(path):
+    return "".join(char if char.isprintable() else ascii(char)[1:-1] for char in str(path).replace("`", "\\x60"))
+
+
+def managed_access_risk(folder, path, causes, is_folder):
+    label = managed_path_label(path)
+    if claude.MANAGED_LINK_OUTSIDE in causes:
+        cause = "is a symbolic link whose text does not show it stays inside the system folder"
+        effect = "Claude Code reads policy through the link when the target is available."
+        advice = "Ask your administrator to replace the link with a file in the system folder."
+    else:
+        descriptions = {
+            "non-root ownership": "is owned by an account other than root",
+            "non-administrator group-write bit set": "has the group-write bit set for a group other than administrators",
+            "POSIX other-write bit set": "has the other-write bit set",
+        }
+        cause = series([descriptions[item] for item in causes], " and ")
+        action = "could add or replace policy files under this folder" if is_folder else "could have changed the file"
+        effect = f"Depending on ACLs and other access controls, a program running as an ordinary user {action}."
+        kind = "folder" if is_folder else "file"
+        advice = (f"Ask your administrator to check the policy and secure the {kind}'s permissions. "
+                  f"The {kind} should be owned by root and writable only by administrators.")
+    entry = "mode" if path == folder / claude.MANAGED_SETTINGS_FILE else label
+    return {"rule": MANAGED_SETTINGS_MODE.id,
+            "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:{entry}",
+            "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=f"`{label}`", cause=cause, effect=effect),
+            "configured_evidence": causes, "advice": advice, "incidents": list(MANAGED_SETTINGS_MODE.incidents)}
+
+
 def managed_policy_report(documents, resolution, gaps):
     shown = []
     for document in documents:
-        path = str(document.path).replace("`", "\\x60")
-        path = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in path)
+        path = managed_path_label(document.path)
         record = {"source": document.source, "path": path, "status": document.status}
         if document.gap:
             gaps.append(f"{path}: {document.gap}")
-        elif claude.MANAGED_HOOKS in document.data:
+        elif document.data is not None and claude.MANAGED_HOOKS in document.data:
             value = document.data[claude.MANAGED_HOOKS]
             if isinstance(value, bool):
                 record[claude.MANAGED_HOOKS] = value
@@ -3159,10 +3184,11 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == MANAGED_SETTINGS_MODE.id:
-        title, _, detail = risk["explanation"].partition(". ")
+        title, _, detail = risk["explanation"].rpartition(". ")
         title += "."
-        return (title, f"**{title}** {detail}", "Stay Safe read the mode from the opened policy file. "
-                "The related incident involved changes to project settings.",
+        observed = ("Stay Safe uses the link's text for this check." if claude.MANAGED_LINK_OUTSIDE in risk["configured_evidence"]
+                    else "Stay Safe checked the owner and mode of the file or folder.")
+        return (title, f"**{title}** {detail}", f"{observed} The related incident involved changes to project settings.",
                 f"*What to do:* {risk['advice']}")
     if rule == "broad_workspace_trust":
         title = risk["explanation"]
@@ -3686,7 +3712,7 @@ def managed_policy_markdown(policy):
         qualifier = " among readable documents" if policy["uncertain"] else ""
         lines += [f"{label}{qualifier}: {sources}", ""]
     for document in policy["documents"]:
-        status = "read" if document["status"] == "read" else "could not be read"
+        status = "could not be read" if document["status"] == "unreadable" else document["status"]
         line = f"- `{document['path']}` (`{document['source']}`): {status}"
         if claude.MANAGED_HOOKS in document:
             value = str(document[claude.MANAGED_HOOKS]).lower()
@@ -3748,7 +3774,7 @@ def markdown(report, files=None):
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
         if risk["rule"] == MANAGED_SETTINGS_MODE.id:
-            kind = "file mode"
+            kind = "policy access"
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead, evidence, step,
             f"*Rule {rule} · {kind} "

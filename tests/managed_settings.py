@@ -28,6 +28,7 @@ from stay_safe import claude, cli
 open_folder = claude.open_folder
 render_all = cli.render_all
 stat_fd = os.fstat
+stat_path = os.stat
 group_by_id = grp.getgrgid
 user_by_id = pwd.getpwuid
 owners = {(device, inode): (owner, group) for device, inode, owner, group in
@@ -45,8 +46,7 @@ def under_fixture_root(name, parent=None):
         name = sys.argv[1]
     return open_folder(name, parent)
 
-def fixture_stat(fd):
-    info = stat_fd(fd)
+def fixture_ownership(info):
     ownership = owners.get((info.st_dev, info.st_ino))
     if ownership is None:
         return info
@@ -74,6 +74,8 @@ def guard(event, args):
             leaf = path.name
             if leaf.startswith("private-link-target"):
                 raise AssertionError("scan opened a managed link target")
+            if leaf == "managed-mcp.json":
+                raise AssertionError("scan opened managed MCP policy contents")
             if sys.argv[2] == "inventory":
                 if home in path.parents and path not in allowed_home_reads:
                     raise AssertionError("scan opened an unexpected home file")
@@ -96,7 +98,9 @@ def guard(event, args):
 sys.addaudithook(guard)
 profile = Path("/Library/Managed Preferences/com.anthropic.claudecode.plist")
 with patch.object(claude, "open_folder", side_effect=under_fixture_root), patch.object(
-        claude, "MANAGED_PROFILE_PATHS", {sys.platform: profile}, create=True), patch.object(os, "fstat", fixture_stat), patch.object(
+        claude, "MANAGED_PROFILE_PATHS", {sys.platform: profile}, create=True), patch.object(
+        os, "fstat", lambda fd: fixture_ownership(stat_fd(fd))), patch.object(
+        os, "stat", lambda *args, **kwargs: fixture_ownership(stat_path(*args, **kwargs))), patch.object(
         grp, "getgrgid", fixture_group_name), patch.object(pwd, "getpwuid", fixture_user_name), patch.object(
         cli, "render_all", side_effect=lambda runs, fmt, **opts: render_all(runs, sys.argv[4], **opts)):
     fmt = sys.argv[4] if sys.argv[4] in {"json", "sarif"} else "markdown"

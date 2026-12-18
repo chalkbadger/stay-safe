@@ -5,6 +5,7 @@ import json
 import os
 import re
 import stat
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from plistlib import InvalidFileException, loads as load_plist
@@ -247,7 +248,10 @@ MANAGED_SETTINGS_DIRS = {
 MANAGED_PROFILE_PATHS = {"darwin": Path("/Library/Managed Preferences/com.anthropic.claudecode.plist")}
 MANAGED_SETTINGS_FILE = "managed-settings.json"
 MANAGED_DROP_INS = "managed-settings.d"
+MANAGED_MCP_SOURCE = "managed-mcp"
+MANAGED_MCP_FILE = "managed-mcp.json"
 MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_LINK_OUTSIDE = "symbolic link may leave the system folder"
 MANAGED_HOOKS = "allowManagedHooksOnly"
 MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
                     "Check your organization's policy before relying on these hooks.")
@@ -261,11 +265,14 @@ class ManagedDocument:
     path: Path
     data: dict = None
     gap: str = ""
-    other_writable: bool = False
+    metadata: os.stat_result = None
+    link_may_leave: bool = False
 
     @property
     def status(self):
-        return "unreadable" if self.gap else "read"
+        if self.gap:
+            return "unreadable"
+        return "metadata checked" if self.source == MANAGED_MCP_SOURCE else "read"
 
 
 @dataclass
@@ -291,13 +298,19 @@ def open_managed_folder(name, parent=None):
         raise
 
 
-def managed_folder(folder):
+def managed_folder(folder, opened=None):
     directory = open_managed_folder(folder.anchor)
     try:
+        path = Path(folder.anchor)
+        if opened is not None:
+            opened[path] = os.fstat(directory)
         for part in folder.parts[1:]:
             child = open_managed_folder(part, directory)
             os.close(directory)
             directory = child
+            path /= part
+            if opened is not None:
+                opened[path] = os.fstat(directory)
         return directory
     except BaseException:
         os.close(directory)
@@ -305,20 +318,15 @@ def managed_folder(folder):
 
 
 def managed_settings_content(name, directory):
-    try:
-        descriptor = open_input(name, dir_fd=directory)
-    except OSError as error:
-        if error.errno in (errno.ELOOP, errno.EMLINK):
-            raise ValueError("The file is a symbolic link.") from None
-        raise
+    descriptor = open_input(name, dir_fd=directory)
     with os.fdopen(descriptor, "rb") as stream:
-        mode = os.fstat(stream.fileno()).st_mode
-        if not stat.S_ISREG(mode):
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
             raise ValueError("Expected a regular file.")
         content = stream.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise ValueError("The file exceeds the 1 MiB size limit.")
-    return content, mode
+    return content, info
 
 
 def managed_gap(source, path, error):
@@ -326,12 +334,31 @@ def managed_gap(source, path, error):
     return ManagedDocument(source, path, gap=reason)
 
 
-def read_managed_document(source, path, directory, *, optional=True):
+def managed_link_may_leave(path, directory, system):
     try:
-        content, mode = managed_settings_content(path.name, directory)
+        target = Path(os.readlink(path.name, dir_fd=directory))
+    except OSError:
+        return True
+    if target.parts[:1] == ("..",) and path.parent == system / MANAGED_DROP_INS:
+        candidate = system.joinpath(*target.parts[1:])
+    else:
+        candidate = path.parent / target
+    return not candidate.is_relative_to(system) or ".." in candidate.parts
+
+
+def managed_link_document(source, path, directory, system):
+    may_leave = system is not None and managed_link_may_leave(path, directory, system)
+    return ManagedDocument(source, path, gap="The file is a symbolic link.", link_may_leave=may_leave)
+
+
+def read_managed_document(source, path, directory, *, optional=True, system=None):
+    try:
+        content, info = managed_settings_content(path.name, directory)
     except FileNotFoundError as error:
         return None if optional else managed_gap(source, path, error)
     except (OSError, ValueError) as error:
+        if isinstance(error, OSError) and error.errno in (errno.ELOOP, errno.EMLINK):
+            return managed_link_document(source, path, directory, system)
         return managed_gap(source, path, error)
 
     plist = source == "plist"
@@ -344,7 +371,21 @@ def read_managed_document(source, path, directory, *, optional=True):
             OverflowError):
         kind = "plist dictionary" if plist else "JSON object"
         return ManagedDocument(source, path, gap=f"The file must contain a valid {kind}.")
-    return ManagedDocument(source, path, data, other_writable=bool(mode & stat.S_IWOTH))
+    return ManagedDocument(source, path, data, metadata=info if system is not None else None)
+
+
+def read_managed_mcp_metadata(path, directory):
+    try:
+        info = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return managed_gap(MANAGED_MCP_SOURCE, path, error)
+    if stat.S_ISLNK(info.st_mode):
+        return managed_link_document(MANAGED_MCP_SOURCE, path, directory, path.parent)
+    if not stat.S_ISREG(info.st_mode):
+        return ManagedDocument(MANAGED_MCP_SOURCE, path, gap="Expected a regular file.")
+    return ManagedDocument(MANAGED_MCP_SOURCE, path, metadata=info)
 
 
 def read_managed_profile(path):
@@ -360,7 +401,7 @@ def read_managed_profile(path):
         os.close(directory)
 
 
-def read_managed_drop_ins(path, parent):
+def read_managed_drop_ins(path, parent, opened):
     try:
         directory = open_managed_folder(path.name, parent)
     except FileNotFoundError:
@@ -368,8 +409,10 @@ def read_managed_drop_ins(path, parent):
     except (OSError, ValueError) as error:
         return [managed_gap("drop-ins", path, error)]
     try:
+        if opened is not None:
+            opened[path] = os.fstat(directory)
         names = sorted(os.listdir(directory))
-        return [read_managed_document("drop-ins", path / name, directory, optional=False)
+        return [read_managed_document("drop-ins", path / name, directory, optional=False, system=path.parent)
                 for name in names if name.endswith(".json") and not name.startswith(".")]
     except OSError as error:
         return [managed_gap("drop-ins", path, error)]
@@ -377,29 +420,72 @@ def read_managed_drop_ins(path, parent):
         os.close(directory)
 
 
-def read_managed_documents(folder, profile_path=None):
+def read_managed_documents(folder, profile_path=None, *, opened=None):
     documents = []
     if profile_path is not None and (profile := read_managed_profile(profile_path)) is not None:
         documents.append(profile)
     path = folder / MANAGED_SETTINGS_FILE
     try:
-        directory = managed_folder(folder)
+        directory = managed_folder(folder, opened)
     except FileNotFoundError:
         return documents
     except (OSError, ValueError) as error:
         return [*documents, managed_gap("file", path, error)]
     try:
-        base = read_managed_document("file", path, directory)
-        if base is not None:
-            documents.append(base)
-        return documents + read_managed_drop_ins(folder / MANAGED_DROP_INS, directory)
+        for document in (read_managed_document("file", path, directory, system=folder),
+                         read_managed_mcp_metadata(folder / MANAGED_MCP_FILE, directory)):
+            if document is not None:
+                documents.append(document)
+        return documents + read_managed_drop_ins(folder / MANAGED_DROP_INS, directory, opened)
     finally:
         os.close(directory)
+
+
+def managed_admin_groups():
+    groups = {0}
+    if sys.platform == "darwin":
+        import grp
+        try:
+            groups.add(grp.getgrnam("admin").gr_gid)
+        except KeyError:
+            pass
+    return groups
+
+
+def managed_mode_causes(info, admin_groups, *, protected_child=False):
+    causes = []
+    if info.st_uid != 0:
+        causes.append("non-root ownership")
+    if info.st_mode & stat.S_ISVTX and protected_child:
+        return causes
+    if info.st_mode & stat.S_IWGRP and info.st_gid not in admin_groups:
+        causes.append("non-administrator group-write bit set")
+    if info.st_mode & stat.S_IWOTH:
+        causes.append("POSIX other-write bit set")
+    return causes
+
+
+def managed_access_findings(folder, opened, documents):
+    admin_groups = managed_admin_groups()
+    children = {path.parent: info for path, info in opened.items()
+                if path != path.parent and path != folder / MANAGED_DROP_INS}
+    for path, info in opened.items():
+        child = children.get(path)
+        protected = child is not None and child.st_uid == 0
+        if causes := managed_mode_causes(info, admin_groups, protected_child=protected):
+            yield path, causes, True
+    for document in documents:
+        if document.link_may_leave:
+            yield document.path, [MANAGED_LINK_OUTSIDE], False
+        elif document.metadata is not None and (causes := managed_mode_causes(document.metadata, admin_groups)):
+            yield document.path, causes, False
 
 
 def resolve_managed_policy(documents):
     groups = {}
     for document in documents:
+        if document.source == MANAGED_MCP_SOURCE:
+            continue
         source = "file" if document.source == "drop-ins" else document.source
         groups.setdefault(source, []).append(document)
 

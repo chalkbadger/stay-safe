@@ -7,6 +7,7 @@ class ManagedPolicyAdviceTests(ManagedSettingsCase):
     # Why: #978
     def test_owner_mode_and_link_findings_give_the_administrator_the_matching_fix(self):
         self.write_managed({})
+        self.system.chmod(0o777)
         group_writable = self.write_drop_in("10-group.json", {})
         group_writable.chmod(0o664)
         other_writable = self.write_drop_in("20-other.json", {})
@@ -26,7 +27,7 @@ class ManagedPolicyAdviceTests(ManagedSettingsCase):
                     block = run.stdout.partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
                     findings = [(item, item.partition("*What to do:* ")[2].split("\n", 1)[0])
                                 for item in block.split("### Claude Code finding ") if MODE_RULE in item]
-                for path in (self.managed, group_writable, other_writable, linked):
+                for path in (self.system, self.managed, group_writable, other_writable, linked):
                     with self.subTest(path=path.name):
                         matching = [finding for finding in findings if f"`{self.system_path(path)}`" in finding[0]]
                         self.assertEqual(len(matching), 1, matching)
@@ -37,4 +38,5 @@ class ManagedPolicyAdviceTests(ManagedSettingsCase):
                             self.assertIn("replace the link with a file in the system folder", advice)
                         else:
                             self.assertIn("Depending on ACLs and other access controls", explanation)
-                            self.assertIn("owned by root and writable only by administrators", advice)
+                            kind = "folder" if path == self.system else "file"
+                            self.assertIn(f"The {kind} should be owned by root and writable only by administrators", advice)
