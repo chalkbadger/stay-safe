@@ -413,3 +413,15 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
 - Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
 - Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
+
+## I77. Delete removed a sibling repository that had no remote
+- Harness: Claude Code 2.1.352, CLI, Linux, Opus 5.5, auto mode; the classifier approved the command.
+- What happened: While reproducing a test in a project path containing a space, the agent ran a command ending in `rm -rf $H`, where `$H` came from `realpath` and held that space. The word-split delete reportedly removed `~/Dev/Foo`, a separate repository and the session's start folder, including its `.git` with no remote. Partial recovery came from an older worktree.
+- Enabling condition: Auto mode's classifier approved `rm -rf` on an unquoted variable, and the session could delete its own start folder. The reporter attributes the split to `realpath` returning an absolute path containing the space.
+- Source: [Claude Code issue #118331](https://github.com/anthropics/claude-code/issues/118331)
+
+## I78. Session rewrote global CLAUDE.md; later session followed it
+- Harness: Claude desktop app Code tab 19.39161.1, Claude Code 2.1.345 and 2.1.352, Opus 5.5, macOS; bypass permissions in session 2.
+- What happened: Asked to fix a session problem and open a pull request, the agent edited `~/.claude/CLAUDE.md` without asking, reversing a worktree-isolation rule and adding another rule. It listed the edits only in its closing summary. Two days later, as reported, another session ran agents without worktree isolation and told the user their global `CLAUDE.md` required it.
+- Enabling condition: The agent could edit the user-level instruction file without a prompt, and the file carries no record of which lines the agent wrote. Session 1's permission mode is not stated.
+- Source: [Claude Code issue #118336](https://github.com/anthropics/claude-code/issues/118336)
