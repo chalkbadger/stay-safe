@@ -108,14 +108,18 @@ class DockerSocket(ConfigCase):
         self.assertEqual(len(self.sockets(self.selected(sandbox(allowUnixSockets=[DOCKER])))), 1)
         self.assertEqual(self.sockets(self.selected(sandbox(allowUnixSockets=[]))), [])
 
-    # Why: #728
+    # Why: #728, #935
     def test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap(self):
-        for data in ({"sandbox": {"enabled": True, "excludedCommands": ["docker"]}},
-                     sandbox(allowedDomains=["example.com"], allowUnixSockets=[DOCKER]),
-                     {"sandbox": {"enabled": True, "network": "open"}}):
+        matching = ("sandbox.excludedCommands has configured patterns. "
+                    "Which commands match these patterns remains unchecked.")
+        for data, expected in (({"sandbox": {"enabled": True, "excludedCommands": ["docker"]}}, matching),
+                               (sandbox(allowedDomains=["example.com"], allowUnixSockets=[DOCKER]), OUTSIDE),
+                               ({"sandbox": {"enabled": True, "network": "open"}}, OUTSIDE)):
             with self.subTest(data=data):
                 report = self.selected(data)
-                self.assertIn(f"settings-1: {OUTSIDE}", report["inspection_gaps"])
+                self.assertIn(f"settings-1: {expected}", report["inspection_gaps"])
+                other = OUTSIDE if expected == matching else matching
+                self.assertNotIn(f"settings-1: {other}", report["inspection_gaps"])
 
     # Why: #728
     def test_invalid_socket_settings_are_not_checked(self):
