@@ -219,6 +219,8 @@ under `$CODEX_HOME`. If the variable is unset or empty, the reader falls back to
 It uses the same fallback for invalid UTF-8 on Unix or an unpaired UTF-16 surrogate on Windows, as
 Codex does. See [hooks in the Codex home](../contracts/claims.md#hooks-in-the-codex-home)
 and [limits on checking them](../contracts/claims.md#limits-on-checking-hooks-in-the-codex-home).
+A normal Codex scan also reads [system hooks](../contracts/claims.md#system-hooks-in-a-normal-codex-scan)
+from `/etc/codex/hooks.json`.
 
 Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).

@@ -105,5 +105,5 @@ class SystemHooksTests(ConfigCase):
                 else:
                     self.assertIn('## Ruled out', before)
                     self.assertNotIn('## Ruled out', out)
-                    self.assertNotIn('## Not checked', out)
+                    self.assertIn('## Not checked (0)', out)
                 self.assertEqual((before_status, status), (0, 0))

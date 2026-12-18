@@ -196,7 +196,7 @@ def system_config():
         if not SYSTEM.is_dir():
             return False
         names = ("config.toml", "managed_config.toml", "requirements.toml")
-        if hooks_json(SYSTEM) or any((SYSTEM / name).is_file() for name in names):
+        if any((SYSTEM / name).is_file() for name in names):
             return True
         return any(name.endswith(".rules") for name in os.listdir(SYSTEM / "rules"))
     except FileNotFoundError:
@@ -570,6 +570,9 @@ def codex_run(args, repo_files=None):
             if hooks_json(home):
                 paths.append(home / "hooks.json")
                 files["config-2"] = f"{base}/hooks.json"
+            if hooks_json(SYSTEM):
+                paths.append(SYSTEM / "hooks.json")
+                files[f"config-{len(paths)}"] = "/etc/codex/hooks.json"
             cache_gap = plugins_cache(home)
             if cache_gap:
                 gaps.append(cache_gap)
