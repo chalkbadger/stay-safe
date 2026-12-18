@@ -611,6 +611,7 @@ def granted_note(note):
 
 MCP_ASKS_CORE = "asks you before starting it"
 MCP_ASKS_YOU = f"An interactive session {MCP_ASKS_CORE}."
+FLAG_BYPASS = "start Claude Code with `--dangerously-skip-permissions` and enter bypass mode"
 MCP_EXCEPTIONS = {
     "user bypass": (", except in bypass mode with `skipDangerousModePermissionPrompt` on, as your user settings set it",
                     ", except in bypass mode with skipDangerousModePermissionPrompt on"),
@@ -654,12 +655,17 @@ def mcp_unread_names(discovered_files, gaps, sources_read):
     return names + ([PROJECT_FOLDER_NAME] if PROJECT_FOLDER_GAP in gaps else [])
 
 
-def mcp_asks_wording(exception, unread_names, bypass_off):
+def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass):
     suffix, note = MCP_EXCEPTIONS.get(exception, ("", ""))
+    if flag_bypass:
+        join = ", or " if exception else ", except "
+        condition = f"after you trust the folder if you {FLAG_BYPASS}"
+        suffix += join + condition
+        note += join + condition.replace("`", "")
     if not unread_names:
-        return (f"{MCP_ASKS_CORE}{suffix}.", note) if exception else (None, None)
+        return (f"{MCP_ASKS_CORE}{suffix}.", note) if suffix else (None, None)
     files = series(unread_names, " or ")
-    if exception is None:
+    if not suffix:
         verb = "approves it" if bypass_off else "approves it or selects bypass mode"
         return (f"{MCP_ASKS_CORE} unless {files}, which stay-safe didn't read, {verb}.",
                 f" unless a settings file stay-safe didn't read {verb}")
@@ -1125,8 +1131,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     exception = mcp_exception(servers_bypass or any(SERVERS_UNASKED in risk.get("project_reliance", "")
                                                     for risk in risks),
                               servers_unread, by_id, source_scopes)
+    skip = flag_bypass_setting(by_id, gaps, source_scopes) if discovered and not cloud else None
+    if skip is not None:
+        advice = project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files), project_unread,
+                                  from_flag=True)
+        if advice:
+            skip["advice"] = advice
     unread_names = mcp_unread_names(discovered_files, gaps, sources_read) if mcp_files else []
-    sentence, note = mcp_asks_wording(exception, unread_names, bypass_turned_off(by_id, source_scopes))
+    sentence, note = mcp_asks_wording(exception, unread_names, bypass_turned_off(by_id, source_scopes),
+                                     flag_bypass=skip is not None)
     if sentence:
         for risk in risks:
             if from_mcp_file(risk["entry"]):
@@ -2506,7 +2519,19 @@ HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evalu
                 "hooks contains a handler that is not a valid hook; it was not evaluated.")
 
 
-def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread):
+def flag_bypass_setting(entries, gaps, scopes):
+    if bypass_turned_off(entries, scopes):
+        return None
+    user = next((source for source, scope in scopes.items() if scope == "user"), None)
+    skip = entries.get(f"{user}:skipDangerousModePermissionPrompt")
+    mode = entries.get(f"{user}:permissions.defaultMode")
+    if (skip and skip["observations"] == ["true"] and f"{user}: {MODE_INVALID}" not in gaps
+            and (mode is None or mode["observations"] != ["bypassPermissions"])):
+        return skip
+    return None
+
+
+def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread, *, from_flag=False):
     project = [source for source, scope in scopes.items() if scope == "project"]
     if not (project or mcp_present):
         return None
@@ -2525,24 +2550,57 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
             elif mode:
                 mode_set = True
             unread = unread or MODE_INVALID in mine
-    if mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
+    if not from_flag and mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
         return None
     if unread:
-        return SERVERS_UNREAD if servers_unasked(entries, scopes) else None
-    if project_bypass:
+        return SERVERS_UNREAD if not from_flag and servers_unasked(entries, scopes) else None
+    if project_bypass and not from_flag:
         return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
-    pretool = any(entry["kind"] == "hook" and entry["source"] in scopes and not entry["facts"].get("turned_off")
-                  and any(record["event"] == "PreToolUse" for record in entry["facts"]["handlers"])
-                  for entry in entries.values())
+    hooks = [record for entry in entries.values()
+             if entry["kind"] == "hook" and entry["source"] in scopes and not entry["facts"].get("turned_off")
+             for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"]
+    pretool = bool(hooks)
+    uncertain = False
+    if from_flag:
+        switch = next((entry for entry in reversed(entries.values())
+                       if "disable_all_hooks" in entry["facts"]), None)
+        switch_unknown = switch is not None and switch["facts"]["disable_all_hooks"] == "invalid"
+        candidates = [record for record in hooks if runs(record) and not record["background"]]
+        pretool = not switch_unknown and any(not record["invalid"] for record in candidates)
+        uncertain = any({observed for observed, _ in invalid_field_groups(record)} == {False}
+                        or switch_unknown and not record["invalid"] for record in candidates)
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
                                         ("`PreToolUse` hooks", pretool)) if found]
+    allows = any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values())
+    unasked = servers_unasked(entries, scopes)
+    if from_flag:
+        return flag_reliance(named, uncertain, allows, unasked)
     parts = [RELIES_ON_RULES.format(series(named, " and ")) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
-    if any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values()):
+    if allows:
         parts.append(ALLOW_UNLIMITED)
-    if servers_unasked(entries, scopes):
+    if unasked:
         parts.append(SERVERS_UNASKED)
     return " ".join([*parts, RELIANCE_ADVICE])
+
+
+def flag_reliance(named, uncertain, allows, unasked):
+    parts = [f"If you {FLAG_BYPASS}, Claude Code skips its usual permission prompts.",
+             "Your saved setting skips the bypass warning. Starting in bypass depends on how you launch Claude Code, "
+             "which stay-safe can't see."]
+    if named:
+        parts.append(f"Your inspected settings include {series(named, ' and ')}. stay-safe didn't check what they cover.")
+    elif not uncertain:
+        parts.append("With no deny rules, ask rules or active pre-tool hooks in these settings, the project relies on "
+                     "permission prompts.")
+    if uncertain:
+        parts.append("Check the pre-tool hooks before relying on them because their hook state is unknown.")
+    if allows:
+        parts.append("The project's allow rules won't limit commands in bypass mode.")
+    if unasked:
+        parts.append("In bypass mode a project server in `.mcp.json` can start without asking once you trust the folder.")
+    parts.append("Before trusting this folder, you can leave the flag off or open the project in a container.")
+    return " ".join(parts)
 
 
 def servers_unasked(entries, scopes):
@@ -3135,7 +3193,10 @@ def setup_line(entry, files, cloud=False, report=None):
              "sandbox.network.allowAllUnixSockets": "Every Unix socket open to sandboxed commands",
              "sandbox.failIfUnavailable": "Stop when the sandbox can't start",
              "settings": "Settings file"}.get(entry["name"], f"`{entry['name']}`")
-    return f"- {label}: {', '.join(words)}"
+    line = f"- {label}: {', '.join(words)}"
+    if entry["name"] == "skipDangerousModePermissionPrompt" and "advice" in entry:
+        return f"{line}\n  - {entry['advice']}"
+    return line
 
 
 def markdown(report, files=None):
