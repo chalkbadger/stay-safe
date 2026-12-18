@@ -5,9 +5,9 @@ from pathlib import Path
 
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     McpCoverage, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
+                     McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
-                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, resolve_mcp, eligible, runs, wakes, uncertain_hook, worm_subject, MCP_RESERVED,
+                     PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
                      BYPASS_DISABLE_INVALID)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
@@ -928,7 +928,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps = [gap for gap in gaps if gap.partition(": ")[2] not in (MISSING_MODE, MISSING_FILE_MODE)]
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
-    coverage = McpCoverage(any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps))
+    coverage = McpCoverage()
+    if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
+        coverage.unread = "a parent .mcp.json"
     plugin_files = {}
     source_scopes = {f"settings-{index}": scope for index, scope in enumerate(scopes, 1) if scope}
     if plugin_home is not None and turned_on:
@@ -964,7 +966,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             *account_file, coverage=coverage, plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
         entries.extend(servers)
         gaps.extend(missing)
-    gaps.extend(resolve_mcp(entries, computer_use, coverage))
+    elif discovered and not cloud:
+        coverage.unread = coverage.switch = "the Claude Code home"
+    gap_notes = resolve_mcp(entries, computer_use, coverage)
+    gap_notes.update(hook_notes(entries, gaps))
     instruction_files = {}
     if instructions_folder is not None:
         read, missing = read_instructions(instructions_folder)
@@ -1013,20 +1018,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
-    granting_sources = {entry["source"] for entry in entries if granting_hook(entry)}
-    shared_grant = bool(granting_sources & (set(discovered_files or ()) | set(plugin_files)))
+    plugin_sources = set(plugin_files)
     local_unread = bool(discovered_files) and any(gap in LOCAL_GAPS for gap in gaps)
-    for entry in entries:
-        if local_unread and entry["kind"] == "hook":
-            entry["facts"]["local_off"] = True
-        if "mcp_allow" in entry["facts"]:
-            granted = (shared_grant or entry["source"] in granting_sources, local_unread)
-            entry["facts"]["mcp_granted"] = granted
-            if any(granted):
-                entry["observations"] = [granted_note(note) for note in entry["observations"]]
+    if local_unread:
+        for entry in entries:
+            if entry["kind"] == "hook":
+                entry["facts"]["local_off"] = True
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if "state_note" in entry:
+            risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
@@ -1064,8 +1066,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             if "from_plugin" in entry["facts"]:
                 risk["advice"] = entry["facts"]["plugin_advice"]
         elif "mcp_allow" in entry["facts"]:
-            facts = entry["facts"]
-            risk["explanation"], risk["advice"] = mcp_allow_text(facts["mcp_allow"], facts["mcp_granted"])
+            snapshot = (set(discovered_files) if discovered_files else {entry["source"]}) | plugin_sources
+            granted = (any(granting_hook(other) for other in entries if other["source"] in snapshot),
+                       local_unread)
+            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"], granted)
+            if any(granted):
+                risk["configured_evidence"] = [granted_note(note) for note in risk["configured_evidence"]]
+                entry["observations"] = [granted_note(note) for note in entry["observations"]]
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
         elif cloud and risk["rule"] == "configured_program":
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
@@ -1144,7 +1151,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     from .report import ordered
     first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])), None)
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])
-                   and entry["facts"].get("mcp_active")), None)
+                   and entry["kind"] == "MCP server" and not entry["observations"][-1].startswith("rejected")), None)
     if first:
         first["explanation"] += " " + MCP_WITHOUT_ASKING
     elif listed:
@@ -1187,7 +1194,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
-            "incident_links": links, "inspection_gaps": gaps}
+            "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {})}
 
 
 def heading_id(heading):
@@ -1243,7 +1250,7 @@ CAN_DO = {"PreToolUse": ("can run before Claude uses a tool", f"A hook in this p
 
 def adds_context(record):
     return (runs(record) and record["kind"] == "command" and record["event"] in CONTEXT_EVENTS
-            and not record["background"] and not record.get("startup_command"))
+            and not record["background"] and not record["invalid"] and not record.get("startup_command"))
 
 
 EFFECT_ENTRIES = {"Stop": ("can keep Claude working when it would otherwise stop", "sending Claude back to work"),
@@ -1498,13 +1505,14 @@ def keeps_working(details, disabled=False):
 def branch_notes(rule, details, cloud):
     rejects = "".join(f" {subject(record)} can make Claude Code reject your prompt, for example when a program it "
                       "needs is missing." for record in details["handlers"]
-                      if record["rejects_prompt"] and runs(record) and not record["background"])
+                      if record["rejects_prompt"] and runs(record) and not record["background"]
+                      and not record["invalid"])
     return (BRANCH if from_branch(rule, details, cloud) else "") + rejects
 
 
 def hook_headline(rule, facts, cloud):
     records = facts["handlers"]
-    running = [record for record in records if eligible(record)]
+    running = [record for record in records if runs(record)]
     places = series([f"on {place(record)}" for record in running], " and ")
     hook_type = "command hook" if rule == "configured_program" else "HTTP hook"
     article = "a" if rule == "configured_program" else "an"
@@ -1554,11 +1562,11 @@ def hook_headline(rule, facts, cloud):
     return lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 
-WORM_MATCH = ("{} `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
+WORM_MATCH = ("{} runs `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
               "worm's loader (I19).")
-WORM_UNRECOGNIZED = ("{} `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
+WORM_UNRECOGNIZED = ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
                      "didn't recognize `.claude/setup.mjs`: it {}.")
-WORM_COMMAND = ("{} `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't read "
+WORM_COMMAND = ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't read "
                 "`.github/setup.js`, so it can't confirm the file is the worm.")
 WORM_OFF = ("`disableAllHooks` turns {} off in the settings checked, but a higher-priority settings file can turn hooks "
             "back on.")
@@ -1567,7 +1575,7 @@ WORM_OFF = ("`disableAllHooks` turns {} off in the settings checked, but a highe
 SELECTED_WORM_GAP = re.compile(r"worm planted \(I(?:19|69)\)\. stay-safe doesn't know which project this file belongs to")
 SELECTED_WORM_STEP = ("If this is a project's `.claude/settings.json`, run stay-safe in that project's folder without "
                       "`--config` to check the hook there. Keep the project's hooks off until its maintainer has "
-                      "reviewed the hook and the file it {}.")
+                      "reviewed the hook and the file it runs.")
 
 
 def worm_headline(entry, cloud):
@@ -1575,24 +1583,22 @@ def worm_headline(entry, cloud):
     sentences = []
     for record in records:
         if record["worm"] == "I69":
-            sentences.append(WORM_COMMAND.format(worm_subject(record)))
+            sentences.append(WORM_COMMAND.format(subject(record)))
         elif record["loader"] == "match":
-            sentences.append(WORM_MATCH.format(worm_subject(record)))
+            sentences.append(WORM_MATCH.format(subject(record)))
         else:
-            sentences.append(WORM_UNRECOGNIZED.format(worm_subject(record), LOADER_STATES[record["loader"]]))
+            sentences.append(WORM_UNRECOGNIZED.format(subject(record), LOADER_STATES[record["loader"]]))
     pronoun = "it" if len(records) == 1 else "them"
-    active = sum(runs(record) for record in records)
-    if entry["facts"]["turned_off"]:
+    if any(note.startswith("turned off by disableAllHooks") for note in entry["observations"]):
         sentences.append(WORM_OFF.format(pronoun))
-    elif active:
-        if active < len(records):
-            pronoun = "the valid hook" if active == 1 else "the valid hooks"
-        if cloud:
-            sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
-                             "cloud workspace.")
-        else:
-            sentences.append(f"Claude Code runs {pronoun} when a session starts in this folder once you trust it."
-                             + TRUST.format(pronoun))
+    elif cloud:
+        sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
+                         "cloud workspace.")
+    elif all(runs(record) and not record["invalid"] for record in records):
+        sentences.append(f"Claude Code runs {pronoun} when a session starts in this folder once you trust it."
+                         + TRUST.format(pronoun))
+    else:
+        sentences.append("Other fields of the hook may stop Claude Code from running it; see the setting below.")
     return " ".join(sentences)
 
 
@@ -1604,9 +1610,7 @@ def worm_finding(risk, path, details, cloud):
     title = risk["explanation"]
     verb = "runs" if len(files) == 1 else "run"
     where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
-    lead = f"**{title}**"
-    if all(runs(record) for record in records):
-        lead += f" When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
+    lead = f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
     places = series([where(record) for record in records], " and ")
     worms = "The worm also plants" if len(files) == 1 else "Both worms also plant"
     keeps = f"Removing {hooks}" if cloud else "`disableAllHooks`"
@@ -2536,20 +2540,26 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
             unread = unread or MODE_INVALID in mine
     if mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
         return None
-    hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
-             and not entry["facts"].get("turned_off") for record in entry["facts"]["handlers"]
-             if record["event"] == "PreToolUse"]
-    pretool = any(runs(record) for record in hooks)
     if unread:
         return SERVERS_UNREAD if servers_unasked(entries, scopes) else None
-    uncertain = any(uncertain_hook(record) for record in hooks)
+    if project_bypass:
+        return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
+    hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
+             for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"]
+    pretool = any(record["state"] == "active" for record in hooks)
+    uncertain = any(record["state"] == "unknown" for record in hooks)
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
                                         ("`PreToolUse` hooks", pretool)) if found]
-    if project_bypass or (uncertain and not named):
-        return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
-    only = "" if uncertain else " They are the only rules left there."
-    parts = [RELIES_ON_RULES.format(series(named, " and "), only) if named else f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
+    if named:
+        only = "" if uncertain else " They are the only rules left there."
+        parts = [RELIES_ON_RULES.format(series(named, " and "), only)]
+    elif uncertain:
+        parts = ["Your user settings turn off permission prompts."]
+    else:
+        parts = [f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
+    if uncertain:
+        parts.append("Hook state unknown. Check the PreToolUse settings before relying on them.")
     if any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values()):
         parts.append(ALLOW_UNLIMITED)
     if servers_unasked(entries, scopes):
@@ -2561,8 +2571,8 @@ def servers_unasked(entries, scopes):
     user = [source for source, scope in scopes.items() if scope == "user"]
     skips = any(entries.get(f"{source}:skipDangerousModePermissionPrompt", {}).get("observations") == ["true"]
                 for source in user)
-    return skips and any(from_mcp_file(entry["source"]) and entry["facts"].get("mcp_active")
-                         for entry in entries.values())
+    return skips and any(from_mcp_file(entry["source"]) and entry["kind"] == "MCP server"
+                         and not entry["observations"][-1].startswith("rejected") for entry in entries.values())
 
 
 def sandbox_mode_change(source, entries, gaps, discovered_files, project_unread):
@@ -2625,7 +2635,7 @@ def startup_advice(records):
 
 
 def hook_advice(rule, details, path):
-    running = [record for record in details["handlers"] if eligible(record)]
+    running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
     plugin = "from_plugin" in details
     if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
@@ -2742,7 +2752,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         if rule == "configured_program":
             records = details["handlers"]
             decision = command_decision(records, None if hosted else source_scope or "selected")
-            running = [record for record in records if eligible(record)]
+            running = [record for record in records if runs(record)]
             if decision:
                 title, what, permission = decision
                 if permission and not hosted and "from_plugin" not in details:
@@ -2959,8 +2969,7 @@ def gap(text, files, entries, gaps):
             or any(entry["name"] == "permissions.defaultMode" for entry in entries.values())):
         lead_step = (GAPS[message][0], CHECK_MODE)
     if lead_step is None and SELECTED_WORM_GAP.search(message):
-        step = SELECTED_WORM_STEP.format("names" if "is configured with" in message else "runs")
-        lead_step = (f"**Not checked:** {message}", step)
+        lead_step = (f"**Not checked:** {message}", SELECTED_WORM_STEP)
     if lead_step is None and message.startswith("Settings outside reader coverage were not evaluated: "):
         names = message.removeprefix("Settings outside reader coverage were not evaluated: ").removesuffix(".")
         lead_step = (f"**Not checked: other settings.** stay-safe doesn't yet read these settings: {names}.",
@@ -3034,7 +3043,7 @@ def gap(text, files, entries, gaps):
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{files.get(source, source)}`*" if source else "")
 
 
-def gap_blocks(gaps, files, entries):
+def gap_blocks(gaps, files, entries, notes):
     blocks = []
     rule_lists = {}
     for text in gaps:
@@ -3046,7 +3055,8 @@ def gap_blocks(gaps, files, entries):
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
-            blocks.append(gap(text, files, entries, gaps))
+            block = gap(text, files, entries, gaps)
+            blocks.append(block + (f"\n\n**{notes[text]}**" if text in notes else ""))
     for (source, field), groups in rule_lists.items():
         lines = [f"**Not checked: invalid rules in `{field}`.**", ""]
         for reason, numbers in groups:
@@ -3113,11 +3123,8 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"
-        inactive = MCP_RESERVED in entry["observations"] or any(
-            note.startswith("disabled for this project") for note in entry["observations"])
-        verb = "configured program" if inactive else "starts"
         words = [note.removeprefix("transport: ") if note.startswith("transport: ") else
-                 f"{verb} `{note[9:]}`" if note.startswith("program: ") else
+                 f"starts `{note[9:]}`" if note.startswith("program: ") else
                  f"tool ID `{note[9:]}`" if note.startswith("tool ID: ") else
                  f"pin `{note[5:]}`" if note.startswith("pin: ") else
                  MCP_TOGGLE.sub(r"`\1` in `\2`", note) if MCP_TOGGLE.search(note) else
@@ -3184,6 +3191,8 @@ def markdown(report, files=None):
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
                                          report.get("_hosted", cloud))
+        if "state_note" in risk:
+            lead += f"\n\n**{risk['state_note']}**"
         titles.append(title)
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
@@ -3210,7 +3219,8 @@ def markdown(report, files=None):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")
             lines += [f"**{label}**", ""]
-        lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')})")
+        status = " " + risk["state_note"] if "state_note" in risk else ""
+        lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')}){status}")
     if risks:
         lines.append("")
     if gaps:
@@ -3227,13 +3237,16 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_blocks(gaps, files, by_id)), ""]
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
-        groups.setdefault(entry["source"], []).append(setup_line(entry, files, cloud, report))
+        group = groups.setdefault(entry["source"], [])
+        group.append(setup_line(entry, files, cloud, report))
+        if "state_note" in entry:
+            group.append(f"  - {entry['state_note']}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"

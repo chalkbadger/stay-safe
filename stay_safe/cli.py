@@ -332,10 +332,8 @@ def claude_project(home):
 def has_mcp_json():
     try:
         Path(".mcp.json").lstat()
-    except (FileNotFoundError, NotADirectoryError):
-        return False
     except OSError:
-        return True
+        return False
     return True
 
 

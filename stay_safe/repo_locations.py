@@ -270,8 +270,8 @@ def setting_line(risk, keys, fields, report):
     rule = risk["rule"]
     if report["harness"] == "Claude Code":
         if keys[0] == "hooks":
-            from .claude import HOOK_FIELDS, eligible
-            handlers = [h for h in report["_hooks"][risk["entry"]]["handlers"] if eligible(h)]
+            from .claude import HOOK_FIELDS, runs
+            handlers = [h for h in report["_hooks"][risk["entry"]]["handlers"] if runs(h)]
             if len(handlers) != 1:
                 return None
             hook = handlers[0]
