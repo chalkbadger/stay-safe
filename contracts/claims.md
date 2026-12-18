@@ -205,6 +205,12 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
 Tests: [tests/see_every_connection_and_setting/](../tests/see_every_connection_and_setting/)
 
+### Claude Code workspace trust marks
+Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/test_claude_project_trust.py)
+
+- From a repository root, a subfolder or a folder outside Git, I see what `~/.claude.json` records for this project in Markdown and JSON. <!-- test_claude_project_trust.py::test_the_report_shows_the_mark_for_the_repository_root_or_the_folder_outside_git -->
+- With `CLAUDE_CONFIG_DIR` set, I see the total marks from that account file in Markdown and JSON, with a relative key excluded from the count. <!-- test_claude_project_trust.py::test_the_custom_account_file_counts_only_absolute_project_keys_and_shows_zero -->
+
 ### Codex settings listed from each config file
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
 
@@ -475,6 +481,15 @@ Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 - With gaps in both Codex and Claude Code reports, one last line counts them all. <!-- test_status.py::test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run -->
 - Gaps in Claude Code settings point me to the "Claude Code not checked" heading. <!-- test_status.py::test_claude_code_closing_line_names_the_claude_code_not_checked_heading -->
 - An invalid argument prints no report and exits with status 1. <!-- test_status.py::test_invalid_arguments_print_no_report_and_exit_1 -->
+
+### Claude Code workspace trust inspection limits
+Tests: [test_claude_trust_gaps.py](../tests/understand_inspection_limits/test_claude_trust_gaps.py)
+
+- When I replace a trust Boolean with an invalid value, the inspection is incomplete and its total still counts the true flags. <!-- test_claude_trust_gaps.py::test_invalid_trust_values_leave_the_report_incomplete_without_counting_as_marks -->
+- When I remove the repository's `.git/HEAD`, I see the Git metadata gap and the trust total without a trust mark result for this project. <!-- test_claude_trust_gaps.py::test_an_unresolved_project_key_keeps_the_git_gap_and_reports_only_the_total -->
+- When my `projects` map isn't an object, Markdown and JSON explain that both the current trust mark and the total were unchecked, even if Git metadata is unreadable. <!-- test_claude_trust_gaps.py::test_a_malformed_projects_map_explains_why_the_mark_and_total_are_unavailable -->
+- When this project's entry isn't an object, I see a gap for this project's trust mark and still see the total. <!-- test_claude_trust_gaps.py::test_a_malformed_current_entry_explains_the_missing_mark_and_keeps_the_total -->
+- With my account file missing or malformed, I see no trust mark result. <!-- test_claude_trust_gaps.py::test_a_missing_or_unreadable_account_file_gives_no_trust_result -->
 
 ### Selected files stay-safe can't read
 Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
@@ -1120,6 +1135,13 @@ Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/tes
 - Advice on a broad Bash rule still reminds me to check for overlapping rules. <!-- test_claude_sandbox_advice.py::test_broad_bash_advice_keeps_the_overlap_reminder_with_sandbox_auto_approval -->
 - With `sandbox.autoAllowBashIfSandboxed` off, the advice just says to remove my broad Bash rule. <!-- test_claude_sandbox_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on -->
 - With the Bash rule and sandbox in separate selected files, the advice skips auto-approval. <!-- test_claude_sandbox_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice -->
+
+### Claude Code Apple Events on macOS
+Tests: [test_apple_events.py](../tests/see_what_the_sandbox_stops/test_apple_events.py)
+
+- When my sandbox is on, my setup shows that sandboxed commands on macOS may still script other apps through Apple Events even with `sandbox.allowAppleEvents: false`. <!-- test_apple_events.py::test_sandbox_on_shows_the_macos_caveat_with_or_without_the_setting -->
+- When my sandbox is on with a Unix socket exception, I see the macOS Apple Events caveat alongside the Sandbox on line and socket details. <!-- test_apple_events.py::test_socket_exceptions_keep_the_status_and_show_the_caveat_in_the_report -->
+- When my sandbox is off, my setup shows Sandbox off without the Apple Events caveat. <!-- test_apple_events.py::test_sandbox_off_keeps_the_status_without_an_apple_events_caveat -->
 
 ### Claude Code sandbox access to the Docker socket
 Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
@@ -1971,6 +1993,7 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
+- When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 
