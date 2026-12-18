@@ -153,6 +153,92 @@ class WormHookTests(ConfigCase):
         self.assertEqual(len(risks), 1, [risk["rule"] for risk in report["risks"]])
         return risks[0]
 
+    # Why: #905
+    def test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip(self):
+        for command, incident in ((I69_COMMAND, "I69"), (I19_COMMAND, "I19")):
+            for timeout in ("abc", 5):
+                settings = startup(command, handler={"timeout": timeout})
+                home, folder = self.project(settings, LOADER, name=f"{incident}-{timeout}")
+                for mode in ("local", "hosted", "selected"):
+                    with self.subTest(incident=incident, timeout=timeout, mode=mode):
+                        env = {"CLAUDE_CODE_REMOTE": "true"} if mode == "hosted" else {}
+                        args = ["--config", ".claude/settings.json"] if mode == "selected" else []
+                        report, record = self.report(home, folder, *args, env=env)
+                        shown, audit = self.scan(home, folder, *args, env=env)
+                        self.assertEqual(record["forbidden"] + audit["forbidden"], [])
+                        skipped = timeout == "abc"
+                        self.assertEqual(record["status"], 2 if skipped or args else 0)
+                        gaps = " ".join(report["inspection_gaps"])
+                        self.assertEqual("timeout under hooks.SessionStart" in gaps, skipped)
+                        if args:
+                            self.assertIn("which project this file belongs to", gaps)
+                            text = gaps
+                            indicator, = [gap for gap in report["inspection_gaps"] if f"({incident})" in gap]
+                            note = report.get("gap_notes", {}).get(indicator, "")
+                        else:
+                            risk = self.worm_risk(report)
+                            self.assertIn(incident, risk["incidents"])
+                            text = risk["explanation"]
+                            self.assertIn("Remove this hook" if env else "Keep this project's hooks off", shown.stdout)
+                            self.assertEqual((HOSTED if env else RUNS) in text, bool(env) or not skipped)
+                            note = risk.get("state_note", "")
+                        for output in (text, shown.stdout):
+                            self.assertIn(f"({incident})", output)
+                            self.assertIn(f"`{command}`", output)
+                            self.assertIn(f"{SUBJECT} runs `{command}`", output)
+                        self.assertEqual("skipped by Claude Code" in note, skipped)
+                        self.assertIn(note, shown.stdout)
+                        if skipped:
+                            self.assertIn("Set `timeout` to a number of seconds above 0", shown.stdout)
+
+    # Why: #905
+    def test_the_skip_note_identifies_the_affected_startup_hook_beside_a_working_one(self):
+        settings = startup(I69_COMMAND, handler={"timeout": "abc"})
+        settings["hooks"]["SessionStart"][0]["hooks"].append({"type": "command", "command": I19_COMMAND})
+        home, folder = self.project(settings, LOADER)
+        for env in ({}, {"CLAUDE_CODE_REMOTE": "true"}):
+            with self.subTest(env=env):
+                report, record = self.report(home, folder, env=env)
+                self.assertEqual(record["forbidden"], [])
+                text = self.worm_risk(report)["explanation"]
+                self.assertIn("hook 2 runs `node .claude/setup.mjs`", text)
+                self.assertIn("hook 1 runs", text)
+                note = self.worm_risk(report).get("state_note", "")
+                self.assertIn("hook 1", note)
+                self.assertIn("skipped by Claude Code", note)
+                self.assertNotIn("hook 2", note)
+                self.assertEqual("can run them" in text, bool(env))
+                self.assertIn("I69", text)
+
+    # Why: #905
+    def test_each_selected_startup_gap_respects_its_own_hook_switch(self):
+        for command, incident in ((I69_COMMAND, "I69"), (I19_COMMAND, "I19")):
+            home, folder = self.project(startup(command, disableAllHooks=True), name=incident)
+            (folder / "on.json").write_text(json.dumps(startup(command, disableAllHooks=False)), encoding="utf-8")
+            for off, on in ((1, 2), (2, 1)):
+                with self.subTest(command=command, off=off):
+                    files = [".claude/settings.json", "on.json"]
+                    if off == 2:
+                        files.reverse()
+                    args = ["--config", files[0], "--config", files[1]]
+                    report, record = self.report(home, folder, *args)
+                    shown, audit = self.scan(home, folder, *args)
+                    self.assertEqual(record["forbidden"] + audit["forbidden"], [])
+                    self.assertEqual(record["status"], 2)
+                    hooks = {e["source"]: e["observations"] for e in report["catalog"] if e["kind"] == "hook"}
+                    self.assertIn("turned off by disableAllHooks in this file", hooks[f"settings-{off}"])
+                    self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "configured_program"],
+                                     [f"settings-{on}:hooks"])
+                    for index in (off, on):
+                        gap, = [g for g in report["inspection_gaps"] if g.startswith(f"settings-{index}: ")
+                                and f"({incident})" in g]
+                        self.assertIn("which project this file belongs to", gap)
+                        self.assertIn(f"{SUBJECT} runs `{command}`", gap)
+                        note = report.get("gap_notes", {}).get(gap, "")
+                        self.assertEqual("turned off by disableAllHooks" in note, index == off)
+                        self.assertIn(note, shown.stdout)
+                        self.assertIn(gap.partition(": ")[2], shown.stdout)
+
     # Why: #497
     def test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json(self):
         home, folder = self.project(startup(I19_COMMAND), LOADER)
