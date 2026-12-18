@@ -4,7 +4,7 @@ import subprocess
 import sys
 import tempfile
 
-from tests.support import ROOT, ConfigCase, agent_home, closing_line, run_home
+from tests.support import ConfigCase, agent_home, closing_line, run_home, fixture_pythonpath
 
 USER = {"permissions": {"defaultMode": "default"}}
 GITHUB = {"command": "npx", "args": ["-y", "./seed-server-github", "--seed-flag"],
@@ -240,7 +240,7 @@ finally:
         cache = tempfile.TemporaryDirectory()
         self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name},
                              capture_output=True, text=True, timeout=10)
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)

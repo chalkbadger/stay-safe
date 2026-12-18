@@ -226,6 +226,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
 - Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
 - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+- For Claude Code, see the [system hook policy and unread managed sources](usage.md#system-hook-policy-on-macos-and-linux).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
 - The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld. The exception is a Claude Code MCP server that `npx`, `bunx`, `uvx`, `pipx run` or `docker run` starts: its package name and version show as a tool ID with its pin status when they match the registry's own form.
