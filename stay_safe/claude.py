@@ -18,6 +18,8 @@ BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "d
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+PADDED_DENY_PATH = "?a space-padded path"
+DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
@@ -688,7 +690,11 @@ MCP_SERVER_GAPS = {
 }
 MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
 MCP_ALIASES = {"streamable-http": "http"}
-ACCOUNT_KEYS = ("mcpServers",)
+GLOBAL_CONFIG_SOURCE = "global-config"
+REMOTE_CONTROL = "remoteControlAtStartup"
+STARTUP_KEYS = ("claudeInChromeDefaultEnabled", "autoConnectIde", REMOTE_CONTROL)
+STARTUP_INVALID = "`{}` should be true or false. stay-safe skipped it."
+ACCOUNT_KEYS = ("mcpServers", *STARTUP_KEYS)
 PROJECT_KEYS = ("mcpServers",)
 TRUST_SOURCE = "workspace-trust"
 TRUST_KIND = "workspace trust"
@@ -710,7 +716,8 @@ USER_MCP_SOURCE = "user-mcp"
 USER_SCOPE = "user scope"
 PRIVATE_ADDRESS = "loopback or private address"
 USER_MCP_UNREAD = ("{} should be a regular file holding a JSON object of at most 16 MiB, opened without a symbolic "
-                   "link; stay-safe listed none of its user-scope or local-scope MCP servers or workspace trust marks.")
+                   "link. stay-safe could not check startup connections, user-scope or local-scope MCP servers, "
+                   "or workspace trust marks.")
 USER_MCP_NOT_AN_OBJECT = "stay-safe listed none of the user-scope MCP servers in {}. Its mcpServers should be an object."
 USER_MCP_GAPS = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
 LOCAL_MCP_SOURCE = "local-mcp"
@@ -842,7 +849,7 @@ class SettingsReader(Reader):
     folder = None
     marketplaces = {}
 
-    def read(self, data):
+    def read(self, data, remote_control_overrides=None):
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
         self.sandbox_reads(data)
@@ -866,6 +873,14 @@ class SettingsReader(Reader):
                   - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
+        if remote_control_overrides is not None and REMOTE_CONTROL in others:
+            value = data[REMOTE_CONTROL]
+            if not (self.scope == "user" and value is True):
+                others.remove(REMOTE_CONTROL)
+            if not isinstance(value, bool):
+                self.gap(STARTUP_INVALID.format(REMOTE_CONTROL))
+            elif self.scope == "user" or value is False:
+                remote_control_overrides.add(self.source)
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -1403,13 +1418,16 @@ class SettingsReader(Reader):
         permissions = data.get("permissions")
         permissions = permissions if isinstance(permissions, dict) else {}
         deny = permissions.get("deny")
-        facts = {"deny": [read_path(item, self.scope) for item in read_list(filesystem.get("denyRead"))],
-                 "allow": [read_path(item, self.scope)[0] for item in read_list(filesystem.get("allowRead"))],
+        deny_read = filesystem.get("denyRead")
+        if "denyRead" in filesystem and not isinstance(deny_read, list):
+            self.gap(DENY_READ_LIST)
+        facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
+                 "allow": [read_path(item, self.scope, allow=True)[0]
+                           for item in read_list(filesystem.get("allowRead"))],
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
                  "project_env": self.scope == "project" and any(
-                     isinstance(item, str) and item.strip() in PROJECT_ENV
-                     for item in read_list(filesystem.get("denyRead"))),
+                     isinstance(item, str) and item in PROJECT_ENV for item in read_list(deny_read)),
                  "credentials": "credentials" in table,
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),
@@ -1441,10 +1459,12 @@ def read_list(value):
     return value if isinstance(value, list) else []
 
 
-def read_path(item, scope):
+def read_path(item, scope, *, allow=False):
     if not isinstance(item, str):
         return "?an entry that isn't text", False
     path = item.strip()
+    if not allow and path != item:
+        return PADDED_DENY_PATH, False
     if path in ("/", "//"):
         return "/", False
     if path == "~":
@@ -1457,6 +1477,8 @@ def read_path(item, scope):
         rest = "/.claude/" + path.removeprefix("./")
     else:
         return "?a relative path", False
+    if allow and rest != "/" and any(part in ("", ".", "..") for part in rest[1:].removesuffix("/").split("/")):
+        return "?a path with a dot or empty folder component", False
     slash = rest.endswith("/")
     rest = rest.rstrip("/").removesuffix("/**").rstrip("/")
     return "~" + rest, slash
@@ -1860,7 +1882,7 @@ def resolve(entries, discovered, local=False):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
-              marketplaces=None, mode_omissions=None):
+              marketplaces=None, remote_control_overrides=None, mode_omissions=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -1904,7 +1926,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
         sources_read.append(source)
     if location:
         location.capture(info, content, "Claude Code")
-    result = reader.read(data)
+    result = reader.read(data, remote_control_overrides)
     permissions = data.get("permissions", {})
     if (mode_omissions is not None and scope != "project"
             and isinstance(permissions, dict) and "defaultMode" not in permissions):
@@ -2317,7 +2339,7 @@ def read_workspace_trust(reader, projects, project, label):
                            "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations, "facts": {}})
 
 
-def read_user_mcp(path, label, project=None, *, coverage, plugin_servers=()):
+def read_global_config(path, label, project=None, *, coverage, plugin_servers=(), remote_control_overridden=False):
     reader = SettingsReader(USER_MCP_SOURCE)
     kept, unread = read_account_file(path, project)
     if unread:
@@ -2349,8 +2371,17 @@ def read_user_mcp(path, label, project=None, *, coverage, plugin_servers=()):
     trust = SettingsReader(TRUST_SOURCE)
     if "projects" in kept:
         read_workspace_trust(trust, projects, project, label)
-    gaps = sorted(reader.gaps) + sorted(local.gaps) + sorted(trust.gaps)
-    return reader.entries + local.entries + trust.entries, gaps, True, computer_use
+    startup = SettingsReader(GLOBAL_CONFIG_SOURCE)
+    for key in STARTUP_KEYS:
+        if key not in kept:
+            continue
+        value = kept[key]
+        if not isinstance(value, bool):
+            startup.gap(STARTUP_INVALID.format(key))
+        elif key != REMOTE_CONTROL or not remote_control_overridden:
+            startup.add([key], "setting", [str(value).lower()], {"startup_connection": value})
+    gaps = sorted(reader.gaps) + sorted(local.gaps) + sorted(trust.gaps) + sorted(startup.gaps)
+    return reader.entries + local.entries + trust.entries + startup.entries, gaps, True, computer_use
 
 
 def mcp_toggles(reader, entry, listed, label, coverage):

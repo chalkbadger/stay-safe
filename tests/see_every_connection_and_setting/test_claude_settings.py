@@ -350,6 +350,24 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn(f"{group}.{key}", gaps[0])
                 self.assertNotIn(f"{group}.{key}", self.catalog(entries))
 
+    # Why: #798
+    def test_non_list_deny_read_is_named_under_not_checked_without_its_value(self):
+        home = agent_home(self.root)
+        for filesystem in ({}, {"denyRead": []}, {"denyRead": None},
+                           {"denyRead": "private-deny-marker"}, {"denyRead": {"private-deny-marker": True}}):
+            with self.subTest(filesystem=filesystem):
+                path = self.config(json.dumps({"sandbox": {"enabled": True, "filesystem": filesystem}}),
+                                   "settings.json")
+                run = run_home(home, "--agent", "claude", "--config", str(path))
+                self.assertIn(run.returncode, (0, 2), run.stderr)
+                name = "**Not checked: `sandbox.filesystem.denyRead`.**"
+                if "denyRead" in filesystem and not isinstance(filesystem["denyRead"], list):
+                    self.assertIn(name, run.stdout)
+                    self.assertIn("list of paths", run.stdout)
+                else:
+                    self.assertNotIn(name, run.stdout)
+                self.assertNotIn("private-deny-marker", run.stdout)
+
     # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
