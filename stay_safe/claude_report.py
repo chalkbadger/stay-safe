@@ -3255,7 +3255,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 if details.get("managed_hook_block"):
                     title = "If this hook policy does not apply, " + title[0].lower() + title[1:]
                 if permission and not hosted and "from_plugin" not in details:
-                    check += KEEP_COPY if source_scope == "project" else ""
+                    if source_scope == "project" and not details.get("managed_hook_block"):
+                        check += KEEP_COPY
                     if stated is None or KEEP_LIMIT not in stated:
                         check += KEEP_LIMIT
                     if stated is not None:

@@ -365,7 +365,7 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 - When I scan local managed policy, I see the documents in precedence order with their configured hook switches in Markdown and JSON. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
 - When local policy sources compete, I see which sources Claude Code would choose under the configured behavior. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
 - When the chosen policy turns on `allowManagedHooksOnly`, I still see my user and project hooks and their findings, marked with the conditional block and its source in Markdown and JSON. <!-- test_claude_managed_settings.py::test_managed_lock_marks_user_and_project_hooks_and_their_findings -->
-- When local sources disagree on the hook lock, the report marks hooks according to the configured source precedence. <!-- test_claude_managed_settings.py::test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources -->
+- When a later drop-in turns the lock off or first-wins skips the source that turns it on, my hooks have no blocked mark. In merge mode I see which source turns it on. <!-- test_claude_managed_settings.py::test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources -->
 - When I select a snapshot or scan only Codex, Claude Code profiles and drop-ins stay unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_all_local_policy_unopened -->
 
 ### Claude Code startup connections

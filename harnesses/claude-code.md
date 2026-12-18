@@ -169,7 +169,7 @@ The [pinned field tables](https://github.com/pleaseai/claude-code-docs/blob/cd01
 
 ### Managed-only hooks in Claude Code 2.1.353
 
-On a disposable Linux computer, `claude -p "say ok" --no-session-persistence` with Claude Code 2.1.353 exited 0 and returned `ok` in both runs. A user `SessionStart` command hook wrote its marker when `/etc/claude-code/managed-settings.json` was absent. With `{"allowManagedHooksOnly":true}` in that file, the marker stayed absent. [Run setup and results](https://github.com/chalkbadger/stay-safe/pull/986)
+On a disposable Linux computer, `claude -p "say ok" --no-session-persistence` with Claude Code 2.1.353 exited 0 and returned `ok` in both runs. A user `SessionStart` command hook wrote its marker when `/etc/claude-code/managed-settings.json` was absent. With `{"allowManagedHooksOnly":true}` in that file, the marker stayed absent. [Run setup and results](https://github.com/chalkbadger/stay-safe/pull/986#issuecomment-7856191067)
 
 ### Command hook failures before a tool call
 
