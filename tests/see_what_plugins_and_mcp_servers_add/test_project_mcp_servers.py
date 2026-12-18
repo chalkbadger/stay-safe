@@ -232,21 +232,25 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertIn(ASKS, explanations["mcp-1:mcpServers.other"])
         self.assertNotIn("approves it", explanations["mcp-1:mcpServers.other"])
 
-    # Why: #632
+    # Why: #632, #916
     def test_a_rejected_server_has_no_finding_even_when_every_server_is_approved(self):
+        packaged = {**STDIO, "args": ["-y", "@scope/server@1.2.0"]}
         for label, user, project, file in (
                 ("user", {"disabledMcpjsonServers": ["files"]}, {}, "~/.claude/settings.json"),
                 ("project", {}, {"disabledMcpjsonServers": ["files"]}, ".claude/settings.json")):
             with self.subTest(label):
-                home, folder = self.project({"files": STDIO, "other": STDIO}, user,
+                home, folder = self.project({"files": packaged, "other": STDIO}, user,
                                             {"enableAllProjectMcpServers": True, **project}, name=label)
                 _, report = self.report(home, folder)
                 self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.other"])
                 notes = self.server(report, "files")["observations"]
                 self.assertIn(f"rejected by disabledMcpjsonServers in {file}", notes)
                 shown = self.scan(home, folder).stdout
-                self.assertIn(f"- MCP server `files`: stdio, starts `npx`, rejected by `disabledMcpjsonServers` in "
-                              f"`{file}`", shown)
+                self.assertIn("- MCP server `other`: stdio, starts `npx`,", shown)
+                line, = [line for line in shown.splitlines() if line.startswith("- MCP server `files`:")]
+                self.assertEqual(line, "- MCP server `files`: stdio, configured program `npx`, "
+                                 "tool ID `npm:@scope/server@1.2.0`, pin `exact`, "
+                                 f"rejected by `disabledMcpjsonServers` in `{file}`")
 
     # Why: #632
     def test_only_an_exact_program_list_word_is_named(self):
