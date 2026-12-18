@@ -186,7 +186,8 @@ class DockerSocket(ConfigCase):
 
     # Why: #754
     def test_trailing_slashes_do_not_match_other_names_or_glob_spellings(self):
-        for path in ("/tmp/notdocker.sock/", "/tmp/Docker.sock//", "/tmp/*/docker.sock/"):
+        for path in ("/tmp/notdocker.sock/", "/tmp/Docker.sock//", "/tmp/*/docker.sock/",
+                     "/tmp/?/docker.sock/", "/tmp/[ab]/docker.sock/", "/tmp/]/docker.sock/"):
             with self.subTest(path=path):
                 report = self.selected(sandbox(allowUnixSockets=[path]))
                 self.assertEqual(self.sockets(report), [])
@@ -235,3 +236,37 @@ class DockerSocket(ConfigCase):
                     expected = self.assertIn if label == ".claude/settings.local.json" else self.assertNotIn
                     for words in ("v2.1.285 or later", "when the sandbox is admin-required"):
                         expected(words, risk["explanation"])
+                    access = "can let" if label == ".claude/settings.local.json" else "lets"
+                    self.assertIn(f"{access} sandboxed commands", risk["explanation"])
+
+    # Why: #754
+    def test_the_project_warning_explains_what_the_user_socket_grant_still_allows(self):
+        home = self.root / "home"
+        project = self.root / "project"
+        for folder in (home, project):
+            (folder / ".claude").mkdir(parents=True)
+        (project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+        user_file = home / ".claude" / "settings.json"
+        project_file = project / ".claude" / "settings.json"
+        for user, repository, field, grant in (
+            ({"allowAllUnixSockets": True}, {"allowAllUnixSockets": True}, ALL,
+             f"Your user settings still allow every Unix socket, including Docker's, through `{ALL}`."),
+            ({"allowUnixSockets": [DOCKER]}, {"allowAllUnixSockets": True}, ALL,
+             f"On macOS, your user settings still allow a Docker socket through `{LIST}`."),
+            ({}, {"allowUnixSockets": [DOCKER]}, LIST, None),
+        ):
+            with self.subTest(user=user, repository=repository):
+                user_file.write_text(json.dumps(sandbox(**user)), encoding="utf-8")
+                project_file.write_text(json.dumps({"sandbox": {"network": repository}}), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                risk, = self.sockets(json.loads(run.stdout))
+                self.assertEqual(risk["entry"], f"settings-2:{field}")
+                explanation = risk["explanation"]
+                self.assertIn(f"`{field}` can let sandboxed commands", explanation)
+                self.assertIn("when the sandbox is admin-required", explanation)
+                if grant is None:
+                    self.assertNotIn("your user settings still allow", explanation.lower())
+                else:
+                    self.assertIn(grant, explanation)
+                self.assertNotIn(DOCKER, run.stdout)
