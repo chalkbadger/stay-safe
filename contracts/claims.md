@@ -323,7 +323,7 @@ Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting
 Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting/test_claude_startup_config.py)
 
 - I see the startup settings recorded in my global config, with warnings for the ones set to true. <!-- test_claude_startup_config.py::test_global_startup_values_are_listed_and_only_true_warns -->
-- I put the Chrome and IDE keys in settings files and see startup warnings only from the global config. <!-- test_claude_startup_config.py::test_chrome_and_ide_are_global_only -->
+- I turn on Chrome and IDE in user and project settings, and those files give me no startup warnings. <!-- test_claude_startup_config.py::test_chrome_and_ide_are_global_only -->
 - I see the older Remote Control warning only when scanned settings leave the fallback applicable, alongside the other connections. <!-- test_claude_startup_config.py::test_remote_control_fallback_respects_scanned_settings_and_keeps_other_findings -->
 - I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
 
