@@ -201,6 +201,69 @@ def open_folder(name, parent=None):
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
 
 
+MANAGED_SETTINGS_DIRS = {
+    "darwin": Path("/Library/Application Support/ClaudeCode"),
+    "linux": Path("/etc/claude-code"),
+}
+MANAGED_SETTINGS_FILE = "managed-settings.json"
+MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_HOOKS = "allowManagedHooksOnly"
+MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
+                    "Check your organization's policy before relying on these hooks.")
+
+
+def managed_settings_bytes(folder):
+    directory = open_folder(folder.anchor)
+    try:
+        for part in folder.parts[1:]:
+            info = os.stat(part, dir_fd=directory, follow_symlinks=False)
+            if stat.S_ISLNK(info.st_mode):
+                raise ValueError("A folder in its path is a symbolic link.")
+            child = open_folder(part, directory)
+            os.close(directory)
+            directory = child
+        info = os.stat(MANAGED_SETTINGS_FILE, dir_fd=directory, follow_symlinks=False)
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError("The file is a symbolic link.")
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Expected a regular file.")
+        descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("Expected a regular file.")
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            raise ValueError("The file exceeds the 1 MiB size limit.")
+        return content
+    finally:
+        os.close(directory)
+
+
+def read_managed_settings(folder):
+    path = folder / MANAGED_SETTINGS_FILE
+    reader = Reader(MANAGED_SETTINGS_SOURCE)
+    try:
+        content = managed_settings_bytes(folder)
+    except FileNotFoundError:
+        return path, False, [], []
+    except OSError:
+        return path, False, [], [f"{path} could not be read."]
+    except ValueError as error:
+        return path, False, [], [f"{path}: {error}"]
+    try:
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, RecursionError):
+        return path, False, [], [f"{path} must contain a valid JSON object."]
+    if MANAGED_HOOKS in data:
+        value = data[MANAGED_HOOKS]
+        if not boolean(value):
+            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."]
+        reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
+    return path, True, reader.entries, []
+
+
 def cached_folder(install_path, home):
     current = home.absolute() / "plugins"
     path = Path(install_path)

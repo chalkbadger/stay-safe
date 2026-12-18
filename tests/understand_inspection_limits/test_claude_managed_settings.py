@@ -47,7 +47,7 @@ class ManagedInspectionTests(ManagedSettingsCase):
         self.system.unlink()
 
         moved = self.system.parent.with_name("elsewhere")
-        replacement = moved / "system"
+        replacement = moved / self.system.name
         replacement.mkdir(parents=True)
         (replacement / FILE).write_text(json.dumps({KEY: True}), encoding="utf-8")
         self.system.parent.rename(self.system.parent.with_name("original-parent"))

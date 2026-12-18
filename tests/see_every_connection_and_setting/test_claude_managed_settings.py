@@ -18,12 +18,12 @@ class ManagedSettingTests(ManagedSettingsCase):
                 self.assertIn(SOURCE, report["sources_read"])
                 managed = [entry for entry in report["catalog"] if entry["source"] == SOURCE]
                 self.assertEqual([(entry["name"], entry["observations"][0]) for entry in managed], [(KEY, expected)])
-                self.assertIn("settings-1:hooks.command", {risk["entry"] for risk in report["risks"]})
+                self.assertIn("settings-1:hooks", {risk["entry"] for risk in report["risks"]})
 
                 markdown = self.scan("markdown").stdout
                 self.assertIn(f"{FILE}` (`{SOURCE}`)", markdown)
                 self.assertIn(f"`{KEY}` = `{expected}`", markdown)
-                self.assertIn("`settings-1:hooks.command`", markdown)
+                self.assertIn("`settings-1:hooks`", markdown)
                 advice = "If this policy applies, Claude Code blocks user, project and local hooks."
                 self.assertEqual(advice in markdown, value)
                 self.assertEqual(any(advice in note for note in managed[0]["observations"]), value)

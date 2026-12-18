@@ -8,6 +8,7 @@ from tests.support import ROOT
 KEY = "allowManagedHooksOnly"
 SOURCE = "managed-settings"
 FILE = "managed-settings.json"
+SYSTEM_FOLDERS = {"darwin": "Library/Application Support/ClaudeCode", "linux": "etc/claude-code"}
 SCAN = """
 import os
 import sys
@@ -15,6 +16,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe import claude, cli
+
+open_folder = claude.open_folder
+
+def under_fixture_root(name, parent=None):
+    if name == "/" and parent is None:
+        name = sys.argv[1]
+    return open_folder(name, parent)
 
 def guard(event, args):
     if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "socket.connect"}:
@@ -36,7 +44,7 @@ def guard(event, args):
                     raise PermissionError(name)
 
 sys.addaudithook(guard)
-with patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: Path(sys.argv[1])}, create=True):
+with patch.object(claude, "open_folder", side_effect=under_fixture_root):
     sys.exit(cli.main(sys.argv[3:]))
 """
 
@@ -44,9 +52,10 @@ with patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: Path(sys.argv[
 class ManagedSettingsCase(StartupConfigCase):
     def setUp(self):
         super().setUp()
-        if sys.platform not in ("darwin", "linux"):
+        if sys.platform not in SYSTEM_FOLDERS:
             self.skipTest("system managed settings discovery is supported on macOS and Linux")
-        self.system = self.root.resolve() / "organization" / "system"
+        self.fake_root = self.root.resolve() / "system-root"
+        self.system = self.fake_root / SYSTEM_FOLDERS[sys.platform]
         self.system.mkdir(parents=True)
         self.managed = self.system / FILE
         (self.home / ".claude" / "remote-settings.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
@@ -55,7 +64,7 @@ class ManagedSettingsCase(StartupConfigCase):
 
     def scan(self, fmt="json", *args, access="read", agent="claude"):
         return subprocess.run(
-            [sys.executable, "-B", "-c", SCAN, str(self.system), access, "--agent", agent, "--format", fmt, *args],
+            [sys.executable, "-B", "-c", SCAN, str(self.fake_root), access, "--agent", agent, "--format", fmt, *args],
             cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
             capture_output=True, text=True, timeout=10,
         )
