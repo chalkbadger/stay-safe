@@ -548,7 +548,8 @@ Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/t
 - When a symbolic link leads outside the system folder, I see a gap and no policy from its target. <!-- test_claude_managed_settings.py::test_system_settings_links_do_not_supply_policy -->
 - When a local policy document or drop-in folder can't be read, I see its inspection gap and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
 - When an unreadable source could change the local policy choice, I see that stay-safe can't determine which source Claude Code uses. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
-- When optional local policy documents are absent, I see the limits of the scan without an inspection gap. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
+- When optional local policy documents are absent, I see the limits of the scan without a policy inventory or inspection gap. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
+- When the chosen source specifies a policy helper, I see that its output can change the policy. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
 
 ### Claude Code startup connection limits
 Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)
@@ -1689,7 +1690,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - When `disableAllHooks` turns off my startup hook during discovery, the finding shows the configured command with no claim that the hook runs, in Markdown and JSON. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Setup also shows the disabled startup hook's configured command with no claim that it runs, in both formats. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
-- When a selected file turns off a known worm's startup hook, I see the configured command and next step in Markdown and JSON, and the scan exits with status 2. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
+- When a selected file turns off a known worm's startup hook, I see a gap that describes the configured command without saying it runs, alongside the next step in Markdown and JSON, and the scan exits with status 2. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
 

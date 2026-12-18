@@ -108,6 +108,8 @@ class ManagedInspectionTests(ManagedSettingsCase):
         self.assert_ranked_gap("managed-settings.d", "symbolic link")
         self.write_profile({KEY: False})
         self.assert_ranked_gap("managed-settings.d", "symbolic link", uncertain=False)
+        self.write_profile({KEY: False, "managedSourcesBehavior": "merge"})
+        self.assert_ranked_gap("managed-settings.d", "symbolic link", uncertain=True)
 
     def assert_ranked_gap(self, name, reason, access="read", uncertain=True, withheld=None):
         for fmt in ("json", "markdown"):
@@ -136,19 +138,29 @@ class ManagedInspectionTests(ManagedSettingsCase):
     # Why: #961
     def test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits(self):
         self.drop_ins.rename(self.drop_ins.with_name("absent"))
-        for chosen_helper in (False, True):
-            if chosen_helper:
+        for helper_source in (None, "file", "plist"):
+            if helper_source == "file":
+                self.write_profile({KEY: False})
+                self.write_managed({"policyHelper": "private-policy-helper"})
+            elif helper_source == "plist":
                 self.write_profile({"policyHelper": "private-policy-helper"})
                 self.write_managed({KEY: True})
+            chosen_helper = helper_source == "plist"
             for fmt in ("json", "markdown"):
-                with self.subTest(chosen_helper=chosen_helper, format=fmt):
+                with self.subTest(helper_source=helper_source, format=fmt):
                     run = self.scan(fmt)
                     self.assertEqual((run.returncode, run.stderr), (0, ""))
                     if fmt == "json":
                         report = json.loads(run.stdout)
                         self.assertEqual(report["inspection_gaps"], [])
+                        self.assertEqual("managed_policy" in report, helper_source is not None)
+                        if helper_source == "file":
+                            self.assertEqual(report["managed_policy"]["skipped_sources"], ["file"])
                         scope = " ".join(report["scope"])
                     else:
+                        self.assertEqual("### Local managed policy" in run.stdout, helper_source is not None)
+                        if helper_source == "file":
+                            self.assertIn("Skipped sources: `file`", run.stdout)
                         scope = run.stdout.partition("## What the Claude Code report can't see")[2]
                     self.assertIn("rank above these local sources", scope)
                     self.assertIn("computer-wide", scope)

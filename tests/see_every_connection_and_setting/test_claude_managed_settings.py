@@ -24,7 +24,7 @@ class ManagedSettingTests(ManagedSettingsCase):
                 self.assertIn("settings-1:hooks", {risk["entry"] for risk in report["risks"]})
 
                 markdown = self.scan("markdown").stdout
-                self.assertIn(f"{FILE}` (`{SOURCE}`)", markdown)
+                self.assertIn(f"{FILE}` (`file`): read", markdown)
                 self.assertIn(f"`{KEY}` = `{expected}`", markdown)
                 self.assertIn("`settings-1:hooks`", markdown)
                 advice = "If this policy applies, Claude Code blocks user, project and local hooks."
@@ -123,7 +123,7 @@ class ManagedSettingTests(ManagedSettingsCase):
         shown = [line for line in setup.splitlines() if any(f"{name}`" in line for name in names)]
         self.assertEqual(len(shown), len(names))
         for line, document, value in zip(shown, documents, values):
-            self.assertIn(f"`{document['path']}`", line)
+            self.assertIn(f"`{document['path']}` (`{document['source']}`):", line)
             self.assertIn("read", line)
             if value is None:
                 self.assertNotIn(f"`{KEY}`", line)

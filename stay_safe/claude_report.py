@@ -1418,7 +1418,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
         documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform))
         resolution = claude.resolve_managed_policy(documents)
-        managed_policy = managed_policy_report(documents, resolution, gaps)
+        if documents:
+            managed_policy = managed_policy_report(documents, resolution, gaps)
         report_scope.append(MANAGED_POLICY_SCOPE)
         if any("policyHelper" in source.data for source in resolution.chosen):
             report_scope.append(MANAGED_HELPER_LIMIT)
@@ -3686,14 +3687,11 @@ def managed_policy_markdown(policy):
         lines += [f"{label}{qualifier}: {sources}", ""]
     for document in policy["documents"]:
         status = "read" if document["status"] == "read" else "could not be read"
-        source = claude.MANAGED_SETTINGS_SOURCE if document["source"] == "file" else document["source"]
-        line = f"- `{document['path']}` (`{source}`): {status}"
+        line = f"- `{document['path']}` (`{document['source']}`): {status}"
         if claude.MANAGED_HOOKS in document:
             value = str(document[claude.MANAGED_HOOKS]).lower()
             line += f". `{claude.MANAGED_HOOKS}` = `{value}`"
         lines.append(line + ".")
-    if not policy["documents"]:
-        lines.append("No local managed policy documents were found.")
     if any(document.get(claude.MANAGED_HOOKS) for document in policy["documents"]):
         lines += ["", claude.MANAGED_HOOKS_ON]
     return [*lines, ""]
