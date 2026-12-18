@@ -297,13 +297,18 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         report, risks, md = self.discover("project-allow", {"permissions": {"defaultMode": "default", "deny": ["Bash"]}},
                                           {"permissions": {"allow": ["Bash(npm test)"]}})
         block = "Rule 1 in permissions.deny in ~/.claude/settings.json blocks Claude Code from using Bash."
+        trust = ("stay-safe could not determine this project's recorded trust mark. Without exact-folder trust, "
+                 "Claude Code holds this allow rule until you accept the interactive workspace trust dialog. "
+                 "In an untrusted folder, `claude -p` and SDK sessions skip this allow rule and print a warning. "
+                 "Trusting a parent folder does not count.")
         advice = ("Leave rule 1 in `permissions.deny` in `~/.claude/settings.json` to keep Bash blocked. "
                   "You can remove rule 1 from `permissions.allow` without lifting that block.")
-        self.assertEqual(risks["saved_approval"]["explanation"], block)
+        self.assertEqual(risks["saved_approval"]["explanation"], f"{block} {trust}")
         self.assertEqual(risks["saved_approval"]["advice"], advice)
         findings = section(md, "Claude Code findings")
         self.assertIn(f"**{block}** Claude Code checks deny rules before allow rules, so this allow rule has "
                       "no effect while that deny rule stays.", findings)
+        self.assertIn(trust, findings)
         self.assertIn(f"*What to do:* {advice}", findings)
 
     # Why: #387

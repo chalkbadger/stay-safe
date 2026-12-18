@@ -837,7 +837,7 @@ def permission_trust(mark, setting):
         return TRUST_MET.format(setting)
     status = TRUST_UNMARKED if mark is False else TRUST_UNKNOWN
     return (f"{status} Without exact-folder trust, Claude Code holds {setting} until you accept the "
-            f"{TRUST_DIALOG}. `claude -p` and SDK sessions skip {setting} and print a warning instead. "
+            f"{TRUST_DIALOG}. In an untrusted folder, `claude -p` and SDK sessions skip {setting} and print a warning. "
             "Trusting a parent folder does not count.")
 
 
@@ -861,6 +861,9 @@ def workspace_trust_notes(risks, entries, scopes, gap_notes):
                 note = (TRUST_MET.format("the repository's approval") if mark is True else
                         f"{status} The repository's own approval does not count without exact-folder trust. "
                         "An interactive session then asks before connecting unless another approval or exception applies.")
+            elif approval and approval[3]:
+                note = (TRUST_MET.format("the project's override of the user approval") if mark is True else
+                        f"{status} Without exact-folder trust, the user approval still applies.")
         if note:
             notes[risk["entry"]] = note
             risk["explanation"] += " " + note
@@ -871,8 +874,8 @@ def workspace_trust_notes(risks, entries, scopes, gap_notes):
         gap = f"{entry['source']}: {facts['mcp_helper_gap']}"
         gap_notes[gap] = (TRUST_MET.format("this server's `headersHelper`") if mark is True else
                           f"{status} Without exact-folder trust, Claude Code holds `headersHelper` until you accept "
-                          f"the {TRUST_DIALOG} naming its source. `claude -p` and SDK sessions skip the helper and "
-                          "print a warning. If the server connects before exact-folder trust, it uses its static "
+                          f"the {TRUST_DIALOG} naming its source. In an untrusted folder, `claude -p` and SDK sessions "
+                          "skip the helper and print a warning. If the server connects before exact-folder trust, it uses its static "
                           "`headers` alone.")
     return notes
 

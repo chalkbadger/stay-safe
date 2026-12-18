@@ -18,7 +18,7 @@ BYPASS_EXCEPTION = ("An interactive session asks you before starting it, except 
 BYPASS_OBSERVATION = ("an interactive session asks first, except in bypass mode with "
                       "skipDangerousModePermissionPrompt on")
 WITHOUT_ASKING = ("`claude -p`, the Agent SDK and cloud sessions start the servers in `.mcp.json` without asking, "
-                  "approved or not.")
+                  "approved or not. The SDK loads these servers only when `settingSources` includes project settings.")
 UNREAD = ("`.claude/settings.local.json`, managed settings and command-line flags, which can also approve or reject "
           "`.mcp.json` servers.")
 UNTIL_TRUST = ("`enableAllProjectMcpServers` in `~/.claude/settings.json` approves it until you trust this folder. Once "
