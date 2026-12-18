@@ -569,6 +569,7 @@ Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/
 - With `sandbox_mode = "read-only"`, I still see the warning that Codex may load untrusted projects' skills. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When I set `sandbox_mode = "read-only"` without `default_permissions`, the Markdown skills warning acknowledges my choice. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
 - When `default_permissions` conflicts with my read-only `sandbox_mode`, the Markdown skills warning recommends `--sandbox read-only`. <!-- test_untrusted_project_skills.py::test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file -->
+- When `default_permissions` conflicts with my writable `sandbox_mode`, the Markdown skills warning explains the conflict and recommends `--sandbox read-only` without suggesting a `sandbox_mode` edit. <!-- test_untrusted_project_skills.py::test_writable_sandbox_conflicts_change_the_skills_advice_for_that_file -->
 - When I mark the project trusted instead, I get no such item. <!-- test_untrusted_project_skills.py::test_a_trusted_project_gives_no_untrusted_skills_item -->
 
 ### Codex cached web search with full access
@@ -1130,6 +1131,13 @@ Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/tes
 - With `sandbox.autoAllowBashIfSandboxed` off, the advice just says to remove my broad Bash rule. <!-- test_claude_sandbox_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on -->
 - With the Bash rule and sandbox in separate selected files, the advice skips auto-approval. <!-- test_claude_sandbox_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice -->
 
+### Claude Code Apple Events on macOS
+Tests: [test_apple_events.py](../tests/see_what_the_sandbox_stops/test_apple_events.py)
+
+- When my sandbox is on, my setup shows that sandboxed commands on macOS may still script other apps through Apple Events even with `sandbox.allowAppleEvents: false`. <!-- test_apple_events.py::test_sandbox_on_shows_the_macos_caveat_with_or_without_the_setting -->
+- When my sandbox is on with a Unix socket exception, I see the macOS Apple Events caveat alongside the Sandbox on line and socket details. <!-- test_apple_events.py::test_socket_exceptions_keep_the_status_and_show_the_caveat_in_the_report -->
+- When my sandbox is off, my setup shows Sandbox off without the Apple Events caveat. <!-- test_apple_events.py::test_sandbox_off_keeps_the_status_without_an_apple_events_caveat -->
+
 ### Claude Code sandbox access to the Docker socket
 Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 
@@ -1145,6 +1153,14 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - A socket setting with the wrong type is listed under Not checked. <!-- test_sockets.py::test_invalid_socket_settings_are_not_checked -->
 - During discovery, my project's socket list counts with the sandbox my user file turns on. <!-- test_sockets.py::test_discovery_combines_the_socket_settings_across_files -->
 - Scanning without `--config` shows the finding in the Markdown report. <!-- test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report -->
+- A literal Docker socket path with trailing slashes still gives the macOS warning. <!-- test_sockets.py::test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private -->
+- The setup identifies the Docker socket even with trailing slashes. <!-- test_sockets.py::test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private -->
+- A socket path with trailing slashes stays out of every output format. <!-- test_sockets.py::test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private -->
+- During discovery, the project socket warning explains when an admin-required sandbox makes Claude Code ignore that grant. <!-- test_sockets.py::test_discovery_qualifies_the_repository_socket_grant_in_the_markdown_finding -->
+- The admin-required caveat applies to a discovered repository source, including project-local attribution. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
+- A user-file finding or a separately selected snapshot keeps the warning without the repository caveat. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
+- The project warning tells me when my user settings still allow the Docker socket under an admin-required sandbox. <!-- test_sockets.py::test_the_project_warning_explains_what_the_user_socket_grant_still_allows -->
+- Trailing slashes on other names or glob spellings give no Docker socket warning. <!-- test_sockets.py::test_trailing_slashes_do_not_match_other_names_or_glob_spellings -->
 
 ### Credential locations in my home folder that the Claude Code sandbox blocks
 Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
@@ -1753,6 +1769,13 @@ Tests: [test_mcp_toggles.py](../tests/see_what_plugins_and_mcp_servers_add/test_
 - I turn on `computer-use` for this project, and I get a finding in Markdown and JSON. <!-- test_mcp_toggles.py::test_computer_use_in_enabled_mcp_servers_is_a_finding_in_markdown_and_json -->
 - When I turn off a server, its header command gap tells me it is off. <!-- test_mcp_toggles.py::test_user_and_plugin_header_gaps_keep_their_servers_switch_state -->
 - The program warning explains why Claude Code skips my configured `computer-use` server. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
+- My configured server's program warning tells me to rename it when Claude Code skips it because its name is reserved. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- My configured server's header command gap explains why Claude Code skips it when its name is reserved. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When I rename the configured server to an ordinary name, I see its usual warning or gap without the skip note. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When Claude Code skips my reserved name, the other configured server keeps its own program warning. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When I turn on the built-in computer-use server alongside a skipped configuration, I still see the built-in's warning. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When Claude Code skips a configured server with a reserved name, the report still withholds private names and values. <!-- test_mcp_toggles.py::test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps -->
+- When the only server definition matching my allow rule has a reserved name, its tool warning says the server state is unknown. <!-- test_mcp_toggles.py::test_an_allowance_keeps_its_warning_without_inheriting_a_reserved_definition_skip -->
 - When I enable the built-in `computer-use` server, I still get its warning. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
 - I turn off a user-scope, a local-scope and a plugin server for this project, and each is listed as disabled with no program finding. <!-- test_mcp_toggles.py::test_user_local_and_plugin_servers_in_disabled_mcp_servers_are_listed_as_disabled_with_no_program_finding -->
 - I name a plugin server in `disabledMcpServers` without its `plugin:<plugin-name>:` scope, and it stays on. <!-- test_mcp_toggles.py::test_a_plugin_server_named_without_its_plugin_scope_stays_on -->
