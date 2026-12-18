@@ -1,15 +1,16 @@
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
+from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
-                     McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
+                     McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
                      ADDITIONAL_DIRECTORIES, ALLOW_WRITE, BYPASS_DISABLE_INVALID, EXCLUDED_COMMANDS_FIELD,
-                     LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
+                     LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
+                     TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
@@ -58,7 +59,8 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
                       "Repository metadata or the settings folder was inaccessible or invalid.")
 LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
 SCOPE = [
-    "Discovery reads the user settings file, the top-level `mcpServers` of your `.claude.json` and this project's "
+    "Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`, "
+    "`autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's "
     "`mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and "
     "`.claude/settings.json` and `.mcp.json` in the current folder. "
     "Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths. "
@@ -70,7 +72,8 @@ SCOPE = [
     "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders, or "
     "`.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
-    "with --agent claude --config.",
+    "with --agent claude --config. Startup findings describe configured defaults. Sign-ins, live connections and "
+    "per-session overrides are outside discovery.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`, "
     "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
@@ -392,6 +395,9 @@ GAPS = {
     "permissions contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: other `permissions` settings,** such as extra directories Claude Code may reach.",
         "Review the `permissions` block yourself."),
+    DENY_READ_LIST: (
+        "**Not checked: `sandbox.filesystem.denyRead`.** It needs a list of paths.",
+        "Make it a list of the paths sandboxed commands should be blocked from reading, or remove it."),
     SOCKET_LIST: (
         "**Not checked: `sandbox.network.allowUnixSockets`.** It isn't a list of socket paths.",
         "Make it a list of the socket paths sandboxed commands need, or remove it."),
@@ -911,6 +917,35 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "continues it on its own after the limit resets, up to three times. The continued task still asks "
                     "for permissions as usual. To stop this, set `\"autoContinueAtUsageLimit\": false` in this file. "
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
+STARTUP_CONNECTIONS = {
+    "claudeInChromeDefaultEnabled": (
+        "Chrome integration is set to start with interactive CLI sessions",
+        "When the integration is available, Claude Code can use your signed-in browser. "
+        "Instructions can be injected into content the browser reads. The related examples illustrate that risk, "
+        "and neither involved these startup keys.",
+        " Use `--no-chrome` when you start an interactive CLI session with Chrome off."),
+    "autoConnectIde": (
+        "Claude Code is set to connect to a running IDE from an external terminal",
+        "It can connect your session to an already running VS Code or JetBrains IDE.",
+        ""),
+    REMOTE_CONTROL: (
+        "an older Remote Control setting can connect interactive sessions at startup",
+        "When this fallback applies, you can access the session from your other devices. "
+        "Settings that stay-safe did not inspect can override the older copy.",
+        ""),
+}
+STARTUP_LOCAL_UNREAD = " Your unread local settings can turn it off for this project."
+STARTUP_HOW = "The Claude Code settings reference describes this startup behavior."
+
+
+def startup_connection(key, file, local_unread):
+    title, reach, one_session = STARTUP_CONNECTIONS[key]
+    explanation = f"`{file}` records `{key}` as `true`: {title}. {reach}"
+    if key == REMOTE_CONTROL and local_unread:
+        explanation += STARTUP_LOCAL_UNREAD
+    return explanation, f'Set `"{key}": false` in `{file}` to turn off this default.{one_session}'
+
+
 AUTO_CONTINUE_HOW = ("A user reported that automatic continue resumed a workflow they hadn't approved after each reset, "
                      "three times, while they were away.")
 
@@ -956,12 +991,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     repo_locations = {}
     competing_rules = {}
     marketplaces = {}
+    remote_control_overrides = set()
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
+        file_scope = scopes[index - 1]
+        overrides = (remote_control_overrides
+                     if account_file is not None and file_scope in ("user", "project") else None)
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
-                                   scope=scopes[index - 1], location=selected, competing_rules=competing_rules, cloud=cloud,
-                                   marketplaces=marketplaces)
+                                   scope=file_scope, location=selected, competing_rules=competing_rules, cloud=cloud,
+                                   marketplaces=marketplaces, remote_control_overrides=overrides)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
@@ -1007,8 +1046,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     account_read = False
     computer_use = None
     if account_file is not None:
-        account_entries, missing, account_read, computer_use = read_user_mcp(
-            *account_file, coverage=coverage, plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
+        account_entries, missing, account_read, computer_use = read_global_config(
+            *account_file, coverage=coverage,
+            plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]],
+            remote_control_overridden=bool(remote_control_overrides))
         entries.extend(account_entries)
         gaps.extend(missing)
     elif discovered and not cloud:
@@ -1065,7 +1106,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
-    local_unread = bool(discovered_files) and any(gap in LOCAL_GAPS for gap in gaps)
+    local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
+    local_unread = bool(discovered_files) and local_settings_gap
     if local_unread:
         for entry in entries:
             if entry["kind"] == "hook":
@@ -1083,7 +1125,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
-        if entry["kind"] == "monitor":
+        if risk["rule"] == "startup_connection":
+            risk["explanation"], risk["advice"] = startup_connection(
+                entry["name"], account_file[1], local_settings_gap)
+            if entry["name"] != "claudeInChromeDefaultEnabled":
+                risk["incidents"] = []
+        elif entry["kind"] == "monitor":
             risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
             risk["advice"] = entry["facts"]["plugin_advice"]
         elif entry["kind"] == BUILT_IN_MCP:
@@ -1222,8 +1269,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         sources_read.extend(mcp_read)
     if account_file is not None:
         discovered_files[USER_MCP_SOURCE] = discovered_files[LOCAL_MCP_SOURCE] = account_file[1]
+        discovered_files[GLOBAL_CONFIG_SOURCE] = account_file[1]
         if account_read:
-            sources_read += [USER_MCP_SOURCE, LOCAL_MCP_SOURCE]
+            sources_read += [USER_MCP_SOURCE, LOCAL_MCP_SOURCE, GLOBAL_CONFIG_SOURCE]
         if any(entry["source"] == TRUST_SOURCE for entry in account_entries):
             discovered_files[TRUST_SOURCE] = account_file[1]
             sources_read.append(TRUST_SOURCE)
@@ -1875,9 +1923,14 @@ def reopens(allow, deny, kind):
         return read_depth(allow) >= read_depth(deny)
     if kind == "env":
         return True
-    folder = fixed_folder(allow)
-    location = f"~/.{kind}"
-    return folder in ("", "~") or folder == location or folder.startswith(location + "/")
+    return matches_read_folder(allow, kind)
+
+
+def matches_read_folder(allow, kind, *, fold_case=False):
+    folder = allow[2:].partition("/")[0]
+    if fold_case:
+        folder = folder.casefold()
+    return bool(folder and folder != "." and PurePosixPath(f".{kind}").match(folder))
 
 
 def fixed_folder(allow):
@@ -1935,6 +1988,10 @@ def read_kind(kind, denies, placed, unplaced):
         return "reopened", False, False
     if unplaced:
         return "allow", False, False
+    if kind in ("ssh", "aws") and any(
+        matches_read_folder(allow, kind, fold_case=True) for allow in placed
+    ):
+        return "allow_case", False, False
     return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
 
 
@@ -1994,7 +2051,7 @@ def read_block_sentence(subject, facts, place=None):
         status = {kind: project_kind(facts, denies, placed, unplaced, place) if kind == "project"
                   else read_kind(kind, denies, placed, unplaced) for kind, _, _ in kinds}
         pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
-        blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "bare")
+        blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "allow_case", "bare")
         reopened = pick("reopened")
         missing = [entry for kind, _, entry in kinds if status[kind][0] == "missing" and kind != "project"]
         if blocked and not open_kinds:
@@ -2014,8 +2071,13 @@ def read_block_sentence(subject, facts, place=None):
         if pick("allow"):
             text += (f" `sandbox.filesystem.allowRead` has {series(unplaced, ' and ')}, which stay-safe can't place, "
                      f"so it may re-open {them(pick('allow'))}.")
+        if pick("allow_case"):
+            text += (" `sandbox.filesystem.allowRead` has a path with a different folder name case, "
+                     f"which stay-safe can't place, so it may re-open {them(pick('allow_case'))}.")
         if pick("bare"):
             text += " A `denyRead` entry of `~` alone has no documented meaning. Write `~/` for your home folder."
+        if any(path == PADDED_DENY_PATH for path, _ in denies):
+            text += " Check `sandbox.filesystem.denyRead` entries for spaces around paths."
         if reopened:
             text += f" `sandbox.filesystem.allowRead` can re-open part of {series(reopened, ' and ')}."
             text += f" Check its entries for paths inside {them(reopened)}."
@@ -2840,6 +2902,10 @@ def hook_advice(rule, details, path):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
+    if rule == "startup_connection":
+        title, _, detail = risk["explanation"].partition(". ")
+        title += "."
+        return title, f"**{title}** {detail}", STARTUP_HOW, f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
         return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + read_why())
@@ -3090,14 +3156,18 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
 
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
-    if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE, TRUST_SOURCE)) or from_mcp_file(source))):
+    if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE, GLOBAL_CONFIG_SOURCE, TRUST_SOURCE)) or from_mcp_file(source))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
     label = files.get(source) if source is not None and from_mcp_file(source) else None
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GIT_LOCAL_GAPS.get(message) or GAPS.get(message)
-    if message.startswith(AUTO_MODE_GAP):
+    startup_key = next((key for key in STARTUP_KEYS if message == STARTUP_INVALID.format(key)), None)
+    if startup_key is not None:
+        lead_step = (f"**Not checked: `{startup_key}`.** {message}",
+                     f"Set `{startup_key}` to `true` or `false`, or remove it.")
+    elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
     elif message.startswith(JSON_STOPPED):
@@ -3165,11 +3235,12 @@ def gap(text, files, entries, gaps):
                      f"Check the top-level `mcpServers` in `{user_file}` yourself. Keep it a regular JSON file, not a "
                      "symbolic link, so stay-safe can read it.")
     if user_file and message == USER_MCP_UNREAD.format(user_file):
-        lead_step = (f"**Not checked: MCP servers in `{user_file}`.** {message} Claude Code loads its user-scope "
-                     "servers in every project and its local-scope servers in the project that added them.",
-                     f"Check the top-level `mcpServers` and this project's `mcpServers` and `{TRUST_KEY}` under `projects` in "
-                     f"`{user_file}` yourself. Keep it a regular JSON file, not a symbolic link, so stay-safe can "
-                     "read it.")
+        lead_step = (f"**Not checked: startup connections, MCP servers and workspace trust in `{user_file}`.** "
+                     f"{message} Claude Code loads its user-scope servers in every project and its local-scope "
+                     "servers in the project that added them.",
+                     f"Check the startup settings, the top-level `mcpServers` and this project's `mcpServers` "
+                     f"and `{TRUST_KEY}` under `projects` in `{user_file}`. Keep it a regular JSON file, not a "
+                     "symbolic link, so stay-safe can read it.")
     if source == TRUST_SOURCE:
         detail = message.replace(TRUST_KEY, f"`{TRUST_KEY}`").replace(files[source], f"`{files[source]}`")
         lead_step = (f"**Not checked: workspace trust in `{files[source]}`.** {detail}",
@@ -3366,9 +3437,14 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
+        if risk["rule"] == "startup_connection":
+            evidence = f"*Evidence:* {how}"
+            if citations:
+                evidence += f" *Related examples:* {citations} ({report['incident_status']})."
+        else:
+            evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
         blocks.append("\n\n".join([
-            f"### {HARNESS} finding {number}", lead,
-            f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).", step,
+            f"### {HARNESS} finding {number}", lead, evidence, step,
             f"*Rule {rule} · {'instruction file' if source.startswith(INSTRUCTION_SOURCE.format('')) else 'setting'} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     invalid_program = any(risk["rule"] == "configured_program" and
@@ -3381,7 +3457,7 @@ def markdown(report, files=None):
             if number > 1:
                 lines.append("")
             label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
-            if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use") for other in risks):
+            if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection") for other in risks):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")
             lines += [f"**{label}**", ""]
@@ -3421,7 +3497,7 @@ def markdown(report, files=None):
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
                 else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))
-                else "Account" if source == TRUST_SOURCE else "Settings")
+                else "Global config" if source == GLOBAL_CONFIG_SOURCE else "Account" if source == TRUST_SOURCE else "Settings")
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]

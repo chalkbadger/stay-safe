@@ -9,7 +9,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
-                    NO_APPROVAL_REQUESTS, REVIEWERS,
+                    NO_APPROVAL_REQUESTS, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
@@ -1404,6 +1404,7 @@ SETUP_SHAPES = {("mcp_servers", 2): "MCP server {0}", ("mcp_servers", 3, "enable
                 ("model_providers", 2): "Model provider {0}", ("hooks", 2): "{0} hooks",
                 ("prefix_rule", 2): "Saved approval, line {line}"}
 SETUP_WORDS = {
+    PROJECT_INHERIT_UNSET: "`inherit` unset in this project file (effective value unknown)",
     "app tool approval comes from [apps]": "app tool approval comes from `[apps]`",
     "configured enabled": "on", "disabled": "off", "enablement unknown": "on or off unknown",
     "disabled or enablement unknown": "off or unknown", "enabled even if destructive": "even if it can change or delete data",
@@ -1575,7 +1576,7 @@ GROUPS = (
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
      ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
-      "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "inline_bearer_token")),
+      "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "startup_connection", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
@@ -1607,7 +1608,7 @@ def ordered(risks):
 def files_read(report, files):
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
     listed = {entry["source"] for entry in report["catalog"]}
-    listed.update(files.keys() & report.get("top_level_settings", {}).keys())
+    listed.update(report.get("top_level_settings", {}))
     refused = {text.partition(": ")[0] for text in report["inspection_gaps"]
                if text.partition(": ")[2].startswith(("Rules input ", "Selected rules input ", EXCLUDED_ACCOUNT))}
     sources = {source for source in listed | set(files) | {text.partition(": ")[0] for text in report["inspection_gaps"]}
