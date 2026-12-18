@@ -2408,7 +2408,7 @@ def delete_state(_, markers, sandbox):
                 "`sandbox.filesystem.allowWrite` lists.",
                 "Check the paths in `sandbox.filesystem.allowWrite` and remove those Claude doesn't need to write to.")
     if sandbox["invalid_allow_write"]:
-        return (f"the sandbox on. stay-safe couldn't confirm that the sandbox enforces it "
+        return (f"no way to confirm that the sandbox enforces it "
                 f"because `{ALLOW_WRITE}` needs a list of paths.", ALLOW_WRITE_REPAIR)
     return None
 

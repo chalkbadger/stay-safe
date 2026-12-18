@@ -322,6 +322,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - When I set `sandbox.filesystem.denyRead` to a non-list value, Not checked names the setting with its value withheld. <!-- test_claude_settings.py::test_non_list_deny_read_is_named_under_not_checked_without_its_value -->
 - When I give `sandbox.filesystem.allowRead` a non-list value, Not checked asks for a list of paths, withholds the value and the scan exits 2. <!-- test_claude_settings.py::test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value -->
 - When I put non-list values in the sandbox filesystem path fields, Not checked asks for a list of paths once per affected field and the scan exits 2. <!-- test_claude_settings.py::test_sandbox_filesystem_non_lists_get_one_gap_per_field -->
+- When my `denyWrite` is malformed, a broad directory in `allowWrite` still appears with its value withheld and its finding intact. <!-- test_claude_settings.py::test_malformed_deny_write_keeps_the_broad_allow_write_result -->
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
@@ -1075,6 +1076,7 @@ Tests: [test_delete_instructions.py](../tests/see_what_claude_code_does_without_
 - With the sandbox on and a path in `sandbox.filesystem.allowWrite`, the finding says it's only partly enforced. <!-- test_delete_instructions.py::test_an_allow_write_path_leaves_it_partly_enforced -->
 - With the sandbox on and no `allowWrite` paths, there's no finding. <!-- test_delete_instructions.py::test_the_sandbox_on_without_allow_write_paths_clears_the_finding -->
 - With the sandbox on and malformed `allowWrite`, I still see the deletion warning, with uncertainty when the scanner found no valid grant. <!-- test_delete_instructions.py::test_a_malformed_allow_write_preserves_the_warning_with_or_without_a_known_grant -->
+- With the sandbox on and a malformed `denyWrite`, I see its gap without an unrelated deletion warning. <!-- test_delete_instructions.py::test_malformed_deny_write_does_not_create_a_deletion_warning -->
 - When `sandbox.filesystem.disabled` is `true` in user settings, the finding says no setting enforces it. <!-- test_delete_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
 - Wordings such as "never delete files outside this project" or "only delete files inside this project" give a finding. <!-- test_delete_instructions.py::test_recognized_wordings_give_a_finding -->
 

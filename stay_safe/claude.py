@@ -1461,6 +1461,7 @@ class SettingsReader(Reader):
             self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         deny_read = filesystem.get("denyRead")
         allow_read = filesystem.get("allowRead")
+        allow_write = filesystem.get("allowWrite")
         facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
                  "allow": [read_path(item, self.scope, allow=True)[0] for item in read_list(allow_read)],
                  "invalid_allow": "allowRead" in invalid_lists,
@@ -1474,8 +1475,8 @@ class SettingsReader(Reader):
                  "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False,
                  "deny_write": [path for item in read_list(filesystem.get("denyWrite"))
                                 if self.scope == "project" and (path := project_path(item)) is not None],
-                 "allow_write": any(isinstance(item, str) for item in read_list(filesystem.get("allowWrite"))),
-                 "invalid_allow_write": "allowWrite" in invalid_lists,
+                 "allow_write": any(isinstance(item, str) for item in read_list(allow_write)),
+                 "invalid_allow_write": "allowWrite" in filesystem and not text_list(allow_write),
                  "domains": isinstance(table.get("network"), dict) and any(
                      isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
         if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):

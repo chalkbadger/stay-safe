@@ -78,7 +78,9 @@ class DeleteInstructions(InstructionCase):
                 self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
                 self.assertEqual(ALLOW_WRITE in risk["explanation"], grant)
                 if not grant:
-                    self.assertIn("stay-safe couldn't confirm that the sandbox enforces it", risk["explanation"])
+                    self.assertIn("stay-safe found no way to confirm that the sandbox enforces it "
+                                  "because `sandbox.filesystem.allowWrite` needs a list of paths.",
+                                  risk["explanation"])
                 gaps = [gap for gap in report["inspection_gaps"] if "sandbox.filesystem.allowWrite" in gap]
                 self.assertEqual(len(gaps), 1, gaps)
                 gap = gaps[0]
