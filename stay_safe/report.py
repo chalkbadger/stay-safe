@@ -184,6 +184,11 @@ FINDINGS = {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. A user reported that an agent that could read a production "
                "database URL dropped all 22 production tables with a migration command."},
+    "sandbox_excluded_commands": {
+        "how": "In a related case, sandbox startup failed and Claude Code showed a prompt for approval to run "
+               "outside the sandbox."},
+    "sandbox_broad_writes": {
+        "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
     "sandbox_docker_socket": {
         "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
                "and Gemini CLI escape their sandboxes."},
@@ -1573,7 +1578,7 @@ GROUPS = (
       "unenforced_push_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "auto_mode_peer_messages",
-      "sandbox_docker_socket", "saved_approval", "sandbox_fallback")),
+      "sandbox_docker_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),

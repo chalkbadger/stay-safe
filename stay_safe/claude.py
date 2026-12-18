@@ -18,6 +18,10 @@ BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "d
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+ALLOW_WRITE = "sandbox.filesystem.allowWrite"
+ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
+EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
 PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
@@ -741,8 +745,6 @@ MCP_AFTER_TRUST = " once you trust this folder"
 MCP_UNTIL_TRUST = "approved by enableAllProjectMcpServers in {} until you trust this folder, then asks first"
 
 
-MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
-                "and its version, so it was not inferred.")
 MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode depends on how Claude Code starts "
                      "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
@@ -970,15 +972,11 @@ class SettingsReader(Reader):
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.unknown(table, PERMISSIONS, "permissions")
+        self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
         mode = table.get("defaultMode")
-        if "defaultMode" not in table:
-            if self.scope != "project":
-                file_absent = any(entry["name"] == "settings" and entry["observations"] == ["absent"]
-                                  for entry in self.entries)
-                self.gap(MISSING_FILE_MODE if file_absent else MISSING_MODE)
-        elif not isinstance(mode, str) or mode not in MODES:
+        if "defaultMode" in table and (not isinstance(mode, str) or mode not in MODES):
             self.gap("permissions.defaultMode is unsupported or invalid; its value was withheld.")
-        else:
+        elif "defaultMode" in table:
             observations = [mode]
             if self.cloud and mode not in CLOUD_MODES:
                 observations.append("This file cannot select this mode in a hosted cloud session.")
@@ -1393,9 +1391,24 @@ class SettingsReader(Reader):
                 self.add(["sandbox", key], "setting", [str(auto).lower()])
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
+        self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
+        filesystem = value.get("filesystem")
+        if isinstance(filesystem, dict):
+            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
+
+    def sandbox_exception_list(self, table, field, matches):
+        key = field.rsplit(".", 1)[1]
+        if key not in table:
+            return
+        value = table[key]
+        if not text_list(value):
+            self.gap(EXCEPTION_LIST_INVALID.format(field))
+        elif any(matches(item) for item in value):
+            note = "has command patterns (withheld)" if field == EXCLUDED_COMMANDS_FIELD else "has a broad directory (withheld)"
+            self.add(field.split("."), "setting", [note])
 
     def sockets(self, network):
         opened = []
@@ -1446,6 +1459,27 @@ class SettingsReader(Reader):
                      isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
         if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
+
+
+def sandbox_write_path(item):
+    if item.startswith("//") and not item.startswith("///"):
+        item = item[1:]
+    return broad_write_path(item)
+
+
+def broad_write_path(item):
+    if item in ("~", "~/", "/"):
+        return True
+    path = Path(item)
+    if not path.is_absolute():
+        return False
+    if path.parent == path:
+        return True
+    try:
+        home = Path.home()
+    except RuntimeError:
+        return False
+    return path == home or path in home.parents
 
 
 def project_path(item):
@@ -1889,7 +1923,7 @@ def resolve(entries, discovered, local=False):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
-              marketplaces=None, remote_control_overrides=None):
+              marketplaces=None, remote_control_overrides=None, mode_omissions=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -1920,6 +1954,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
         reader.add(["settings"], "settings file", ["absent"])
+        if scope != "project":
+            reader.gap(MISSING_FILE_MODE)
         return reader.read({})
     except json.JSONDecodeError as error:
         reader.gap(UNREADABLE if discovered else f"{JSON_STOPPED} {error.lineno}.")
@@ -1932,6 +1968,10 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if location:
         location.capture(info, content, "Claude Code")
     result = reader.read(data, remote_control_overrides)
+    permissions = data.get("permissions", {})
+    if (mode_omissions is not None and scope != "project"
+            and isinstance(permissions, dict) and "defaultMode" not in permissions):
+        mode_omissions[source] = False
     if competing_rules is not None and reader.competing_kinds:
         competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands)
     if marketplaces is not None:

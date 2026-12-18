@@ -39,7 +39,7 @@ class StartsNoProgramTests(ConfigCase):
         home, project, rules, checkout = setup_with_programs(self.root)
         cases = [
             ("Codex scan", ["--agent", "codex"], 2, CODEX),
-            ("Claude Code scan", ["--agent", "claude"], 2, CLAUDE),
+            ("Claude Code scan", ["--agent", "claude"], 0, CLAUDE),
             ("rules file", ["--rules", str(rules)], 0, ("rules-1:prefix_rule.1",)),
             ("both agents, saved", ["--save"], 2, CODEX + CLAUDE + ("Saved the formatted report. Open it with: ",)),
             ("environment names", ["--check-env"], 0, ("This command received GH_TOKEN.",)),
@@ -63,7 +63,7 @@ class StartsNoProgramTests(ConfigCase):
         run, record = trapped_run(checkout, home, project, self.root / "mcp-record.json", "--agent", "claude",
                                   forbid_network=True)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(record, {"started": [], "status": 2}, run.stderr)
+        self.assertEqual(record, {"started": [], "status": 0}, run.stderr)
         self.assertIn("npm:@anthropic/mcp-github", run.stdout)
 
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
@@ -77,7 +77,7 @@ class StartsNoProgramTests(ConfigCase):
         claude_user = home / ".claude" / "settings.json"
         cases = [
             ("Codex file", ["--config", "team.toml"], 2, markdown(*CODEX)),
-            ("Claude Code file", ["--agent", "claude", "--config", str(claude_user)], 2,
+            ("Claude Code file", ["--agent", "claude", "--config", str(claude_user)], 0,
              markdown("Hook 1 can block or change a matching tool call",
                       "Claude Code can run the selected file’s command to update your status line.")),
             ("workspace", ["--config", "workspace.toml", "--workspace", str(project)], 2,

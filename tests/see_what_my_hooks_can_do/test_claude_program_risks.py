@@ -63,6 +63,23 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                       f"{LINE}, project settings", markdown)
         self.assertNotIn("seed", (run.stdout + markdown).lower())
 
+    # Why: #499
+    def test_a_selected_command_hook_still_has_a_finding_without_a_mode(self):
+        home, folder = self.case("omitted-mode", {})
+        path = folder / "settings.json"
+        hook = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "printf seed-benign"}]}]}}
+        path.write_text(json.dumps(hook), encoding="utf-8")
+        args = ("--agent", "claude", "--config", str(path))
+        data = run_home(home, *args, "--format", "json", cwd=folder)
+        finding, = [risk for risk in json.loads(data.stdout)["risks"] if risk["rule"] == "configured_program"]
+        self.assertEqual((finding["entry"], finding["explanation"]), ("settings-1:hooks", START + OUTPUT))
+        markdown = run_home(home, *args, "--format", "markdown", cwd=folder)
+        self.assertIn("**Programs Claude Code starts**\n\n", markdown.stdout)
+        self.assertIn(START + OUTPUT, markdown.stdout)
+        self.assertIn("setting `settings-1:hooks`", markdown.stdout)
+        for run in (data, markdown):
+            self.assertNotIn("seed-benign", run.stdout)
+
     # Why: #163
     def test_the_same_hook_in_user_settings_is_tied_to_the_user_file(self):
         home, folder = self.case("user", HOOK)

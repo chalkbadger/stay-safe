@@ -171,3 +171,49 @@ class SelectedConfigFailureTests(ConfigCase, ReportRuns):
                 self.assertIn("**stay-safe couldn't find the file you selected.**", gap)
                 self.assertIn(f"*File `{gap_source}`*", gap)
                 self.assertIn(f"setting `{finding_source}:apiKeyHelper`", section(run.stdout, "Claude Code findings"))
+
+    # Why: #499
+    def test_claude_mode_omission_only_exits_two_when_a_check_fails(self):
+        home = agent_home(self.root, claude="{}")
+        empty = self.config("{}", "empty.json")
+        invalid_mode = self.config('{"permissions":{"defaultMode":"private-unrecognized-mode"}}', "invalid.json")
+        malformed = self.config("{\n", "malformed.json")
+        unreadable = self.root / "unreadable.json"
+        unreadable.mkdir()
+        unrelated = self.config('{"sandbox":{"enabled":null}}', "unrelated.json")
+        cases = (
+            ((), None, None),
+            (("--config", str(empty)), None, None),
+            (("--config", str(empty), "--config", str(invalid_mode)),
+             "settings-2: permissions.defaultMode is unsupported or invalid; its value was withheld.",
+             "Set it to one of the modes in Claude Code's permission docs."),
+            (("--config", str(empty), "--config", str(malformed)),
+             "settings-2: The JSON parser stopped at line 2.", "Check the syntax around that line and run again."),
+            (("--config", str(empty), "--config", str(unreadable)),
+             "settings-2: Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld.",
+             "Check that the file exists, is readable and holds a JSON object"),
+            (("--config", str(unrelated)), "settings-1: sandbox.enabled has an invalid boolean; its behavior is unknown.",
+             "Set it to `true` or `false`."),
+        )
+        for args, gap, guidance in cases:
+            status = 2 if gap else 0
+            for output in ("markdown", "json"):
+                with self.subTest(args=args, output=output):
+                    run = run_home(home, "--agent", "claude", *args, "--format", output, cwd=self.root)
+                    self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if gap else ""))
+                    self.assertNotIn("private-unrecognized-mode", run.stdout)
+                    if output == "json":
+                        report = json.loads(run.stdout)
+                        self.assertEqual(report["inspection_gaps"], [gap] if gap else [])
+                        self.assertEqual(report["file_inspection"], "incomplete" if gap else "complete for supported fields")
+                        self.assertEqual([entry["source"] for entry in report["catalog"]
+                                          if entry["name"] == "permission_mode_omitted"], ["settings-1"])
+                    elif gap:
+                        self.assertIn("1 thing not checked.", run.stdout)
+                        notes = section(run.stdout, "Claude Code not checked")
+                        self.assertIn(guidance, notes)
+                        self.assertNotIn("This file omits", notes)
+                    else:
+                        self.assertIn("0 things not checked.", run.stdout)
+                        self.assertEqual(section(run.stdout, "Claude Code not checked"),
+                         "stay-safe checked every Claude Code setting it supports in the files it read.")

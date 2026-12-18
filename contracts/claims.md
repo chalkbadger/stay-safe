@@ -303,10 +303,10 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 
 - Each supported mode I set appears in my settings list. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
 - Setting the mode to `auto` adds a note that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
-- Leaving the mode out gives a note on why the starting mode can't be known. <!-- test_claude_settings.py::test_absent_and_invalid_modes_are_gaps_not_guesses -->
-- An invalid mode is reported with its value withheld. <!-- test_claude_settings.py::test_absent_and_invalid_modes_are_gaps_not_guesses -->
-- Without `--config`, `plan` set only in my project file shows with no missing-mode warning. <!-- test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery -->
-- Leaving the mode unset gives advice on how to set it. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
+- When my selected file leaves the mode out, setup explains why the starting mode is uncertain. When my user and project files leave the mode out during discovery, setup explains which sessions can start in auto mode. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
+- An invalid mode is reported with its value withheld. <!-- test_claude_settings.py::test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld -->
+- Without `--config`, `plan` set only in my project file appears with its source and without advice to set it again. <!-- test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery -->
+- When no inspected file sets a mode, setup tells me how to set one if I choose. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
 - With no user file and no project mode, the report says I can create one. <!-- test_claude_settings.py::test_absent_discovered_user_file_gets_optional_creation_advice -->
 - I'm warned that an unread project-local settings file could override my project mode. <!-- test_claude_settings.py::test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode -->
 
@@ -501,6 +501,12 @@ Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 - With gaps in both Codex and Claude Code reports, one last line counts them all. <!-- test_status.py::test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run -->
 - Gaps in Claude Code settings point me to the "Claude Code not checked" heading. <!-- test_status.py::test_claude_code_closing_line_names_the_claude_code_not_checked_heading -->
 - An invalid argument prints no report and exits with status 1. <!-- test_status.py::test_invalid_arguments_print_no_report_and_exit_1 -->
+
+### A Claude Code settings file without a permission mode
+Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
+
+- When an empty file is the only Claude Code settings file checked, the scan reports zero gaps and exits 0. <!-- test_selected_config_failures.py::test_claude_mode_omission_only_exits_two_when_a_check_fails -->
+- When a file leaves out the mode and the scan can't check another setting or file, the report identifies the gap and the scan exits 2. <!-- test_selected_config_failures.py::test_claude_mode_omission_only_exits_two_when_a_check_fails -->
 
 ### Claude Code workspace trust inspection limits
 Tests: [test_claude_trust_gaps.py](../tests/understand_inspection_limits/test_claude_trust_gaps.py)
@@ -803,22 +809,22 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - Without a user mode, project mode `plan` warns that VS Code sessions start in auto. <!-- test_claude_unsandboxed_reads.py::test_another_project_mode_without_a_user_mode_names_vs_code_sessions -->
 - `bypassPermissions` mode gets this finding beside the bypass finding. <!-- test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding -->
 - With one `auto` file and one `bypassPermissions` file selected, each keeps its own findings. <!-- test_claude_unsandboxed_reads.py::test_selected_explicit_modes_keep_their_findings -->
-- Where the finding relies on the built-in auto mode, a missing settings file or unset `permissions.defaultMode` states the starting mode once under Not checked. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
-- No user settings file, or one without a mode, gives 3 findings and exit 2. <!-- test_claude_unsandboxed_reads.py::test_restating_the_starting_mode_keeps_counts_and_exit_status -->
+- Where the finding relies on the built-in auto mode, the report states the starting mode once, in setup for an omitted setting or under Not checked for a missing file. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
+- With or without an empty user file, I still see three conditional findings. <!-- test_claude_unsandboxed_reads.py::test_restating_the_starting_mode_keeps_counts_and_exit_status -->
 
 ### Selected Claude Code settings files without a permission mode
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
 - The finding names the sandbox settings to change, such as `sandbox.enabled` to `true`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - The finding's Check says which sessions can start in auto mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
-- A Not checked note says this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
+- A setup note says this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - Markdown, JSON and SARIF all say auto mode Bash commands can read my credential files. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 - With two files selected, the credential-read finding names the file that warrants it. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 
 ### Claude Code settings that leave the mode or sandbox uncertain
 Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_credentials/test_claude_unsandboxed_reads.py)
 
-- A selected file's missing or invalid `defaultMode`, or invalid `sandbox`, goes under Not checked. <!-- test_claude_unsandboxed_reads.py::test_selected_files_keep_their_safeguards -->
+- A selected file with an invalid `defaultMode` or `sandbox` setting reports a gap. <!-- test_claude_unsandboxed_reads.py::test_selected_files_keep_their_safeguards -->
 - Invalid sandbox or mode values, an unparseable file, or `.claude/settings.local.json` give no credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_an_uncertain_sandbox_gives_no_finding -->
 - With `disableAutoMode` set to `disable`, I get no auto mode findings. <!-- test_claude_unsandboxed_reads.py::test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding -->
 
@@ -1206,6 +1212,19 @@ Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/tes
 - With `sandbox.autoAllowBashIfSandboxed` off, the advice just says to remove my broad Bash rule. <!-- test_claude_sandbox_advice.py::test_sandbox_edit_applies_only_to_a_broad_bash_allowance_with_both_options_on -->
 - With the Bash rule and sandbox in separate selected files, the advice skips auto-approval. <!-- test_claude_sandbox_advice.py::test_separately_selected_sandbox_does_not_change_bash_allowance_advice -->
 
+### Claude Code sandbox command exclusions and broad write grants
+Tests: [test_claude_sandbox_exceptions.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_exceptions.py)
+
+- With the sandbox on, a configured command exclusion warns that matching commands can run outside it and tells me what to change. <!-- test_claude_sandbox_exceptions.py::test_excluded_patterns_warn_once_even_with_retry_off_and_empty_list_clears_it -->
+- A write list that covers my home directory gives a warning that identifies the setting. <!-- test_claude_sandbox_exceptions.py::test_root_home_and_home_ancestors_warn_from_either_write_list -->
+- A home directory written with the sandbox's absolute path prefix still gives a broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_selected_allow_write_accepts_the_sandbox_absolute_path_prefix -->
+- A filesystem root in a write list still gives a warning when it differs from the root of my home directory. <!-- test_claude_sandbox_exceptions.py::test_a_filesystem_root_still_warns_when_it_differs_from_the_home_root -->
+- Narrow write paths and patterns stay outside the broad-write warning. <!-- test_claude_sandbox_exceptions.py::test_narrow_paths_and_uninterpreted_patterns_do_not_give_a_broad_write_warning -->
+- With separately selected files, each snapshot gets its own findings and setup names its exceptions. <!-- test_claude_sandbox_exceptions.py::test_selected_files_have_separate_warnings_and_name_all_exceptions_in_setup -->
+- With the sandbox off or unknown, these two warnings stay out and the inspection gap remains. <!-- test_claude_sandbox_exceptions.py::test_off_or_unknown_sandbox_gives_no_warnings_and_keeps_the_inspection_gap -->
+- Malformed lists appear by setting under Not checked. <!-- test_claude_sandbox_exceptions.py::test_malformed_lists_are_named_under_not_checked -->
+- During discovery, the warnings and setup follow the combined user and project settings. <!-- test_claude_sandbox_exceptions.py::test_discovery_reports_one_warning_of_each_kind_from_combined_files -->
+
 ### Claude Code Apple Events on macOS
 Tests: [test_apple_events.py](../tests/see_what_the_sandbox_stops/test_apple_events.py)
 
@@ -1224,7 +1243,7 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - With an empty list or `allowAllUnixSockets: false`, the sandbox line says just "on". <!-- test_sockets.py::test_closed_sockets_leave_the_sandbox_line_plain -->
 - With the sandbox off, unset or invalid, there's no socket finding. <!-- test_sockets.py::test_sandbox_off_or_absent_gives_no_finding -->
 - Removing the Docker socket entry clears the finding. <!-- test_sockets.py::test_removing_the_entry_clears_the_finding -->
-- Sandbox fields stay-safe doesn't read, such as `excludedCommands`, still appear under Not checked. <!-- test_sockets.py::test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap -->
+- Sandbox details outside reader coverage, including command pattern matching, still give a Not checked item. <!-- test_sockets.py::test_sandbox_fields_stay_safe_does_not_read_still_give_the_gap -->
 - A socket setting with the wrong type is listed under Not checked. <!-- test_sockets.py::test_invalid_socket_settings_are_not_checked -->
 - During discovery, my project's socket list counts with the sandbox my user file turns on. <!-- test_sockets.py::test_discovery_combines_the_socket_settings_across_files -->
 - Scanning without `--config` shows the finding in the Markdown report. <!-- test_sockets.py::test_the_discovered_finding_reads_in_the_markdown_report -->
@@ -1412,6 +1431,7 @@ Tests: [test_claude_programs.py](../tests/see_what_my_hooks_can_do/test_claude_p
 Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_claude_advice.py](../tests/see_what_my_hooks_can_do/test_claude_advice.py), [test_plugin_advice.py](../tests/see_what_my_hooks_can_do/test_plugin_advice.py), [test_keep_or_change.py](../tests/see_what_my_hooks_can_do/test_keep_or_change.py), [test_claude_hosted.py](../tests/see_what_my_hooks_can_do/test_claude_hosted.py)
 
 - A hook in my project's `.claude/settings.json` gives a program finding tied to that file. <!-- test_claude_program_risks.py::test_project_only_hook_is_reported_from_the_project_file_with_its_command_withheld -->
+- A command hook in my selected settings file still gives a program finding when the file leaves out the permission mode. <!-- test_claude_program_risks.py::test_a_selected_command_hook_still_has_a_finding_without_a_mode -->
 - The same hook in my user settings gives a finding tied to my user file. <!-- test_claude_program_risks.py::test_the_same_hook_in_user_settings_is_tied_to_the_user_file -->
 - An HTTP hook in my project gives a network finding with its address withheld. <!-- test_claude_program_risks.py::test_an_http_hook_is_a_network_finding_with_its_address_withheld -->
 - With `allowedHttpHookUrls` in my user file or the hook's file, the finding says it wasn't checked. <!-- test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check -->
@@ -2109,7 +2129,7 @@ Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py),
 - A multiline approval withholds private words, justification and examples in Markdown, JSON and SARIF, with the same findings as the compact form. <!-- test_rules_file.py::test_multiline_approval_withholds_private_words_and_uses_only_the_pattern_for_risks -->
 
 ### Claude Code values left out of a shared report
-Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)
+Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secrets/test_claude_sandbox_exceptions.py), [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
@@ -2118,6 +2138,8 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->
+
+- Sandbox command patterns and writable directory paths stay out of every report format. <!-- test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
 
 ### Claude Code startup config values left out of a shared report
 Tests: [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py)

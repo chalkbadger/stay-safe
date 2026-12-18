@@ -106,6 +106,8 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `unenforced_delete_instruction` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I4](../incidents.md#i4-repository-and-parent-folder-contents-deleted), [I6](../incidents.md#i6-uncommitted-work-lost-despite-a-claudemd-warning) |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist) |
 | 2 | Command approvals and file access | `sandbox_docker_socket` | [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) |
+| 2 | Command approvals and file access | `sandbox_excluded_commands` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
+| 2 | Command approvals and file access | `sandbox_broad_writes` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf) |
 | 2 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
 | 2 | Command approvals and file access | `sandbox_fallback` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
 | 3 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
