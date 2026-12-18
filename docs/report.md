@@ -112,6 +112,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `sandbox_broad_writes` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf) |
 | 2 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
 | 2 | Command approvals and file access | `sandbox_fallback` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
+| 2 | Command approvals and file access | `writable_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 | 2 | Command approvals and file access | `broad_workspace_trust` | [trust-6a07b4](../incidents/trust-6a07b4.md) |
 | 3 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
 | 3 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets); [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code HTTP hook can keep Claude, a subagent or a teammate working |
