@@ -67,6 +67,7 @@ HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptS
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
 HOOKS_FILE = {"description", "hooks"}
+HOOK_DESCRIPTION_INVALID = "The description in hooks.json must be text or null."
 HOOKS_NOT_OBJECT = "Write hooks as a JSON object in hooks.json, then run stay-safe again."
 JSON_ACTION = "Fix the JSON syntax locally, then run stay-safe again."
 HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_ACTION
@@ -823,6 +824,9 @@ class Reader:
     def read_hooks_file(self, data):
         self.hooks(data, json_file=True)
         self.settings = ()
+        description = data.get("description")
+        if description is not None and not isinstance(description, str):
+            self.gap(HOOK_DESCRIPTION_INVALID, "description")
         self.unknown(data, HOOKS_FILE, "hooks.json")
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)

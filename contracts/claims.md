@@ -306,10 +306,13 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 
 - Each supported mode I set appears in my settings list. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
 - Setting the mode to `auto` adds a note that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
-- When my selected file leaves the mode out, setup explains why the starting mode is uncertain. When my user and project files leave the mode out during discovery, setup explains which sessions can start in auto mode. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
+- When my selected file leaves the mode out, setup explains why the starting mode is uncertain. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
+- When my user and project files leave the mode out and no unread local file could override them, discovery explains which sessions can start in auto mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
 - An invalid mode is reported with its value withheld. <!-- test_claude_settings.py::test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld -->
 - Without `--config`, `plan` set only in my project file appears with its source and without advice to set it again. <!-- test_claude_settings.py::test_project_mode_resolves_the_missing_mode_only_during_discovery -->
-- When no inspected file sets a mode, setup tells me how to set one if I choose. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
+- When my selected file leaves the mode out, setup tells me how to set one in that file if I choose. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
+- When my user and project files leave the mode out and no unread local file could override them, discovery tells me how to set a mode if I choose. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
+- With the mode omitted in both files and an unread project-local file present, discovery flags the possible override, gives general startup uncertainty and withholds advice to set a mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
 - With no user file and no project mode, the report says I can create one. <!-- test_claude_settings.py::test_absent_discovered_user_file_gets_optional_creation_advice -->
 - I'm warned that an unread project-local settings file could override my project mode. <!-- test_claude_settings.py::test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode -->
 
@@ -323,6 +326,9 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - Ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - A permission list or sandbox field with the wrong type is named as unchecked. <!-- test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field -->
 - When I set `sandbox.filesystem.denyRead` to a non-list value, Not checked names the setting with its value withheld. <!-- test_claude_settings.py::test_non_list_deny_read_is_named_under_not_checked_without_its_value -->
+- When I give `sandbox.filesystem.allowRead` a non-list value, Not checked asks for a list of paths, withholds the value and the scan exits 2. <!-- test_claude_settings.py::test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value -->
+- When I put non-list values in the sandbox filesystem path fields, Not checked asks for a list of paths once per affected field and the scan exits 2. <!-- test_claude_settings.py::test_sandbox_filesystem_non_lists_get_one_gap_per_field -->
+- When my `denyWrite` is malformed, a broad directory in `allowWrite` still appears with its value withheld and its finding intact. <!-- test_claude_settings.py::test_malformed_deny_write_keeps_the_broad_allow_write_result -->
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
@@ -347,6 +353,13 @@ Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting
 - An SSH connection with an invalid ID or name is reported by number. <!-- test_claude_ssh_host_commands.py::test_invalid_and_duplicate_connection_fields_are_reported_by_position -->
 - `statusLine` is listed with its command withheld. <!-- test_claude_status_line.py::test_status_line_is_listed_with_its_command_withheld -->
 - An invalid `statusLine` command names the setting that needs attention. <!-- test_claude_status_line.py::test_malformed_status_line_names_the_setting -->
+
+### Claude Code system hook policy
+Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_managed_settings.py)
+
+- When my system file sets `allowManagedHooksOnly`, I see its Boolean and source alongside my user hook in Markdown and JSON. <!-- test_claude_managed_settings.py::test_system_boolean_and_user_hook_appear_in_both_reports -->
+- When the file or key is absent, I see no configured switch from that source. <!-- test_claude_managed_settings.py::test_missing_system_file_or_absent_key_supplies_no_switch -->
+- When I select a settings snapshot or scan Codex alone, the system Claude Code file stays unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_the_system_file_unopened -->
 
 ### Claude Code startup connections
 Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting/test_claude_startup_config.py)
@@ -492,6 +505,13 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
 
+### Claude Code system policy inspection limits
+Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py)
+
+- When my optional system file is absent, I see the remote policy and cache scope limits without an inspection error. <!-- test_claude_managed_settings.py::test_missing_system_file_has_only_scope_limits -->
+- When my system file or its switch cannot be read as supported input, I see the reason and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_system_file_and_invalid_value_are_inspection_gaps -->
+- When a symbolic link leads outside the system folder, I see a gap and no policy from its target. <!-- test_claude_managed_settings.py::test_system_settings_links_do_not_supply_policy -->
+
 ### Claude Code startup connection limits
 Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)
 
@@ -499,6 +519,14 @@ Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/tes
 - I turn on Remote Control at startup in user settings and still see the unchecked-setting gap, without a superseded value in setup. <!-- test_claude_startup_config.py::test_user_remote_control_true_keeps_the_gap_and_hides_the_superseded_copy -->
 - I have a private local settings file and see that it was left unread and could turn off the reported Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional -->
 - When my global config is the sole readable file, an unread project-local file still qualifies the Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_settings_qualify_the_fallback_when_global_config_is_the_only_source -->
+
+### Claude Code sandbox inspection limits
+Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_claude_sandbox_gaps.py)
+
+- With my sandbox on and a configured exclusion, I still see the warning and Not checked tells me to review which commands match the patterns. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
+- When I empty the exclusion list, the warning and matching gap clear while unsupported network settings keep their gap. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
+- When I give `sandbox.filesystem` a non-object value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
+- When I give `allowWrite` a non-list value inside a filesystem object, Not checked names `sandbox.filesystem.allowWrite` and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
 
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
@@ -557,6 +585,12 @@ Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hook
 - When `hooks.json` is a symlink to a file, I see a read error. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - When `hooks.json` links to a file with a command hook, I see no program finding. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - For invalid JSON, oversized files or symlinks to files, my scan exits with status 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+
+### The description in a Codex hooks file
+Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py)
+
+- When I give a selected or discovered hooks file a non-text description other than null, the report counts it as unchecked, asks me to use text or remove it, and exits 2. <!-- test_home_hooks.py::test_selected_and_discovered_descriptions_require_text_or_null -->
+- A malformed description leaves the command hook finding visible in a selected or discovered file. <!-- test_home_hooks.py::test_a_bad_description_keeps_the_command_hook_finding_in_both_scan_modes -->
 
 ### Limits on checking Codex system hooks
 Tests: [test_system_hooks.py](../tests/understand_inspection_limits/test_system_hooks.py)
@@ -1051,6 +1085,7 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - Instruction text and my project path stay out of every output format. <!-- test_env_instructions.py::test_report_withholds_instruction_text_and_paths -->
 - When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
 - With an `allowRead` entry that re-opens the block, the advice points at `allowRead`, not `denyRead`. <!-- test_env_instructions.py::test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read -->
+- With a covering `Read` deny rule and a malformed sandbox `allowRead` list, the finding still says stay-safe couldn't confirm the sandbox block. <!-- test_env_instructions.py::test_a_malformed_allow_read_list_keeps_the_instruction_warning_with_a_covering_read_deny -->
 
 ### Folder edit instructions in Claude Code instruction files
 Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_asking/test_edit_instructions.py)
@@ -1059,6 +1094,7 @@ Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_as
 - With an `Edit` deny rule for the folder and the sandbox off, the finding says Bash can still write there. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_off_is_partly_enforced_because_bash_can_still_write -->
 - With the sandbox on but no `denyWrite` entry for the folder, an `Edit` deny rule leaves it partly enforced. <!-- test_edit_instructions.py::test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced -->
 - With the sandbox on, an `Edit` deny rule plus a project `denyWrite` entry for the folder clears the finding. <!-- test_edit_instructions.py::test_an_edit_deny_rule_and_a_deny_write_entry_clear_the_finding -->
+- With an `Edit` deny rule and a non-list `denyWrite`, the finding still says the scanner found no sandbox write block for the folder. <!-- test_edit_instructions.py::test_a_non_list_deny_write_does_not_block_edits_but_a_list_does -->
 - With the sandbox on, a `denyWrite` entry without an `Edit` deny rule leaves the finding saying Claude's file tools can still edit it. <!-- test_edit_instructions.py::test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced -->
 - `Edit(tests)`, an ask or allow rule, or a `denyWrite` entry with the sandbox off leaves the finding saying no setting enforces it. <!-- test_edit_instructions.py::test_rules_and_entries_that_miss_the_folder_leave_it_unenforced -->
 - When `sandbox.filesystem.disabled` is `true` in user settings, a `denyWrite` entry doesn't count. <!-- test_edit_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
@@ -1072,6 +1108,8 @@ Tests: [test_delete_instructions.py](../tests/see_what_claude_code_does_without_
 - I tell Claude in `CLAUDE.md` not to delete outside the project with the sandbox off, and the finding says to turn it on. <!-- test_delete_instructions.py::test_with_the_sandbox_off_the_finding_says_to_turn_it_on_in_every_format -->
 - With the sandbox on and a path in `sandbox.filesystem.allowWrite`, the finding says it's only partly enforced. <!-- test_delete_instructions.py::test_an_allow_write_path_leaves_it_partly_enforced -->
 - With the sandbox on and no `allowWrite` paths, there's no finding. <!-- test_delete_instructions.py::test_the_sandbox_on_without_allow_write_paths_clears_the_finding -->
+- With the sandbox on and malformed `allowWrite`, I still see the deletion warning, with uncertainty when the scanner found no valid grant. <!-- test_delete_instructions.py::test_a_malformed_allow_write_preserves_the_warning_with_or_without_a_known_grant -->
+- With the sandbox on and a malformed `denyWrite`, I see its gap without an unrelated deletion warning. <!-- test_delete_instructions.py::test_malformed_deny_write_does_not_create_a_deletion_warning -->
 - When `sandbox.filesystem.disabled` is `true` in user settings, the finding says no setting enforces it. <!-- test_delete_instructions.py::test_a_sandbox_with_its_filesystem_layer_off_does_not_count -->
 - Wordings such as "never delete files outside this project" or "only delete files inside this project" give a finding. <!-- test_delete_instructions.py::test_recognized_wordings_give_a_finding -->
 
@@ -1129,6 +1167,8 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - Deny rules, ask rules and `PreToolUse` hooks across my user and project settings are named together. <!-- test_project_reliance.py::test_several_kinds_of_rule_are_named_together -->
 - A `PreToolUse` hook turned off by `disableAllHooks` in my user or project settings leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named -->
 - In bypass mode I still see the program warning for my background hook. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
+- With only a background pre-tool hook, the bypass warning says my project relies on prompts in Markdown and JSON. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
+- Beside a background hook, a foreground pre-tool hook is still named in the bypass warning. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
 - With only a skipped hook, I see that nothing blocks or asks about commands. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
 - I still see the working `PreToolUse` hook in the bypass warning beside a skipped hook. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
 - When a hook might be skipped, I still see my ask or deny rule in the bypass warning. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
@@ -1294,6 +1334,9 @@ Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
 - I see the project's `.env` block when I replace a space-padded `denyRead` entry with its plain spelling. <!-- test_claude_sandbox_project_env.py::test_only_the_unpadded_project_deny_counts_as_a_block -->
 - An `allowRead` entry that could reach the project stops its `.env` files from counting. <!-- test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted -->
+- With a non-list `allowRead` in my user or project settings, the sandbox report leaves covered home and project reads unconfirmed and still names reads without a covering deny. <!-- test_claude_sandbox_project_env.py::test_a_malformed_allow_list_leaves_covered_reads_unconfirmed_across_settings_files -->
+- When a non-list `allowRead` and a list entry stay-safe can't place leave sandbox blocks unconfirmed, I see both reasons. <!-- test_claude_sandbox_project_env.py::test_malformed_and_unplaceable_allow_reads_each_explain_unconfirmed_blocks -->
+- When I leave `allowRead` out, give it an empty list or list a path that re-opens a block, I see the corresponding sandbox result without a malformed-list gap. <!-- test_claude_sandbox_project_env.py::test_leaving_allow_read_out_or_using_a_list_preserves_the_read_block_report -->
 - An `allowRead` wider than the project, or outside it, keeps its `.env` files blocked. <!-- test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block -->
 - A wider `allowRead` over a wildcard `.env` deny warns about macOS before Claude Code v2.1.236. <!-- test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version -->
 - With my home folder unknown, a `~/` `denyRead` entry doesn't block this project's `.env` files, and a `~/` `allowRead` entry can re-open them. <!-- test_claude_sandbox_project_env.py::test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project -->
@@ -1596,7 +1639,8 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - I scan both worm commands in one project and the Markdown gives the VS Code warning once, for both worms. <!-- test_worm_hooks.py::test_two_worm_hooks_get_one_vscode_warning_for_both -->
 - I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
-- With `disableAllHooks` set to `true`, the warning doesn't say Claude Code runs the hook. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
+- When `disableAllHooks` turns off my startup hook during discovery, the finding shows the configured command with no claim that the hook runs, in Markdown and JSON. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
+- Setup also shows the disabled startup hook's configured command with no claim that it runs, in both formats. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
@@ -1731,6 +1775,7 @@ Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claud
 - With an invalid `async` on two hooks, the Markdown report names hooks 1 and 2. <!-- test_claude_hook_fields.py::test_markdown_tells_the_reader_which_hooks_to_repair -->
 - A `timeout` of 0 or less gets advice to set it above 0. <!-- test_claude_hook_fields.py::test_a_timeout_of_zero_or_less_says_to_set_a_number_above_zero -->
 - `onFailure` set to `null`, `"Block"` or `"CONTINUE"` gives one gap. <!-- test_claude_hook_fields.py::test_a_failure_setting_of_null_or_in_another_case_is_invalid -->
+- When I set `onFailure` to `"ignore"`, I see a gap naming the accepted choices and the scan exits 2. <!-- test_claude_hook_fields.py::test_ignore_is_not_a_failure_policy -->
 - An invalid value's gap and the hook's entry both say how to repair that field. <!-- test_claude_hook_fields.py::test_each_field_gap_and_hook_entry_give_the_repair_for_that_field -->
 - Two invalid fields on one hook give a gap for each. <!-- test_claude_hook_fields.py::test_one_hook_with_two_invalid_fields_gets_a_gap_for_each -->
 - Each of two hooks, one invalid, gets its own entry saying where to edit. <!-- test_claude_hook_fields.py::test_the_two_hook_sample_gives_each_hook_its_own_entry -->
@@ -1763,6 +1808,14 @@ Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claud
 - The Markdown report doesn't say an HTTP hook with invalid `headers` sends event details. <!-- test_skipped_hook_fields.py::test_http_finding_and_mcp_gap_do_not_say_the_invalid_hook_sends_or_calls -->
 - A turned-off hook with an invalid field keeps its repair, with no claim about running. <!-- test_skipped_hook_fields.py::test_disabled_hook_keeps_its_repair_without_a_runtime_note -->
 - With hooks turned on, a SARIF field warning says whether Claude Code skipped that hook in our test. <!-- test_skipped_hook_fields.py::test_sarif_gap_distinguishes_a_recorded_prompt_skip_from_an_unverified_agent -->
+- A string in my prompt hook's `continueOnBlock` gives a repair at that hook and leaves its runtime behavior unknown. <!-- test_claude_hook_fields.py::test_prompt_continue_on_block_requires_a_boolean_and_leaves_runtime_unknown -->
+
+### Claude Code fields needed to interpret a handler
+Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py), [test_claude_hook_field_table.py](../tests/see_what_my_hooks_can_do/test_claude_hook_field_table.py)
+
+- When I omit a required handler field or give it the wrong type, I see an invalid handler gap and the scan exits 2. <!-- test_claude_hook_field_table.py::test_required_handler_fields_reject_missing_or_wrong_typed_values -->
+- A command hook with malformed `if` or `args` gives an invalid handler gap in place of the program finding. <!-- test_claude_hook_field_table.py::test_command_if_and_args_accept_their_documented_shapes -->
+- When I add `args: []` to a valid HTTP hook, an invalid handler gap replaces its network finding and the scan exits 2. <!-- test_claude_hook_fields.py::test_args_on_an_http_hook_replace_the_network_finding_with_a_gap -->
 
 ### Claude Code hook fields stay-safe ignores
 Tests: [test_claude_hook_field_table.py](../tests/see_what_my_hooks_can_do/test_claude_hook_field_table.py)
@@ -1943,6 +1996,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - With a project mode, or without bypass and a local file, that sentence says the session asks. <!-- test_project_mcp_servers.py::test_the_sentence_after_trust_gets_the_bypass_and_unread_file_exceptions -->
 - `enabledMcpjsonServers` naming one server approves only that one, and the other still asks. <!-- test_project_mcp_servers.py::test_enabled_mcpjson_servers_approves_only_the_named_server -->
 - A server in `disabledMcpjsonServers` is marked rejected with no finding, even when all are approved. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
+- Markdown setup names the rejected server's configured program and the file that rejects it, with no claim that it starts. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
 - With three servers, the note that `claude -p` starts them without asking appears once. <!-- test_project_mcp_servers.py::test_shared_sentences_appear_once_in_a_report_with_three_servers -->
 - The note about starting servers without asking appears once, in the first finding. <!-- test_project_mcp_servers.py::test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers -->
 - The advice to stop a server names the user settings file `CLAUDE_CONFIG_DIR` selects. <!-- test_project_mcp_servers.py::test_the_advice_names_the_user_file_claude_config_dir_selects -->
@@ -2148,13 +2202,20 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
+- The terminal, Markdown, JSON and saved page name malformed hook and sandbox path settings while withholding their values. <!-- test_claude_report.py::test_malformed_hook_and_sandbox_values_stay_out_of_shareable_reports -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+- My terminal, Markdown, JSON, SARIF and saved report show an ordinary scoped npm name and one with `ghp_` after the slash, while withholding that same prefixed name without the scope. <!-- test_mcp_package_privacy.py::test_scoped_npm_names_check_the_prefix_from_the_start_of_the_full_name -->
 - When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->
 
 - Sandbox command patterns and writable directory paths stay out of every report format. <!-- test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
+
+### Claude Code system policy values left out of a shared report
+Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py)
+
+- When I scan my system policy file, private values stay out of the report, the file stays unchanged and the scan opens no additional settings files in my home or system fixture. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
 
 ### Claude Code startup config values left out of a shared report
 Tests: [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py)

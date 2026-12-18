@@ -5,7 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, closing_line, REPORT, ROOT, agent_home, copy_checkout, run_home
+from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home, fixture_pythonpath
 
 
 GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
@@ -74,7 +74,7 @@ raise SystemExit(main(sys.argv[1:]))
         for folder, role in ((self.sub, "repository root"), (wt, "main checkout")):
             with self.subTest(role=role):
                 run = subprocess.run([sys.executable, "-B", "-c", script, "--check-local-hooks", "--format", "json"],
-                                     cwd=folder, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
+                                     cwd=folder, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
                                      capture_output=True, text=True, timeout=10)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertEqual(run.stderr, closing_line(run.stdout))
@@ -125,7 +125,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         for args in (("--format", "json"), ("--format", "sarif"), ("--format", "markdown"), (), ("--save",)):
             with self.subTest(args=args):
                 run = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", *args],
-                                     cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": str(checkout)},
+                                     cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(checkout)},
                                      capture_output=True, text=True, timeout=10)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout

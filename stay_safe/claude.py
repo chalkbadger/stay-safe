@@ -16,14 +16,22 @@ MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassP
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
+           "excludedCommands"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+EXCLUDED_COMMAND_MATCHES = "sandbox.excludedCommands has configured patterns. Which commands match these patterns remains unchecked."
+SANDBOX_FILESYSTEM_OBJECT = "sandbox.filesystem needs a JSON object. stay-safe skipped it."
 ALLOW_WRITE = "sandbox.filesystem.allowWrite"
 ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
 EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
 PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
+ALLOW_READ_LIST = "sandbox.filesystem.allowRead must be a list of paths. stay-safe couldn't check it."
+DENY_WRITE_LIST = "sandbox.filesystem.denyWrite must be a list of paths. stay-safe skipped it."
+ALLOW_WRITE_LIST = f"{ALLOW_WRITE} must be a list of paths. stay-safe couldn't check it."
+FILESYSTEM_LIST_GAPS = {"denyRead": DENY_READ_LIST, "allowRead": ALLOW_READ_LIST,
+                        "denyWrite": DENY_WRITE_LIST, "allowWrite": ALLOW_WRITE_LIST}
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
@@ -36,8 +44,6 @@ NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
          "enableAllProjectMcpServers", "enabledMcpjsonServers", "enabledPlugins", "env", "extraKnownMarketplaces",
          "hooks", "autoContinueAtUsageLimit", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
          "skipDangerousModePermissionPrompt", "sshConfigs", "sshHostCommands", "statusLine", "worktree"}
-HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
-               "agent": ("prompt",)}
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
 EFFECTS = {"Stop": "can block stopping and keep Claude working",
            "SubagentStop": "can block the subagent from stopping",
@@ -71,12 +77,13 @@ TESTED_KINDS = ("command", "http")
 
 
 class HookField:
-    def __init__(self, kinds, accepts=None, expected=None, reason=None, observed=()):
+    def __init__(self, kinds, accepts=None, expected=None, reason=None, observed=(), presence=None):
         self.kinds = kinds
         self.accepts = accepts
         self.expected = expected
         self.reason = reason
         self.observed = observed
+        self.presence = presence
 
 
 APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
@@ -228,6 +235,71 @@ def read_local_hook_switch():
         return "duplicate"
     value = switches[0]
     return value if isinstance(value, bool) else "invalid"
+
+
+MANAGED_SETTINGS_DIRS = {
+    "darwin": Path("/Library/Application Support/ClaudeCode"),
+    "linux": Path("/etc/claude-code"),
+}
+MANAGED_SETTINGS_FILE = "managed-settings.json"
+MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_HOOKS = "allowManagedHooksOnly"
+MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
+                    "Check your organization's policy before relying on these hooks.")
+
+
+def managed_settings_bytes(folder):
+    directory = open_folder(folder.anchor)
+    try:
+        for part in folder.parts[1:]:
+            try:
+                child = open_folder(part, directory)
+            except OSError as error:
+                if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+                    raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
+                raise
+            os.close(directory)
+            directory = child
+        try:
+            descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
+        except OSError as error:
+            if error.errno in (errno.ELOOP, errno.EMLINK):
+                raise ValueError("The file is a symbolic link.") from None
+            raise
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("Expected a regular file.")
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            raise ValueError("The file exceeds the 1 MiB size limit.")
+        return content
+    finally:
+        os.close(directory)
+
+
+def read_managed_settings(folder):
+    path = folder / MANAGED_SETTINGS_FILE
+    reader = Reader(MANAGED_SETTINGS_SOURCE)
+    try:
+        content = managed_settings_bytes(folder)
+    except FileNotFoundError:
+        return path, False, [], []
+    except OSError:
+        return path, False, [], [f"{path} could not be read."]
+    except ValueError as error:
+        return path, False, [], [f"{path}: {error}"]
+    try:
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, RecursionError):
+        return path, False, [], [f"{path} must contain a valid JSON object."]
+    if MANAGED_HOOKS in data:
+        value = data[MANAGED_HOOKS]
+        if not boolean(value):
+            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."]
+        reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
+    return path, True, reader.entries, []
 
 
 def cached_folder(install_path, home):
@@ -446,6 +518,10 @@ def text(value):
     return isinstance(value, str)
 
 
+def nonempty(value):
+    return text(value) and bool(value.strip())
+
+
 def text_values(value):
     return isinstance(value, dict) and all(isinstance(item, str) for item in value.values())
 
@@ -473,11 +549,21 @@ FIELD_TABLE = {
     "input": HookField(("mcp_tool",), lambda v: isinstance(v, dict), "an object of tool arguments",
                        observed=("mcp_tool",)),
     "model": HookField(("prompt", "agent"), text, "text", observed=("prompt",)),
-    "type": HookField(ALL_TYPES), "if": HookField(ALL_TYPES), "command": HookField(("command",)),
-    "args": HookField(("command",)), "url": HookField(("http",)), "server": HookField(("mcp_tool",)),
-    "tool": HookField(("mcp_tool",)), "prompt": HookField(("prompt", "agent")),
-    "continueOnBlock": HookField(("prompt",))}
-FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *(name for name, row in FIELD_TABLE.items() if row.accepts))) +
+    "type": HookField(ALL_TYPES),
+    "if": HookField(ALL_TYPES, nonempty, presence="optional"),
+    "command": HookField(("command",), nonempty, presence="required"),
+    "args": HookField(("command",), text_list, presence="exclusive"),
+    "url": HookField(("http",), nonempty, presence="required"),
+    "server": HookField(("mcp_tool",), nonempty, presence="required"),
+    "tool": HookField(("mcp_tool",), nonempty, presence="required"),
+    "prompt": HookField(("prompt", "agent"), nonempty, presence="required"),
+    "continueOnBlock": HookField(("prompt",), boolean, "true or false")}
+HANDLER_SHAPES = {name: row for name, row in FIELD_TABLE.items() if row.presence}
+HOOK_FIELDS = {kind: tuple(name for name, row in HANDLER_SHAPES.items()
+                           if row.presence == "required" and kind in row.kinds)
+               for kind in ALL_TYPES}
+OPTIONAL_HOOK_FIELDS = {name: row for name, row in FIELD_TABLE.items() if row.accepts and not row.presence}
+FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *OPTIONAL_HOOK_FIELDS)) +
                        r") under hooks\.([A-Za-z]+) in matcher group ([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 EVENT_TYPES = {
     **dict.fromkeys(("PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop",
@@ -1355,7 +1441,7 @@ class SettingsReader(Reader):
                 if not isinstance(handlers, list):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
-                matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
+                matcher_bad = "matcher" in entry and not text(entry["matcher"])
                 if matcher_bad:
                     problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
@@ -1393,7 +1479,12 @@ class SettingsReader(Reader):
             return
         network = value.get("network", {})
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
-        others = set(value) - SANDBOX or not isinstance(network, dict) or set(network) - {
+        filesystem = value.get("filesystem")
+        other_fields = set(value) - SANDBOX
+        if "filesystem" in other_fields and not isinstance(filesystem, dict):
+            self.gap(SANDBOX_FILESYSTEM_OBJECT)
+            other_fields.remove("filesystem")
+        others = other_fields or not isinstance(network, dict) or set(network) - {
             "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
@@ -1421,9 +1512,6 @@ class SettingsReader(Reader):
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
-        filesystem = value.get("filesystem")
-        if isinstance(filesystem, dict):
-            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
@@ -1436,7 +1524,11 @@ class SettingsReader(Reader):
         if not text_list(value):
             self.gap(EXCEPTION_LIST_INVALID.format(field))
         elif any(matches(item) for item in value):
-            note = "has command patterns (withheld)" if field == EXCLUDED_COMMANDS_FIELD else "has a broad directory (withheld)"
+            if field == EXCLUDED_COMMANDS_FIELD:
+                self.gap(EXCLUDED_COMMAND_MATCHES)
+                note = "has command patterns (withheld)"
+            else:
+                note = "has a broad directory (withheld)"
             self.add(field.split("."), "setting", [note])
 
     def sockets(self, network):
@@ -1467,12 +1559,18 @@ class SettingsReader(Reader):
         permissions = data.get("permissions")
         permissions = permissions if isinstance(permissions, dict) else {}
         deny = permissions.get("deny")
+        invalid_lists = {field for field in FILESYSTEM_LIST_GAPS
+                         if field in filesystem and not isinstance(filesystem[field], list)}
+        for field in invalid_lists:
+            self.gap(FILESYSTEM_LIST_GAPS[field])
+        if "allowWrite" not in invalid_lists:
+            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         deny_read = filesystem.get("denyRead")
-        if "denyRead" in filesystem and not isinstance(deny_read, list):
-            self.gap(DENY_READ_LIST)
+        allow_read = filesystem.get("allowRead")
+        allow_write = filesystem.get("allowWrite")
         facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
-                 "allow": [read_path(item, self.scope, allow=True)[0]
-                           for item in read_list(filesystem.get("allowRead"))],
+                 "allow": [read_path(item, self.scope, allow=True)[0] for item in read_list(allow_read)],
+                 "invalid_allow": "allowRead" in invalid_lists,
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
                  "project_env": self.scope == "project" and any(
@@ -1483,7 +1581,8 @@ class SettingsReader(Reader):
                  "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False,
                  "deny_write": [path for item in read_list(filesystem.get("denyWrite"))
                                 if self.scope == "project" and (path := project_path(item)) is not None],
-                 "allow_write": any(isinstance(item, str) for item in read_list(filesystem.get("allowWrite"))),
+                 "allow_write": any(isinstance(item, str) for item in read_list(allow_write)),
+                 "invalid_allow_write": "allowWrite" in filesystem and not text_list(allow_write),
                  "domains": isinstance(table.get("network"), dict) and any(
                      isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
         if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):
@@ -1582,25 +1681,21 @@ def loader_state(folder):
     return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
 
 
-def nonempty(value):
-    return isinstance(value, str) and bool(value.strip())
-
-
 def invalid_json_constant(token):
     raise ValueError("Invalid JSON number")
 
 
 def valid_handler(handler):
     kind = handler.get("type") if isinstance(handler, dict) else None
-    field = HOOK_FIELDS.get(kind) if isinstance(kind, str) else None
-    if field is None or not all(nonempty(handler.get(name)) for name in field):
+    if kind not in FIELD_TABLE["type"].kinds:
         return False
-    if "if" in handler and not nonempty(handler["if"]):
-        return False
-    if "args" not in handler:
-        return True
-    args = handler["args"]
-    return kind == "command" and isinstance(args, list) and all(isinstance(item, str) for item in args)
+    for field, row in HANDLER_SHAPES.items():
+        if kind not in row.kinds:
+            if row.presence == "exclusive" and field in handler:
+                return False
+        elif (row.presence == "required" or field in handler) and not row.accepts(handler.get(field)):
+            return False
+    return True
 
 
 def field_reason(field, event):
@@ -1631,8 +1726,8 @@ def matcher_step(event):
 
 def malformed_fields(handler):
     kind = handler["type"]
-    return [field for field, row in FIELD_TABLE.items()
-            if row.accepts and kind in row.kinds and field in handler and not row.accepts(handler[field])]
+    return [field for field, row in OPTIONAL_HOOK_FIELDS.items()
+            if kind in row.kinds and field in handler and not row.accepts(handler[field])]
 
 
 SHELL_PIECE = re.compile(r"""\s+|#[^\n]*|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[;&|()<>]+|[^\s;&|()<>'"\\#]+|.""", re.S)
@@ -1859,7 +1954,8 @@ def handler_note(record, disabled):
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
     if "worm" in record:
-        notes.append(f"runs {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
+        verb = "specifies" if disabled else "runs"
+        notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
         notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))

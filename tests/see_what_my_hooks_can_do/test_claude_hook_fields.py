@@ -163,6 +163,50 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertIn('onFailure under hooks.PreToolUse in matcher group 1, hook 1 is not "continue" or "block".',
                               self.gaps(report)[0])
 
+    # Why: #297
+    def test_ignore_is_not_a_failure_policy(self):
+        run, report = self.run_hooks("failure-ignore", {"PreToolUse": [{"hooks": [
+            self.command(onFailure="ignore")]}]})
+        gap, = self.gaps(report)
+        self.assertIn('onFailure under hooks.PreToolUse in matcher group 1, hook 1 is not "continue" or "block".', gap)
+        self.assertEqual(run.returncode, 2)
+
+    # Why: #297
+    def test_args_on_an_http_hook_replace_the_network_finding_with_a_gap(self):
+        hook = {"type": "http", "url": "https://seed.example/x"}
+        for name, handler, status, rules, gaps in (
+            ("http", hook, 0, ["network_access"], []),
+            ("http-args", {**hook, "args": []}, 2, [],
+             ["settings-1: hooks contains a handler that is not a valid hook; it was not evaluated."]),
+        ):
+            with self.subTest(name=name):
+                run, report = self.run_hooks(name, {"PreToolUse": [{"hooks": [handler]}]})
+                self.assertEqual(run.returncode, status)
+                self.assertEqual(report["inspection_gaps"], gaps)
+                self.assertEqual([risk["rule"] for risk in report["risks"]], rules)
+                self.assertNotIn("seed.example", run.stdout)
+
+    # Why: #297
+    def test_prompt_continue_on_block_requires_a_boolean_and_leaves_runtime_unknown(self):
+        hook = {"type": "prompt", "prompt": "seed-prompt"}
+        for name, fields, status in (("absent", {}, 0), ("true", {"continueOnBlock": True}, 0),
+                                     ("false", {"continueOnBlock": False}, 0),
+                                     ("string", {"continueOnBlock": "seed-private-value"}, 2)):
+            with self.subTest(name=name):
+                hooks = {"Stop": [{"hooks": [{**hook, **fields}]}]}
+                run, report = self.run_hooks(name, hooks)
+                self.assertEqual(run.returncode, status)
+                markdown = self.markdown(f"{name}-markdown", hooks)
+                if status:
+                    gap, = report["inspection_gaps"]
+                    self.assertIn("continueOnBlock under hooks.Stop in matcher group 1, hook 1", gap)
+                    self.assertIn("stay-safe can't tell whether Claude Code runs it", gap)
+                    self.assertNotIn("skipped such a hook in our test", markdown)
+                    self.assertIn("Set `continueOnBlock` to true or false, or remove it.", markdown)
+                else:
+                    self.assertEqual(report["inspection_gaps"], [])
+                self.assertNotIn("seed-", run.stdout + markdown)
+
     # Why: #263
     def test_a_malformed_async_hook_keeps_its_finding_and_drops_the_decision_claim(self):
         run, report = self.run_hooks("async", {"PreToolUse": [{"hooks": [self.command(**{"async": "true"})]}]})

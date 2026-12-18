@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.support import REPORT, ROOT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home, section
+from tests.support import REPORT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home, section, fixture_pythonpath
 
 USER = {"permissions": {"defaultMode": "default"}}
 STDIO = {"command": "npx", "args": ["-y", "./seed-package", "/seed/private/path"],
@@ -232,21 +232,25 @@ class ProjectMcpServerTests(ConfigCase):
         self.assertIn(ASKS, explanations["mcp-1:mcpServers.other"])
         self.assertNotIn("approves it", explanations["mcp-1:mcpServers.other"])
 
-    # Why: #632
+    # Why: #632, #916
     def test_a_rejected_server_has_no_finding_even_when_every_server_is_approved(self):
+        packaged = {**STDIO, "args": ["-y", "@scope/server@1.2.0"]}
         for label, user, project, file in (
                 ("user", {"disabledMcpjsonServers": ["files"]}, {}, "~/.claude/settings.json"),
                 ("project", {}, {"disabledMcpjsonServers": ["files"]}, ".claude/settings.json")):
             with self.subTest(label):
-                home, folder = self.project({"files": STDIO, "other": STDIO}, user,
+                home, folder = self.project({"files": packaged, "other": STDIO}, user,
                                             {"enableAllProjectMcpServers": True, **project}, name=label)
                 _, report = self.report(home, folder)
                 self.assertEqual([risk["entry"] for risk in report["risks"]], ["mcp-1:mcpServers.other"])
                 notes = self.server(report, "files")["observations"]
                 self.assertIn(f"rejected by disabledMcpjsonServers in {file}", notes)
                 shown = self.scan(home, folder).stdout
-                self.assertIn(f"- MCP server `files`: stdio, starts `npx`, rejected by `disabledMcpjsonServers` in "
-                              f"`{file}`", shown)
+                self.assertIn("- MCP server `other`: stdio, starts `npx`,", shown)
+                line, = [line for line in shown.splitlines() if line.startswith("- MCP server `files`:")]
+                self.assertEqual(line, "- MCP server `files`: stdio, configured program `npx`, "
+                                 "tool ID `npm:@scope/server@1.2.0`, pin `exact`, "
+                                 f"rejected by `disabledMcpjsonServers` in `{file}`")
 
     # Why: #632
     def test_only_an_exact_program_list_word_is_named(self):
@@ -343,7 +347,7 @@ finally:
         cache = tempfile.TemporaryDirectory()
         self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name},
                              capture_output=True, text=True, timeout=10)
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)
@@ -618,7 +622,7 @@ class ParentMcpServerTests(ConfigCase):
         script = ("import os, sys\nfrom stay_safe.cli import main\nos.chdir(sys.argv[1])\nos.rmdir(sys.argv[1])\n"
                   "sys.exit(main(['--agent', 'claude', '--format', 'json']))\n")
         run = subprocess.run([sys.executable, "-B", "-c", script, str(folder)], cwd=self.root, capture_output=True,
-                             text=True, timeout=10, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)})
+                             text=True, timeout=10, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()})
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("stay-safe couldn't find the current folder, so it didn't check the folders above it for a "
                       ".mcp.json.", json.loads(run.stdout)["inspection_gaps"])
@@ -663,7 +667,7 @@ sys.exit(code)
                 shown, raw = [
                     subprocess.run([sys.executable, "-B", "-c", script, str(folder), str(locked), cwd_lookup,
                                     "--agent", "claude", *arguments],
-                                   env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
+                                   env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                         "PYTHONPYCACHEPREFIX": cache.name},
                                    cwd=self.root, capture_output=True, text=True, timeout=10)
                     for arguments in ((), ("--format", "json"))

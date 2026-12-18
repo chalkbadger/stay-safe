@@ -1,7 +1,12 @@
+import io
 import json
+import os
 import re
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 
 from stay_safe.claude import TOKEN_PREFIXES, UVX_ARCHIVES
+from stay_safe.cli import main
 from tests.support import REPORT, ROOT, copy_checkout, run_checkout
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import (
     ARCHIVES, ARCHIVE_SERVERS, DIGEST, TOKENS, TOKEN_SERVERS, McpPackageCase,
@@ -72,6 +77,35 @@ class McpPackagePrivacyTests(McpPackageCase):
             for package in PACKAGES:
                 with self.subTest(output=name, package=package):
                     self.assertIn(package, text)
+
+    # Why: #947
+    def test_scoped_npm_names_check_the_prefix_from_the_start_of_the_full_name(self):
+        prefixed = "ghp_placeholder"
+        packages = {"scoped": f"@scope/{prefixed}", "ordinary": "@scope/server", "bare": prefixed}
+        home, folder = self.project({name: {"command": "npx", "args": [f"{package}@1.2.0"]}
+                                     for name, package in packages.items()})
+        terminal, errors = io.StringIO(), io.StringIO()
+        os.chdir(folder)
+        with patch.dict(os.environ, {"HOME": str(home)}, clear=True), redirect_stdout(terminal), \
+             redirect_stderr(errors), patch.object(terminal, "isatty", return_value=True):
+            self.assertEqual(main(["--agent", "claude"]), 0, errors.getvalue())
+
+        outputs = {"terminal": terminal.getvalue() + errors.getvalue()}
+        for output in ("markdown", "json", "sarif"):
+            run = self.scan(home, folder, "--format", output)
+            self.assertEqual((run.returncode, run.stderr), (0, ""))
+            outputs[output] = run.stdout
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
+        self.assertEqual((saved.returncode, saved.stderr), (0, ""))
+        outputs["saved page"] = (checkout / REPORT).read_text(encoding="utf-8")
+        for output, content in outputs.items():
+            with self.subTest(output=output):
+                self.assertIn(f"npm:@scope/{prefixed}@1.2.0", content)
+                self.assertIn("npm:@scope/server@1.2.0", content)
+                self.assertIn("npm package is withheld", content)
+                self.assertNotIn(prefixed, content.replace(f"@scope/{prefixed}", ""))
+        self.assertNotIn(prefixed, saved.stdout.replace(f"@scope/{prefixed}", ""))
 
     def test_the_before_sharing_reminder_covers_package_names(self):
         home, folder = self.project({"files": SERVERS["files"]})

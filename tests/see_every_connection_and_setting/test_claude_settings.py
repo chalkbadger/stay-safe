@@ -165,6 +165,44 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertNotIn("set `permissions.defaultmode`", run.stdout.lower())
 
+    # Why: #949
+    def test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice(self):
+        home = agent_home(self.root, claude="{}")
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.json").write_text("{}", encoding="utf-8")
+        local = folder / "settings.local.json"
+        local.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
+        uncertainty = "The built-in mode depends on the version and how you start Claude Code."
+        automatic = "terminal and VS Code sessions start in auto mode from Claude Code 2.1.283."
+        advice = 'If you want to choose a mode in this file, set `permissions.defaultMode`'
+        for has_local in (True, False):
+            with self.subTest(local=has_local):
+                if not has_local:
+                    local.unlink()
+                args = ("--agent", "claude")
+                markdown = run_home(home, *args, "--format", "markdown", cwd=folder.parent)
+                data = run_home(home, *args, "--format", "json", cwd=folder.parent)
+                status = 2 if has_local else 0
+                for run in (markdown, data):
+                    self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
+                gaps = section(markdown.stdout, "Claude Code not checked")
+                report = json.loads(data.stdout)
+                note, = [entry for entry in report["catalog"] if entry["name"] == "permission_mode_omitted"]
+                for setup in (section(markdown.stdout, "Claude Code setup"), " ".join(note["observations"])):
+                    self.assertEqual(uncertainty in setup, has_local)
+                    self.assertEqual(automatic in setup, not has_local)
+                    self.assertEqual(advice in setup, not has_local)
+                if has_local:
+                    self.assertIn("`.claude/settings.local.json`.** This project-local file can override", gaps)
+                    gap, = report["inspection_gaps"]
+                    self.assertIn("settings.local.json", gap)
+                    self.assertIn("override", gap)
+                else:
+                    self.assertEqual(report["inspection_gaps"], [])
+                    self.assertEqual(gaps, "stay-safe checked every Claude Code setting it supports in the files it read.")
+                self.assertFalse(any(entry["name"] == "permissions.defaultMode" for entry in report["catalog"]))
+
     # Why: #273
     def test_absent_discovered_user_file_gets_optional_creation_advice(self):
         home = agent_home(self.root, claude="{}")
@@ -367,6 +405,70 @@ class ClaudeSettingsTests(ConfigCase):
                 else:
                     self.assertNotIn(name, run.stdout)
                 self.assertNotIn("private-deny-marker", run.stdout)
+
+    # Why: #940
+    def test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value(self):
+        home = agent_home(self.root)
+        field = "sandbox.filesystem.allowRead"
+        for value in ("private-allow-marker", None, {"private-allow-marker": True}, False, 1):
+            with self.subTest(value=value):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "filesystem": {"allowRead": value}}}))
+                args = ("--agent", "claude", "--config", str(path))
+                run = run_home(home, *args)
+                notes = section(run.stdout, "Claude Code not checked")
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                self.assertIn(f"**Not checked: `{field}`.** It needs a list of paths.", notes)
+                self.assertNotIn("private-allow-marker", run.stdout)
+
+    # Why: #297
+    def test_sandbox_filesystem_non_lists_get_one_gap_per_field(self):
+        fields = ("allowRead", "denyRead", "allowWrite", "denyWrite")
+        private = "private-filesystem-value"
+        cases = [((), {}), ((), dict.fromkeys(fields, [])), (fields, dict.fromkeys(fields, None))]
+        cases.extend(((field,), {**dict.fromkeys(fields, []), field: value})
+                     for field in fields for value in (None, private, {}, False, 5))
+        home = agent_home(self.root)
+        for invalid, filesystem in cases:
+            with self.subTest(filesystem=filesystem):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "filesystem": filesystem}}), "settings.json")
+                args = ("--agent", "claude", "--config", str(path))
+                run = run_home(home, *args, "--format", "json")
+                report = json.loads(run.stdout)
+                names = [f"sandbox.filesystem.{field}" for field in invalid]
+                filesystem_gaps = [gap for gap in report["inspection_gaps"] if "sandbox.filesystem." in gap]
+                self.assertEqual(len(filesystem_gaps), len(names), filesystem_gaps)
+                if invalid:
+                    self.assertEqual(run.returncode, 2)
+                    markdown = run_home(home, *args, "--format", "markdown")
+                    self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
+                    for setting in names:
+                        matching = [gap for gap in filesystem_gaps if setting in gap]
+                        self.assertEqual(len(matching), 1, report["inspection_gaps"])
+                        self.assertIn("list of paths", matching[0])
+                        self.assertIn(f"**Not checked: `{setting}`.** It needs a list of paths.", markdown.stdout)
+                    self.assertNotIn(private, markdown.stdout)
+                self.assertNotIn(private, run.stdout + run.stderr)
+
+    # Why: #297
+    def test_malformed_deny_write_keeps_the_broad_allow_write_result(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                       "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                   "filesystem": {"allowWrite": ["/"], "denyWrite": "not-a-list"}}}),
+                           "settings.json")
+        run = run_home(agent_home(self.root), "--agent", "claude", "--config", str(path), "--format", "json")
+        report = json.loads(run.stdout)
+        self.assertEqual(run.returncode, 2)
+        self.assertTrue(any("sandbox.filesystem.denyWrite must be a list of paths" in gap
+                            for gap in report["inspection_gaps"]))
+        entry, = [entry for entry in report["catalog"] if entry["name"] == "sandbox.filesystem.allowWrite"]
+        self.assertIn("has a broad directory (withheld)", entry["observations"])
+        self.assertTrue(any(risk["rule"] == "sandbox_broad_writes" and risk["entry"] == entry["id"]
+                            for risk in report["risks"]))
+        self.assertNotIn("not-a-list", run.stdout)
 
     # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):

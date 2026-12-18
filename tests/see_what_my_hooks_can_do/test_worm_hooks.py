@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-from tests.support import ROOT, ConfigCase, agent_home, finding_items, plugin_home
+from tests.support import ConfigCase, agent_home, finding_items, plugin_home, fixture_pythonpath
 
 LOADER = b"console.log('harmless stand-in for a known loader');\n"
 OTHER = b"console.log('a different harmless file');\n"
@@ -135,7 +135,7 @@ class WormHookTests(ConfigCase):
         self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", SCRIPT, str(record), hashlib.sha256(LOADER).hexdigest(),
                               "--agent", "claude", *arguments], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name,
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name,
                                   **(env or {})},
                              capture_output=True, text=True, timeout=10)
         self.assertNotIn("Traceback", run.stderr)
@@ -385,13 +385,49 @@ class WormHookTests(ConfigCase):
         for words in ("on your computer", "settings.local.json", "user hooks", "before you start"):
             self.assertNotIn(words, item)
 
-    # Why: #497
+    # Why: #497, #916
     def test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running(self):
-        home, folder = self.project(startup(I19_COMMAND, disableAllHooks=True), LOADER)
-        report, _ = self.report(home, folder)
-        risk = self.worm_risk(report)
-        self.assertTrue(risk["explanation"].startswith(I19_MATCH + " " + TURNED_OFF), risk["explanation"])
-        self.assertNotIn(RUNS, risk["explanation"])
+        off_note = "turned off by disableAllHooks in this file"
+        off_finding = "SessionStart group 1, hook 1 is turned off by disableAllHooks."
+        for incident, command, opening in (("I19", I19_COMMAND, I19_MATCH), ("I69", I69_COMMAND, I69_MATCH)):
+            for disabled in (True, False):
+                home, folder = self.project(startup(command, disableAllHooks=disabled), LOADER,
+                                            name=f"{incident}-{disabled}")
+                for hosted in (False, True):
+                    with self.subTest(incident=incident, disabled=disabled, hosted=hosted):
+                        env = {"CLAUDE_CODE_REMOTE": "true"} if hosted else {}
+                        report, _ = self.report(home, folder, env=env)
+                        shown, _ = self.scan(home, folder, env=env)
+                        risk = self.worm_risk(report)
+                        self.assertIn(incident, risk["incidents"])
+                        entry, = [e for e in report["catalog"] if e["id"] == risk["entry"]]
+                        note = entry["observations"][1]
+                        verb = "specifies" if disabled else "runs"
+                        expected = opening.replace(f"runs `{command}`", f"{verb} `{command}`")
+                        expected += " " + (TURNED_OFF if disabled else HOSTED if hosted else RUNS)
+                        self.assertEqual(off_note in entry["observations"], disabled)
+                        self.assertEqual(risk.get("state_note"), off_finding if disabled else None)
+                        with self.subTest(surface="json finding"):
+                            self.assertTrue(risk["explanation"].startswith(expected), risk["explanation"])
+                            if disabled:
+                                self.assertNotIn(RUNS, risk["explanation"])
+                                self.assertNotIn(HOSTED, risk["explanation"])
+                        with self.subTest(surface="markdown finding"):
+                            item, = [item for item in finding_items_any(shown.stdout)
+                                     if item.startswith(f"**{SUBJECT} ")]
+                            self.assertIn(f"**{expected}", item)
+                            self.assertEqual((f"**{off_finding}**" in item), disabled)
+                        catalog_command = (f"SessionStart: matcher group 1, hook 1; {verb} {command}, "
+                                           f"the {incident} worm command")
+                        if incident == "I19":
+                            catalog_command += "; .claude/setup.mjs matches a known loader"
+                        with self.subTest(surface="json setup"):
+                            self.assertEqual(note, catalog_command)
+                        with self.subTest(surface="markdown setup"):
+                            line, = [line for line in shown.stdout.splitlines()
+                                     if line.startswith("- `hooks.SessionStart`:")]
+                            self.assertIn(catalog_command, line)
+                            self.assertEqual(off_note in line, disabled)
 
     # Why: #497
     def test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked(self):

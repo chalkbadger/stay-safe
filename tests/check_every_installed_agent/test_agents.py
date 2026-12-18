@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import FEEDBACK, closing_line, ROOT, ConfigCase, agent_home, run_home
+from tests.support import FEEDBACK, closing_line, ConfigCase, agent_home, run_home, fixture_pythonpath
 
 CODEX = 'approval_policy = "never"\nsandbox_mode = "read-only"\n'
 CLAUDE = '{"permissions": {"defaultMode": "bypassPermissions"}, "sandbox": {"enabled": false}}'
@@ -45,7 +45,7 @@ sys.addaudithook(guard)
 raise SystemExit(main(["--format", "json"]))
 """
         run = subprocess.run([sys.executable, "-B", "-c", script], cwd=project,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT)},
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
                              capture_output=True, text=True, timeout=10)
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         report = json.loads(run.stdout)
@@ -101,7 +101,7 @@ raise SystemExit(main(sys.argv[1:]))
                 ((), {"CLAUDE_CODE_REMOTE": "true"})):
             with self.subTest(args=args, env=extra_env):
                 run = subprocess.run([sys.executable, "-B", "-c", script, "--check-local-hooks", *args],
-                                     cwd=project, env={"HOME": str(home), "PYTHONPATH": str(ROOT), **extra_env},
+                                     cwd=project, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **extra_env},
                                      capture_output=True, text=True, timeout=10)
                 self.assertEqual((run.returncode, run.stdout), (1, ""), run.stderr)
                 self.assertIn("--check-local-hooks requires local Claude Code discovery", run.stderr)
