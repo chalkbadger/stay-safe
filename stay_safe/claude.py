@@ -2114,6 +2114,9 @@ def mcp_tool_name(name):
 MCP_OFF = "Server turned off for this project by disabledMcpServers."
 MCP_REJECTED_NOTE = "Project server turned off by disabledMcpjsonServers."
 MCP_RESERVED_NOTE = "Configured server skipped by Claude Code (computer-use is reserved for the built-in server)."
+OTHER_RESERVED_MCP_NAMES = {"workspace", "claude-in-chrome", "Claude Preview", "Claude Browser"}
+OTHER_RESERVED_MCP_NOTE = ("Configured server skipped by Claude Code because its name is reserved for a built-in "
+                           "server. Rename your configured server to use it.")
 
 
 class McpCoverage:
@@ -2386,9 +2389,13 @@ def resolve_mcp(entries, computer_use, coverage):
         if entry["kind"] != "MCP server":
             continue
         facts = entry["facts"]
-        name = mcp_tool_name(facts["mcp_toggle_name"])
-        if name == COMPUTER_USE:
+        configured_name = facts["mcp_toggle_name"]
+        name = mcp_tool_name(configured_name)
+        reserved = configured_name in OTHER_RESERVED_MCP_NAMES
+        if configured_name == COMPUTER_USE:
             note = MCP_RESERVED_NOTE
+        elif reserved:
+            note = OTHER_RESERVED_MCP_NOTE
         elif facts["mcp_rejected"]:
             note = MCP_REJECTED_NOTE
         elif facts.get("mcp_disabled"):
@@ -2399,7 +2406,8 @@ def resolve_mcp(entries, computer_use, coverage):
             active.add(name)
             continue
         entry["state_note"] = note
-        inactive[name] = note
+        if not reserved:
+            inactive[name] = note
         if facts["mcp_helper_gap"]:
             notes[f"{entry['source']}: {facts['mcp_helper_gap']}"] = note
     for entry in entries:
