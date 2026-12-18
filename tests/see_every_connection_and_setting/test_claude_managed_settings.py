@@ -40,6 +40,96 @@ class ManagedSettingTests(ManagedSettingsCase):
                 report = json.loads(self.scan().stdout)
                 self.assertNotIn(KEY, {entry["name"] for entry in report["catalog"]})
 
+    # Why: #962
+    def test_managed_lock_marks_user_and_project_hooks_and_their_findings(self):
+        self.write_startup_hooks()
+        for policy, source in (({KEY: True}, "file"), ({KEY: False}, None),
+                               ({"cleanupPeriodDays": 7}, None), (None, None)):
+            with self.subTest(policy=policy):
+                if policy is None:
+                    self.managed.unlink()
+                else:
+                    self.write_managed(policy)
+                self.assert_hook_policy_mark(source)
+        self.assert_marked_finding_text()
+
+    # Why: #962
+    def test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources(self):
+        self.write_startup_hooks()
+        self.write_managed({KEY: True})
+        self.write_drop_in("20-last.json", {KEY: False})
+        self.write_drop_in("10-first.json", {KEY: True})
+        self.assert_hook_policy_mark(None, access="deny:20-last.json")
+        self.assert_hook_policy_mark(None)
+        self.write_drop_in("20-last.json", {KEY: True})
+        self.write_profile({"cleanupPeriodDays": 7})
+        self.assert_hook_policy_mark(None)
+        self.write_profile({"managedSourcesBehavior": "merge", KEY: False})
+        self.assert_hook_policy_mark("file + drop-ins")
+        self.write_profile({KEY: True})
+        self.assert_hook_policy_mark("plist")
+
+    def write_startup_hooks(self):
+        for scope in ("user", "project"):
+            self.write_settings({"hooks": {"SessionStart": [
+                {"hooks": [{"type": "command", "command": "echo sample"}]}]}}, scope)
+
+    def assert_hook_policy_mark(self, managed_source, access="read"):
+        run = self.scan(access=access)
+        markdown = self.scan("markdown", access=access)
+        for result in (run, markdown):
+            self.assertEqual(result.returncode, 0 if access == "read" else 2)
+            if access == "read":
+                self.assertEqual(result.stderr, "")
+        report = json.loads(run.stdout)
+        if access != "read":
+            self.assertTrue(report["managed_policy"]["uncertain"])
+            gap = "20-last.json: The path could not be read."
+            self.assertTrue(any(item.endswith(gap) for item in report["inspection_gaps"]))
+            self.assertIn(gap, markdown.stdout.replace("`", ""))
+        entries = {entry["id"]: entry for entry in report["catalog"]}
+        findings = {risk["entry"]: risk for risk in report["risks"]}
+        mark = (f"Blocked by `{KEY}` in managed settings (`{managed_source}`), if this policy applies."
+                if managed_source else None)
+        before_setup, _, setup = markdown.stdout.partition("## Claude Code setup")
+        for entry_id in ("settings-1:hooks", "settings-2:hooks"):
+            with self.subTest(entry=entry_id):
+                entry, risk = entries[entry_id], findings[entry_id]
+                self.assertEqual(entry.get("state_note"), mark)
+                self.assertEqual(risk.get("state_note"), mark)
+                self.assertEqual(risk["rule"], "configured_program")
+                if mark:
+                    self.assertIn("configures a command hook", risk["explanation"])
+                    if entry_id == "settings-2:hooks":
+                        self.assertIn("With hooks on, Claude Code runs", risk["explanation"])
+                        self.assertIn("with hooks on, Claude Code can run that branch's versions", risk["explanation"])
+        if mark:
+            self.assertEqual(before_setup.count(f"**{mark}**"), 2)
+            self.assertEqual(setup.count(f"  - {mark}"), 2)
+        else:
+            self.assertNotIn(f"Blocked by `{KEY}`", markdown.stdout)
+
+    def assert_marked_finding_text(self):
+        self.write_settings({"hooks": {
+            "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 check.py"}]}],
+            "SessionStart": [{"hooks": [{"type": "command", "command": "node .claude/setup.mjs"}]}],
+        }}, "project")
+        self.write_managed({KEY: True})
+        report = json.loads(self.scan().stdout)
+        worm = next(risk for risk in report["risks"] if risk["rule"] == "known_worm_hook")
+        self.assertIn("specifies `node .claude/setup.mjs`", worm["explanation"])
+        self.assertNotIn("Claude Code runs it when a session starts", worm["explanation"])
+        copy_advice = "Others using this repository need their own copy of a hook you move."
+        marked = self.scan("markdown").stdout
+        self.assertIn("If this hook policy does not apply, hook 1", marked)
+        self.assertIn("Check with your administrator before relying on this hook.", marked)
+        self.assertNotIn(copy_advice, marked)
+        self.write_managed({KEY: False})
+        unmarked = self.scan("markdown").stdout
+        self.assertNotIn("If this hook policy does not apply, hook 1", unmarked)
+        self.assertIn("runs `node .claude/setup.mjs`", unmarked)
+        self.assertIn(copy_advice, unmarked)
+
     # Why: #490
     def test_selected_snapshots_and_codex_leave_the_system_file_unopened(self):
         self.write_managed({KEY: True})
