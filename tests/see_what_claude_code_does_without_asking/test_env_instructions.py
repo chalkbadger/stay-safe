@@ -291,6 +291,20 @@ class EnvInstructions(ConfigCase):
         self.assertIn("check it for instructions not to push, read `.env` files, edit a folder, delete outside "
                       "the project or use the network", notes)
 
+    # Why: #940
+    def test_a_malformed_allow_read_list_keeps_the_instruction_warning_with_a_covering_read_deny(self):
+        self.write("CLAUDE.md", NEVER)
+        for user_extra, project_extra in (({"allowRead": MARKER}, {}), ({}, {"allowRead": None})):
+            with self.subTest(user_extra=user_extra, project_extra=project_extra):
+                sandbox = {**SANDBOX_ON, "filesystem": user_extra}
+                project = {"sandbox": {"filesystem": {"denyRead": ["**/.env"], **project_extra}}}
+                findings = self.found(self.scan(user(["Read(**/.env)"], sandbox), project)[0])
+                self.assertTrue(findings, "Expected a .env instruction warning")
+                risk, = findings
+                self.assertIn("stay-safe couldn't confirm that the sandbox blocks", risk["explanation"])
+                self.assertIn("`sandbox.filesystem.allowRead`", risk["advice"])
+                self.assertNotIn(DENY_READ, risk["advice"])
+
     def test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read(self):
         self.write("CLAUDE.md", NEVER)
         for deny, allow in ((["Read(**/.env)"], "~"), ([], "~"), (["Read(**/.env)"], f"~/{MARKER}/app")):
