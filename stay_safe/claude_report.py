@@ -1678,11 +1678,11 @@ def hook_headline(rule, facts, cloud):
     return lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 
-WORM_MATCH = ("{} runs `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
+WORM_MATCH = ("{} `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
               "worm's loader (I19).")
-WORM_UNRECOGNIZED = ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
+WORM_UNRECOGNIZED = ("{} `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
                      "didn't recognize `.claude/setup.mjs`: it {}.")
-WORM_COMMAND = ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't read "
+WORM_COMMAND = ("{} `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't read "
                 "`.github/setup.js`, so it can't confirm the file is the worm.")
 WORM_OFF = ("`disableAllHooks` turns {} off in the settings checked, but a higher-priority settings file can turn hooks "
             "back on.")
@@ -1696,16 +1696,19 @@ SELECTED_WORM_STEP = ("If this is a project's `.claude/settings.json`, run stay-
 
 def worm_headline(entry, cloud):
     records = entry["facts"]["handlers"]
+    disabled = disabled_hook(entry)
+    verb = "specifies" if disabled else "runs"
     sentences = []
     for record in records:
+        opening = f"{subject(record)} {verb}"
         if record["worm"] == "I69":
-            sentences.append(WORM_COMMAND.format(subject(record)))
+            sentences.append(WORM_COMMAND.format(opening))
         elif record["loader"] == "match":
-            sentences.append(WORM_MATCH.format(subject(record)))
+            sentences.append(WORM_MATCH.format(opening))
         else:
-            sentences.append(WORM_UNRECOGNIZED.format(subject(record), LOADER_STATES[record["loader"]]))
+            sentences.append(WORM_UNRECOGNIZED.format(opening, LOADER_STATES[record["loader"]]))
     pronoun = "it" if len(records) == 1 else "them"
-    if any(note.startswith("turned off by disableAllHooks") for note in entry["observations"]):
+    if disabled:
         sentences.append(WORM_OFF.format(pronoun))
     elif cloud:
         sentences.append(f"In a standalone hosted session with one repository, Claude Code can run {pronoun} in the "
@@ -2780,7 +2783,7 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
     kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
     hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
              for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"
-             and (not from_flag or not record["background"])]
+             and not record["background"]]
     pretool = any(record["state"] == "active" for record in hooks)
     uncertain = any(record["state"] == "unknown" for record in hooks)
     named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
@@ -3404,8 +3407,10 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["kind"] == "MCP server":
         key = entry["name"].partition(".")[2]
         name = f"`{key}`" if not key.startswith("#") else f"{key[1:]} (name withheld)"
+        program_label = ("configured program" if any(note.startswith("rejected by ") for note in entry["observations"])
+                         else "starts")
         words = [note.removeprefix("transport: ") if note.startswith("transport: ") else
-                 f"starts `{note[9:]}`" if note.startswith("program: ") else
+                 f"{program_label} `{note[9:]}`" if note.startswith("program: ") else
                  f"tool ID `{note[9:]}`" if note.startswith("tool ID: ") else
                  f"pin `{note[5:]}`" if note.startswith("pin: ") else
                  MCP_TOGGLE.sub(r"`\1` in `\2`", note) if MCP_TOGGLE.search(note) else
