@@ -55,6 +55,26 @@ class DeleteInstructions(InstructionCase):
                 self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
                 self.assertNotIn(TURN_ON, risk["advice"])
 
+    # Why: #297
+    def test_a_malformed_allow_write_preserves_the_warning_with_or_without_a_known_grant(self):
+        self.write("CLAUDE.md", NEVER)
+        for settings, project, grant in (
+            (user((), {**SANDBOX_ON, "filesystem": {"allowWrite": "private-write-path"}}), None, False),
+            (user((), SANDBOX_ON), {"sandbox": {"filesystem": {"allowWrite": None}}}, False),
+            (user((), {**SANDBOX_ON, "filesystem": {"allowWrite": ["~/private-write-path"]}}),
+             {"sandbox": {"filesystem": {"allowWrite": None}}}, True),
+        ):
+            with self.subTest(project=project, grant=grant):
+                report, _ = self.scan(settings, project)
+                risk, = self.found(report, RULE)
+                self.assertIn("`sandbox.filesystem.allowWrite`", risk["advice"])
+                self.assertEqual(ALLOW_WRITE in risk["explanation"], grant)
+                if not grant:
+                    self.assertIn("stay-safe couldn't confirm that the sandbox enforces it", risk["explanation"])
+                gap, = report["inspection_gaps"]
+                self.assertIn("sandbox.filesystem.allowWrite must be a list of paths", gap)
+                self.assertNotIn("private-write-path", risk["explanation"] + risk["advice"] + gap)
+
     def test_the_sandbox_on_without_allow_write_paths_clears_the_finding(self):
         self.write("CLAUDE.md", NEVER)
         for settings, project in ((user((), SANDBOX_ON), None),

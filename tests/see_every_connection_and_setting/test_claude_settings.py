@@ -384,6 +384,37 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn(f"**Not checked: `{field}`.** It needs a list of paths.", notes)
                 self.assertNotIn("private-allow-marker", run.stdout)
 
+    # Why: #297
+    def test_sandbox_filesystem_non_lists_get_one_gap_per_field(self):
+        fields = ("allowRead", "denyRead", "allowWrite", "denyWrite")
+        private = "private-filesystem-value"
+        cases = [(None, {}), (None, dict.fromkeys(fields, []))]
+        cases.extend((field, {**dict.fromkeys(fields, []), field: value})
+                     for field in fields for value in (None, private, {}, False, 5))
+        home = agent_home(self.root)
+        for field, filesystem in cases:
+            with self.subTest(field=field, value=filesystem.get(field)):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "filesystem": filesystem}}), "settings.json")
+                args = ("--agent", "claude", "--config", str(path))
+                run = run_home(home, *args, "--format", "json")
+                report = json.loads(run.stdout)
+                expected = 2 if field else 0
+                self.assertEqual(run.returncode, expected)
+                if field:
+                    gap, = report["inspection_gaps"]
+                    setting = f"sandbox.filesystem.{field}"
+                    self.assertIn(setting, gap)
+                    self.assertIn("list of paths", gap)
+                    markdown = run_home(home, *args, "--format", "markdown")
+                    self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
+                    self.assertIn(f"**Not checked: `{setting}`.** It needs a list of paths.", markdown.stdout)
+                    self.assertNotIn(private, markdown.stdout)
+                else:
+                    self.assertEqual(report["inspection_gaps"], [])
+                self.assertNotIn(private, run.stdout + run.stderr)
+
     # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)

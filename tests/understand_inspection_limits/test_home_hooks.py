@@ -9,6 +9,54 @@ UNREADABLE = "config-2: Could not read hooks.json. Check that it is a readable f
 
 
 class HomeHooksTests(ConfigCase):
+    # Why: #942
+    def test_selected_and_discovered_descriptions_require_text_or_null(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex=BASE)
+        path = home / ".codex" / "hooks.json"
+        for mode, args, source in (("selected", ("--config", str(path)), "config-1"),
+                                   ("discovered", (), "config-2")):
+            for content, invalid in (("{}", False), ('{"description":null}', False),
+                                     ('{"description":"5"}', False), ('{"description":5}', True),
+                                     ('{"description":1e400}', True),
+                                     ('{"description":{"private-description":true}}', True)):
+                with self.subTest(mode=mode, content=content):
+                    path.write_text(content, encoding="utf-8")
+                    run = run_home(home, "--agent", "codex", *args, "--format", "json")
+                    report = json.loads(run.stdout)
+                    self.assertEqual(run.returncode, 2 if invalid else 0)
+                    if invalid:
+                        gap, = report["inspection_gaps"]
+                        self.assertTrue(gap.startswith(f"{source}: "), gap)
+                        self.assertIn("description", gap)
+                        self.assertIn("text", gap)
+                        self.assertEqual(report["file_inspection"], "incomplete")
+                        markdown = run_home(home, "--agent", "codex", *args, "--format", "markdown")
+                        self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
+                        self.assertIn("**Not checked: `description`.**", markdown.stdout)
+                        self.assertIn("Set `description` to text, or remove it.", markdown.stdout)
+                        self.assertNotIn("private-description", markdown.stdout)
+                    else:
+                        self.assertEqual(report["inspection_gaps"], [])
+                    self.assertNotIn("private-description", run.stdout + run.stderr)
+
+    # Why: #942
+    def test_a_bad_description_keeps_the_command_hook_finding_in_both_scan_modes(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, codex=BASE)
+        path = home / ".codex" / "hooks.json"
+        path.write_text('{"description":5,' + COMMAND[1:], encoding="utf-8")
+        for args, source in ((("--config", str(path)), "config-1"), ((), "config-2")):
+            with self.subTest(source=source):
+                run = run_home(home, "--agent", "codex", *args, "--format", "json")
+                report = json.loads(run.stdout)
+                self.assertEqual(run.returncode, 2)
+                self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                                 [("configured_program", f"{source}:hooks.PreToolUse")])
+                self.assertTrue(any("description" in gap for gap in report["inspection_gaps"]))
+                self.assertIn(f"{source}: Hook execution policy is outside reader coverage.", report["inspection_gaps"])
+                self.assertNotIn("private-program", run.stdout)
+
     # Why: #858
     def test_a_command_leaves_hook_execution_policy_unchecked(self):
         self.require_no_system_folder()
