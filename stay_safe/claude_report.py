@@ -521,6 +521,7 @@ MCP_SERVER_STEPS = {
 MCP_PARENT_UNCHECKED = ("stay-safe couldn't check whether {} exists. Claude Code can start the servers in a .mcp.json "
                         "in any folder above the current one.")
 MCP_PARENT_GAP = re.compile(re.escape(MCP_PARENT_UNCHECKED).replace(re.escape("{}"), "(.+)"))
+MCP_HIGHER_PARENTS_UNCHECKED = "stay-safe couldn't check the folders two or more levels up for a .mcp.json."
 MCP_PARENTS_UNKNOWN = ("stay-safe couldn't find the current folder, so it didn't check the folders above it for a "
                        ".mcp.json.")
 MCP_SOURCES = re.compile(r"mcp-\d+")
