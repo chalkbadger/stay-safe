@@ -70,8 +70,8 @@ SCOPE = [
     "this scan. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
-    "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders, or "
-    "`.claude/settings.local.json`, managed MCP approvals or "
+    "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders. "
+    "For other MCP approvals, check `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config. Startup findings describe configured defaults. Sign-ins, live connections and "
     "per-session overrides are outside discovery.",

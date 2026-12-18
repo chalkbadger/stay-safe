@@ -216,18 +216,20 @@ def managed_settings_bytes(folder):
     directory = open_folder(folder.anchor)
     try:
         for part in folder.parts[1:]:
-            info = os.stat(part, dir_fd=directory, follow_symlinks=False)
-            if stat.S_ISLNK(info.st_mode):
-                raise ValueError("A folder in its path is a symbolic link.")
-            child = open_folder(part, directory)
+            try:
+                child = open_folder(part, directory)
+            except OSError as error:
+                if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+                    raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
+                raise
             os.close(directory)
             directory = child
-        info = os.stat(MANAGED_SETTINGS_FILE, dir_fd=directory, follow_symlinks=False)
-        if stat.S_ISLNK(info.st_mode):
-            raise ValueError("The file is a symbolic link.")
-        if not stat.S_ISREG(info.st_mode):
-            raise ValueError("Expected a regular file.")
-        descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
+        try:
+            descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
+        except OSError as error:
+            if error.errno in (errno.ELOOP, errno.EMLINK):
+                raise ValueError("The file is a symbolic link.") from None
+            raise
         with os.fdopen(descriptor, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise ValueError("Expected a regular file.")
