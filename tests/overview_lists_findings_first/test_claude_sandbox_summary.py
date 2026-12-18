@@ -47,9 +47,9 @@ class SandboxSummary(ConfigCase):
                               ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}')):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
-                self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("3 findings,", run.stdout)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
                 opening = run.stdout.split("stay-safe read", 1)[0]
+                self.assertIn("3 findings, 0 things not checked.", opening)
                 self.assertIn("leave the Bash sandbox off", opening)
                 self.assertIn("which files it can change", opening)
                 self.assertIn("`sandbox.enabled` to `true`", opening)

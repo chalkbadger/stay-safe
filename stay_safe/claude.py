@@ -745,8 +745,6 @@ MCP_AFTER_TRUST = " once you trust this folder"
 MCP_UNTIL_TRUST = "approved by enableAllProjectMcpServers in {} until you trust this folder, then asks first"
 
 
-MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
-                "and its version, so it was not inferred.")
 MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode depends on how Claude Code starts "
                      "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
@@ -976,14 +974,9 @@ class SettingsReader(Reader):
         self.unknown(table, PERMISSIONS, "permissions")
         self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
         mode = table.get("defaultMode")
-        if "defaultMode" not in table:
-            if self.scope != "project":
-                file_absent = any(entry["name"] == "settings" and entry["observations"] == ["absent"]
-                                  for entry in self.entries)
-                self.gap(MISSING_FILE_MODE if file_absent else MISSING_MODE)
-        elif not isinstance(mode, str) or mode not in MODES:
+        if "defaultMode" in table and (not isinstance(mode, str) or mode not in MODES):
             self.gap("permissions.defaultMode is unsupported or invalid; its value was withheld.")
-        else:
+        elif "defaultMode" in table:
             observations = [mode]
             if self.cloud and mode not in CLOUD_MODES:
                 observations.append("This file cannot select this mode in a hosted cloud session.")
@@ -1930,7 +1923,7 @@ def resolve(entries, discovered, local=False):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
-              marketplaces=None, remote_control_overrides=None):
+              marketplaces=None, remote_control_overrides=None, mode_omissions=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -1961,6 +1954,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
         reader.add(["settings"], "settings file", ["absent"])
+        if scope != "project":
+            reader.gap(MISSING_FILE_MODE)
         return reader.read({})
     except json.JSONDecodeError as error:
         reader.gap(UNREADABLE if discovered else f"{JSON_STOPPED} {error.lineno}.")
@@ -1973,6 +1968,10 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if location:
         location.capture(info, content, "Claude Code")
     result = reader.read(data, remote_control_overrides)
+    permissions = data.get("permissions", {})
+    if (mode_omissions is not None and scope != "project"
+            and isinstance(permissions, dict) and "defaultMode" not in permissions):
+        mode_omissions[source] = False
     if competing_rules is not None and reader.competing_kinds:
         competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands)
     if marketplaces is not None:
