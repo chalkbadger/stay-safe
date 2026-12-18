@@ -5,7 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, closing_line, ROOT, agent_home, run_home, tree_state
+from tests.support import ConfigCase, closing_line, agent_home, run_home, tree_state, fixture_pythonpath
 
 
 GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
@@ -154,7 +154,7 @@ raise SystemExit(main(sys.argv[1:]))
         for kind in ("markdown", "json", "sarif"):
             with self.subTest(kind=kind):
                 result = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", "--format", kind],
-                                        cwd=self.repo, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
+                                        cwd=self.repo, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                                             "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True,
                                         text=True, timeout=10)
                 self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))

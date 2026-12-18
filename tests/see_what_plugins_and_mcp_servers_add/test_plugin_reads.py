@@ -11,6 +11,7 @@ SCAN = """
 import json
 import os
 import sys
+from unittest.mock import patch
 
 PROCESSES = {"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"}
 opened, started = [], []
@@ -24,8 +25,15 @@ def guard(event, args):
 
 sys.addaudithook(guard)
 try:
+    from stay_safe import claude
     from stay_safe.cli import main
-    main(["--agent", "claude", "--format", "json"])
+    open_folder = claude.open_folder
+
+    def fixture_root(name, parent=None):
+        return open_folder(sys.argv[2] if name == "/" and parent is None else name, parent)
+
+    with patch.object(claude, "open_folder", side_effect=fixture_root):
+        main(["--agent", "claude", "--format", "json"])
 finally:
     record = json.dumps({"opened": opened, "started": started})
     with open(sys.argv[1], "w", encoding="utf-8") as file:
@@ -64,9 +72,11 @@ class PluginReadTests(ConfigCase):
         (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
 
         record = self.root / "record.json"
+        system_root = self.root / "system-root"
+        system_root.mkdir()
         bytecode_outside_fixture = tempfile.TemporaryDirectory()
         self.addCleanup(bytecode_outside_fixture.cleanup)
-        run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record)], cwd=project,
+        run = subprocess.run([sys.executable, "-B", "-c", SCAN, str(record), str(system_root)], cwd=project,
                              env={"HOME": str(home), "PYTHONPATH": str(ROOT),
                                   "PYTHONPYCACHEPREFIX": bytecode_outside_fixture.name},
                              capture_output=True, text=True, timeout=10)
@@ -85,6 +95,8 @@ class PluginReadTests(ConfigCase):
             "project/.claude/settings.json",
             "home/.claude/plugins/installed_plugins.json",
         })
-        self.assertEqual(beside, {"cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
-                                  ".claude-plugin", "plugin.json", ".mcp.json", "monitors",
-                                  "monitors.json", "bin"})
+        missing_system_folder = {"darwin": {"Library"}, "linux": {"etc"}}.get(sys.platform, set())
+        self.assertEqual(beside, missing_system_folder | {
+            "cache", "market", "decoy", "linked", "1.0.0", "hooks", "hooks.json",
+            ".claude-plugin", "plugin.json", ".mcp.json", "monitors", "monitors.json", "bin",
+        })

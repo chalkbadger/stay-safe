@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.support import REPORT, ROOT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home, section
+from tests.support import REPORT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home, section, fixture_pythonpath
 
 USER = {"permissions": {"defaultMode": "default"}}
 STDIO = {"command": "npx", "args": ["-y", "./seed-package", "/seed/private/path"],
@@ -347,7 +347,7 @@ finally:
         cache = tempfile.TemporaryDirectory()
         self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name},
                              capture_output=True, text=True, timeout=10)
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), [], run.stderr)
         report = json.loads(run.stdout)
@@ -622,7 +622,7 @@ class ParentMcpServerTests(ConfigCase):
         script = ("import os, sys\nfrom stay_safe.cli import main\nos.chdir(sys.argv[1])\nos.rmdir(sys.argv[1])\n"
                   "sys.exit(main(['--agent', 'claude', '--format', 'json']))\n")
         run = subprocess.run([sys.executable, "-B", "-c", script, str(folder)], cwd=self.root, capture_output=True,
-                             text=True, timeout=10, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)})
+                             text=True, timeout=10, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()})
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("stay-safe couldn't find the current folder, so it didn't check the folders above it for a "
                       ".mcp.json.", json.loads(run.stdout)["inspection_gaps"])
@@ -667,7 +667,7 @@ sys.exit(code)
                 shown, raw = [
                     subprocess.run([sys.executable, "-B", "-c", script, str(folder), str(locked), cwd_lookup,
                                     "--agent", "claude", *arguments],
-                                   env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
+                                   env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(),
                                         "PYTHONPYCACHEPREFIX": cache.name},
                                    cwd=self.root, capture_output=True, text=True, timeout=10)
                     for arguments in ((), ("--format", "json"))

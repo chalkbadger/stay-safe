@@ -16,9 +16,12 @@ MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassP
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
+           "excludedCommands"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+EXCLUDED_COMMAND_MATCHES = "sandbox.excludedCommands has configured patterns. Which commands match these patterns remains unchecked."
+SANDBOX_FILESYSTEM_OBJECT = "sandbox.filesystem needs a JSON object. stay-safe skipped it."
 ALLOW_WRITE = "sandbox.filesystem.allowWrite"
 ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
 EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
@@ -200,6 +203,71 @@ def unread_origin(plugin, origins):
 
 def open_folder(name, parent=None):
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
+
+
+MANAGED_SETTINGS_DIRS = {
+    "darwin": Path("/Library/Application Support/ClaudeCode"),
+    "linux": Path("/etc/claude-code"),
+}
+MANAGED_SETTINGS_FILE = "managed-settings.json"
+MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_HOOKS = "allowManagedHooksOnly"
+MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
+                    "Check your organization's policy before relying on these hooks.")
+
+
+def managed_settings_bytes(folder):
+    directory = open_folder(folder.anchor)
+    try:
+        for part in folder.parts[1:]:
+            try:
+                child = open_folder(part, directory)
+            except OSError as error:
+                if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+                    raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
+                raise
+            os.close(directory)
+            directory = child
+        try:
+            descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
+        except OSError as error:
+            if error.errno in (errno.ELOOP, errno.EMLINK):
+                raise ValueError("The file is a symbolic link.") from None
+            raise
+        with os.fdopen(descriptor, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("Expected a regular file.")
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            raise ValueError("The file exceeds the 1 MiB size limit.")
+        return content
+    finally:
+        os.close(directory)
+
+
+def read_managed_settings(folder):
+    path = folder / MANAGED_SETTINGS_FILE
+    reader = Reader(MANAGED_SETTINGS_SOURCE)
+    try:
+        content = managed_settings_bytes(folder)
+    except FileNotFoundError:
+        return path, False, [], []
+    except OSError:
+        return path, False, [], [f"{path} could not be read."]
+    except ValueError as error:
+        return path, False, [], [f"{path}: {error}"]
+    try:
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, RecursionError):
+        return path, False, [], [f"{path} must contain a valid JSON object."]
+    if MANAGED_HOOKS in data:
+        value = data[MANAGED_HOOKS]
+        if not boolean(value):
+            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."]
+        reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
+    return path, True, reader.entries, []
 
 
 def cached_folder(install_path, home):
@@ -1368,7 +1436,12 @@ class SettingsReader(Reader):
             return
         network = value.get("network", {})
         strict = network.get("strictAllowlist") if isinstance(network, dict) else None
-        others = set(value) - SANDBOX or not isinstance(network, dict) or set(network) - {
+        filesystem = value.get("filesystem")
+        other_fields = set(value) - SANDBOX
+        if "filesystem" in other_fields and not isinstance(filesystem, dict):
+            self.gap(SANDBOX_FILESYSTEM_OBJECT)
+            other_fields.remove("filesystem")
+        others = other_fields or not isinstance(network, dict) or set(network) - {
             "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
@@ -1396,7 +1469,6 @@ class SettingsReader(Reader):
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
-        filesystem = value.get("filesystem")
         if isinstance(filesystem, dict):
             self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         opened = self.sockets(network)
@@ -1411,7 +1483,11 @@ class SettingsReader(Reader):
         if not text_list(value):
             self.gap(EXCEPTION_LIST_INVALID.format(field))
         elif any(matches(item) for item in value):
-            note = "has command patterns (withheld)" if field == EXCLUDED_COMMANDS_FIELD else "has a broad directory (withheld)"
+            if field == EXCLUDED_COMMANDS_FIELD:
+                self.gap(EXCLUDED_COMMAND_MATCHES)
+                note = "has command patterns (withheld)"
+            else:
+                note = "has a broad directory (withheld)"
             self.add(field.split("."), "setting", [note])
 
     def sockets(self, network):

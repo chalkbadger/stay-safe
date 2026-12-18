@@ -1,0 +1,59 @@
+import json
+
+from tests.support import ConfigCase, closing_line, run_home, section, without_rule_links
+
+
+class ClaudeSandboxGapTests(ConfigCase):
+    def scan(self, sandbox, output):
+        config = self.config(json.dumps({"sandbox": sandbox, "permissions": {"defaultMode": "default"}}),
+                             "settings.json")
+        result = run_home(self.root, "--agent", "claude", "--config", str(config), "--format", output)
+        self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
+        return result.stdout
+
+    # Why: #935
+    def test_configured_exclusions_warn_and_leave_command_matching_unchecked(self):
+        sandbox = {"enabled": True, "excludedCommands": ["docker *"],
+                   "filesystem": {"allowWrite": ["~", "/private-sandbox-write"]},
+                   "network": {"allowedDomains": ["private-sandbox-host.example"]}}
+        for commands in (["docker *"], []):
+            with self.subTest(commands=commands):
+                sandbox["excludedCommands"] = commands
+                markdown = self.scan(sandbox, "markdown")
+                raw = self.scan(sandbox, "json")
+                report = json.loads(raw)
+                gaps = section(markdown, "Claude Code not checked")
+                self.assertEqual("Rule `sandbox_excluded_commands`" in without_rule_links(markdown), bool(commands))
+                self.assertEqual([risk["entry"] for risk in report["risks"]
+                                  if risk["rule"] == "sandbox_excluded_commands"],
+                                 ["settings-1:sandbox.excludedCommands"] if commands else [])
+                self.assertEqual("Which commands match these patterns" in gaps, bool(commands))
+                self.assertEqual(any("Which commands match these patterns" in gap and "sandbox.excludedCommands" in gap
+                                     for gap in report["inspection_gaps"]), bool(commands))
+                if commands:
+                    self.assertIn("Review the patterns in `sandbox.excludedCommands` in your settings file.", gaps)
+                self.assertIn("**Not checked: other `sandbox` settings,** such as allowed domains.", gaps)
+                self.assertIn("settings-1: sandbox contains fields outside reader coverage; their values were withheld.",
+                              report["inspection_gaps"])
+                for private in ("docker *", "/private-sandbox-write", "private-sandbox-host.example"):
+                    self.assertNotIn(private, markdown + raw)
+
+    # Why: #935
+    def test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix(self):
+        for filesystem, field, reason in (
+            ("private-filesystem-value", "sandbox.filesystem", "It needs a JSON object."),
+            (None, "sandbox.filesystem", "It needs a JSON object."),
+            ({"allowWrite": "private-filesystem-value"}, "sandbox.filesystem.allowWrite",
+             "should be a list of text entries"),
+        ):
+            with self.subTest(filesystem=filesystem):
+                sandbox = {"enabled": True, "autoAllowBashIfSandboxed": False, "filesystem": filesystem}
+                markdown = self.scan(sandbox, "markdown")
+                raw = self.scan(sandbox, "json")
+                gaps = section(markdown, "Claude Code not checked")
+                self.assertIn(f"`{field}`", gaps)
+                self.assertIn(reason, gaps)
+                self.assertEqual("**Not checked: `sandbox.filesystem`.**" in gaps, field == "sandbox.filesystem")
+                matching = [gap for gap in json.loads(raw)["inspection_gaps"] if field in gap]
+                self.assertEqual(len(matching), 1)
+                self.assertNotIn("private-filesystem-value", markdown + raw)
