@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+from unittest.mock import patch
 
 from stay_safe import claude
 from tests.managed_settings import FILE, KEY, SOURCE, ManagedSettingsCase
@@ -83,8 +85,16 @@ class ManagedSettingTests(ManagedSettingsCase):
         self.write_managed({KEY: False, "disableAllHooks": True})
         self.write_drop_in("10-first.json", {KEY: False, "managedSourcesBehavior": "first-wins"})
         self.write_drop_in("20-last.json", {KEY: True, "managedSourcesBehavior": "merge"})
-        documents = claude.read_managed_documents(self.system, self.profile)
+        open_folder = claude.open_folder
+
+        def under_fixture_root(name, parent=None):
+            return open_folder(self.fake_root if name == "/" and parent is None else name, parent)
+
+        with patch.object(claude, "open_folder", side_effect=under_fixture_root):
+            documents = claude.read_managed_documents(Path("/") / self.system.relative_to(self.fake_root),
+                                                       Path("/") / self.profile.relative_to(self.fake_root))
         resolution = claude.resolve_managed_policy(documents)
+        self.assertEqual(len(resolution.chosen), 1, resolution)
         source, = resolution.chosen
         self.assertEqual((resolution.behavior, source.label), ("merge", "file + drop-ins"))
         self.assertEqual(source.data, {KEY: True, "disableAllHooks": True, "managedSourcesBehavior": "merge"})
