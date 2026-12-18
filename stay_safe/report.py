@@ -503,14 +503,15 @@ def finding_context(report, files):
         source, _, message = text.partition(": ")
         gaps.setdefault(source, set()).add(message)
     sources |= {source for source in gaps if source.startswith("config-")}
-    own = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
-           if entry["name"] == "sandbox_mode" and entry["observations"]}
+    full_profiles = full_access_profiles(report["catalog"])
+    modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
+             if entry["name"] == "sandbox_mode" and entry["observations"]}
+    own = {source: mode for source, mode in modes.items() if source not in full_profiles}
     never = {entry["source"] for entry in report["catalog"]
              if entry["name"] == "approval_policy" and entry["observations"] == ["never"]}
     full = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
             if entry["name"] == "approval_policy" and len(entry["observations"]) == 2
             and entry["observations"][1].startswith(("with danger-full-access", f"with {FULL_ACCESS_PROFILE},"))}
-    full_profiles = full_access_profiles(report["catalog"])
     ai_reviewers = ai_review_sources(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
@@ -528,6 +529,7 @@ def finding_context(report, files):
         context[source] = {"sandbox": own.get(source), "profile": profile_files, "full_access": full.get(source),
                            "own_profile": source in profiles,
                            "full_profile": source in full_profiles, "ai_reviewer": source in ai_reviewers,
+                           "ignored_sandbox": modes.get(source) if source in full_profiles else None,
                            "never_without_sandbox": source in never and MISSING_SANDBOX in gaps.get(source, ()),
                            "other": ("read-only", others[0][1]) if others else None}
     return context
@@ -1317,6 +1319,9 @@ def finding(risk, files=None, contexts=None):
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
         why = why.format(setting=FULL_ACCESS_SETTING[context.get("full_profile", False)])
+    if risk["rule"] == "unrestricted_filesystem" and context.get("ignored_sandbox"):
+        mode = context["ignored_sandbox"]
+        why += f'\n\nCodex ignores `sandbox_mode = "{mode}"` in this file because it sets `default_permissions`.'
     if "{line}" in headline:
         if shape != ("prefix_rule", 2):
             return None
@@ -1355,7 +1360,7 @@ def gap(text, absent, files, contexts=None):
     if message == UNTRUSTED_PROJECT_SKILLS and contexts:
         context = contexts.get(source, {})
         sandbox = context.get("sandbox")
-        if sandbox and context.get("own_profile"):
+        if context.get("ignored_sandbox") or (sandbox and context.get("own_profile")):
             step = ("`default_permissions` and `sandbox_mode` conflict in this file. "
                     "Open repositories you don't trust with `--sandbox read-only`.")
         elif sandbox == "read-only":

@@ -118,7 +118,9 @@ TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
 
 
 def full_access_profile(data):
-    return data.get("default_permissions") == FULL_ACCESS_PROFILE and "sandbox_mode" not in data
+    mode = data.get("sandbox_mode")
+    return data.get("default_permissions") == FULL_ACCESS_PROFILE and (
+        "sandbox_mode" not in data or (isinstance(mode, str) and mode in SANDBOXES))
 
 
 def codex_home_override():
@@ -380,13 +382,18 @@ class Reader:
                      *(("permissions",) if full_profile else ("default_permissions", "permissions")))
         mode = data.get("sandbox_mode")
         if isinstance(mode, str) and mode in SANDBOXES:
-            self.add(["sandbox_mode"], "permission", [mode, "permission-profile selection is uninspected"] if profile else [mode],
+            observations = [mode]
+            if full_profile:
+                observations.append("ignored by Codex because this file sets default_permissions")
+            elif profile:
+                observations.append("permission-profile selection is uninspected")
+            self.add(["sandbox_mode"], "permission", observations,
                      {"unrestricted_filesystem": not profile and mode == "danger-full-access"})
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
             self.gap(MISSING_SANDBOX)
-        if profile and "sandbox_mode" in data:
+        if profile and not full_profile and "sandbox_mode" in data:
             self.gap("default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.",
                      "default_permissions", "sandbox_mode")
         self.settings = ("sandbox_workspace_write",)
@@ -800,8 +807,8 @@ class Reader:
         self.sandbox(data)
         windows = self.windows_read_limits(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
-        full = (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data
-                or full_access_profile(data))
+        full_profile = full_access_profile(data)
+        full = full_profile or (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
         self.settings = ("shell_environment_policy",)
         self.shell_environment(data)
         self.settings = ("mcp_servers",)
@@ -865,14 +872,15 @@ class Reader:
         self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
         if approval and full:
             self.full_access(approval, apps_enabled is True and not apps_server_off,
-                             FULL_ACCESS_PROFILE if full_access_profile(data) else "danger-full-access")
+                             FULL_ACCESS_PROFILE if full_profile else "danger-full-access")
         if not (self.gaps or self.suppress_ruled_out):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
     def rule_out(self, data):
-        restricted = data.get("sandbox_mode") in ("read-only", "workspace-write")
+        restricted = ("default_permissions" not in data
+                      and data.get("sandbox_mode") in ("read-only", "workspace-write"))
         on_request = data.get("approval_policy") == "on-request"
         asks_you = data.get("approvals_reviewer") not in AUTO_REVIEW_VALUES
         for entry in self.entries:
