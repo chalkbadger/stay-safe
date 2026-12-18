@@ -10,6 +10,7 @@ BYPASS_SCOPE = "From v2.1.257, project and project-local settings cannot enable 
 
 
 class ClaudeRiskTests(ConfigCase, ReportRuns):
+    # Why: #163
     def test_each_claude_code_warning_names_its_rule_setting_and_incidents(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
         run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "json")
@@ -22,7 +23,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             ("saved_approval", "settings-1:permissions.allow.1", ["I26", "I30"], ["tool: Bash", "broad: every command"]),
             ("saved_approval", "settings-1:permissions.allow.2", ["I26", "I30"], ["tool: Bash", "program: git"]),
             ("network_access", "settings-1:permissions.allow.3", ["I15", "I21"], ["tool: WebFetch", "every address"]),
-            ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I59"], ["bypassPermissions"]),
+            ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I34", "I35", "I55", "I57", "I59"], ["bypassPermissions"]),
         ])
         self.assertTrue(all(risk["interpretation_source"] is None or
                             risk["interpretation_source"].endswith("/harnesses/claude-code.md") for risk in report["risks"]))
@@ -36,7 +37,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             f"**This file selects bypassPermissions, which can skip permission prompts. {BYPASS_SCOPE}**",
             "**This file selects bypassPermissions, where Bash commands run without asking you. The Bash sandbox is "
             "off, so these commands and the programs they start can read any file your account can, including "
-            "`~/.ssh`, `~/.aws` and `.env` files.**",
+            "`~/.ssh`, `~/.aws` and `.env` files. These commands can also delete or change any file your account can, "
+            "including your home directory.**",
             "**This file has an allow rule for every Bash command.**",
             "**This file has an allow rule for matching Bash commands.**",
             "**This file has a WebFetch allow rule for every web address.**",
@@ -46,6 +48,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                               ("network_access", "settings-1:permissions.allow.3")):
             self.assertIn(f"*Rule `{rule}` · setting `{setting}`", text)
 
+    # Why: #163
     def test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown(self):
         project = self.root / "project/.claude"
         project.mkdir(parents=True)
@@ -64,12 +67,14 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertEqual(json.loads(self.run_cli(*args, "--format", "json").stdout)["risks"], [])
         self.assertNotIn(BYPASS_SCOPE, self.run_cli(*args, "--format", "markdown").stdout)
 
+    # Why: #387
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):
         for key in ("ask",):
             with self.subTest(key=key):
                 rules = ["Bash(git status)", "WebFetch"]
                 path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, key: rules},
-                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False}}))
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "failIfUnavailable": True}}))
                 args = ("--agent", "claude", "--config", str(path))
                 data = self.run_cli(*args, "--format", "json")
                 self.assertEqual(data.returncode, 2)
@@ -86,6 +91,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertIn(lead, overview)
                     self.assertIn(lead, details)
 
+    # Why: #272
     def test_discovered_allowance_names_competing_rules_in_the_other_file(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude/settings.json"
@@ -123,6 +129,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     independent, = json.loads(selected.stdout)["risks"]
                     self.assertNotIn(f"{key} rules", independent["explanation"])
 
+    # Why: #272
     def test_malformed_ask_and_deny_entries_keep_valid_competitors_visible(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
         project = self.root / "project"

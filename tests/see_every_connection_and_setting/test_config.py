@@ -4,13 +4,14 @@ import unittest
 
 from stay_safe.report import inspect, markdown
 from tests.support import SELECTOR_GAP, TABLES_GAP
-from tests.support import CHATGPT_APPS, ConfigCase, run_home, section
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET, REVIEWER_UNSET_NEVER, ConfigCase, run_home, section
 
 
 FIXTURE = Path(__file__).with_name("known.toml")
 
 
 class CatalogTests(ConfigCase):
+    # Why: #116
     def test_named_apps_respect_the_apps_switch_in_each_file(self):
         apps = '[apps.calendar]\nenabled=true\ndefault_tools_approval_mode="approve"\n[apps.drive]\n'
         override = '[apps.calendar.tools.delete]\nenabled=true\napproval_mode="approve"\n'
@@ -65,9 +66,10 @@ class CatalogTests(ConfigCase):
         self.assertEqual(invalid["inspection_gaps"], ["config-1: A tool allow/deny list is invalid; tool availability is unknown."])
 
     def test_empty_catalog_does_not_claim_a_read_failure(self):
-        text = markdown(inspect([self.config('model = "gpt-5"\nshell_environment_policy=[]\n[features]\napps=false\n')]))
+        text = markdown(inspect([self.config('model = "gpt-5"\napprovals_reviewer = 1\nshell_environment_policy=[]\n'
+                                             '[features]\napps=false\n')]))
         self.assertEqual(section(text, "Your setup"), "stay-safe found no settings to list.")
-        self.assertEqual(section(text, "Not checked").count("**Not checked:"), 3)
+        self.assertEqual(section(text, "Not checked").count("**Not checked:"), 4)
         self.assertNotIn("Not checked: your config file.", text)
         populated = markdown(inspect([self.config('approval_policy="on-request"\n')]))
         self.assertIn("\n- Approval: `on-request` (Codex can ask before commands)\n", populated)
@@ -79,6 +81,7 @@ class CatalogTests(ConfigCase):
         catalog = [(e["name"], e["kind"], e["observations"]) for e in report["catalog"]]
         self.assertEqual(catalog, [
             ("approval_policy", "permission", ["never"]),
+            ("approvals_reviewer", "permission", REVIEWER_UNSET_NEVER),
             ("apps._default", "app policy", ["disabled", "tool approval: auto (default)"]),
             ("apps.backup", "app policy", ["disabled", "tool approval: approve"]),
             ("apps.calendar", "app policy", ["configured enabled", "destructive tools disabled by destructive_enabled", "tool approval: writes"]),
@@ -151,7 +154,8 @@ class CatalogTests(ConfigCase):
     def test_never_is_not_sandbox_bypass(self):
         report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"')])
         self.assertEqual([r["rule"] for r in report["risks"]], ["commands_without_prompts", "environment_inheritance"])
-        self.assertIn("sandbox still applies", report["risks"][0]["explanation"])
+        self.assertEqual(report["risks"][0]["explanation"],
+                         "Permitted commands run without asking; injected or mistaken instructions could execute code.")
 
     def test_disabled_tools_and_deny_over_allow_do_not_add_active_risks(self):
         path = self.config('''approval_policy="on-request"
@@ -293,6 +297,7 @@ approval_mode="prompt"
             "config-1: sandbox_mode is absent; the reader does not infer its effective value.",
         ])
         self.assertEqual([(e["name"], e["observations"]) for e in empty["catalog"]], [
+            ("approvals_reviewer", REVIEWER_UNSET),
             ("features.apps", CHATGPT_APPS),
             ("shell_environment_policy", ["inherit: all (default)", "ignore_default_excludes: true (default)"]),
         ])
@@ -300,6 +305,7 @@ approval_mode="prompt"
         self.assertEqual(unknown["inspection_gaps"], ["config-1: Configuration contains fields outside reader coverage; their values were withheld."])
         self.assertEqual([(e["name"], e["observations"]) for e in unknown["catalog"]], [
             ("approval_policy", ["on-request"]),
+            ("approvals_reviewer", REVIEWER_UNSET),
             ("features.apps", CHATGPT_APPS),
             ("sandbox_mode", ["read-only"]),
             ("shell_environment_policy", ["inherit: all (default)", "ignore_default_excludes: true (default)"]),
@@ -309,6 +315,7 @@ approval_mode="prompt"
         self.assertEqual(in_server["inspection_gaps"], ["config-1: mcp_servers contains fields outside reader coverage; their values were withheld."])
         self.assertEqual([(e["name"], e["observations"]) for e in in_server["catalog"]], [
             ("approval_policy", ["on-request"]),
+            ("approvals_reviewer", REVIEWER_UNSET),
             ("features.apps", CHATGPT_APPS),
             ("mcp_servers.remote", ["configured enabled", "HTTP; endpoint withheld", "tool approval: auto (default)"]),
             ("sandbox_mode", ["read-only"]),
@@ -340,6 +347,7 @@ approval_mode="prompt"
         ])
         self.assertEqual([(e["name"], e["observations"]) for e in malformed["catalog"]], [
             ("approval_policy", ["never"]),
+            ("approvals_reviewer", REVIEWER_UNSET_NEVER),
             ("features.apps", CHATGPT_APPS),
             ("mcp_servers.a", ["configured enabled", "transport unknown", "tool approval: auto (default)"]),
             ("shell_environment_policy", ["inherit: all (default)", "ignore_default_excludes: true (default)"]),

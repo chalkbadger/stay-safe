@@ -33,8 +33,8 @@ HOW = {
                       "read them.",
     "self_described_tools": "Instructions hidden in public GitHub issues and issue comments could take over agents "
                             "that read them.",
-    "environment_inheritance": "An agent that could read a production database URL dropped all 22 production tables "
-                               "with a migration command.",
+    "environment_inheritance": "A user reported that an agent that could read a production database URL dropped all "
+                               "22 production tables with a migration command.",
 }
 
 RULES = 'prefix_rule(pattern=["git", "seed-rule-word"], decision="allow")\n'
@@ -93,8 +93,8 @@ EXPECTED = {
     ("unrestricted_filesystem", "config-1:sandbox_mode"):
         "**Your config turns off Codex’s sandbox.** A mistaken command could damage files outside your project. "
         "A command could also change Codex’s own settings, saved approvals, or instructions if your account can "
-        "edit those files. A later Codex run could then follow different instructions or run a command it would "
-        "otherwise ask you to approve.",
+        "edit those files. A later Codex run could then follow different instructions or run a command without "
+        "the approval it would otherwise need.",
     ("environment_inheritance", "config-1:shell_environment_policy"):
         "**By default, Codex passes environment variables to the commands it runs.** For example, a command that "
         "receives `GITHUB_TOKEN` can read code from private repositories the token has permission to read.",
@@ -117,6 +117,7 @@ class PlainFindingTests(ConfigCase):
         self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run
 
+    # Why: #159
     def test_unchecked_rules_put_the_startup_check_beside_each_saved_approval(self):
         for unchecked in ('prefix_rule(', 'prefix_rule(pattern=["demo"], decision="prompt")'):
             with self.subTest(unchecked=unchecked):
@@ -135,6 +136,7 @@ class PlainFindingTests(ConfigCase):
                 for private in ("private-program", "seed-rule-word"):
                     self.assertNotIn(private, run.stdout)
 
+    # Why: #159
     def test_startup_check_needs_both_an_approval_and_unchecked_lines_in_its_file(self):
         (self.root / "rules").mkdir()
         rules = self.config(RULES, "rules/default.rules")

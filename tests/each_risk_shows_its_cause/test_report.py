@@ -5,9 +5,9 @@ import subprocess
 import sys
 
 from tests.see_every_connection_and_setting.test_config import FIXTURE
-from tests.findings_say_what_to_do.test_what_to_do import commands
+from tests.split_parts_support import commands
 from tests.support import closing_line
-from tests.support import finding_items, CHATGPT_APPS, ConfigCase, ROOT, items, section, gap_items
+from tests.support import finding_items, CHATGPT_APPS, REVIEWER_UNSET_NEVER, ConfigCase, ROOT, items, section, gap_items
 from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 from stay_safe.provenance import identify
 
@@ -23,6 +23,7 @@ SETUP = [
     "**Config file `config-1`**: the first file you passed with `--config`. Codex reads settings from config files "
     "like this.",
     "- Approval: `never` (doesn't ask before commands)",
+    '- Approval reviewer: not set, with `approval_policy = "never"`, Codex sends no approval requests',
     "- ChatGPT Apps connection: an MCP connection to ChatGPT, only when Codex is signed in with ChatGPT (stay-safe "
     "doesn't check sign-in), `features.apps = false` turns it off, apps your file doesn't name have tools that "
     "change or delete data on (Codex default)",
@@ -66,7 +67,8 @@ class RiskOutputTests(ConfigCase):
 
     def test_unreadable_or_invalid_utf8_incidents_keep_findings_and_add_the_citation_gap(self):
         config = self.config('approval_policy="never"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}')
-        catalog = [("config-1:approval_policy", "permission", ["never"]), ("config-1:features.apps", "MCP server", CHATGPT_APPS),
+        catalog = [("config-1:approval_policy", "permission", ["never"]),
+                   ("config-1:approvals_reviewer", "permission", REVIEWER_UNSET_NEVER), ("config-1:features.apps", "MCP server", CHATGPT_APPS),
                    ("config-1:sandbox_mode", "permission", ["read-only"]),
                    ("config-1:shell_environment_policy", "permission", ["inherit: none (explicit)", "ignore_default_excludes: true (default)"])]
         for name, gaps in [("unreadable", [CITATION_GAP, "Incomplete fingerprint: incidents.md could not be read."]),
@@ -134,3 +136,20 @@ class RiskOutputTests(ConfigCase):
                                          rule == "self_described_tools")
                         actual.append((rule, entry, re.findall(r"\[(I\d+)\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/incidents.md#[^)]+\)", citations)))
                 self.assertEqual(actual, expected if format_name == "json" else [expected[i] for i in (0, 4, 2, 3, 1)])
+
+    def test_the_commands_without_prompts_explanation_makes_no_claim_about_the_sandbox(self):
+        explanation = "Permitted commands run without asking; injected or mistaken instructions could execute code."
+        for sandbox in ('sandbox_mode = "danger-full-access"\n', "", 'sandbox_mode = "read-only"\n'):
+            with self.subTest(sandbox=sandbox):
+                path = self.config('approval_policy = "never"\n' + sandbox)
+                outputs = {}
+                for format_name in ("json", "sarif"):
+                    run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), "--format",
+                                          format_name], cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
+                    outputs[format_name] = json.loads(run.stdout)
+                risk, = [risk for risk in outputs["json"]["risks"] if risk["rule"] == "commands_without_prompts"]
+                self.assertEqual(risk["explanation"], explanation)
+                texts = [result["message"]["text"] for result in outputs["sarif"]["runs"][0]["results"]
+                         if result["ruleId"] == "commands_without_prompts"]
+                self.assertEqual(texts, [explanation])
+                self.assertNotIn("still applies", json.dumps(outputs))

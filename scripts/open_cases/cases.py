@@ -47,7 +47,4 @@ CASES = {pair.issue: pair for pair in (
               Answer(2, gap=('load', 'aws', 'supports_websockets'), withheld=r'\btrue\b'), CLEAN, CLEAN),
     Pair(252, '--rules', 'case.rules', '', 'prefix_rule(pattern=["curl", "-I"], decision="allow")\n', '',
               SAVED, CLEAN, SAVED),
-    Pair(301, '--rules', 'case.rules', '', 'prefix_rule(pattern=["git", "status"])\n',
-              'prefix_rule(pattern=["git", "status"], decision="allow")\n',
-              SAVED, SAVED, Answer(2, gap=('unchecked rule lines',))),
 )}

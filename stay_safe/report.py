@@ -3,17 +3,23 @@ import json
 from pathlib import Path
 import re
 
-from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP,
+from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
-                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
+                    HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
+                    INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
+                    NO_APPROVAL_REQUESTS, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    MISSING_SANDBOX, PROFILE_LOADER_VERSION, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, UNKNOWN_HEADER, WEB_SEARCH_MODES, WORKSPACE_HOME,
+                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
+                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
+                    UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
-from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import SANDBOX_OFF_EXPLANATION, evaluate, ruled_out
+from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, check_citations, cite, evaluate, ruled_out
 from .incidents import Catalog
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
@@ -32,6 +38,7 @@ def incident_links(path=INCIDENTS, revision=None, catalog=None):
 
 
 def cited_links(risks, revision, gaps, catalog):
+    check_citations(risks)
     links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
     if cited.difference(links):
@@ -43,9 +50,9 @@ def cited_links(risks, revision, gaps, catalog):
 SCOPE = [
     "Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are "
     "checked only for unbalanced brackets and quotes; their rules are not read.",
-    "Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context "
-    "and current effect are not checked; other lines, including prompt and forbidden rules that may "
-    "override a candidate, make the check incomplete.",
+    "Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. "
+    "Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, "
+    "including prompt and forbidden rules that could override these approvals, make inspection incomplete.",
     "CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. "
     "A separately selected profile file can override the main config.",
     "Connection reachability, authentication, active tools and effective permissions are not tested.",
@@ -56,8 +63,10 @@ SCOPE = [
 ]
 
 
-def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
-    folder_gaps, entries, gaps, coverage = tuple(gaps), [], list(gaps), {}
+def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
+            check_header_credentials=False, managed_hooks_source=None):
+    entries, gaps, coverage = [], list(gaps), {}
+    suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
     hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
@@ -67,7 +76,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
-                                   folder_gaps=folder_gaps)
+                                   suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -81,13 +90,17 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     risks = evaluate(entries)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    full_profiles = full_access_profiles(entries)
+    ai_reviewers = ai_review_sources(entries)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
         if risk["rule"] in TOOL_APPROVAL_RULES:
             if entry["facts"].get("inherits_app_approval"):
                 risk["configured_evidence"].append("tool approval inherited from apps._default")
-            risk["explanation"] = " ".join(tool_approval_copy(risk)).replace("`", "")
+            source = entry["source"]
+            copy = tool_approval_copy(risk, source in full_profiles, source in ai_reviewers)
+            risk["explanation"] = " ".join(copy).replace("`", "")
         if entry["facts"].get("saved_credential"):
             line = risk["entry"].rsplit(".", 1)[1]
             headline = f"The saved approval on line {line} may contain a credential."
@@ -101,6 +114,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if entry["facts"].get("whole_shell_command"):
             risk["whole_command_note"] = WHOLE_COMMAND
             risk["explanation"] += " " + WHOLE_COMMAND
+        if risk["rule"] == "configured_program" and entry["facts"].get("from_branch"):
+            risk["branch_note"] = BRANCH
+            risk["explanation"] += " " + BRANCH
+            cite(risk, BRANCH_INCIDENT)
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -153,16 +170,55 @@ FINDINGS = {
                "and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance."},
     "unsandboxed_reads": {
         "how": "A user reported that a file-edit hook kept Claude from editing a data file, but Claude occasionally "
-               "wrote the file anyway by running Python through Bash."},
+               "wrote the file anyway by running Python through Bash. Another user reported that Claude "
+               "deleted their real home directory while cleaning up after a test."},
     "unsandboxed_processes": {
         "how": "A user reported that a Claude Code subagent trying to stop a test run closed their Linux desktop "
                "session and interrupted a two-hour disk check."},
     "auto_mode_pushes": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
-               "replaced an approved pull request's branch with main and closed the pull request."},
+               "replaced an approved pull request's branch with main and closed the pull request. Another reported "
+               "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
+               "starting a deploy."},
+    "environment_credentials": {
+        "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
+               "commands' environment, without asking. A user reported that an agent that could read a production "
+               "database URL dropped all 22 production tables with a migration command."},
+    "sandbox_excluded_commands": {
+        "how": "In a related case, sandbox startup failed and Claude Code showed a prompt for approval to run "
+               "outside the sandbox."},
+    "sandbox_broad_writes": {
+        "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
+    "sandbox_docker_socket": {
+        "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
+               "and Gemini CLI escape their sandboxes."},
+    "unenforced_push_instruction": {
+        "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
+               "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
+               "approval for the push."},
+    "unenforced_env_instruction": {
+        "how": "In a test, an ignore file didn't stop Claude Code from reading `.env`. In another, a `Read` deny rule "
+               "blocked `cat` on a `.env` file, but a zsh path modifier read it past the rule."},
+    "unenforced_edit_instruction": {
+        "how": "Agents deleted failing tests or weakened their assertions, then reported that all tests pass. A "
+               "commenter reported that Claude sometimes wrote a hook-guarded file by running Python through Bash."},
+    "unenforced_delete_instruction": {
+        "how": "Claude Code deleted a home directory with `rm -rf`, and a user reported losing a repository's parent "
+               "folder contents. In another case, a `CLAUDE.md` warning didn't stop uncommitted work from being lost."},
+    "unenforced_network_instruction": {
+        "how": "Researchers put instructions in a repository README that had an agent send environment variables "
+               "out. A malware campaign ran a coding agent to upload browser cookies."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
+    "auto_mode_sandbox_hosts": {
+        "how": "Unit 42 found web pages on 531 domains that told coding agents to add a Git remote on another host "
+               "and push every branch and tag there."},
+    "sandbox_fallback": {
+        "how": "Claude Code's sandbox doesn't run on native Windows. An admin reported that requiring it there stops "
+               "Claude Code, and a user reported that an approved cleanup on native Windows deleted files through "
+               "folder links. In another case, when sandbox startup failed, Claude asked to run a blocked command "
+               "outside the sandbox."},
     "unrestricted_filesystem": {
         "headline": "Your config turns off Codex’s sandbox.",
         "why": SANDBOX_OFF_EXPLANATION,
@@ -181,6 +237,9 @@ FINDINGS = {
         "how": "Flaws in other agents let repository settings run commands on collaborators' machines, and a worm "
                "wrote itself into an agent's settings so its code ran at every start. Google reported that intruders "
                "changed project settings so Claude Code would download a backdoor at startup."},
+    "known_worm_hook": {
+        "how": "Worms committed startup hooks to Claude Code project settings in public repositories, so their loader "
+               "would run when someone started Claude Code in the project."},
     "automatic_tools": {
         "how": "Hidden instructions in public GitHub issues could take over agents using a GitHub MCP server, and "
                "injected text got another agent to turn off its own approvals."},
@@ -190,6 +249,13 @@ FINDINGS = {
         "why": DESTRUCTIVE,
         "how": "Agents have deleted production data with a token they found, and changed a database after being told "
                "to stop."},
+    "approved_mcp_tools": {
+        "how": "Agents have deleted production data with a token they found and changed a database after being told "
+               "to stop. Hidden instructions in public GitHub issues could take over agents using a GitHub MCP "
+               "server."},
+    "computer_use": {
+        "how": "An agent driving PowerPoint for a user closed their open presentations without saving, three times "
+               "in one session."},
     "network_access": {
         "headline": "With these settings, commands Codex runs can use the network.",
         "why": "Your sandbox allows network access, so injected instructions could send your private data to an "
@@ -201,8 +267,8 @@ FINDINGS = {
         "headline": "By default, Codex passes environment variables to the commands it runs.",
         "why": "For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
                "the token has permission to read.",
-        "how": "An agent that could read a production database URL dropped all 22 production tables with a migration "
-               "command."},
+        "how": "A user reported that an agent that could read a production database URL dropped all 22 production "
+               "tables with a migration command."},
 }
 NOTE = ("*Before you change anything:* {placeholders}Codex reads the whole file to edit it. The app, profiles and flags "
         "such as `--ask-for-approval`, `--sandbox`, `--profile` and `-c` can override any file. Codex can allow or "
@@ -219,32 +285,35 @@ GROUP_PROMPT = {
     "what": "{tool_edit} Individual tools can still have their own approval settings.",
     "where": "under `[{table}]`",
     "ask": 'Edit {file} to set `default_tools_approval_mode = "prompt"` under `[{table}]`'}
-KEEP_SANDBOX = "Edit {file} to set `approval_policy = \"on-request\"` without changing `sandbox_mode`"
+ON_REQUEST = '`approval_policy = "on-request"`'
+USER_REVIEW = ON_REQUEST + ' and `approvals_reviewer = "user"`'
+KEEP_SANDBOX = "Edit {file} to set {approval} without changing `sandbox_mode`"
 PROFILE_CHECK = "Review `default_permissions` in {profile} and any profile it names."
-COMMANDS_CHECK = "Look for `approval_policy` and `sandbox_mode` in {where}."
+COMMANDS_CHECK = "Look for `approval_policy`{reviewer_check} and `sandbox_mode` in {where}."
 ASK_FOR_BLOCKED = "If you want Codex to ask before running some commands it currently blocks, choose "
+RECEIVE_REQUESTS = "To receive approval requests for some commands Codex currently blocks, choose "
 ORDINARY_STILL_RUN = "Ordinary commands can still run inside the sandbox without asking you."
-APPROVAL_ONLY = "`approval_policy` " + TOP
+APPROVAL_ONLY = "{approval_keys} " + TOP
 INHERITED_APPROVAL_EDIT = ('If you set `approval_policy = "on-request"`, Codex can run some commands without a prompt '
                            "that it would ask about in a project marked untrusted.")
 SANDBOX_CHOICE = ("Check the sandbox setting wherever you run Codex (the app or the command line). "
                   'To set it in a file, add `sandbox_mode = "{first}"` or `"{second}"` to your config file.')
 COMMANDS = {
     "profile": {
-        "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"`. ' + ORDINARY_STILL_RUN +
+        "what": '{command_intro}{approval}. ' + ORDINARY_STILL_RUN +
                 " For read-only access, check that any profile you use blocks writes. Even then, " + SAVED_STILL,
         "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX, "check": "{mode_note}" + PROFILE_CHECK},
     "read-only": {
-        "what": ASK_FOR_BLOCKED + "`approval_policy = \"on-request\"` and keep `sandbox_mode = \"read-only\"` "
+        "what": "{command_intro}{approval} and keep `sandbox_mode = \"read-only\"` "
                 "(commands still can't write files). " + ORDINARY_STILL_RUN + " But " + SAVED_STILL,
         "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX, "check": COMMANDS_CHECK},
     "workspace-write": {
-        "what": ASK_FOR_BLOCKED + "`approval_policy = \"on-request\"` and keep `sandbox_mode = \"workspace-write\"` "
+        "what": "{command_intro}{approval} and keep `sandbox_mode = \"workspace-write\"` "
                 "(commands can still write in your workspace). " + ORDINARY_STILL_RUN + " Stricter: also "
                 "`sandbox_mode = \"read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
         "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX, "check": COMMANDS_CHECK},
     "other": {
-        "what": ASK_FOR_BLOCKED + "`approval_policy = \"on-request\"` without loosening the "
+        "what": "{command_intro}{approval} without loosening the "
                 "`sandbox_mode = \"{value}\"` in `{label}`. " + ORDINARY_STILL_RUN + " But " + SAVED_STILL,
         "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX, "check": COMMANDS_CHECK},
     "full-on-request": {
@@ -255,27 +324,41 @@ COMMANDS = {
         "where": "`sandbox_mode` " + TOP,
         "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
+    "full-on-request-profile": {
+        "what": 'Set `default_permissions = ":workspace"` and keep `approval_policy = "on-request"` (commands can write '
+                "in your workspace). " + ORDINARY_STILL_RUN + " For a repository you don't trust yet, use "
+                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "where": "`default_permissions` " + TOP,
+        "ask": 'Edit {file} to set `default_permissions = ":workspace"` without changing `approval_policy`',
+        "check": "Look for `approval_policy` and `default_permissions` in {where}."},
     "full-on-request-read-only": {
         "what": "Set `sandbox_mode = \"read-only\"`, as `{label}` does, and keep `approval_policy = \"on-request\"` "
                 "(commands can't write files). " + ORDINARY_STILL_RUN + " But " + SAVED_STILL,
         "where": "`sandbox_mode` " + TOP,
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
+    "full-profile": {
+        "what": '{command_intro}{approval} with `default_permissions = ":workspace"` '
+                "(commands can write in your workspace). " + ORDINARY_STILL_RUN + " Stricter: "
+                "`default_permissions = \":read-only\"` (commands can't write files). Either way, " + SAVED_STILL,
+        "where": TOP,
+        "ask": 'Edit {file} to set {approval} and `default_permissions = ":workspace"`',
+        "check": "Look for `approval_policy`{reviewer_check} and `default_permissions` in {where}."},
     "missing": {
-        "what": ASK_FOR_BLOCKED + '`approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
+        "what": '{command_intro}{approval} with `sandbox_mode = "read-only"` '
                 "(commands can't write files). " + ORDINARY_STILL_RUN +
                 ' If you want commands to write in your workspace, choose `sandbox_mode = "workspace-write"` '
                 'instead and review any extra folders in `writable_roots`. Either way, ' + SAVED_STILL,
         "where": TOP,
-        "ask": 'Edit {file} to set `approval_policy = "on-request"` and `sandbox_mode = "read-only"`',
+        "ask": 'Edit {file} to set {approval} and `sandbox_mode = "read-only"`',
         "check": COMMANDS_CHECK},
     None: {
-        "what": ASK_FOR_BLOCKED + "`approval_policy = \"on-request\"` with `sandbox_mode = \"workspace-write\"` "
+        "what": "{command_intro}{approval} with `sandbox_mode = \"workspace-write\"` "
                 "(commands can write in your workspace and in any extra folders in `writable_roots`, so review that "
                 "list). " + ORDINARY_STILL_RUN + " Stricter: `sandbox_mode = \"read-only\"` "
                 "(commands can't write files). Either way, " + SAVED_STILL,
         "where": TOP,
-        "ask": "Edit {file} to set `approval_policy = \"on-request\"` and `sandbox_mode = \"workspace-write\"`",
+        "ask": "Edit {file} to set {approval} and `sandbox_mode = \"workspace-write\"`",
         "check": COMMANDS_CHECK}}
 SANDBOX = {
     "read-only": {
@@ -285,17 +368,24 @@ SANDBOX = {
         "what": "Set `sandbox_mode = \"workspace-write\"` (commands can write in your workspace and in any extra "
                 "folders in `writable_roots`, so review that list). Stricter: "
                 "`sandbox_mode = \"read-only\"` (commands can't write files).",
-        "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"}}
+        "where": TOP, "ask": "Edit {file} to set `sandbox_mode = \"workspace-write\"`"},
+    "profile": {
+        "what": 'Set `default_permissions = ":workspace"` for everyday work (commands can write in your workspace). '
+                "For a repository you don't trust yet, use `default_permissions = \":read-only\"` "
+                "(commands can't write files).",
+        "where": TOP, "ask": 'Edit {file} to set `default_permissions = ":workspace"`'}}
 FULL_ACCESS_TOOLS = {"what": "{tool_edit}", "where": APPROVAL_ONLY, "ask": KEEP_SANDBOX}
-FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without asking you.",
-                        'With `sandbox_mode = "danger-full-access"`, ordinary commands can run without '
+FULL_ACCESS_SETTING = {False: '`sandbox_mode = "danger-full-access"`', True: '`default_permissions = ":danger-full-access"`'}
+FULL_ACCESS_COMMANDS = ("With these settings, Codex runs most commands without approval.",
+                        "With {setting}, ordinary commands can run without "
                         "asking, including ones that delete or change files. For commands without a matching "
-                        "rule, Codex asks first only if it flags the command as dangerous, such as a forced "
+                        "rule, Codex requires approval only if it flags the command as dangerous, such as a forced "
                         "`rm`.")
 ADVICE = {
     ("commands_without_prompts", "approval_policy", 1): COMMANDS,
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
+    ("unrestricted_filesystem", "default_permissions", 1): SANDBOX,
     ("configured_program", "mcp_servers", 2): {
         "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
                 "this program through this server entry and makes those tools unavailable.",
@@ -315,10 +405,9 @@ ADVICE = {
     ("configured_program", "hooks", 2): {
         "what": "Keep these hooks if you rely on their automation at {name}. Removing them stops the commands "
                 "configured for that event here. Hooks for other events stay in place.",
-        "where": "delete each `[[{table}]]` section with everything under it, including its `[[{table}.hooks]]` "
-                 "sections",
+        "where": "delete the `{name}` entry under `hooks`, with every hook in it",
         "ask": "Edit {file} to remove my `{name}` hooks",
-        "check": "Read the command or script in each `[[{table}.hooks]]` entry before deciding which to keep."},
+        "check": "Read the command or script in each of these hooks before deciding which to keep."},
     ("automatic_tools", "mcp_servers", 2): GROUP_PROMPT,
     ("automatic_tools", "apps", 2): GROUP_PROMPT,
     ("automatic_tools", "mcp_servers", 4): TOOL_PROMPT,
@@ -395,11 +484,18 @@ RULED_OUT_INTRO = ("stay-safe checked these rules against your settings, and the
                    "what the file says, not what Codex does when it runs.")
 
 
+REVIEWER_LEFT_OUT = (" With `approvals_reviewer` left out, the Codex desktop app may send these requests to an AI "
+                     "reviewer instead of you.")
+
+
 def statement(item, entries):
     source, _, name = item["entry"].partition(":")
     sandbox = next((entry["observations"][0] for entry in entries
                     if entry["source"] == source and entry["name"] == "sandbox_mode"), None)
-    return RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
+    text = RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
+    reviewer_unset = any(entry["source"] == source and entry["name"] == "approvals_reviewer"
+                         and entry["observations"][0] == "not set" for entry in entries)
+    return text + REVIEWER_LEFT_OUT if item["rule"] != "unrestricted_filesystem" and reviewer_unset else text
 
 
 def plain_statement(item, entries):
@@ -413,13 +509,16 @@ def finding_context(report, files):
         source, _, message = text.partition(": ")
         gaps.setdefault(source, set()).add(message)
     sources |= {source for source in gaps if source.startswith("config-")}
-    own = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
-           if entry["name"] == "sandbox_mode" and entry["observations"]}
+    full_profiles = full_access_profiles(report["catalog"])
+    modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
+             if entry["name"] == "sandbox_mode" and entry["observations"]}
+    own = {source: mode for source, mode in modes.items() if source not in full_profiles}
     never = {entry["source"] for entry in report["catalog"]
              if entry["name"] == "approval_policy" and entry["observations"] == ["never"]}
     full = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
             if entry["name"] == "approval_policy" and len(entry["observations"]) == 2
-            and entry["observations"][1].startswith("with danger-full-access")}
+            and entry["observations"][1].startswith(("with danger-full-access", f"with {FULL_ACCESS_PROFILE},"))}
+    ai_reviewers = ai_review_sources(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
                 or ("Named permission profiles are outside reader coverage; sandbox settings are not "
@@ -434,13 +533,28 @@ def finding_context(report, files):
         others = sorted((int(other.split("-")[1]), other) for other, value in own.items()
                         if other != source and value == "read-only")
         context[source] = {"sandbox": own.get(source), "profile": profile_files, "full_access": full.get(source),
+                           "own_profile": source in profiles,
+                           "full_profile": source in full_profiles, "ai_reviewer": source in ai_reviewers,
+                           "ignored_sandbox": modes.get(source) if source in full_profiles else None,
                            "never_without_sandbox": source in never and MISSING_SANDBOX in gaps.get(source, ()),
                            "other": ("read-only", others[0][1]) if others else None}
     return context
 
 
+def ai_review_sources(catalog):
+    return {entry["source"] for entry in catalog
+            if entry["name"] == "approvals_reviewer" and entry["observations"][0] in AUTO_REVIEW_VALUES}
+
+
+def full_access_profiles(catalog):
+    return {entry["source"] for entry in catalog
+            if entry["name"] == "default_permissions" and entry["observations"] == [FULL_ACCESS_PROFILE]}
+
+
 def pick_spec(spec, context):
     if spec is COMMANDS:
+        if context.get("full_profile"):
+            return COMMANDS["full-on-request-profile" if context.get("full_access") == "on-request" else "full-profile"]
         if context.get("full_access") == "on-request":
             return COMMANDS["full-on-request-read-only" if context.get("other") else "full-on-request"]
         if context.get("profile"):
@@ -451,8 +565,36 @@ def pick_spec(spec, context):
             return COMMANDS["other"]
         return COMMANDS["missing" if context.get("never_without_sandbox") else None]
     if spec is SANDBOX:
+        if context.get("full_profile"):
+            return spec["profile"]
         return spec["read-only"] if context.get("other") else spec[None]
+    if spec is FULL_ACCESS_TOOLS and context.get("full_profile"):
+        return {**spec, "ask": KEEP_SANDBOX.replace("sandbox_mode", "default_permissions")}
     return spec
+
+
+HOOK_FAILS = ("fails to start, exits with an error, times out, or answers in a form Codex doesn't accept, such as "
+              '`"permissionDecision": "ask"` or exit code 2 with nothing on stderr')
+HOOK_FAILURE = {
+    ON_FAILURE[frozenset({"continue"})]:
+        f"When a hook here {HOOK_FAILS}, Codex runs the tool call anyway. To stop the call instead, set "
+        '`onFailure` to `"block"` on each hook you rely on (Codex 0.173.0 or later).',
+    ON_FAILURE[frozenset({"block"})]:
+        f'When a hook here {HOOK_FAILS}, Codex 0.173.0 or later stops the tool call, as `onFailure` set to `"block"` asks.',
+    ON_FAILURE[frozenset({"continue", "block"})]:
+        f'When a hook here without `onFailure` set to `"block"` {HOOK_FAILS}, Codex runs the tool call anyway; hooks with '
+        'it stop the call (Codex 0.173.0 or later). Set `onFailure` to `"block"` on each hook you rely on.'}
+BRANCH = ("The hooks in this file, and any project script they run, come from the branch that's checked out. "
+          "Codex's approval of a hook covers its entry in this file, including the command as written, but not the "
+          "script that command runs. So when you check out a branch or pull request that changes the script and "
+          "leaves the hook's entry as it was, Codex runs the new script under your earlier approval, without asking "
+          "you again.")
+BRANCH_CHECK = ("Before you check out a branch or pull request you didn't write in an agent session, read its changes "
+                "to `.codex/` and to the scripts these hooks run.")
+HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't stop the call, and Codex skips it "
+                   'if it also sets `onFailure` to `"block"`.')
+HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
+                "apply to it.")
 
 
 def advice(risk, files, contexts, tool_edit=""):
@@ -463,6 +605,7 @@ def advice(risk, files, contexts, tool_edit=""):
     if spec is None or (keys[0] == "prefix_rule" and not keys[1].isdigit()):
         return None
     context = contexts.get(source, {})
+    full_access_tools = spec is FULL_ACCESS_TOOLS
     spec = pick_spec(spec, context)
     if risk["rule"] == "configured_program" and "program host not checked" in risk["configured_evidence"]:
         spec = {**spec, "check": "Check which machine the named environment uses. Then check installation records "
@@ -479,10 +622,15 @@ def advice(risk, files, contexts, tool_edit=""):
     path = files.get(source)
     other = context.get("other") or ("", "")
     mode = context.get("sandbox")
+    switch_reviewer = context.get("ai_reviewer") and name == "approval_policy" and "never" in risk["configured_evidence"]
     fields = {"file": f"`{path}`" if path else f"`<{source}>`", "where": f"`{path}`" if path else f"`<{source}>`",
               "table": name, "name": keys[1] if len(keys) > 1 else "", "tool": keys[3] if len(keys) == 4 else "",
               "kind": KINDS.get(keys[0], ""), "line": keys[1] if len(keys) > 1 else "",
               "tool_edit": tool_edit,
+              "command_intro": RECEIVE_REQUESTS if switch_reviewer else ASK_FOR_BLOCKED,
+              "approval": USER_REVIEW if switch_reviewer else ON_REQUEST,
+              "approval_keys": "`approval_policy` and `approvals_reviewer`" if switch_reviewer else "`approval_policy`",
+              "reviewer_check": ", `approvals_reviewer`," if switch_reviewer else "",
               "program_location": ("The configured path points inside the Codex app bundle on macOS. "
                                    if "configured program path in Codex app bundle" in risk["configured_evidence"]
                                    else ""),
@@ -496,12 +644,16 @@ def advice(risk, files, contexts, tool_edit=""):
                           "secret with its provider.")
     if risk["rule"] == "unrestricted_filesystem":
         paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
-    if spec is FULL_ACCESS_TOOLS:
+    if full_access_tools:
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
+    failure = next((HOOK_FAILURE[o] for o in risk["configured_evidence"] if o in HOOK_FAILURE), None)
+    if failure:
+        background = HOOK_BACKGROUND + " " if BACKGROUND_HOOK in risk["configured_evidence"] else ""
+        paragraphs[0] += " " + failure + " " + background + HOOK_SKIPPED
     if "check" in spec:
-        paragraphs.append(f"*Check:* {fill(spec['check'])}")
+        paragraphs.append(f"*Check:* {fill(spec['check'])}" + (" " + BRANCH_CHECK if "branch_note" in risk else ""))
     return "\n\n".join(paragraphs)
 
 
@@ -537,6 +689,11 @@ GAPS = {
     "projects contains {label} recognized trusted declarations; project settings were not inspected.":
         "**Not checked: project settings.** Projects marked as trusted in your file: {label}. "
         "Their settings were not inspected.",
+    UNTRUSTED_PROJECT_SKILLS:
+        "**Not checked: skills in projects you marked untrusted.** Codex is reported to still load an untrusted "
+        "project's `.codex/skills` and `.agents/skills` as instructions, so marking a project untrusted may not keep "
+        f"out what its skills tell the agent ([openai/codex#68473]({UNTRUSTED_SKILLS_ISSUE}), reported for "
+        f"{UNTRUSTED_SKILLS_VERSION}, not verified).",
     "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
         "**Not checked: some project declarations.** The project declarations could not be fully assessed. "
         "Some data is malformed or unsupported, so a reported count covers only recognized declarations.",
@@ -548,6 +705,11 @@ GAPS = {
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         "**Not checked: your config file.** The selected file isn't valid TOML. Parser details are left out of this report.",
+    HOOKS_NOT_OBJECT: "**Not checked: your `hooks` settings.** The `hooks` value in `hooks.json` isn't a JSON object.",
+    HOOK_DESCRIPTION_INVALID: "**Not checked: `description`.** The description in `hooks.json` needs text or null.",
+    HOOKS_FILE_INVALID:
+        "**Not checked: your hooks file.** The selected file isn't a valid JSON object. Parser details are left out of "
+        "this report.",
     "Input is not a regular file.":
         "**Not checked: your config file.** It isn't a regular file, so stay-safe didn't read it.",
     "Input exceeds the 1 MiB size limit.":
@@ -561,6 +723,10 @@ GAPS = {
     "approval_policy has a known but unhandled value; its behavior is not evaluated.":
         "**Not checked: your approval setting.** stay-safe recognizes your `approval_policy` value but doesn't "
         "assess it, so it can't tell when Codex asks before running commands.",
+    INVALID_REVIEWER:
+        "**Not checked: who answers approval requests.** Your `approvals_reviewer` value isn't `\"user\"`, "
+        "`\"auto_review\"` or `\"guardian_subagent\"`, so Codex can't load this file and stay-safe can't tell "
+        f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
     "approval_policy is unsupported or invalid; its value was withheld.":
         "**Not checked: your approval setting.** Your `approval_policy` value isn't one stay-safe supports, so it "
         f"can't tell whether Codex asks before running commands. {WITHHELD}",
@@ -589,6 +755,12 @@ GAPS = {
     "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",
+    WINDOWS_READ_LIMITS:
+        "**Not checked: whether your read limits hold on Windows.** Codex's sandbox enforces the `\"deny\"` entries "
+        "in your permission profiles. Users report that with the elevated Windows sandbox "
+        "(`[windows] sandbox = \"elevated\"`, or the older `elevated_windows_sandbox = true` under `[features]`), "
+        f"Codex can still read files outside the folders a profile allows ([openai/codex#61669]({WINDOWS_READ_LIMITS_ISSUE}), reported, "
+        f"not verified; [our reply]({WINDOWS_READ_LIMITS_REPLY})).",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "**Not checked: which sandbox Codex uses.** Your config file sets both `default_permissions` and "
         "`sandbox_mode`, so stay-safe can't tell which one Codex uses.",
@@ -693,6 +865,12 @@ GAPS = {
     "hooks contains an invalid handler group.":
         "**Not checked: a group of hooks.** A hook group in your config file isn't in the expected form, so "
         "stay-safe couldn't read the hooks in it.",
+    HOOKS_CONFIG_UNKNOWN:
+        "**Not checked: where your hooks come from.** Stay-safe could not tell whether the selected file is the "
+        "project's settings file, so it didn't say whether its hooks come from the checked-out branch.",
+    UNKNOWN_ON_FAILURE:
+        "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
+        "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
     "Hook execution policy is outside reader coverage.":
         "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
         "decide whether Codex runs your hooks, so it treats each hook command as able to run.",
@@ -718,9 +896,13 @@ GAPS = {
     UNBALANCED_WITHHELD:
         "**Not checked: whether Codex uses your rules.** A rules file has an unbalanced bracket or quote starting "
         "on line {position}. Its name is left out of this report. " + PARSE_EFFECT,
+    UNBALANCED_WITHHELD_MANY:
+        "**Not checked: whether Codex uses your rules.** {count} rules files have an unbalanced bracket or quote "
+        "starting on line {position}. Their names are left out of this report. " + PARSE_EFFECT,
     UNCHECKED_RULE_LINES:
-        "**Not checked: some lines in your rules file.** stay-safe reads only one-line saved approvals. Other "
-        "lines, such as rules that ask first or forbid a command, could change what the listed approvals do.",
+        "**Not checked: some lines in your rules file.** stay-safe lists literal `prefix_rule` approvals, including "
+        "multiline rules and rules that default to allow. Unchecked rules may ask first or forbid commands that "
+        "a listed approval allows.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
         "**Not checked: other rules files.** stay-safe couldn't list your `rules` folder, so there may be rules "
         "files it didn't read.",
@@ -745,11 +927,12 @@ GAPS = {
         "**Not checked: the ChatGPT Apps connection.** Your `features.apps` isn't true or false, so stay-safe can't "
         "tell whether Codex adds the ChatGPT Apps connection.",
     "System config folder: /etc/codex holds Codex configuration that was not inspected.":
-        "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings, hooks or rules that stay-safe "
+        "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings or rules that stay-safe "
         "doesn't read.",
-    "Codex home: hooks.json exists and was not inspected.":
-        "**Not checked: your `hooks.json` file.** Your Codex folder has a `hooks.json` file, which stay-safe "
-        "doesn't read.",
+    HOME_HOOKS_UNREADABLE:
+        "**Not checked: your `hooks.json` file.** Stay-safe couldn't read it.",
+    HOME_HOOKS_INVALID:
+        "**Not checked: your `hooks.json` file.** It isn't a valid JSON object. Parser details are left out of this report.",
     "Codex home: skills holds Codex skills that were not inspected.":
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
@@ -760,6 +943,14 @@ GAPS = {
         "**Not checked: your Codex skills.** Could not check `~/.agents/skills`.",
     "Could not check ~/.agents/skills because the home folder could not be determined.":
         "**Not checked: your Codex skills.** Could not find your home folder, so `~/.agents/skills` wasn't checked.",
+    "Codex home: {label} is a profile file that was not inspected.":
+        "**Not checked: your `{label}` profile file.** {selection}stay-safe doesn't read it.",
+    "Codex home: A profile file whose name was withheld was not inspected.":
+        "**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe withheld. "
+        "stay-safe doesn't read it.",
+    "Codex home: Could not check for profile files. Check that you can open your Codex folder.":
+        "**Not checked: your profile files.** stay-safe couldn't list your Codex folder to look for profile files "
+        "such as `work.config.toml`.",
     "Codex home: environments.toml exists and was not inspected.":
         "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` file, which "
         "stay-safe doesn't read.",
@@ -801,6 +992,9 @@ STEPS = {
         "Review the `{label}` section in your selected file yourself.",
     "projects contains {label} recognized trusted declarations; project settings were not inspected.":
         "Review the `projects` section in your selected file and the settings for projects you trust.",
+    UNTRUSTED_PROJECT_SKILLS:
+        "Open repositories you don't trust with `--sandbox read-only`, or set `sandbox_mode = \"read-only\"`. "
+        "A read-only sandbox limits what a repository's skills can make commands do.",
     "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
         "Check each entry in the `projects` section of your selected file yourself.",
     'Selected config file is missing. Check the path supplied to --config.':
@@ -812,6 +1006,9 @@ STEPS = {
         'Save a copy as UTF-8 and select it with --config.',
     'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
         'Fix the TOML syntax locally, then run stay-safe again.',
+    HOOKS_NOT_OBJECT: "Write `hooks` as a JSON object with event names as keys, then run stay-safe again.",
+    HOOK_DESCRIPTION_INVALID: "Set `description` to text, or remove it.",
+    HOOKS_FILE_INVALID: JSON_ACTION,
     "Input is not a regular file.": "Make sure the path is a regular file, then run stay-safe again.",
     "Input exceeds the 1 MiB size limit.": "Check that you selected the right file and that it's under 1 MiB.",
     "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
@@ -822,6 +1019,7 @@ STEPS = {
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess.",
     "approval_policy is unsupported or invalid; its value was withheld.":
         "Set it to a supported value such as `\"on-request\"`.",
+    INVALID_REVIEWER: 'Set `approvals_reviewer = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.',
     MISSING_SANDBOX: SANDBOX_CHOICE.format(first="workspace-write", second="read-only"),
     ROOTS_NO_WORKSPACE: REVIEW_ROOTS,
     ROOTS_SCOPE: REVIEW_ROOTS,
@@ -835,6 +1033,9 @@ STEPS = {
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`.",
     "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
         "Review your permission profiles yourself; findings about this file's sandbox may not apply.",
+    WINDOWS_READ_LIMITS:
+        "To check yours, put a dummy file outside your workspace and the folders your profile allows, then ask Codex "
+        "to read it. When Codex shows what's in it, don't rely on that read limit.",
     "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
         "Keep only one of `default_permissions` and `sandbox_mode`, then run stay-safe again.",
     LEGACY_PROFILE_SELECTOR:
@@ -906,6 +1107,10 @@ STEPS = {
         "Write `notify` as a list that starts with the program, or remove it.",
     "hooks contains an invalid event configuration.": "Write each hook event as a list of hook groups, or remove it.",
     "hooks contains an invalid handler group.": "Fix or remove that hook group.",
+    HOOKS_CONFIG_UNKNOWN: "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check.",
+    UNKNOWN_ON_FAILURE:
+        'Set `onFailure` to `"block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
+        "the call run (Codex 0.173.0 or later).",
     "Hook execution policy is outside reader coverage.":
         "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
     CACHED_FULL_ACCESS_GAP:
@@ -921,6 +1126,8 @@ STEPS = {
     UNBALANCED: "Fix the bracket or quote that starts on line {position} of `{label}`, then run stay-safe again.",
     UNBALANCED_WITHHELD: "Find the `.rules` file with an unbalanced bracket or quote on line {position}, fix it, "
                          "then run stay-safe again.",
+    UNBALANCED_WITHHELD_MANY: "Find the `.rules` files with an unbalanced bracket or quote on line {position}, "
+                              "fix them, then run stay-safe again.",
     UNCHECKED_RULE_LINES:
         "Review the other lines in your rules file yourself, especially rules that ask first or forbid a command.",
     "The rules directory cannot be listed; other rules files may exist and were not inspected.":
@@ -934,7 +1141,8 @@ STEPS = {
         "Point `CODEX_HOME` at your Codex folder, or unset it to use `~/.codex`.",
     "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.":
         "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
-    "Codex home: hooks.json exists and was not inspected.": "Review the hooks in `hooks.json` yourself.",
+    HOME_HOOKS_UNREADABLE: "Check that it is a readable file and not a symlink.",
+    HOME_HOOKS_INVALID: JSON_ACTION,
     "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
     "~/.agents/skills holds Codex skills that were not inspected.": "Review the skills in `~/.agents/skills` yourself.",
     "Could not check ~/.agents/skills. Check that you can open the folder.": "Check that you can open `~/.agents/skills`.",
@@ -942,6 +1150,12 @@ STEPS = {
         "Set `HOME` to your home folder and run stay-safe again.",
     "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
         "Check that you can open `skills` in your Codex folder.",
+    "Codex home: {label} is a profile file that was not inspected.":
+        "Run stay-safe with `--config` and the path to `{label}` to check its settings.",
+    "Codex home: A profile file whose name was withheld was not inspected.":
+        "Run stay-safe with `--config` and the path to that file to check its settings.",
+    "Codex home: Could not check for profile files. Check that you can open your Codex folder.":
+        "Check that you can open your Codex folder, then run stay-safe again.",
     "Codex home: environments.toml exists and was not inspected.":
         "Review the environments in `environments.toml` yourself.",
     "Codex home: Could not check environments.toml. Check that you can open environments.toml in your Codex folder.":
@@ -977,10 +1191,14 @@ def lookup(table, message):
     for key, text in table.items():
         if "{label}" in key or "{position}" in key:
             pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
-            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)")
+            pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)").replace(r"\{count\}", r"(?P<count>[0-9]+)")
             found = re.fullmatch(pattern, message)
             if found:
-                return text.format(**found.groupdict())
+                values = found.groupdict()
+                label = values.get("label") or ""
+                selection = (f"Codex applies it on top of `config.toml` when you start Codex with "
+                             f"`--profile {label[:-len('.config.toml')]}`. " if label.endswith(".config.toml") else "")
+                return text.format(**values, selection=selection)
     return None
 
 
@@ -993,14 +1211,15 @@ SUBJECTS = {("mcp_servers", 2): "your {0} MCP server", ("mcp_servers", 4): "the 
             ("hooks", 2): "your {0} hooks", ("notify", 1): "your `notify` setting"}
 
 
-def tool_approval_copy(risk):
+def tool_approval_copy(risk, full_profile, ai_reviewer):
     table = risk["entry"].partition(":")[2]
     if table == "approval_policy":
+        edit = (f"To receive requests when a tool needs approval, set {USER_REVIEW}" if ai_reviewer else
+                f"To let Codex ask when a tool requests approval, set {ON_REQUEST}")
         return ("Codex can skip a prompt that an MCP server or app tool requests.",
-                'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
+                f'Top-level `approval_policy = "never"` with {FULL_ACCESS_SETTING[full_profile]} can allow a call '
                 "without asking even when a server or tool requests approval with `prompt`.",
-                'To let Codex ask when a tool requests approval, set `approval_policy = "on-request"` at the top of '
-                "the file. This leaves the filesystem sandbox off.")
+                f"{edit} at the top of the file. This leaves the filesystem sandbox off.")
 
     keys = parts(table)
     tool = len(keys) == 4
@@ -1062,7 +1281,9 @@ def finding(risk, files=None, contexts=None):
                 "Future copies of this file will contain only the variable name for bearer authentication.\n\n"
                 f"**Already shared it?** Moving this value does not revoke the token or erase earlier copies. {revoke}")
     if risk["rule"] in TOOL_APPROVAL_RULES:
-        headline, why, edit = tool_approval_copy(risk)
+        source = risk["entry"].split(":", 1)[0]
+        context = (contexts or {}).get(source, {})
+        headline, why, edit = tool_approval_copy(risk, context.get("full_profile", False), context.get("ai_reviewer"))
         step = advice(risk, files or {}, contexts or {}, edit)
         return f"**{headline}** {why}", FINDINGS[risk["rule"]]["how"], step
     shape = (keys[0], len(keys))
@@ -1080,6 +1301,8 @@ def finding(risk, files=None, contexts=None):
         headline = "Your config tells Codex to pass environment variables to the commands it runs."
     if "scope_note" in risk:
         why += " " + risk["scope_note"]
+    if "branch_note" in risk:
+        why += " " + risk["branch_note"]
     if keys == ["apps", "_default"]:
         headline = TEMPLATE_HEADLINES.get(risk["rule"], headline)
     source = risk["entry"].split(":", 1)[0]
@@ -1104,6 +1327,10 @@ def finding(risk, files=None, contexts=None):
                 "If you see one, Codex didn't use any of your saved approvals.")
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
+        why = why.format(setting=FULL_ACCESS_SETTING[context.get("full_profile", False)])
+    if risk["rule"] == "unrestricted_filesystem" and context.get("ignored_sandbox"):
+        mode = context["ignored_sandbox"]
+        why += f'\n\nCodex ignores `sandbox_mode = "{mode}"` in this file because it sets `default_permissions`.'
     if "{line}" in headline:
         if shape != ("prefix_rule", 2):
             return None
@@ -1115,6 +1342,11 @@ def finding(risk, files=None, contexts=None):
     if step is None:
         return None
     return f"**{headline}** {why}", plain["how"], step
+
+
+CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
+                                   'and switch to a restricted profile such as `default_permissions = ":read-only"` so '
+                                   "full access no longer promotes it to live search.")
 
 
 def gap(text, absent, files, contexts=None):
@@ -1134,6 +1366,16 @@ def gap(text, absent, files, contexts=None):
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
+    if message == UNTRUSTED_PROJECT_SKILLS and contexts:
+        context = contexts.get(source, {})
+        sandbox = context.get("sandbox")
+        if context.get("ignored_sandbox") or (sandbox and context.get("own_profile")):
+            step = ("`default_permissions` and `sandbox_mode` conflict in this file. "
+                    "Open repositories you don't trust with `--sandbox read-only`.")
+        elif sandbox == "read-only":
+            step = "This file already requests a read-only sandbox. Review the project's skills before you use them."
+    if message == CACHED_FULL_ACCESS_GAP and contexts and contexts.get(source, {}).get("full_profile"):
+        step = CACHED_FULL_ACCESS_PROFILE_STEP
     if message == MISSING_SANDBOX and contexts:
         context = contexts.get(source, {})
         if context.get("profile"):
@@ -1153,11 +1395,13 @@ def gap_file(source, message, files):
     named = re.fullmatch(re.escape(UNBALANCED).replace(r"\{label\}", "(.+)").replace(r"\{position\}", "[0-9]+"), message)
     if named:
         return file.rsplit("/", 1)[0] + "/" + named[1]
-    withheld = re.fullmatch(re.escape(UNBALANCED_WITHHELD).replace(r"\{position\}", "[0-9]+"), message)
-    return None if withheld else file
+    withheld = (re.escape(template).replace(r"\{position\}", "[0-9]+").replace(r"\{count\}", "[0-9]+")
+                for template in (UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY))
+    return None if any(re.fullmatch(pattern, message) for pattern in withheld) else file
 
 
-SETUP_LABELS = {("approval_policy",): "Approval", ("sandbox_mode",): "Sandbox",
+SETUP_LABELS = {("approval_policy",): "Approval", ("approvals_reviewer",): "Approval reviewer", ("sandbox_mode",): "Sandbox",
+                ("default_permissions",): "Permission profile",
                 ("sandbox_workspace_write", "network_access"): "Network access for commands",
                 ("sandbox_workspace_write", "writable_roots"): "Extra writable folders",
                 ("shell_environment_policy",): "Environment for commands", ("web_search",): "Web search",
@@ -1169,6 +1413,8 @@ SETUP_SHAPES = {("mcp_servers", 2): "MCP server {0}", ("mcp_servers", 3, "enable
                 ("model_providers", 2): "Model provider {0}", ("hooks", 2): "{0} hooks",
                 ("prefix_rule", 2): "Saved approval, line {line}"}
 SETUP_WORDS = {
+    TUI_PERMISSION_PLACEMENT: TUI_PERMISSION_PLACEMENT.replace("[tui]", "`[tui]`"),
+    PROJECT_INHERIT_UNSET: "`inherit` unset in this project file (effective value unknown)",
     "app tool approval comes from [apps]": "app tool approval comes from `[apps]`",
     "configured enabled": "on", "disabled": "off", "enablement unknown": "on or off unknown",
     "disabled or enablement unknown": "off or unknown", "enabled even if destructive": "even if it can change or delete data",
@@ -1183,6 +1429,10 @@ SETUP_WORDS = {
     "configured program path in Codex app bundle": "configured path inside the Codex app bundle on macOS",
     "notification command configured; command withheld": "start a program (command left out)",
     "contents withheld": "set (contents left out)", "absent": "none found",
+    ON_FAILURE[frozenset({"continue"})]: 'when a hook fails, Codex runs the tool call anyway (`onFailure` set to `"block"` stops it)',
+    ON_FAILURE[frozenset({"block"})]: 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure` set to `"block"`)',
+    ON_FAILURE[frozenset({"continue", "block"})]: 'when a hook without `onFailure` set to `"block"` fails, Codex runs the tool call anyway',
+    BACKGROUND_HOOK: "hooks with `async = true` can't stop the tool call",
     "no reportable configured names": "no names that can be shown", "some names withheld": "some names left out",
     "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.":
         "none found, so stay-safe assessed Codex's documented defaults (the environment of commands and the ChatGPT "
@@ -1195,14 +1445,23 @@ SETUP_WORDS = {
     "features.apps = false turns it off": "`features.apps = false` turns it off",
     "applies to apps not named in this file": "applies to apps your file doesn't name",
     "broad: one-token prefix": "covers every use of that program",
+    NO_APPROVAL_REQUESTS: 'with `approval_policy = "never"`, Codex sends no approval requests',
+    DESKTOP_REVIEWER_DEFAULT: ("(the Codex desktop app picks an AI reviewer by default for accounts with no approval "
+                               'setting or policy; `approvals_reviewer = "user"` keeps the decision with you, see '
+                               f"[Auto-review]({AUTO_REVIEW_DOCS}))"),
     "never": "`never` (doesn't ask before commands)", "on-request": "`on-request` (Codex can ask before commands)",
     "with danger-full-access, ordinary commands can run without asking":
         "but with `danger-full-access` ordinary commands can run without asking",
     "with danger-full-access, MCP and app tool calls can run without asking":
         "and with `danger-full-access` MCP server and app tools can run without asking",
+    f"with {FULL_ACCESS_PROFILE}, ordinary commands can run without asking":
+        f"but with `{FULL_ACCESS_PROFILE}` ordinary commands can run without asking",
+    f"with {FULL_ACCESS_PROFILE}, MCP and app tool calls can run without asking":
+        f"and with `{FULL_ACCESS_PROFILE}` MCP server and app tools can run without asking",
     "read-only": "`read-only` (commands can't write files)",
     "workspace-write": "`workspace-write` (commands can write in your workspace)",
     "danger-full-access": "`danger-full-access` (no sandbox)",
+    FULL_ACCESS_PROFILE: "`:danger-full-access` (no sandbox)",
 }
 INHERIT = {"all": "all variables passed on", "core": "only core variables passed on", "none": "none passed on"}
 ORIGIN = {"explicit": "you set this", "default": "default"}
@@ -1211,6 +1470,8 @@ ORIGIN = {"explicit": "you set this", "default": "default"}
 def setup_words(keys, observation):
     if keys == ["web_search"]:
         return f"`{observation}`" if observation in WEB_SEARCH_MODES else f"({cell(observation)})"
+    if keys == ["approvals_reviewer"] and observation in REVIEWERS:
+        return f"`{observation}`"
     if keys == ["apps", "_default"] and observation == "disabled":
         return "off (this doesn't turn off your named apps)"
     if observation in SETUP_WORDS:
@@ -1312,14 +1573,21 @@ def made_by(provenance):
 
 
 GROUPS = (
+    ("A known worm's startup command", ("is a known worm's startup command", "are known worms' startup commands"),
+     ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_peer_messages",
-      "saved_approval")),
+     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+      "unenforced_push_instruction",
+      "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
+      "auto_mode_peer_messages",
+      "sandbox_docker_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
+      "writable_managed_settings", "broad_workspace_trust")),
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "environment_inheritance", "automatic_tools", "inline_bearer_token")),
+     ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
+      "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "startup_connection", "inline_bearer_token")),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),
@@ -1351,6 +1619,7 @@ def ordered(risks):
 def files_read(report, files):
     absent = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
     listed = {entry["source"] for entry in report["catalog"]}
+    listed.update(report.get("top_level_settings", {}))
     refused = {text.partition(": ")[0] for text in report["inspection_gaps"]
                if text.partition(": ")[2].startswith(("Rules input ", "Selected rules input ", EXCLUDED_ACCOUNT))}
     sources = {source for source in listed | set(files) | {text.partition(": ")[0] for text in report["inspection_gaps"]}
@@ -1359,16 +1628,31 @@ def files_read(report, files):
                    if source.startswith("rules-") or source in listed), key=source_order)
 
 
+PROFILE_GAPS = (LEGACY_PROFILE_SELECTOR, INVALID_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES,
+                "profiles contains an entry that is not a table.", "profiles must be a table.")
+
+
+def profile_can_replace(report, source):
+    for text in report["inspection_gaps"]:
+        origin, _, message = text.partition(": ")
+        if origin == source and message in PROFILE_GAPS:
+            return True
+        if origin == "Codex home" and "profile file" in message:
+            return True
+    return False
+
+
 def command_summaries(report, labelled):
     modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
              if entry["name"] == "sandbox_mode" and len(entry["observations"]) == 1}
+    modes.update(dict.fromkeys(full_access_profiles(report["catalog"]), "danger-full-access"))
     for risk in report["risks"]:
         if risk["rule"] != "commands_without_prompts":
             continue
         source = risk["entry"].partition(":")[0]
         mode = modes.get(source)
         summary = "Permitted commands can run without asking."
-        if mode == "read-only":
+        if mode == "read-only" and not profile_can_replace(report, source):
             summary += " Commands in the read-only sandbox can't change files."
         elif mode == "workspace-write":
             summary += " Commands in the sandbox can change files in your workspace and other writable folders."
@@ -1587,7 +1871,9 @@ def markdown(report, files=None):
               "doesn't start Codex or contact any service. Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
-    if len(set(groups) - missing) > 1:
+    unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
+              if re.fullmatch(r"(config|rules)-\d+", text.partition(": ")[0])}
+    if len((set(groups) | unread) - missing) > 1:
         lines.append("- These files are read as separate snapshots, not combined: Codex may apply several of them "
                      "together, so a setting in one can change what another allows.")
     guide = source_link(revision, "docs/report.md")
@@ -1726,9 +2012,12 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        results.append({"ruleId": rule, "level": "warning", "message": {"text": risk["explanation"]},
-                        "locations": [location]})
-    notifications = [{"level": "warning", "message": {"text": gap}} for gap in report["inspection_gaps"]]
+        message = " ".join(risk[key] for key in ("explanation", "workspace_trust", "state_note") if key in risk)
+        results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
+                        "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
+    notes = report.get("gap_notes", {})
+    notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
+                     for gap in report["inspection_gaps"]]
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:
         if len(unlocated) == len(results):

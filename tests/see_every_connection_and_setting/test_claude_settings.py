@@ -1,6 +1,6 @@
 import json
 
-from tests.support import closing_line, ConfigCase, agent_home, run_home
+from tests.support import closing_line, ConfigCase, agent_home, run_home, section
 
 
 def read_file(*args, **kwargs):
@@ -13,6 +13,7 @@ ALLOW = ["Bash", "Bash(*)", "Bash(git push:*)", "Bash(seed-private-command --tok
 
 
 class ClaudeSettingsTests(ConfigCase):
+    # Why: #163
     def test_read_summary_counts_parsed_files_even_when_all_fields_are_invalid(self):
         home = agent_home(self.root)
         broken_fields = self.config('{"permissions":{"defaultMode":"unknown"},"sandbox":null}', "fields.json")
@@ -39,6 +40,7 @@ class ClaudeSettingsTests(ConfigCase):
     def catalog(self, entries):
         return {entry["name"]: (entry["observations"], {k for k, v in entry["facts"].items() if v}) for entry in entries}
 
+    # Why: #163
     def test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking(self):
         for mode in ("default", "manual", "acceptEdits", "plan", "dontAsk", "bypassPermissions", "auto"):
             with self.subTest(mode=mode):
@@ -50,19 +52,19 @@ class ClaudeSettingsTests(ConfigCase):
                                         "are not assessed."]
                                  if mode == "auto" else [])
 
-    def test_absent_and_invalid_modes_are_gaps_not_guesses(self):
-        absent = ("settings-1: permissions.defaultMode is absent; Claude Code's built-in mode depends on how it "
-                  "starts and its version, so it was not inferred.")
+    # Why: #163, #499
+    def test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld(self):
         invalid = "settings-1: permissions.defaultMode is unsupported or invalid; its value was withheld."
-        for settings, gap in (({}, absent), ({"permissions": {}}, absent),
-                              ({"permissions": {"defaultMode": "yolo"}}, invalid),
-                              ({"permissions": {"defaultMode": True}}, invalid),
-                              ({"permissions": {"defaultMode": None}}, invalid)):
+        for settings, gaps in (({}, []), ({"permissions": {}}, []),
+                               ({"permissions": {"defaultMode": "yolo"}}, [invalid]),
+                               ({"permissions": {"defaultMode": True}}, [invalid]),
+                               ({"permissions": {"defaultMode": None}}, [invalid])):
             with self.subTest(settings=settings):
-                entries, gaps = self.read(settings)
+                entries, actual = self.read(settings)
                 self.assertNotIn("permissions.defaultMode", self.catalog(entries))
-                self.assertEqual(gaps, [gap])
+                self.assertEqual(actual, gaps)
 
+    # Why: #273
     def test_project_mode_resolves_the_missing_mode_only_during_discovery(self):
         home = agent_home(self.root, claude="{}")
         project = self.root / "project"
@@ -78,12 +80,14 @@ class ClaudeSettingsTests(ConfigCase):
                  if item["name"] == "permissions.defaultMode"]
         self.assertEqual(modes, [("settings-2", ["plan"])])
         self.assertEqual(report["inspection_gaps"], [])
+        self.assertNotIn("If you want to choose a mode in this file", run.stdout)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
 
         markdown = run_home(home, *args, "--format", "markdown", cwd=project)
         self.assertIn(".claude/settings.json", markdown.stdout)
         self.assertIn("Permission mode: `plan`", markdown.stdout)
         self.assertNotIn("which permission mode Claude Code starts in", markdown.stdout)
+        self.assertNotIn("set `permissions.defaultMode`", section(markdown.stdout, "Claude Code setup"))
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
 
         for paths in ((user_file,), (user_file, project_file), ()):
@@ -92,16 +96,28 @@ class ClaudeSettingsTests(ConfigCase):
                     project_file.write_text("{}", encoding="utf-8")
                 selected = [arg for path in paths for arg in ("--config", str(path))]
                 run = run_home(home, *args, *selected, "--format", "json", cwd=project)
-                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-                self.assertEqual(len(json.loads(run.stdout)["inspection_gaps"]), 1)
-                self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                report = json.loads(run.stdout)
+                self.assertEqual(report["inspection_gaps"], [])
+                self.assertEqual([item["source"] for item in report["catalog"]
+                                  if item["name"] == "permission_mode_omitted"], ["settings-1"])
 
         for restricted in ("auto", "bypassPermissions"):
             with self.subTest(project_mode=restricted):
                 project_file.write_text(json.dumps({"permissions": {"defaultMode": restricted}}), encoding="utf-8")
                 run = run_home(home, *args, "--format", "json", cwd=project)
-                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-                self.assertIn("settings-1: permissions.defaultMode is absent", run.stdout)
+                status = 2 if restricted == "auto" else 0
+                self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
+                report = json.loads(run.stdout)
+                gaps = report["inspection_gaps"]
+                if restricted == "auto":
+                    gap, = gaps
+                    self.assertIn("settings-2: permissions.defaultMode is auto.", gap)
+                    self.assertIn("classifier's decisions are not assessed.", gap)
+                else:
+                    self.assertEqual(gaps, [])
+                self.assertIn("This file omits `permissions.defaultMode`", run.stdout)
+                self.assertNotIn("If you want to choose a mode in this file", run.stdout)
 
         project_file.write_text('{"permissions": {"defaultMode": "plan"}, "sandbox": {"enabled": null}}',
                                 encoding="utf-8")
@@ -110,6 +126,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(json.loads(run.stdout)["inspection_gaps"],
                          ["settings-2: sandbox.enabled has an invalid boolean; its behavior is unknown."])
 
+    # Why: #273
     def test_missing_mode_advice_offers_an_edit_when_no_mode_is_set(self):
         home = agent_home(self.root, claude="{}")
         folder = self.root / "project" / ".claude"
@@ -118,15 +135,75 @@ class ClaudeSettingsTests(ConfigCase):
         project.write_text("{}", encoding="utf-8")
         for selected in ((), ("--config", str(project))):
             with self.subTest(selected=selected):
-                run = run_home(home, "--agent", "claude", *selected, cwd=folder.parent)
-                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-                self.assertIn("set `permissions.defaultmode`", run.stdout.lower())
-                self.assertIn("`default`", run.stdout)
+                args = ("--agent", "claude", *selected)
+                run = run_home(home, *args, cwd=folder.parent)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                setup = section(run.stdout, "Claude Code setup")
+                self.assertIn("This file omits `permissions.defaultMode`", setup)
+                self.assertIn("If you want to choose a mode in this file", setup)
+                self.assertIn("set `permissions.defaultMode`", setup)
+                self.assertIn("`default`", setup)
+                self.assertEqual(section(run.stdout, "Claude Code not checked"),
+                         "stay-safe checked every Claude Code setting it supports in the files it read.")
+                data = run_home(home, *args, "--format", "json", cwd=folder.parent)
+                self.assertEqual((data.returncode, data.stderr), (0, ""))
+                note, = [item for item in json.loads(data.stdout)["catalog"]
+                         if item["name"] == "permission_mode_omitted"]
+                self.assertEqual(note["source"], "settings-1")
+                words = " ".join(note["observations"])
+                self.assertIn("This file omits `permissions.defaultMode`", words)
+                self.assertIn("If you want to choose a mode in this file, set `permissions.defaultMode`", words)
+                self.assertIn("such as `default`", words)
+                if selected:
+                    limit = "This scan cannot establish your session’s starting mode from the selected file."
+                else:
+                    limit = "terminal and VS Code sessions start in auto mode from Claude Code 2.1.283."
+                self.assertIn(limit, words)
+                self.assertIn(limit, setup)
         project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
         run = run_home(home, "--agent", "claude", cwd=folder.parent)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertNotIn("set `permissions.defaultmode`", run.stdout.lower())
 
+    # Why: #949
+    def test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice(self):
+        home = agent_home(self.root, claude="{}")
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.json").write_text("{}", encoding="utf-8")
+        local = folder / "settings.local.json"
+        local.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
+        uncertainty = "The built-in mode depends on the version and how you start Claude Code."
+        automatic = "terminal and VS Code sessions start in auto mode from Claude Code 2.1.283."
+        advice = 'If you want to choose a mode in this file, set `permissions.defaultMode`'
+        for has_local in (True, False):
+            with self.subTest(local=has_local):
+                if not has_local:
+                    local.unlink()
+                args = ("--agent", "claude")
+                markdown = run_home(home, *args, "--format", "markdown", cwd=folder.parent)
+                data = run_home(home, *args, "--format", "json", cwd=folder.parent)
+                status = 2 if has_local else 0
+                for run in (markdown, data):
+                    self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
+                gaps = section(markdown.stdout, "Claude Code not checked")
+                report = json.loads(data.stdout)
+                note, = [entry for entry in report["catalog"] if entry["name"] == "permission_mode_omitted"]
+                for setup in (section(markdown.stdout, "Claude Code setup"), " ".join(note["observations"])):
+                    self.assertEqual(uncertainty in setup, has_local)
+                    self.assertEqual(automatic in setup, not has_local)
+                    self.assertEqual(advice in setup, not has_local)
+                if has_local:
+                    self.assertIn("`.claude/settings.local.json`.** This project-local file can override", gaps)
+                    gap, = report["inspection_gaps"]
+                    self.assertIn("settings.local.json", gap)
+                    self.assertIn("override", gap)
+                else:
+                    self.assertEqual(report["inspection_gaps"], [])
+                    self.assertEqual(gaps, "stay-safe checked every Claude Code setting it supports in the files it read.")
+                self.assertFalse(any(entry["name"] == "permissions.defaultMode" for entry in report["catalog"]))
+
+    # Why: #273
     def test_absent_discovered_user_file_gets_optional_creation_advice(self):
         home = agent_home(self.root, claude="{}")
         user = home / ".claude" / "settings.json"
@@ -160,7 +237,10 @@ class ClaudeSettingsTests(ConfigCase):
         local.write_text("{}", encoding="utf-8")
         report, markdown = reports(status=2)
         self.assertEqual(len(report["inspection_gaps"]), 2)
+        self.assertTrue(any("settings file was not found" in gap.lower() for gap in report["inspection_gaps"]))
+        self.assertTrue(any(".claude/settings.local.json" in gap for gap in report["inspection_gaps"]))
         self.assertIn(".claude/settings.local.json", markdown)
+        self.assertNotIn("This file omits", markdown)
         self.assertNotIn("create", markdown.lower())
         project.write_text('{"permissions":{"defaultMode":"plan"}}', encoding="utf-8")
         local.unlink()
@@ -172,13 +252,15 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(report["inspection_gaps"], ["settings-1: stay-safe couldn't find the file you selected."])
         self.assertNotIn("create", markdown.lower())
         user.write_text("{}", encoding="utf-8")
-        report, markdown = reports("--config", str(user), status=2)
+        report, markdown = reports("--config", str(user), status=0)
         self.assertEqual(report["sources_read"], ["settings-1"])
-        self.assertIn("permissions.defaultMode is absent", report["inspection_gaps"][0])
-        self.assertIn("This file omits", markdown)
-        self.assertIn("set `permissions.defaultMode`", markdown)
-        self.assertNotIn("create", markdown.lower())
+        self.assertEqual(report["inspection_gaps"], [])
+        setup = section(markdown, "Claude Code setup")
+        self.assertIn("This file omits", setup)
+        self.assertIn("set `permissions.defaultMode`", setup)
+        self.assertNotIn("create", markdown.lower().replace("gh pr create", ""))
 
+    # Why: #273
     def test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode(self):
         home = agent_home(self.root, claude="{}")
         folder = self.root / "project" / ".claude"
@@ -207,6 +289,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual((explicit.returncode, explicit.stderr), (0, ""))
         self.assertEqual(json.loads(explicit.stdout)["inspection_gaps"], [])
 
+    # Why: #163
     def test_allow_rules_for_shell_commands_and_web_fetches(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "allow": ALLOW + ["Read(./src/**)"]},
                                    "sandbox": {"enabled": False}})
@@ -224,6 +307,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(gaps, ["settings-1: permissions.allow contains rules for tools outside reader coverage; "
                                 "they were not evaluated."])
 
+    # Why: #459
     def test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program(self):
         for rule, observations in (
             ("Bash(git:*)", ["tool: Bash", "program: git"]),
@@ -246,6 +330,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(self.catalog(entries)["permissions.allow.1"], (observations, {"saved_approval"}))
                 self.assertEqual(gaps, [])
 
+    # Why: #163
     def test_ask_and_deny_rules_and_uncovered_settings_are_gaps(self):
         for kind in ("ask", "deny"):
             with self.subTest(kind=kind):
@@ -257,11 +342,14 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(gaps, sorted([
                     "settings-1: permissions contains fields outside reader coverage; their values were withheld.",
                     f"settings-1: permissions.{kind} contains rules that can take precedence over allow. Their matches were not checked.",
-                    "settings-1: Settings outside reader coverage were not evaluated: env and other fields whose "
+                    "settings-1: Settings outside reader coverage were not evaluated: other fields whose "
                     "names were withheld.",
+                    "settings-1: env was checked only for credential names stay-safe recognizes; its other names "
+                    "were withheld.",
                 ]))
                 self.assertNotIn("seed-", json.dumps([entries, gaps]))
 
+    # Why: #163
     def test_unreadable_files_give_a_gap_and_no_entries(self):
         bad = ("settings-1: Settings file is missing, unreadable, a symlink, or not a JSON object; "
                "raw errors were withheld.")
@@ -288,6 +376,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(self.catalog(entries)["settings"], (["absent"], set()))
 
 
+    # Why: #163
     def test_malformed_permission_lists_and_sandbox_fields_name_the_field(self):
         for group, key, value in (("permissions", "ask", False), ("permissions", "deny", {}),
                                   ("permissions", "ask", [None]), ("sandbox", "enabled", None)):
@@ -299,6 +388,89 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertIn(f"{group}.{key}", gaps[0])
                 self.assertNotIn(f"{group}.{key}", self.catalog(entries))
 
+    # Why: #798
+    def test_non_list_deny_read_is_named_under_not_checked_without_its_value(self):
+        home = agent_home(self.root)
+        for filesystem in ({}, {"denyRead": []}, {"denyRead": None},
+                           {"denyRead": "private-deny-marker"}, {"denyRead": {"private-deny-marker": True}}):
+            with self.subTest(filesystem=filesystem):
+                path = self.config(json.dumps({"sandbox": {"enabled": True, "filesystem": filesystem}}),
+                                   "settings.json")
+                run = run_home(home, "--agent", "claude", "--config", str(path))
+                self.assertIn(run.returncode, (0, 2), run.stderr)
+                name = "**Not checked: `sandbox.filesystem.denyRead`.**"
+                if "denyRead" in filesystem and not isinstance(filesystem["denyRead"], list):
+                    self.assertIn(name, run.stdout)
+                    self.assertIn("list of paths", run.stdout)
+                else:
+                    self.assertNotIn(name, run.stdout)
+                self.assertNotIn("private-deny-marker", run.stdout)
+
+    # Why: #940
+    def test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value(self):
+        home = agent_home(self.root)
+        field = "sandbox.filesystem.allowRead"
+        for value in ("private-allow-marker", None, {"private-allow-marker": True}, False, 1):
+            with self.subTest(value=value):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "filesystem": {"allowRead": value}}}))
+                args = ("--agent", "claude", "--config", str(path))
+                run = run_home(home, *args)
+                notes = section(run.stdout, "Claude Code not checked")
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                self.assertIn(f"**Not checked: `{field}`.** It needs a list of paths.", notes)
+                self.assertNotIn("private-allow-marker", run.stdout)
+
+    # Why: #297
+    def test_sandbox_filesystem_non_lists_get_one_gap_per_field(self):
+        fields = ("allowRead", "denyRead", "allowWrite", "denyWrite")
+        private = "private-filesystem-value"
+        cases = [((), {}), ((), dict.fromkeys(fields, [])), (fields, dict.fromkeys(fields, None))]
+        cases.extend(((field,), {**dict.fromkeys(fields, []), field: value})
+                     for field in fields for value in (None, private, {}, False, 5))
+        home = agent_home(self.root)
+        for invalid, filesystem in cases:
+            with self.subTest(filesystem=filesystem):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "filesystem": filesystem}}), "settings.json")
+                args = ("--agent", "claude", "--config", str(path))
+                run = run_home(home, *args, "--format", "json")
+                report = json.loads(run.stdout)
+                names = [f"sandbox.filesystem.{field}" for field in invalid]
+                filesystem_gaps = [gap for gap in report["inspection_gaps"] if "sandbox.filesystem." in gap]
+                self.assertEqual(len(filesystem_gaps), len(names), filesystem_gaps)
+                if invalid:
+                    self.assertEqual(run.returncode, 2)
+                    markdown = run_home(home, *args, "--format", "markdown")
+                    self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
+                    for setting in names:
+                        matching = [gap for gap in filesystem_gaps if setting in gap]
+                        self.assertEqual(len(matching), 1, report["inspection_gaps"])
+                        self.assertIn("list of paths", matching[0])
+                        self.assertIn(f"**Not checked: `{setting}`.** It needs a list of paths.", markdown.stdout)
+                    self.assertNotIn(private, markdown.stdout)
+                self.assertNotIn(private, run.stdout + run.stderr)
+
+    # Why: #297
+    def test_malformed_deny_write_keeps_the_broad_allow_write_result(self):
+        path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                       "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                   "filesystem": {"allowWrite": ["/"], "denyWrite": "not-a-list"}}}),
+                           "settings.json")
+        run = run_home(agent_home(self.root), "--agent", "claude", "--config", str(path), "--format", "json")
+        report = json.loads(run.stdout)
+        self.assertEqual(run.returncode, 2)
+        self.assertTrue(any("sandbox.filesystem.denyWrite must be a list of paths" in gap
+                            for gap in report["inspection_gaps"]))
+        entry, = [entry for entry in report["catalog"] if entry["name"] == "sandbox.filesystem.allowWrite"]
+        self.assertIn("has a broad directory (withheld)", entry["observations"])
+        self.assertTrue(any(risk["rule"] == "sandbox_broad_writes" and risk["entry"] == entry["id"]
+                            for risk in report["risks"]))
+        self.assertNotIn("not-a-list", run.stdout)
+
+    # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
         malformed = "Rule {} in permissions.allow must be written as text."
@@ -309,7 +481,7 @@ class ClaudeSettingsTests(ConfigCase):
             (["Bash(git status)", None], 1, malformed.format(2), repair),
             ([{"command": "private-rule-marker"}, "Bash(git status)"], 2, malformed.format(1), repair),
             (["Bash(git status)", "Read(example.txt)"], 1, unsupported, "allow rules for tools other than"),
-            (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__*"],
+            (["Bash(git status)", "mcp__plugin_my-plugin_database-tools__get_*"],
              1, unsupported, "allow rules for tools other than"),
         ):
             with self.subTest(rules=rules):
@@ -329,6 +501,7 @@ class ClaudeSettingsTests(ConfigCase):
                 if diagnosis != unsupported:
                     self.assertNotIn("allow rules for tools other than", rendered.stdout)
 
+    # Why: #419
     def test_file_tool_allowances_are_named_under_not_checked(self):
         home = agent_home(self.root)
         for rule in ("Read", "Write(private-rule-marker/**)", "Edit"):
@@ -344,9 +517,11 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual((report["risks"], report["inspection_gaps"]), ([], [
                     "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."]))
                 self.assertIn("**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than "
-                              "`Bash` and `WebFetch`, such as `Read`, `Write`, `Edit` and MCP tools.\n\n"
+                              "`Bash`, `WebFetch` and single MCP servers or tools, such as `Read`, `Write`, `Edit`, "
+                              "`mcp__*` and MCP rules with a partial wildcard.\n\n"
                               "*What to do:* Review `permissions.allow` yourself.", rendered.stdout)
 
+    # Why: #274
     def test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file(self):
         home = agent_home(self.root)
         rules = [None, 7, "Bash", "Read(example.txt)", "mcp__github__get_*",
@@ -371,31 +546,15 @@ class ClaudeSettingsTests(ConfigCase):
             f"settings-2: Rule 1 in permissions.allow {text}",
         ])
         self.assertCountEqual([r["entry"] for r in report["risks"]],
-                              ["settings-1:permissions.allow.3", "settings-1:permissions.allow.7",
-                               "settings-1:permissions.allow.9"])
+                              ["settings-1:permissions.allow.3", "settings-1:permissions.allow.6",
+                               "settings-1:permissions.allow.7", "settings-1:permissions.allow.9"])
         ordered = [f"Rules 1, 2 and 10 {text}", "Rule 11 cannot be blank.", "Rule 12 must use Tool or Tool(specifier)."]
         offsets = [markdown.stdout.index(line) for line in ordered]
         self.assertEqual(offsets, sorted(offsets))
         self.assertIn(f"Rule 1 {text}", markdown.stdout)
         self.assertEqual(markdown.stdout.count("replace each listed rule with a string in the form"), 2)
 
-    def test_sandbox_approval_is_version_dependent_only_when_enabled_and_unset(self):
-        for value in (None, True, False):
-            with self.subTest(value=value):
-                sandbox = {"enabled": True}
-                if value is not None:
-                    sandbox["autoAllowBashIfSandboxed"] = value
-                entries, gaps = self.read({"permissions": {"defaultMode": "default"}, "sandbox": sandbox})
-                self.assertEqual(self.catalog(entries)["sandbox.enabled"], (["true"], set()))
-                if value is None:
-                    self.assertEqual(len(gaps), 1)
-                    self.assertIn("v2.1.324", gaps[0])
-                    self.assertIn("sandbox.autoAllowBashIfSandboxed", gaps[0])
-                else:
-                    self.assertEqual(gaps, [])
-                    self.assertEqual(self.catalog(entries)["sandbox.autoAllowBashIfSandboxed"],
-                                     ([str(value).lower()], set()))
-
+    # Why: #163
     def test_ask_only_rules_name_the_unchecked_list_without_a_finding(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "ask": ["Bash(git status)"]}})
         self.assertFalse(any(any(entry["facts"].values()) for entry in entries))

@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tests.fixture_site import stay_safe_system_fixture
+
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 
 INLINE_OVERRIDE = ("On versions that support inline profiles, settings in the selected table can override "
@@ -153,6 +155,10 @@ def gap_items(report):
 
 CHATGPT_APPS = ["ChatGPT Apps", "exists only if Codex is signed in with ChatGPT, which is not checked",
                 "features.apps = false turns it off", "apps not named in this file: destructive tools enabled by Codex default"]
+AUTO_REVIEW_DOCS = "https://learn.chatgpt.com/docs/sandboxing/auto-review"
+REVIEWER_UNSET = ["not set", "the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
+                  f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})"]
+REVIEWER_UNSET_NEVER = ["not set", "with approval_policy never, Codex sends no approval requests"]
 
 
 class ConfigCase(unittest.TestCase):
@@ -188,9 +194,13 @@ def copy_checkout(destination):
     return destination
 
 
+def fixture_pythonpath(source=ROOT):
+    return os.pathsep.join(map(str, (ROOT / "tests" / "fixture_site", source)))
+
+
 def run_checkout(checkout, *args, cwd, env=None, user=None):
     return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd,
-                          env={"HOME": _TEST_HOME.name, **(env or {}), "PYTHONPATH": str(checkout)}, user=user,
+                          env={"HOME": _TEST_HOME.name, **(env or {}), "PYTHONPATH": fixture_pythonpath(checkout)}, user=user,
                           text=True, capture_output=True, timeout=10)
 
 
@@ -350,7 +360,7 @@ def plugin_home(root, settings, hooks, plugin="convex@seed-market"):
 
 def run_home(home, *args, cwd=None, **env):
     return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=cwd or home,
-                          env={"HOME": str(home), "PYTHONPATH": str(ROOT), **env},
+                          env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), **env},
                           text=True, capture_output=True, timeout=10)
 
 

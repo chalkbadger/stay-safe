@@ -46,6 +46,22 @@ the report beyond what the issue says, or would be hard to undo; when unsure,
 ask. The owner may object within five working days of a merge; after that, the
 change is accepted.
 
+### README approval
+
+Only [@weiks](https://github.com/weiks) can approve a change to the root
+`README.md`, including a version bump, link update, rename or deletion.
+Show the diff and get approval before merging. This takes precedence over
+delegated merges and the five-day objection period.
+
+- On another author's PR, @weiks approves the latest commit with a GitHub review.
+- On a PR opened under @weiks, the owner personally posts a comment containing
+  only `/approve-readme <full head SHA>`. The check prints the exact command.
+  Agents must never post it on the owner's behalf.
+
+A new commit requires fresh approval. If the check has already failed, re-run
+the failed jobs after approval. The required Linux Python 3.11 job checks
+approval on pull requests before they enter the merge queue.
+
 ## Development tests
 
 Git is required for the development tests. Run `python3 check_tests.py` in a
@@ -101,6 +117,7 @@ Run the [development tests](#development-tests) and
 from the repository root.
 
 Checks for test discovery and the development runner live in `tests/test_development_check.py`.
+When you build or review a change to `contracts/claims.md`, run `python3 scripts/list_quantifier_evidence.py` with the PR's base branch, such as `origin/main`, and confirm each listed line's test covers the whole set.
 The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-which-open-codex-reporting-bugs-still-reproduce) links to its own test folder.
 
 ### Before asking for review
@@ -124,8 +141,9 @@ Tell the reader what their settings allow and what they can do about it.
 
 ### Comments
 
-stay-safe's Python code has no comments or docstrings, and the development tests
-fail on any. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:
+stay-safe's Python code has no comments or docstrings, except a line such as
+`# Why: #12` or `# Why: #12, #40` directly above a function or its decorators in
+`tests/` to name the issues the test comes from; the development tests fail on any other. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:
 
 - A fact about Codex or Claude Code: `harnesses/codex.md` or
   `harnesses/claude-code.md`, with its source at the pinned revision.

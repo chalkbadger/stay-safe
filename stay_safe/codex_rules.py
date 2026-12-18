@@ -6,13 +6,22 @@ import stat
 from .codex import BEARER, MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 
 
-RECORD = re.compile(r'prefix_rule\(pattern=(\[.*\]), decision="allow"\)')
+RULE_START = re.compile(r'prefix_rule[ \t]*\(')
+RULE_END = re.compile(r'[ \t\r]*(?:#[^\n]*)?(?=\n|\Z)')
+LAYOUT = r'(?:[ \t\r\n]|#[^\n]*\n)*'
+STRING = r'"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"'
+ARGUMENT = re.compile(rf'{LAYOUT}([a-z_]+){LAYOUT}={LAYOUT}')
+DELIMITER = re.compile(rf'{LAYOUT}([,)])')
+CLOSE = re.compile(rf'{LAYOUT}\)')
+PATTERN_WORD = re.compile(rf'({STRING})|#[^\n]*')
 CREDENTIAL_ASSIGNMENT = re.compile(r"(?=[A-Z_])(?:[A-Z0-9_]*_)?(?:TOKEN|SECRET)")
 UNCHECKED_RULE_LINES = 'Rules contain lines that are not inspected.'
 UNBALANCED = ('Rules file {label} has an unbalanced bracket or quote starting on line {position}; '
               'Codex may ignore every rules file.')
 UNBALANCED_WITHHELD = ('A rules file whose name was withheld has an unbalanced bracket or quote starting on line '
                        '{position}; Codex may ignore every rules file.')
+UNBALANCED_WITHHELD_MANY = ('{count} rules files whose names were withheld have an unbalanced bracket or quote '
+                            'starting on line {position}; Codex may ignore every rules file.')
 CLOSERS = {')': '(', ']': '[', '}': '{'}
 PROGRAMS = ('git', 'gh', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'pip3', 'uv', 'cargo',
             'go', 'make', 'docker', 'kubectl', 'curl', 'wget', 'ssh', 'bash', 'sh', 'rm', 'mv', 'cp', 'chmod')
@@ -56,20 +65,79 @@ def has_saved_credential(words):
 
 
 def stores_whole_shell_command(words):
-    return len(words) == 3 and words[0].rsplit('/', 1)[-1] in SHELLS and words[1] in ('-c', '-lc')
+    return (len(words) == 3 and words[0].rsplit('/', 1)[-1] in SHELLS and words[1] in ('-c', '-lc')
+            and words[2].strip() != '')
 
 
-def declaration(line):
-    record = RECORD.fullmatch(line)
-    if record is None:
+def literal_list(item, *, empty=False):
+    items = rf'(?:{item}){LAYOUT}(?:,{LAYOUT}(?:{item}){LAYOUT})*(?:,{LAYOUT})?'
+    optional = "?" if empty else ""
+    return rf'\[{LAYOUT}(?:{items}){optional}\]'
+
+
+WORD_LIST = literal_list(STRING)
+SIMPLE_EXAMPLE = r'''"(?=[^"\n]*[^\s"'\\])[^"'\\\x00-\x1f]*"'''
+EXAMPLE_LIST = re.compile(literal_list(rf'{SIMPLE_EXAMPLE}|{WORD_LIST}', empty=True))
+ARGUMENT_VALUES = {
+    'pattern': re.compile(WORD_LIST),
+    'decision': re.compile(r'"allow"'),
+    'justification': re.compile(STRING),
+    'match': EXAMPLE_LIST,
+    'not_match': EXAMPLE_LIST,
+}
+
+
+def declaration(text, start):
+    opening = RULE_START.match(text, start)
+    if opening is None:
         return None
-    try:
-        pattern = json.loads(record[1])
-    except (ValueError, RecursionError):
+    position = opening.end()
+    arguments = {}
+    while True:
+        closing = CLOSE.match(text, position)
+        if closing:
+            position = closing.end()
+            break
+        argument = ARGUMENT.match(text, position)
+        if argument is None:
+            return None
+        name = argument[1]
+        if name not in ARGUMENT_VALUES or name in arguments:
+            return None
+        value = ARGUMENT_VALUES[name].match(text, argument.end())
+        if value is None:
+            return None
+        arguments[name] = value
+        delimiter = DELIMITER.match(text, value.end())
+        if delimiter is None:
+            return None
+        position = delimiter.end()
+        if delimiter[1] == ')':
+            break
+
+    pattern = arguments.get('pattern')
+    if pattern is None or RULE_END.match(text, position) is None:
         return None
-    if not pattern or not all(isinstance(token, str) for token in pattern):
+    justification = arguments.get('justification')
+    if justification and not json.loads(justification[0]).strip():
         return None
-    return pattern
+    words = [json.loads(m[1]) for m in PATTERN_WORD.finditer(text, pattern.start(), pattern.end()) if m[1]]
+    return words, position
+
+
+def rule_candidates(text):
+    start, covered_through = 0, 0
+    for line_number, line in enumerate(text.split('\n'), 1):
+        line_start = start
+        start += len(line) + 1
+        if line_start < covered_through or not line.strip() or line.lstrip().startswith('#'):
+            continue
+        parsed = declaration(text, line_start)
+        if parsed is None:
+            yield line_number, None
+        else:
+            words, covered_through = parsed
+            yield line_number, words
 
 
 def unbalanced_line(text):
@@ -137,10 +205,7 @@ def read_file(path, source, *, discovered=False):
     broken = unbalanced_line(text)
     if broken is not None:
         reader.gap(unbalanced_gap(path.name, broken))
-    for index, line in enumerate(text.split('\n'), 1):
-        if not line.strip() or line.lstrip().startswith('#'):
-            continue
-        pattern = declaration(line)
+    for index, pattern in rule_candidates(text):
         if pattern is None:
             reader.gap(UNCHECKED_RULE_LINES)
             continue
@@ -165,7 +230,7 @@ def other_files(path, source):
     except OSError:
         return [f'{source}: The rules directory cannot be listed; '
                 'other rules files may exist and were not inspected.']
-    gaps = set()
+    gaps, withheld = set(), {}
     for name in names:
         if name in ('.rules', 'default.rules') or not name.endswith('.rules'):
             continue
@@ -177,8 +242,13 @@ def other_files(path, source):
             if stat.S_ISREG(mode):
                 gaps.add(f'{source}: Other rules files exist and were not inspected.')
                 broken = sibling_line(directory / name)
-                if broken is not None:
+                if broken is not None and public_name(name):
                     gaps.add(f'{source}: {unbalanced_gap(name, broken)}')
+                elif broken is not None:
+                    withheld[broken] = withheld.get(broken, 0) + 1
+    for broken, count in withheld.items():
+        message = UNBALANCED_WITHHELD_MANY if count > 1 else UNBALANCED_WITHHELD
+        gaps.add(f'{source}: {message.format(count=count, position=broken)}')
     return sorted(gaps)
 
 

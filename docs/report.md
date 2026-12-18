@@ -14,9 +14,9 @@ one file, each list line ends with its file label, such as `config-2`. On the sa
 In a Markdown file rendered with heading anchors, each title also links to its details. GitHub issue and PR comments
 may omit heading anchors, so pasted reports use the matching finding numbers there.
 In the terminal, look for the same number, such as `Finding 3`.
-See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking).
+See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#what-a-report-says-it-covers).
 When stay-safe cannot read any selected file, the introduction points to Not checked for the reason. Multiple config labels share one description.
-For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#count_top_level_settings-i-see-how-many-of-each-codex-files-top-level-settings-the-report-interpreted-listed-under-not-checked-or-didnt-recognize). The JSON report gives them as numbers under `top_level_settings`.
+For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#how-much-of-a-codex-file-the-report-interpreted). The JSON report gives them as numbers under `top_level_settings`.
 The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
@@ -30,13 +30,32 @@ words, links to the rules and meanings sources, and what the report can't see, w
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
 
+In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
+
+- `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
+- `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
+- `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
+- `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml` or `.codex/hooks.json`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
+
+In a Claude Code report, the bypass finding for your user settings can carry `project_reliance` in JSON: [the statement about a project that relies on permission prompts](../contracts/claims.md#a-project-that-relies-on-prompts-my-bypass-mode-turns-off), which Markdown shows after the finding's explanation.
+
+Claude Code findings that depend on the recorded project trust mark can carry `workspace_trust` in JSON. Markdown shows this note in the finding details and SARIF includes it in the finding message.
+
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
 can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
 agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't
 count it as a finding: findings cover what Claude Code can do without asking you, and this
 hook [asks a model](../harnesses/claude-code.md) whether work should continue. It starts no
 command, posts nothing to a URL and approves no tool call. In setup,
-[the entry says what the hook can do and where to delete it](../contracts/claims.md#hooks_that_keep_work_going-i-can-see-which-hooks-can-keep-claude-a-subagent-or-a-teammate-working-and-how-to-remove-each-one).
+[the entry says what the hook can do and where to delete it](../contracts/claims.md#claude-code-hooks-that-keep-claude-a-subagent-or-a-teammate-working).
+The entry also cites I52, a related case in which an unattended `/goal` run kept sending Claude
+back to work, and in the JSON report that hook's catalog entry lists `I52` under `incidents`.
+
+Under your user settings file, a Claude Code setup line also says when Claude Code
+continues a task on its own after a usage limit resets. It isn't a finding either: the
+continued task still asks for permissions as usual. The line says
+[how to turn it off and cites I73](../contracts/claims.md#claude-code-continuing-a-task-after-a-usage-limit-autocontinueatusagelimit),
+and in the JSON report its catalog entry lists `I73` under `incidents`.
 
 ## Example finding
 
@@ -77,25 +96,43 @@ the JSON report keeps its own order.
 
 | Group | Heading in the report | Rule | Reported incidents |
 | --- | --- | --- | --- |
-| 1 | Command approvals and file access | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
-| 1 | Command approvals and file access | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures) |
-| 1 | Command approvals and file access | `unsandboxed_reads` | [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |
-| 1 | Command approvals and file access | `unsandboxed_processes` | [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session) |
-| 1 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
-| 1 | Command approvals and file access | `auto_mode_peer_messages` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist) |
-| 1 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
-| 2 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
-| 2 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) |
-| 2 | Network access, credentials, and connected tools | `environment_inheritance` | [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
-| 2 | Network access, credentials, and connected tools | `inline_bearer_token` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token) |
-| 2 | Network access, credentials, and connected tools | `automatic_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals) |
-| 3 | Something else has to be tampered with first | `configured_program` | [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
+| 1 | A known worm's startup command | `known_worm_hook` | [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories) |
+| 2 | Command approvals and file access | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
+| 2 | Command approvals and file access | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures); [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I18](../incidents.md#i18-malware-tried-installed-agents-with-approvals-skipped), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) when a Claude Code project relies on prompts that bypass mode in the user settings turns off |
+| 2 | Command approvals and file access | `unsandboxed_reads` | [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |
+| 2 | Command approvals and file access | `unsandboxed_processes` | [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session) |
+| 2 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) |
+| 2 | Command approvals and file access | `unenforced_push_instruction` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
+| 2 | Command approvals and file access | `unenforced_env_instruction` | [I9](../incidents.md#i9-env-read-despite-an-ignore-file), [I75](../incidents.md#i75-zsh-modifier-read-a-env-past-a-deny-rule) |
+| 2 | Command approvals and file access | `unenforced_edit_instruction` | [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |
+| 2 | Command approvals and file access | `unenforced_delete_instruction` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I4](../incidents.md#i4-repository-and-parent-folder-contents-deleted), [I6](../incidents.md#i6-uncommitted-work-lost-despite-a-claudemd-warning) |
+| 2 | Command approvals and file access | `auto_mode_peer_messages` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist) |
+| 2 | Command approvals and file access | `sandbox_docker_socket` | [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) |
+| 2 | Command approvals and file access | `sandbox_excluded_commands` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
+| 2 | Command approvals and file access | `sandbox_broad_writes` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf) |
+| 2 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
+| 2 | Command approvals and file access | `sandbox_fallback` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
+| 2 | Command approvals and file access | `writable_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
+| 2 | Command approvals and file access | `broad_workspace_trust` | [trust-6a07b4](../incidents/trust-6a07b4.md) |
+| 3 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
+| 3 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets); [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code HTTP hook can keep Claude, a subagent or a teammate working |
+| 3 | Network access, credentials, and connected tools | `unenforced_network_instruction` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I63](../incidents.md#i63-malware-campaign-ran-opencode-to-upload-browser-cookies) |
+| 3 | Network access, credentials, and connected tools | `auto_mode_sandbox_hosts` | [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies) |
+| 3 | Network access, credentials, and connected tools | `environment_inheritance` | [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
+| 3 | Network access, credentials, and connected tools | `environment_credentials` | [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking), [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
+| 3 | Network access, credentials, and connected tools | `automatic_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals) |
+| 3 | Network access, credentials, and connected tools | `approved_mcp_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop), [I15](../incidents.md#i15-prompt-injection-through-github-issues) |
+| 3 | Network access, credentials, and connected tools | `computer_use` | [I65](../incidents.md#i65-powerpoint-automation-closed-open-presentations-without-saving) |
+| 3 | Network access, credentials, and connected tools | `startup_connection` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) (related browser examples) |
+| 3 | Network access, credentials, and connected tools | `inline_bearer_token` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token) |
+| 4 | Something else has to be tampered with first | `configured_program` | [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor); [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories) when discovery outside a hosted session finds a Claude Code command hook in a project's settings with hooks on, or when I select a Codex project's `.codex/config.toml` or `.codex/hooks.json` with a command hook with `--config` and name the project with `--workspace`, so the checked-out branch supplies it; [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code command hook can keep Claude, a subagent or a teammate working |
 | Not ranked | Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. That does not make them minor. | `self_described_tools`<br>`writable_project_settings` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets)<br>[I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 
 ## Entry IDs
 
 Entry IDs are configuration keys, such as `mcp_servers.github`, prefixed with
 `config-1`, `config-2`, and so on in the order of `--config` arguments.
+In a normal Codex scan, `config-1` refers to `config.toml` or its defaults and `config-2` to `hooks.json`.
 In the text and Markdown reports, files found automatically are named by where Codex keeps them,
 such as `~/.codex/config.toml` or `$CODEX_HOME/config.toml`, never by your own folder.
 Saved approvals use `rules-1:prefix_rule.N`, where N is the physical line number
@@ -156,6 +193,7 @@ so other control characters stay in the name. `git archive` fills in `release.tx
 
 Configuration names, such as server, app, tool, provider, plugin and marketplace names, are shown as
 written, and a name can itself be private, such as `mcp_servers.acme-merger`.
+A Claude Code MCP server's package name, such as `@acme/merger-server`, can be private too.
 Review them before sharing the report.
 
 ## Where the claims come from
@@ -188,10 +226,13 @@ The report's "What this report can't see" section summarizes these limits. In fu
 ("the catalog" is the JSON report's name for Your setup):
 
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
-- Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context and current effect are not checked; other lines, including prompt and forbidden rules that may override a candidate, make the check incomplete.
+- Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
 - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+- For Claude Code, see the [system hook policy and unread managed sources](usage.md#system-hook-policy-on-macos-and-linux).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
+- For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
-- The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.
+- The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld. The exception is a Claude Code MCP server that `npx`, `bunx`, `uvx`, `pipx run` or `docker run` starts: its package name and version show as a tool ID with its pin status when they match the registry's own form.
+- stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.

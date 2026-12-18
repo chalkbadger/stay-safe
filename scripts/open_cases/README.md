@@ -11,7 +11,6 @@ For [#252](https://github.com/chalkbadger/stay-safe/issues/252), any change to t
 | [#186](https://github.com/chalkbadger/stay-safe/issues/186) | With an HTTP URL, [the HTTP branch rejects args][http] whenever [the field is supplied, even as an empty list][transport]. Omitting them leaves the HTTP server and its tool finding. |
 | [#251](https://github.com/chalkbadger/stay-safe/issues/251) | With an empty AWS table on the [Bedrock override][override], [enabling WebSockets conflicts with AWS][aws]. Disabling WebSockets keeps its default and leaves a permitted override. No external credential program is configured. |
 | [#252](https://github.com/chalkbadger/stay-safe/issues/252) | The explicit saved approval permits a [basename match at any absolute path][basename] when [enabled by the caller][resolve] and unrestricted by a host-executable declaration. Removing that single rule leaves the parser’s [initially empty rule set][empty]. Neither input runs a command. |
-| [#301](https://github.com/chalkbadger/stay-safe/issues/301) | Omitting `decision` [defaults to allow][default]. The compact control spells out [the same decision][allow]. Each file therefore declares a saved approval. |
 
 [reviewer]: https://github.com/openai/codex/blob/086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a/codex-rs/config/src/types.rs#L547-L550
 [enum]: https://github.com/openai/codex/blob/086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a/codex-rs/protocol/src/config_types.rs#L177-L189
@@ -22,6 +21,4 @@ For [#252](https://github.com/chalkbadger/stay-safe/issues/252), any change to t
 [basename]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/policy.rs#L454-L492
 [resolve]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L401-L403
 [empty]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/parser.rs#L94-L104
-[default]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/parser.rs#L349-L361
-[allow]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/decision.rs#L21-L28
 [http]: https://github.com/openai/codex/blob/086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a/codex-rs/config/src/mcp_types.rs#L538-L542

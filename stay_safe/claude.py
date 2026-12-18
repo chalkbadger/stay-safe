@@ -1,16 +1,38 @@
 import errno
+import hashlib
+import ipaddress
 import json
 import os
 import re
 import stat
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
-PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode"}
-SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands"}
+PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
+BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
+SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
+SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
+           "excludedCommands"}
+SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+EXCLUDED_COMMAND_MATCHES = "sandbox.excludedCommands has configured patterns. Which commands match these patterns remains unchecked."
+SANDBOX_FILESYSTEM_OBJECT = "sandbox.filesystem needs a JSON object. stay-safe skipped it."
+ALLOW_WRITE = "sandbox.filesystem.allowWrite"
+ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
+EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
+PADDED_DENY_PATH = "?a space-padded path"
+DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
+ALLOW_READ_LIST = "sandbox.filesystem.allowRead must be a list of paths. stay-safe couldn't check it."
+DENY_WRITE_LIST = "sandbox.filesystem.denyWrite must be a list of paths. stay-safe skipped it."
+ALLOW_WRITE_LIST = f"{ALLOW_WRITE} must be a list of paths. stay-safe couldn't check it."
+FILESYSTEM_LIST_GAPS = {"denyRead": DENY_READ_LIST, "allowRead": ALLOW_READ_LIST,
+                        "denyWrite": DENY_WRITE_LIST, "allowWrite": ALLOW_WRITE_LIST}
+SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
                "timeZone", "prefersReducedMotion", "showTurnDuration", "terminalProgressBarEnabled",
@@ -20,10 +42,8 @@ PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle"
 NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
          "deniedMcpServers", "disableAllHooks", "disableAutoMode", "disabledMcpjsonServers",
          "enableAllProjectMcpServers", "enabledMcpjsonServers", "enabledPlugins", "env", "extraKnownMarketplaces",
-         "hooks", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
+         "hooks", "autoContinueAtUsageLimit", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
          "skipDangerousModePermissionPrompt", "sshConfigs", "sshHostCommands", "statusLine", "worktree"}
-HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
-               "agent": ("prompt",)}
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
 EFFECTS = {"Stop": "can block stopping and keep Claude working",
            "SubagentStop": "can block the subagent from stopping",
@@ -57,12 +77,13 @@ TESTED_KINDS = ("command", "http")
 
 
 class HookField:
-    def __init__(self, kinds, accepts=None, expected=None, reason=None, observed=()):
+    def __init__(self, kinds, accepts=None, expected=None, reason=None, observed=(), presence=None):
         self.kinds = kinds
         self.accepts = accepts
         self.expected = expected
         self.reason = reason
         self.observed = observed
+        self.presence = presence
 
 
 APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
@@ -185,6 +206,73 @@ def unread_origin(plugin, origins):
 
 def open_folder(name, parent=None):
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
+
+
+MANAGED_SETTINGS_DIRS = {
+    "darwin": Path("/Library/Application Support/ClaudeCode"),
+    "linux": Path("/etc/claude-code"),
+}
+MANAGED_SETTINGS_FILE = "managed-settings.json"
+MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_HOOKS = "allowManagedHooksOnly"
+MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
+                    "Check your organization's policy before relying on these hooks.")
+
+
+def managed_settings_content(folder):
+    directory = open_folder(folder.anchor)
+    try:
+        for part in folder.parts[1:]:
+            try:
+                child = open_folder(part, directory)
+            except OSError as error:
+                if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+                    raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
+                raise
+            os.close(directory)
+            directory = child
+        try:
+            descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
+        except OSError as error:
+            if error.errno in (errno.ELOOP, errno.EMLINK):
+                raise ValueError("The file is a symbolic link.") from None
+            raise
+        with os.fdopen(descriptor, "rb") as stream:
+            mode = os.fstat(stream.fileno()).st_mode
+            if not stat.S_ISREG(mode):
+                raise ValueError("Expected a regular file.")
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            raise ValueError("The file exceeds the 1 MiB size limit.")
+        return content, mode
+    finally:
+        os.close(directory)
+
+
+def read_managed_settings(folder):
+    path = folder / MANAGED_SETTINGS_FILE
+    reader = Reader(MANAGED_SETTINGS_SOURCE)
+    try:
+        content, mode = managed_settings_content(folder)
+    except FileNotFoundError:
+        return path, False, [], [], False
+    except OSError:
+        return path, False, [], [f"{path} could not be read."], False
+    except ValueError as error:
+        return path, False, [], [f"{path}: {error}"], False
+    try:
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, RecursionError):
+        return path, False, [], [f"{path} must contain a valid JSON object."], False
+    other_writable = bool(mode & stat.S_IWOTH)
+    if MANAGED_HOOKS in data:
+        value = data[MANAGED_HOOKS]
+        if not boolean(value):
+            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."], other_writable
+        reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
+    return path, True, reader.entries, [], other_writable
 
 
 def cached_folder(install_path, home):
@@ -312,20 +400,18 @@ def read_plugin_monitors(folder, source, plugin):
     return reader.entries, sorted(reader.gaps)
 
 
-def read_plugin_mcp(folder, source, plugin):
+def read_plugin_mcp(folder, source, plugin, coverage):
     reader = SettingsReader(source)
     label = plugin_label(plugin)
     data, unread = plugin_json(folder, None, MCP_FILE)
-    if unread:
+    servers = data.get("mcpServers", data) if data is not None else {}
+    if unread or not isinstance(servers, dict):
         reader.gap(PLUGIN_MCP_UNREAD.format(label))
-    elif data is not None:
-        servers = data.get("mcpServers", data)
-        if not isinstance(servers, dict):
-            reader.gap(PLUGIN_MCP_UNREAD.format(label))
-        else:
-            gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
-            mcp_servers(reader, source, servers, gaps, lambda name: None, hide=label == PLUGIN_WITHHELD,
-                        from_plugin=label)
+        coverage.unread_plugin(plugin)
+    else:
+        gaps = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
+        mcp_servers(reader, source, servers, gaps, coverage, hide=label == PLUGIN_WITHHELD,
+                    prefix=plugin_prefix(plugin), from_plugin=label)
     return reader.entries, sorted(reader.gaps)
 
 
@@ -358,6 +444,12 @@ def list_plugin_bin(folder, source, plugin):
 
 def without_trailing_slash(path):
     return path.rstrip("/") or "/"
+
+
+def docker_socket_path(path):
+    if path.endswith("/") and not any(char in path for char in "*?[]"):
+        path = without_trailing_slash(path)
+    return path.rsplit("/", 1)[-1] == "docker.sock"
 
 
 def install_records(home, label):
@@ -399,6 +491,10 @@ def text(value):
     return isinstance(value, str)
 
 
+def nonempty(value):
+    return text(value) and bool(value.strip())
+
+
 def text_values(value):
     return isinstance(value, dict) and all(isinstance(item, str) for item in value.values())
 
@@ -426,11 +522,21 @@ FIELD_TABLE = {
     "input": HookField(("mcp_tool",), lambda v: isinstance(v, dict), "an object of tool arguments",
                        observed=("mcp_tool",)),
     "model": HookField(("prompt", "agent"), text, "text", observed=("prompt",)),
-    "type": HookField(ALL_TYPES), "if": HookField(ALL_TYPES), "command": HookField(("command",)),
-    "args": HookField(("command",)), "url": HookField(("http",)), "server": HookField(("mcp_tool",)),
-    "tool": HookField(("mcp_tool",)), "prompt": HookField(("prompt", "agent")),
-    "continueOnBlock": HookField(("prompt",))}
-FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *(name for name, row in FIELD_TABLE.items() if row.accepts))) +
+    "type": HookField(ALL_TYPES),
+    "if": HookField(ALL_TYPES, nonempty, presence="optional"),
+    "command": HookField(("command",), nonempty, presence="required"),
+    "args": HookField(("command",), text_list, presence="exclusive"),
+    "url": HookField(("http",), nonempty, presence="required"),
+    "server": HookField(("mcp_tool",), nonempty, presence="required"),
+    "tool": HookField(("mcp_tool",), nonempty, presence="required"),
+    "prompt": HookField(("prompt", "agent"), nonempty, presence="required"),
+    "continueOnBlock": HookField(("prompt",), boolean, "true or false")}
+HANDLER_SHAPES = {name: row for name, row in FIELD_TABLE.items() if row.presence}
+HOOK_FIELDS = {kind: tuple(name for name, row in HANDLER_SHAPES.items()
+                           if row.presence == "required" and kind in row.kinds)
+               for kind in ALL_TYPES}
+OPTIONAL_HOOK_FIELDS = {name: row for name, row in FIELD_TABLE.items() if row.accepts and not row.presence}
+FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *OPTIONAL_HOOK_FIELDS)) +
                        r") under hooks\.([A-Za-z]+) in matcher group ([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 EVENT_TYPES = {
     **dict.fromkeys(("PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop",
@@ -563,6 +669,22 @@ PLUGINS_NOT_AN_OBJECT = ("enabledPlugins is not an object of plugin IDs, so stay
                          "object that maps each plugin ID to true or false, or remove it.")
 PLUGIN_NOT_A_BOOLEAN = ("enabledPlugins entry {} is not true or false; stay-safe did not evaluate it. Set it to "
                         "true or false, or remove it.")
+MINI_SHAI_HULUD_LOADERS = frozenset(["2be36c46d3f421bbd89bcb94997afb85020a672d82b64114637741411d7fc919",
+                                     "6cb3fc3650355973b8a1ed86619a3f412fb0700f29c1c3a736cada4c2c76a9f7"])
+WORM_COMMANDS = {"node .claude/setup.mjs": "I19", "node .github/setup.js": "I69"}
+WORM_COMMAND_OF = {worm: command for command, worm in WORM_COMMANDS.items()}
+WORM_FILES = {"I19": ".claude/setup.mjs", "I69": ".github/setup.js"}
+LOADER_STATES = {"match": "matches a known loader", "different": "differs from the known copies", "missing": "is missing",
+                 "not regular": "isn't a regular file, or it is reached through a symbolic link",
+                 "too large": "is larger than 1 MiB", "unreadable": "couldn't be read"}
+SELECTED_WORM = {
+    "I19": ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
+            "know which project this file belongs to, so it couldn't check whether `.claude/setup.mjs` matches a known "
+            "copy of the worm's loader."),
+    "I69": ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
+            "project this file belongs to, and it doesn't read `.github/setup.js`, so it can't confirm the file is the "
+            "worm."),
+}
 COMMAND = "command withheld"
 DISABLED = "turned off by disableAllHooks in this file"
 UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
@@ -596,10 +718,15 @@ UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
+EVERY_TOOL = "every tool on this server"
+ONE_TOOL = "one tool (name withheld)"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
+POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
+UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND)
+PR_COMMAND = "gh pr create"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -607,12 +734,36 @@ SELECTED_LIST = "This file contains a list. Claude Code settings need a JSON obj
 JSON_STOPPED = "The JSON parser stopped at line"
 
 
+MCP_PART = r"[^\s*()_](?:[^\s*()]*[^\s*()_])?"
+MCP_RULES = (re.compile(rf"mcp__({MCP_PART})__\*"), re.compile(rf"mcp__({MCP_PART})"),
+             re.compile(rf"mcp__({MCP_PART})__({MCP_PART})"))
+
+
+def mcp_rule(rule):
+    for form, pattern in enumerate(MCP_RULES):
+        found = pattern.fullmatch(rule)
+        if found and (form == 0 or rule[5:].count("__") == form - 1):
+            return found[1], found[2] if form == 2 else None
+    return None
+
+
+def mcp_reach(competing, allowed):
+    server, tool = competing
+    whole = server if tool is None else f"{server}__{tool}"
+    if allowed[0] == whole or allowed[0].startswith(whole + "__"):
+        return "all"
+    if allowed[0] == server and tool is not None:
+        return "all" if allowed[1] == tool else "some" if allowed[1] is None else None
+    return None
+
+
 def covered_commands(specifier):
     def prefixes(command):
         words = command.split()
         return {" ".join(words[:n]) for n in range(1, len(words) + 1)}
     return {command for command in CHECKED_COMMANDS
-            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))}
+            if specifier in (None, "*") or any(specifier in (f"{p} *", f"{p}:*") for p in prefixes(command))
+            or specifier.endswith("*") and command.startswith(specifier[:-1])}
 
 
 MCP_FLAG_GAP = "enableAllProjectMcpServers should be true or false; stay-safe skipped it."
@@ -629,7 +780,55 @@ MCP_SERVER_GAPS = {
     "helper": ("Server {} sets headersHelper, a command Claude Code runs when it connects once you trust "
                "this folder. stay-safe withheld it."),
 }
-MCP_TRANSPORTS = ("stdio", "http", "sse", "ws")
+MCP_TRANSPORTS = ("stdio", "http", "streamable-http", "sse", "ws")
+MCP_ALIASES = {"streamable-http": "http"}
+GLOBAL_CONFIG_SOURCE = "global-config"
+REMOTE_CONTROL = "remoteControlAtStartup"
+STARTUP_KEYS = ("claudeInChromeDefaultEnabled", "autoConnectIde", REMOTE_CONTROL)
+STARTUP_INVALID = "`{}` should be true or false. stay-safe skipped it."
+ACCOUNT_KEYS = ("mcpServers", *STARTUP_KEYS)
+PROJECT_KEYS = ("mcpServers",)
+TRUST_SOURCE = "workspace-trust"
+TRUST_KIND = "workspace trust"
+TRUST_PATH_KIND = "marked path existence"
+TRUST_KEY = "hasTrustDialogAccepted"
+TRUST_INVALID = "{} in {} should be a Boolean (true or false) {}. stay-safe skipped those trust marks."
+TRUST_LOOKUP_LIMIT = 128
+TRUST_PATH_DEPTH_LIMIT = 32
+TOGGLE_KEYS = ("enabledMcpServers", "disabledMcpServers")
+COMPUTER_USE = "computer-use"
+BUILT_IN_MCP = "built-in MCP server"
+OFF_BY_DEFAULT = "built-in, off by default"
+MCP_TOGGLE_ON = "enabled for this project by enabledMcpServers in {}"
+MCP_TOGGLE_OFF = "disabled for this project by disabledMcpServers in {}"
+MCP_TOGGLE_IGNORED = "listed in {} in {}, which Claude Code ignores for this server"
+MCP_TOGGLE_NOT_A_LIST = ("stay-safe didn't read {} in {} for this project, so it changed no server's state there. It "
+                         "should be a list of server names.")
+MCP_TOGGLE_UNKNOWN = ("{} in {} for this project names {}. stay-safe can't tell whether "
+                      "{} a built-in server that is off by default, which this list would turn on.")
+ACCOUNT_MAX_BYTES = 16 * 1024 * 1024
+USER_MCP_SOURCE = "user-mcp"
+USER_SCOPE = "user scope"
+PRIVATE_ADDRESS = "loopback or private address"
+USER_MCP_UNREAD = ("{} should be a regular file holding a JSON object of at most 16 MiB, opened without a symbolic "
+                   "link. stay-safe could not check startup connections, user-scope or local-scope MCP servers, "
+                   "or workspace trust marks.")
+USER_MCP_NOT_AN_OBJECT = "stay-safe listed none of the user-scope MCP servers in {}. Its mcpServers should be an object."
+USER_MCP_GAPS = {**MCP_SERVER_GAPS, "helper": PLUGIN_MCP_HELPER}
+LOCAL_MCP_SOURCE = "local-mcp"
+LOCAL_SCOPE = "local scope for this project"
+LOCAL_HELPER = "headersHelper withheld"
+LOCAL_MCP_COUNT = "MCP server count"
+LOCAL_MCP_OTHERS = "{} local-scope MCP server{} in other projects"
+LOCAL_MCP_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects`, this "
+                      "project's entry there and that entry's `mcpServers` should each be an object.")
+LOCAL_PROJECT_UNUSABLE = ("stay-safe listed none of this project's local-scope MCP servers in {}. Its `projects` "
+                          "and this project's entry there should each be an object. "
+                          "stay-safe couldn't check this project's trust mark.")
+TRUST_TOTAL_UNUSABLE = " stay-safe couldn't count trust marks because `projects` isn't an object."
+LOCAL_MCP_NO_KEY = ("stay-safe didn't check this project's trust mark, local-scope MCP servers or which servers it turns "
+                    "on or off in {}. It couldn't read this "
+                    "folder's git metadata, which tells it which `projects` entry is this project's.")
 MCP_ASKS = "an interactive session asks first"
 MCP_REJECTED = "rejected by disabledMcpjsonServers in {}"
 MCP_APPROVED = "approved by {} in {}"
@@ -637,8 +836,6 @@ MCP_AFTER_TRUST = " once you trust this folder"
 MCP_UNTIL_TRUST = "approved by enableAllProjectMcpServers in {} until you trust this folder, then asks first"
 
 
-MISSING_MODE = ("permissions.defaultMode is absent; Claude Code's built-in mode depends on how it starts "
-                "and its version, so it was not inferred.")
 MISSING_FILE_MODE = ("Settings file was not found. The built-in permission mode depends on how Claude Code starts "
                      "and its version, so it was not inferred.")
 AUTO_MODE_GAP = ("permissions.defaultMode is auto. Claude Code ignores auto in project and project-local settings. "
@@ -648,7 +845,40 @@ DISABLE_AUTO_GAP = ("disableAutoMode is set. It can keep sessions from starting 
 AUTO_APPROVAL_UNSET = ("sandbox.autoAllowBashIfSandboxed is unset. Its default changed from true to false in "
                       "v2.1.324. Check your Claude Code version to determine how sandboxed Bash approvals work.")
 
+PROJECT_ENV = ("**/.env", "./**/.env")
+ENV_READ = "Read(**/.env)"
+ENV_READ_DENIES = (None, ".env", "**/.env", "./**/.env", "//**/.env")
+READ_RULE = re.compile(r"\s*Read(\(|\s*$)")
 RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|deny)) (.+)")
+
+
+WEB_TOOLS = ("WebFetch", "WebSearch")
+
+
+def edit_folder(spec, scope):
+    if spec is None:
+        return ""
+    if not spec.endswith("/**"):
+        return None
+    path = spec[:-3]
+    if path.startswith("/") and not path.startswith("//"):
+        path = path[1:] if scope == "project" else None
+    elif path.startswith("./"):
+        path = path[2:]
+    elif path.startswith("**/"):
+        path = path[3:]
+    if not path or any(char in path for char in "*?[~\\") or path.startswith("/") or ".." in path.split("/"):
+        return None
+    return path
+
+
+def instruction_marker(tool, spec, scope):
+    if tool == "Edit":
+        folder = edit_folder(spec, scope)
+        return None if folder is None else f"Edit({folder})"
+    if tool in WEB_TOOLS and (spec is None or tool == "WebFetch" and spec == "domain:*"):
+        return tool
+    return None
 
 
 def uncertain_bash_pattern(spec):
@@ -677,31 +907,75 @@ INBOUND_VALUES = ("accept", "hold", "refuse")
 INBOUND_UNRECOGNIZED = ("a value Claude Code doesn't recognize (withheld); Claude Code v2.1.248 or later holds messages "
                         "while it's present; earlier versions deliver them")
 AUTO_MODE_TABLE = "autoMode must be a table; stay-safe skipped it."
-AUTO_MODE_OTHERS = "autoMode entries other than classifyAllShell were not evaluated; their values were withheld."
+AUTO_MODE_LISTS = ("environment", "allow", "soft_deny", "hard_deny")
+AUTO_MODE_OTHERS = ("autoMode entries other than classifyAllShell, environment, allow, soft_deny and hard_deny were "
+                    "not evaluated; their values were withheld.")
+AUTO_MODE_LIST_INVALID = "autoMode.{} should be a list of entries; stay-safe skipped it."
+AUTO_MODE_PROJECT = ("Claude Code ignores `autoMode` in project settings, so this block has no effect. To use it, move it "
+                     "to your user settings (usually `~/.claude/settings.json`).")
+DEFAULTS_KEPT = "keeps Claude Code's built-in entries (`\"$defaults\"`)."
+SELECTED_LIST_NOTE = ". If this file is your user settings or passed with `--settings`, "
+DEFAULTS_DROPPED = ("has no `\"$defaults\"`{}it replaces Claude Code's built-in list and you won't get later updates "
+                    "to it. Add `\"$defaults\"` to the list to keep the built-in entries.")
+BLOCKS_DROPPED = ("has no `\"$defaults\"`{}it replaces Claude Code's built-in list: the built-in blocks are gone and "
+                  "you won't get later updates to them. Add `\"$defaults\"` to the list to bring them back.")
+TRUST_SLOTS = ("Trusted repo", "Source control")
+TRUST_LABEL = re.compile(r"\s*(trusted repo|source control)(?![a-z0-9])", re.IGNORECASE)
+TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever you work. Name there only repos and "
+                    "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
-CLASSIFY_PROJECT = "Claude Code doesn't read autoMode from project settings"
+AUTO_CONTINUE = "autoContinueAtUsageLimit"
+AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
+                         "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
                      "it in `.claude/settings.json`")
+STRICT_PROJECT = "Claude Code doesn't read strictAllowlist from project settings"
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
+ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
+ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
+SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
+SCRUB_REMOVES = {"ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"}
+ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognizes; its other names were withheld."
 
 
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    folder = None
     marketplaces = {}
 
-    def read(self, data):
+    def read(self, data, remote_control_overrides=None):
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
+        self.sandbox_reads(data)
         if "disableAutoMode" in data or isinstance(data.get("permissions"), dict) and "disableAutoMode" in data["permissions"]:
             self.gap(DISABLE_AUTO_GAP)
         self.programs(data)
         self.plugins(data)
         self.mcp_approvals(data)
         self.peer_messages(data)
+        self.auto_continue(data)
+        env_read = self.environment(data)
+        skip_read = self.scope == "user" and "skipDangerousModePermissionPrompt" in data
+        if skip_read:
+            value = data["skipDangerousModePermissionPrompt"]
+            if boolean(value):
+                self.add(["skipDangerousModePermissionPrompt"], "setting", [str(value).lower()], {})
+            else:
+                self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS)
+                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set())
+                  - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
+                  - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
+        if remote_control_overrides is not None and REMOTE_CONTROL in others:
+            value = data[REMOTE_CONTROL]
+            if not (self.scope == "user" and value is True):
+                others.remove(REMOTE_CONTROL)
+            if not isinstance(value, bool):
+                self.gap(STARTUP_INVALID.format(REMOTE_CONTROL))
+            elif self.scope == "user" or value is False:
+                remote_control_overrides.add(self.source)
         if ("sshConfigs" in others and self.scope != "project" and isinstance(data.get("sshHostCommands"), list)
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
@@ -714,6 +988,27 @@ class SettingsReader(Reader):
             self.gap(f"Settings outside reader coverage were not evaluated: {listed}.")
         return self.entries, sorted(self.gaps, key=gap_order)
 
+    def auto_continue(self, data):
+        value = data.get(AUTO_CONTINUE)
+        if not isinstance(value, bool):
+            return
+        notes = [AUTO_CONTINUE_PROJECT] if self.scope == "project" else []
+        self.add([AUTO_CONTINUE], "setting", [str(value).lower(), *notes], {})
+
+    def environment(self, data):
+        table = data.get("env")
+        if not isinstance(table, dict):
+            return False
+        scrub = table.get(ENV_SCRUB) == "1"
+        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
+                       and not (scrub and name in SCRUB_REMOVES))
+        if names:
+            self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
+                     {CREDENTIALS.id: True, "names": names, "scrub": scrub})
+        if any(name != ENV_SCRUB and name.upper() not in ENV_CREDENTIALS for name in table):
+            self.gap(ENV_OTHER_NAMES)
+        return True
+
     def peer_messages(self, data):
         if "crossSessionInbound" in data:
             value = data["crossSessionInbound"]
@@ -722,33 +1017,57 @@ class SettingsReader(Reader):
         if "autoMode" not in data:
             return
         table = data["autoMode"]
+        if self.scope == "project":
+            self.add(["autoMode"], "setting", [AUTO_MODE_PROJECT], {})
+            return
         if not isinstance(table, dict):
             self.gap(AUTO_MODE_TABLE)
             return
-        if set(table) - {"classifyAllShell"}:
+        if set(table) - {"classifyAllShell", *AUTO_MODE_LISTS}:
             self.gap(AUTO_MODE_OTHERS)
+        for key in AUTO_MODE_LISTS:
+            if key in table:
+                self.auto_mode_list(key, table[key])
         if "classifyAllShell" not in table:
             return
         value = table["classifyAllShell"]
         if not isinstance(value, bool):
             self.gap(CLASSIFY_INVALID)
             return
-        notes = ([CLASSIFY_PROJECT] if self.scope == "project" else
-                 [CLASSIFY_SELECTED] if self.scope is None and value else [])
+        notes = [CLASSIFY_SELECTED] if self.scope is None and value else []
         self.add(["autoMode", "classifyAllShell"], "setting", [str(value).lower(), *notes], {})
+
+    def auto_mode_list(self, key, value):
+        if not isinstance(value, list):
+            self.gap(AUTO_MODE_LIST_INVALID.format(key))
+            return
+        if "$defaults" in value:
+            notes = [DEFAULTS_KEPT]
+        else:
+            notes = [(BLOCKS_DROPPED if key.endswith("_deny") else DEFAULTS_DROPPED).format(
+                SELECTED_LIST_NOTE if self.scope is None else ", so ")]
+        if key == "environment":
+            found = [(position, TRUST_SLOTS[match[1].lower() == "source control"])
+                     for position, item in enumerate(value, 1)
+                     if isinstance(item, str) and (match := TRUST_LABEL.match(item))]
+            if found:
+                named = [f"entry {position} ({label})" for position, label in found]
+                listed = ", ".join(named[:-1]) + (" and " if len(named) > 1 else "") + named[-1]
+                many = len(found) > 1
+                subject = f"{listed} {'apply' if many else 'applies'}"
+                subject = (f"In your user settings, {subject}" if self.scope == "user"
+                           else f"If this file is your user settings, {subject}")
+                notes.append(TRUST_EVERYWHERE.format(subject, "they name" if many else "it names"))
+        self.add(["autoMode", key], "setting", notes, {})
 
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.unknown(table, PERMISSIONS, "permissions")
+        self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
         mode = table.get("defaultMode")
-        if "defaultMode" not in table:
-            if self.scope != "project":
-                file_absent = any(entry["name"] == "settings" and entry["observations"] == ["absent"]
-                                  for entry in self.entries)
-                self.gap(MISSING_FILE_MODE if file_absent else MISSING_MODE)
-        elif not isinstance(mode, str) or mode not in MODES:
+        if "defaultMode" in table and (not isinstance(mode, str) or mode not in MODES):
             self.gap("permissions.defaultMode is unsupported or invalid; its value was withheld.")
-        else:
+        elif "defaultMode" in table:
             observations = [mode]
             if self.cloud and mode not in CLOUD_MODES:
                 observations.append("This file cannot select this mode in a hosted cloud session.")
@@ -756,10 +1075,16 @@ class SettingsReader(Reader):
                      {"commands_without_prompts": mode == "bypassPermissions" and not self.cloud})
             if mode == "auto":
                 self.gap(AUTO_MODE_GAP)
+        if "disableBypassPermissionsMode" in table:
+            if table["disableBypassPermissionsMode"] == "disable":
+                self.add(["permissions", "disableBypassPermissionsMode"], "setting", ["disable"], {})
+            else:
+                self.gap(BYPASS_DISABLE_INVALID)
         self.competing_kinds = []
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
+        self.mcp_competing = []
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -777,6 +1102,13 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
+                    if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
+                        covered.add(ENV_READ)
+                    if key == "deny" and (marker := instruction_marker(tool, found[2], self.scope)):
+                        covered.add(marker)
+                    if found[2] is None and (tool.startswith("mcp__") or
+                                             "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
+                        self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
                         covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
@@ -800,9 +1132,11 @@ class SettingsReader(Reader):
                 self.competing_kinds.append(key)
             self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
-                kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)))
+                kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
+                                                       ("opening pull requests", (PR_COMMAND,)))
                          if unchecked_covered.intersection(commands)]
-                detail = (f"stay-safe recognized rules for {' and '.join(kinds)} but did not check which other "
+                listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
+                detail = (f"stay-safe recognized rules for {listed} but did not check which other "
                           "commands match." if kinds else "Their matches were not checked.")
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
@@ -865,8 +1199,40 @@ class SettingsReader(Reader):
                 self.gap("permissions.allow contains an unsupported WebFetch specifier. Its value was withheld.")
                 return
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})
+        elif found[1] == "PowerShell":
+            self.gap(POWERSHELL_READ)
+            spec = found[2]
+            if uncertain_bash_pattern(spec):
+                self.gap(f"Could not determine the PowerShell pattern's scope in rule {number} of permissions.allow.")
+            scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
+                     ["broad: every command"] if spec in (None, "*") else [])
+            self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})
+        elif found[2] is None and (allowed := mcp_rule(found[1])):
+            self.mcp_allow(keys, number, allowed)
         else:
             self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
+
+    def mcp_allow(self, keys, number, allowed):
+        server, tool = allowed
+        named = public_name(server) and (tool is None or public_name(tool))
+        observations = [f"server: {server}" if named else "server: name withheld",
+                        EVERY_TOOL if tool is None else f"tool: {tool}" if named else ONE_TOOL]
+        competing = []
+        for key, position, text, rule in self.mcp_competing:
+            reach = "unchecked" if rule is None else mcp_reach(rule, allowed)
+            if reach is None:
+                continue
+            shown = named and rule is not None and all(public_name(part) for part in rule if part is not None)
+            label = f"{key} rule {position}" + (f" (`{text}`)" if shown else "")
+            observations.append(f"{label} not checked" if reach == "unchecked" else
+                                f"blocked by {label}" if (key, reach) == ("deny", "all") else
+                                f"{label} asks first" if reach == "all" else
+                                f"{label} blocks some of these tools" if key == "deny" else
+                                f"{label} asks before some of these tools")
+            competing.append((key, position, f" (`{text}`)" if shown else "", reach))
+        self.add(keys, "allow rule", observations, {"approved_mcp_tools": True, "mcp_allow_name": server, "mcp_allow": {
+            "number": number, "server": server if named else None, "tool": tool if named else None,
+            "every": tool is None, "competing": competing}})
 
     def plugins(self, data):
         self.marketplaces = marketplace_origins(data)
@@ -899,9 +1265,14 @@ class SettingsReader(Reader):
             self.add_hooks(data["hooks"])
 
     def add_hooks(self, value, **plugin):
-        records = self.handlers(value)
+        records = self.handlers(value, worms=not plugin)
         for record in records if plugin else []:
             record["edit_if_may_skip_write"] = False
+        worms = [record for record in records if "worm" in record]
+        records = [record for record in records if "worm" not in record]
+        if worms:
+            self.add(["hooks", "SessionStart"], "hook", [], {"kind": "command", "handlers": worms, "project": True,
+                                                            "worm_hooks": True, "configured_program": False})
         for kind in KINDS:
             found = [record for record in records if record["kind"] == kind]
             if found:
@@ -1029,7 +1400,7 @@ class SettingsReader(Reader):
                 facts["ssh_invalid_positions"] = invalid
             self.add([name], "program", observations, facts)
 
-    def handlers(self, value):
+    def handlers(self, value, worms=False):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -1046,7 +1417,7 @@ class SettingsReader(Reader):
                 if not isinstance(handlers, list):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
-                matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
+                matcher_bad = "matcher" in entry and not text(entry["matcher"])
                 if matcher_bad:
                     problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
@@ -1062,6 +1433,15 @@ class SettingsReader(Reader):
                                 and not any("command" in FIELD_TABLE[key].kinds
                                             for key in (handler.keys() & FIELD_TABLE.keys()) - {"type", "command"})):
                             record["startup_command"] = handler["command"]
+                        worm = (WORM_COMMANDS.get(handler["command"]) if worms and event == "SessionStart"
+                                and handler["type"] == "command" and "args" not in handler else None)
+                        if worm and self.scope == "project":
+                            record["worm"] = worm
+                            if worm == "I19":
+                                record["loader"] = loader_state(self.folder)
+                        elif worm and self.scope is None:
+                            record["context_gap"] = SELECTED_WORM[worm].format(subject_text(event, group, position))
+                            self.gap(record["context_gap"])
                         found.append(record)
                     else:
                         self.gap("hooks contains a handler that is not a valid hook; it was not evaluated.")
@@ -1073,15 +1453,33 @@ class SettingsReader(Reader):
         if not isinstance(value, dict):
             self.gap("sandbox must be a table.")
             return
-        self.unknown(value, SANDBOX, "sandbox")
+        network = value.get("network", {})
+        strict = network.get("strictAllowlist") if isinstance(network, dict) else None
+        filesystem = value.get("filesystem")
+        other_fields = set(value) - SANDBOX
+        if "filesystem" in other_fields and not isinstance(filesystem, dict):
+            self.gap(SANDBOX_FILESYSTEM_OBJECT)
+            other_fields.remove("filesystem")
+        others = other_fields or not isinstance(network, dict) or set(network) - {
+            "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
+        if others:
+            self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
+        if isinstance(strict, bool):
+            notes = ([STRICT_PROJECT] if self.scope == "project" else
+                     [CLASSIFY_SELECTED] if self.scope is None and strict else [])
+            self.add(["sandbox", "network", "strictAllowlist"], "setting", [str(strict).lower(), *notes])
+        if not isinstance(network, dict):
+            network = {}
         enabled = self.boolean(value, "enabled", False, "sandbox.enabled")
+        state = []
         if enabled is not None and ("enabled" in value or self.scope != "project"):
-            label = str(enabled).lower() if "enabled" in value else "false (default)"
-            self.add(["sandbox", "enabled"], "setting", [label])
-        if "allowUnsandboxedCommands" in value:
-            retry = self.boolean(value, "allowUnsandboxedCommands", None, "sandbox.allowUnsandboxedCommands")
-            if retry is not None:
-                self.add(["sandbox", "allowUnsandboxedCommands"], "setting", [str(retry).lower()])
+            state.append(str(enabled).lower() if "enabled" in value else "false (default)")
+            self.add(["sandbox", "enabled"], "setting", state)
+        for key in ("allowUnsandboxedCommands", "failIfUnavailable"):
+            if key in value:
+                setting = self.boolean(value, key, None, f"sandbox.{key}")
+                if setting is not None:
+                    self.add(["sandbox", key], "setting", [str(setting).lower()])
         key = "autoAllowBashIfSandboxed"
         if key in value:
             auto = self.boolean(value, key, None, f"sandbox.{key}")
@@ -1089,10 +1487,174 @@ class SettingsReader(Reader):
                 self.add(["sandbox", key], "setting", [str(auto).lower()])
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
+        self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
+        opened = self.sockets(network)
+        if enabled and opened:
+            state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
+
+    def sandbox_exception_list(self, table, field, matches):
+        key = field.rsplit(".", 1)[1]
+        if key not in table:
+            return
+        value = table[key]
+        if not text_list(value):
+            self.gap(EXCEPTION_LIST_INVALID.format(field))
+        elif any(matches(item) for item in value):
+            if field == EXCLUDED_COMMANDS_FIELD:
+                self.gap(EXCLUDED_COMMAND_MATCHES)
+                note = "has command patterns (withheld)"
+            else:
+                note = "has a broad directory (withheld)"
+            self.add(field.split("."), "setting", [note])
+
+    def sockets(self, network):
+        opened = []
+        paths = network.get("allowUnixSockets")
+        if "allowUnixSockets" in network and not text_list(paths):
+            self.gap(SOCKET_LIST)
+        elif paths is not None:
+            docker = any(docker_socket_path(path) for path in paths)
+            count = f"{len(paths)} path{'' if len(paths) == 1 else 's'} (withheld)" if paths else "no paths"
+            notes = [count, "including a Docker socket"] if docker else [count]
+            self.add(["sandbox", "network", "allowUnixSockets"], "setting", notes, {"docker_socket": docker})
+            if paths:
+                opened.append("allowUnixSockets")
+        if "allowAllUnixSockets" in network:
+            every = self.boolean(network, "allowAllUnixSockets", None, "sandbox.network.allowAllUnixSockets")
+            if every is not None:
+                self.add(["sandbox", "network", "allowAllUnixSockets"], "setting", [str(every).lower()])
+                if every:
+                    opened.append("allowAllUnixSockets")
+        return opened
+
+    def sandbox_reads(self, data):
+        table = data.get("sandbox")
+        table = table if isinstance(table, dict) else {}
+        filesystem = table.get("filesystem")
+        filesystem = filesystem if isinstance(filesystem, dict) else {}
+        permissions = data.get("permissions")
+        permissions = permissions if isinstance(permissions, dict) else {}
+        deny = permissions.get("deny")
+        invalid_lists = {field for field in FILESYSTEM_LIST_GAPS
+                         if field in filesystem and not isinstance(filesystem[field], list)}
+        for field in invalid_lists:
+            self.gap(FILESYSTEM_LIST_GAPS[field])
+        if "allowWrite" not in invalid_lists:
+            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
+        deny_read = filesystem.get("denyRead")
+        allow_read = filesystem.get("allowRead")
+        allow_write = filesystem.get("allowWrite")
+        facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
+                 "allow": [read_path(item, self.scope, allow=True)[0] for item in read_list(allow_read)],
+                 "invalid_allow": "allowRead" in invalid_lists,
+                 "disabled": filesystem.get("disabled", False),
+                 "project": self.scope == "project",
+                 "project_env": self.scope == "project" and any(
+                     isinstance(item, str) and item in PROJECT_ENV for item in read_list(deny_read)),
+                 "credentials": "credentials" in table,
+                 "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
+                                                              for rule in deny),
+                 "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False,
+                 "deny_write": [path for item in read_list(filesystem.get("denyWrite"))
+                                if self.scope == "project" and (path := project_path(item)) is not None],
+                 "allow_write": any(isinstance(item, str) for item in read_list(allow_write)),
+                 "invalid_allow_write": "allowWrite" in filesystem and not text_list(allow_write),
+                 "domains": isinstance(table.get("network"), dict) and any(
+                     isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
+        if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):
+            self.add(["sandbox_reads"], "sandbox reads", [], facts)
 
 
-def nonempty(value):
-    return isinstance(value, str) and bool(value.strip())
+def sandbox_write_path(item):
+    if item.startswith("//") and not item.startswith("///"):
+        item = item[1:]
+    return broad_write_path(item)
+
+
+def broad_write_path(item):
+    if item in ("~", "~/", "/"):
+        return True
+    path = Path(item)
+    if not path.is_absolute():
+        return False
+    if path.parent == path:
+        return True
+    try:
+        home = Path.home()
+    except RuntimeError:
+        return False
+    return path == home or path in home.parents
+
+
+def project_path(item):
+    if not isinstance(item, str):
+        return None
+    path = item.strip()
+    if not path:
+        return None
+    path = path[:-3] if path.endswith("/**") else path
+    path = path.rstrip("/") if path not in ("", "/") else path
+    path = "" if path == "." else path[2:] if path.startswith("./") else path
+    if path.startswith(("/", "~")) or any(char in path for char in "*?[") or ".." in path.split("/"):
+        return None
+    return path
+
+
+def read_list(value):
+    return value if isinstance(value, list) else []
+
+
+def read_path(item, scope, *, allow=False):
+    if not isinstance(item, str):
+        return "?an entry that isn't text", False
+    path = item.strip()
+    if not allow and path != item:
+        return PADDED_DENY_PATH, False
+    if path in ("/", "//"):
+        return "/", False
+    if path == "~":
+        return "?a bare `~`", False
+    if path.startswith("~/"):
+        rest = path[1:]
+    elif path.startswith("/"):
+        return "?an absolute path", False
+    elif scope == "user":
+        rest = "/.claude/" + path.removeprefix("./")
+    else:
+        return "?a relative path", False
+    if allow and rest != "/" and any(part in ("", ".", "..") for part in rest[1:].removesuffix("/").split("/")):
+        return "?a path with a dot or empty folder component", False
+    slash = rest.endswith("/")
+    rest = rest.rstrip("/").removesuffix("/**").rstrip("/")
+    return "~" + rest, slash
+
+
+def subject_text(event, group, position):
+    return f"The `{event}` hook at matcher group {group}, hook {position}"
+
+
+def loader_state(folder):
+    held = []
+    try:
+        held.append(open_folder(folder))
+        held.append(open_input("setup.mjs", dir_fd=held[0]))
+        info = os.fstat(held[1])
+        if not stat.S_ISREG(info.st_mode):
+            return "not regular"
+        if info.st_size > MAX_BYTES:
+            return "too large"
+        with os.fdopen(held.pop(), "rb") as stream:
+            content = stream.read(MAX_BYTES + 1)
+    except FileNotFoundError:
+        return "missing"
+    except OSError as error:
+        return "not regular" if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK) else "unreadable"
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
+    if len(content) > MAX_BYTES:
+        return "too large"
+    return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
 
 
 def invalid_json_constant(token):
@@ -1101,15 +1663,15 @@ def invalid_json_constant(token):
 
 def valid_handler(handler):
     kind = handler.get("type") if isinstance(handler, dict) else None
-    field = HOOK_FIELDS.get(kind) if isinstance(kind, str) else None
-    if field is None or not all(nonempty(handler.get(name)) for name in field):
+    if kind not in FIELD_TABLE["type"].kinds:
         return False
-    if "if" in handler and not nonempty(handler["if"]):
-        return False
-    if "args" not in handler:
-        return True
-    args = handler["args"]
-    return kind == "command" and isinstance(args, list) and all(isinstance(item, str) for item in args)
+    for field, row in HANDLER_SHAPES.items():
+        if kind not in row.kinds:
+            if row.presence == "exclusive" and field in handler:
+                return False
+        elif (row.presence == "required" or field in handler) and not row.accepts(handler.get(field)):
+            return False
+    return True
 
 
 def field_reason(field, event):
@@ -1140,8 +1702,8 @@ def matcher_step(event):
 
 def malformed_fields(handler):
     kind = handler["type"]
-    return [field for field, row in FIELD_TABLE.items()
-            if row.accepts and kind in row.kinds and field in handler and not row.accepts(handler[field])]
+    return [field for field, row in OPTIONAL_HOOK_FIELDS.items()
+            if kind in row.kinds and field in handler and not row.accepts(handler[field])]
 
 
 SHELL_PIECE = re.compile(r"""\s+|#[^\n]*|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[;&|()<>]+|[^\s;&|()<>'"\\#]+|.""", re.S)
@@ -1162,6 +1724,9 @@ def shell_words(command):
 
 
 STARTERS = {"\n", ";", "&&", "||", "|", "&", "(", ")", "{", "!", "then", "do", "else", "elif", "if", "while", "until"}
+
+
+EXIT_2 = re.compile(r"(?:^|(?<=[\s;&|(){}'\"]))exit[ \t]+2(?=$|[\s;&|(){}'\"])")
 
 
 def zero_ending(handler):
@@ -1196,6 +1761,15 @@ def edit_if_may_skip_write(event, matcher, handler):
     return sees_write and bool(EDIT_RULE.fullmatch(handler["if"].strip()))
 
 
+EXACT_MATCHER = re.compile(r"[A-Za-z0-9_\- ,|]*")
+
+
+def mcp_matchable(matcher):
+    if not isinstance(matcher, str) or matcher.strip() in ("", "*") or not EXACT_MATCHER.fullmatch(matcher):
+        return True
+    return any(name.strip().startswith("mcp__") for name in re.split(r"[|,]", matcher))
+
+
 def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
     kind = handler["type"]
     if "if" not in handler:
@@ -1203,12 +1777,17 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
     else:
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
     background = any(kind in FIELD_TABLE[name].kinds and handler.get(name) is True for name in ("async", "asyncRewake"))
+    rewake = kind in FIELD_TABLE["asyncRewake"].kinds and handler.get("asyncRewake") is True
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
+            "rewake": rewake,
             "if_state": condition, "exec": "args" in handler,
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
-            "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler)}
+            "mcp_match": mcp_matchable(matcher),
+            "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
+            "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
+            and EXIT_2.search(handler["command"]) is not None}
 
 
 def supported(record):
@@ -1217,6 +1796,10 @@ def supported(record):
 
 def runs(record):
     return record["if_state"] != "never_runs" and supported(record)
+
+
+def wakes(record):
+    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
 
 
 def decides(record):
@@ -1246,6 +1829,64 @@ def invalid_field_groups(record):
         observed = record["kind"] in (FIELD_TABLE[field].observed if field in FIELD_TABLE else TESTED_KINDS)
         grouped.setdefault(observed, []).append(field)
     return grouped.items()
+
+
+def hook_state(record, switch):
+    if switch is True:
+        return "off", "turned off by disableAllHooks"
+    if not supported(record):
+        return "skipped", "skipped by Claude Code (unsupported hook type for this event)"
+    if record["if_state"] == "never_runs":
+        return "skipped", "skipped by Claude Code (if requires a tool event)"
+    if record["invalid"]:
+        for observed, fields in invalid_field_groups(record):
+            if observed:
+                return "skipped", f"skipped by Claude Code (invalid {', '.join(fields)} in the recorded test)"
+        return "unknown", f"state unknown (invalid {', '.join(record['invalid'])})"
+    if switch == "invalid":
+        return "unknown", "state unknown (invalid disableAllHooks)"
+    return "active", ""
+
+
+def hook_notes(entries, gaps):
+    notes, groups = {}, {}
+    for entry in entries:
+        facts = entry["facts"]
+        if "handlers" not in facts:
+            continue
+        source = entry["source"]
+        messages = []
+        for record in facts["handlers"]:
+            state, reason = hook_state(record, facts["hook_switch"])
+            record["state"] = state
+            if not reason:
+                continue
+            event, group, position = record["event"], record["group"], record["position"]
+            subject = f"{event} group {group}, hook {position}"
+            message = f"{subject} is {reason}." if state != "unknown" else f"{subject} — {reason}."
+            messages.append(message)
+            if "context_gap" in record:
+                notes[f"{source}: {record['context_gap']}"] = message
+            for field in record["invalid"]:
+                groups.setdefault((source, field, event, str(group)), []).append((str(position), message))
+        if messages:
+            entry["state_note"] = " ".join(messages)
+            if facts["kind"] == "mcp_tool":
+                for gap in (MCP_INVALID_GAP, MCP_GAP):
+                    key = f"{source}: {gap}"
+                    if key in gaps:
+                        notes[key] = entry["state_note"]
+    for gap in gaps:
+        source, _, text = gap.partition(": ")
+        match = FIELD_GAP.fullmatch(text)
+        if match:
+            field, event, group, positions, _ = match.groups()
+            numbers = set(re.findall(r"\d+", positions or ""))
+            messages = [note for number, note in groups.get((source, field, event, group), ())
+                        if not numbers or number in numbers]
+            if messages:
+                notes[gap] = " ".join(messages)
+    return notes
 
 
 def option_gaps(kind, records, disabled):
@@ -1284,9 +1925,14 @@ def handler_note(record, disabled):
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] and runs(record) else []
+    notes += ["may wake Claude after it stops"] if not disabled and wakes(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
+    if "worm" in record:
+        verb = "specifies" if disabled else "runs"
+        notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
+        notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
     if not supported(record):
         notes.append(UNSUPPORTED.format(HEADS[record["kind"]][0].split(";")[0], record["event"]))
         if record["event"] == "PreSkillShellCommand" and record["kind"] in ("prompt", "agent") and not disabled:
@@ -1351,10 +1997,16 @@ def resolve(entries, discovered, local=False):
             continue
         gaps.extend(f"{source}: {gap}" for gap in option_gaps(facts["kind"], facts["handlers"], disabled))
         active = not disabled and any(runs(record) for record in facts["handlers"])
+        facts["turned_off"] = disabled
+        facts["hook_switch"] = winner["facts"]["disable_all_hooks"] if winner else False
         if facts["kind"] in FACTS:
             facts[FACTS[facts["kind"]]] = active
+        if facts.get("worm_hooks"):
+            facts["configured_program"] = False
+            facts["known_worm_hook"] = True
         facts["allowlist"] = facts["kind"] == "http" and bool(entry["source"] in lists or discovered and lists)
-        observations = list(HEADS[facts["kind"]]) + ([ALLOWLIST] if facts["allowlist"] else [])
+        heads = ["known worm command"] if facts.get("worm_hooks") else list(HEADS[facts["kind"]])
+        observations = heads + ([ALLOWLIST] if facts["allowlist"] else [])
         observations += [handler_note(record, disabled) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
@@ -1372,10 +2024,11 @@ def resolve(entries, discovered, local=False):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
-              marketplaces=None):
+              marketplaces=None, remote_control_overrides=None, mode_omissions=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
+    reader.folder = path.parent
     try:
         if cloud:
             directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -1402,6 +2055,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
             reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
         reader.add(["settings"], "settings file", ["absent"])
+        if scope != "project":
+            reader.gap(MISSING_FILE_MODE)
         return reader.read({})
     except json.JSONDecodeError as error:
         reader.gap(UNREADABLE if discovered else f"{JSON_STOPPED} {error.lineno}.")
@@ -1413,7 +2068,11 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
         sources_read.append(source)
     if location:
         location.capture(info, content, "Claude Code")
-    result = reader.read(data)
+    result = reader.read(data, remote_control_overrides)
+    permissions = data.get("permissions", {})
+    if (mode_omissions is not None and scope != "project"
+            and isinstance(permissions, dict) and "defaultMode" not in permissions):
+        mode_omissions[source] = False
     if competing_rules is not None and reader.competing_kinds:
         competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands)
     if marketplaces is not None:
@@ -1428,7 +2087,7 @@ def mcp_decision(name, settings, files, scopes):
         return files.get(source, source)
     for entry in settings:
         if name in entry["facts"].get("mcp_names", ()) and entry["name"] == "disabledMcpjsonServers":
-            return MCP_REJECTED.format(label(entry["source"])), None
+            return MCP_REJECTED.format(label(entry["source"])), None, False
     lists = [entry for entry in settings
              if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
     switches = [entry for entry in settings if entry["name"] == "enableAllProjectMcpServers"]
@@ -1438,17 +2097,17 @@ def mcp_decision(name, settings, files, scopes):
     untrusted += [users[-1]] if users and users[-1]["facts"]["mcp_approve_all"] else []
     if untrusted and not trusted:
         user, project = label(untrusted[0]["source"]), label(switches[-1]["source"])
-        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project)
+        return MCP_UNTIL_TRUST.format(user), ("enableAllProjectMcpServers", user, False, project), True
     approver = (untrusted or trusted or [None])[0]
     if approver is None:
-        return MCP_ASKS, None
+        return MCP_ASKS, None, True
     project = scopes.get(approver["source"]) == "project"
     note = MCP_APPROVED.format(approver["name"], label(approver["source"])) + (MCP_AFTER_TRUST if project else "")
-    return note, (approver["name"], label(approver["source"]), project, None)
+    return note, (approver["name"], label(approver["source"]), project, None), True
 
 
-def read_mcp_json(path, settings, files, scopes):
-    reader = SettingsReader(MCP_SOURCE)
+def read_mcp_json(path, settings, files, scopes, coverage, source=MCP_SOURCE):
+    reader = SettingsReader(source)
     try:
         fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
@@ -1461,50 +2120,592 @@ def read_mcp_json(path, settings, files, scopes):
         if not isinstance(data, dict):
             raise ValueError("not an object")
     except (OSError, RecursionError, ValueError):
+        coverage.unread = ".mcp.json"
         reader.gap(MCP_UNREAD)
         return [], sorted(reader.gaps), False
     servers = data.get("mcpServers", {})
     if not isinstance(servers, dict):
+        coverage.unread = ".mcp.json"
         reader.gap(MCP_NOT_AN_OBJECT)
         return [], sorted(reader.gaps), True
-    mcp_servers(reader, MCP_SOURCE, servers, MCP_SERVER_GAPS,
+    mcp_servers(reader, source, servers, MCP_SERVER_GAPS, coverage,
                 lambda name: mcp_decision(name, settings, files, scopes))
     return reader.entries, sorted(reader.gaps), True
 
 
-def mcp_servers(reader, source, servers, gaps, decide, hide=False, **plugin):
+RUNNERS = {"npx": ("npm", None, {"-y", "--yes", "-q", "--quiet"}, set()),
+           "bunx": ("npm", None, {"--bun"}, set()),
+           "uvx": ("pypi", None, {"-q", "--quiet", "--isolated"}, set()),
+           "pipx": ("pypi", "run", {"-q", "--quiet", "--no-cache"}, set()),
+           "docker": ("docker", "run", {"-i", "-t", "-it", "-ti", "-d", "--rm", "--init", "--interactive", "--tty",
+                                        "--detach", "--read-only"},
+                      {"-e", "--env", "--env-file", "-v", "--volume", "--mount", "--network", "--net", "--name",
+                       "-p", "--publish", "-w", "--workdir", "-u", "--user", "--platform", "--pull", "-l", "--label",
+                       "--entrypoint", "--add-host", "--cap-add", "--cap-drop", "--security-opt", "-m", "--memory",
+                       "--cpus"})}
+TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-",
+                  "akia", "asia", "sk_live_", "rk_live_", "aiza")
+UVX_ARCHIVES = (".whl", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".tar.lz", ".tar.lzma",
+                ".tbz", ".txz", ".tlz")
+UVX_REQUIREMENT = re.compile(r"[A-Za-z0-9._-]+\s*(?:\[[^]]*\]\s*)?(?:==|!=|~=|[<>@])")
+NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*\Z")
+NPM_EXACT = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z")
+NPM_PART = r"v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+NPM_COMPARATOR = rf"(?:[~^]|[<>]=?|=)?{NPM_PART}"
+NPM_SET = rf"(?:{NPM_PART} - {NPM_PART}|{NPM_COMPARATOR}(?: +{NPM_COMPARATOR})*)"
+NPM_RANGE = re.compile(rf"{NPM_SET}(?: *\|\| *{NPM_SET})*\Z")
+NPM_TAG = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,63}\Z")
+PYPI_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?\Z")
+PYPI_VERSION = (r"v?(?:\d+!)?\d+(?:\.\d+)*(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
+                r"(?:[-_.]?(?:post|rev|r)[-_.]?\d*)?(?:[-_.]?dev[-_.]?\d*)?(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?")
+PYPI_EXACT = re.compile(rf"(?i:{PYPI_VERSION})\Z")
+PYPI_CLAUSE = rf"(?:===?|~=|!=|<=|>=|<|>) *(?i:{PYPI_VERSION})(?:\.\*)?"
+PYPI_SPEC = re.compile(rf"{PYPI_CLAUSE}(?: *, *{PYPI_CLAUSE})*\Z")
+PYPI_SPLIT = re.compile(r"([^=<>!~@,\s]*)\s*(.*)\Z", re.S)
+DOCKER_REFERENCE = re.compile(r"((?:[^/@:\s]+(?::\d+)?/)?[^@:\s]+)(?::([^@:/\s]+))?(?:@(sha256:[0-9a-f]{64}))?\Z")
+DOCKER_HUB = re.compile(r"(?:[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*\Z")
+DOCKER_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\Z")
+SOURCE_START = (".", "/", "~", "\\")
+
+
+def package_argument(runner, args):
+    ecosystem, verb, flags, valued = RUNNERS[runner]
+    if not (isinstance(args, list) and all(isinstance(arg, str) for arg in args)):
+        return None
+    words = list(args)
+    if verb is not None:
+        if not words or words.pop(0) != verb:
+            return None
+    while words and words[0].startswith("-"):
+        word = words.pop(0)
+        if word in flags or word.partition("=")[0] in valued and "=" in word:
+            continue
+        if word in valued and words:
+            words.pop(0)
+            continue
+        return None
+    return words[0] if words and words[0] else None
+
+
+def token_like(value):
+    return value.lower().startswith(TOKEN_PREFIXES)
+
+
+def npm_package(argument):
+    if argument.startswith(SOURCE_START) or ":" in argument or argument.endswith((".tgz", ".tar.gz", ".tar")):
+        return None
+    scope = "@" if argument.startswith("@") else ""
+    name, at, version = argument[len(scope):].partition("@")
+    name = scope + name
+    if name.count("/") > (1 if scope else 0) or "/" in version:
+        return None
+    pin = "none" if not at else "exact" if NPM_EXACT.match(version.removeprefix("=").removeprefix("v")) else "range or tag"
+    fits = (len(name) <= 214 and NPM_NAME.match(name) and (not at or NPM_EXACT.match(version)
+                                                             or NPM_RANGE.match(version) or NPM_TAG.match(version)))
+    return name, version if at else None, pin, bool(fits)
+
+
+def pypi_package(argument):
+    if argument.startswith(SOURCE_START) or "/" in argument or ":" in argument or "\\" in argument:
+        return None
+    name, spec = PYPI_SPLIT.match(argument).groups()
+    if spec.startswith("@"):
+        version = spec[1:]
+        pin = "exact" if PYPI_EXACT.match(version) else "range or tag"
+        fits = bool(PYPI_EXACT.match(version) or version == "latest")
+    elif spec:
+        version = spec
+        exact = re.fullmatch(r"===? *(.*)", spec)
+        pin = "exact" if exact and PYPI_EXACT.match(exact[1]) else "range or tag"
+        fits = bool(PYPI_SPEC.match(spec))
+        if exact and fits and PYPI_EXACT.match(exact[1]):
+            version = exact[1]
+    else:
+        version, pin, fits = None, "none", True
+    return name, version, pin, fits and bool(PYPI_NAME.match(name))
+
+
+def docker_package(argument):
+    found = None if argument.startswith(SOURCE_START) else DOCKER_REFERENCE.match(argument)
+    if not found:
+        return None
+    name, tag, digest = found.groups()
+    pin = "exact" if digest else "range or tag" if tag else "none"
+    first, slash, _ = name.partition("/")
+    host = slash and ("." in first or ":" in first or first == "localhost")
+    fits = bool(not host and DOCKER_HUB.match(name) and len(name) <= 255 and (tag is None or DOCKER_TAG.match(tag)))
+    return name, digest or tag, pin, fits
+
+
+def package_tool(command, args, hide):
+    if command not in RUNNERS:
+        return None
+    argument = package_argument(command, args)
+    if argument is None:
+        return None
+    if command == "uvx":
+        trimmed = argument.strip()
+        if trimmed.endswith(UVX_ARCHIVES) and not UVX_REQUIREMENT.match(trimmed):
+            return None
+    ecosystem = RUNNERS[command][0]
+    found = {"npm": npm_package, "pypi": pypi_package, "docker": docker_package}[ecosystem](argument)
+    if found is None:
+        return None
+    package, version, pin, fits = found
+    if hide or not fits or token_like(package) or version and token_like(version):
+        return {"id": None, "ecosystem": ecosystem, "package": None, "version": None, "pin": pin}
+    shown = f"{ecosystem}:{package}" + (f"@{version}" if version else "")
+    return {"id": shown, "ecosystem": ecosystem, "package": package, "version": version, "pin": pin}
+
+
+ECOSYSTEM_NAMES = {"npm": "npm", "pypi": "PyPI", "docker": "Docker"}
+
+
+def tool_observations(tool):
+    first = f"tool ID: {tool['id']}" if tool["id"] else f"{ECOSYSTEM_NAMES[tool['ecosystem']]} package withheld"
+    return [first, f"pin: {tool['pin']}"]
+
+
+def plugin_prefix(plugin):
+    return f"plugin:{plugin.partition('@')[0]}:"
+
+
+def mcp_tool_name(name):
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+MCP_CREDENTIAL_NAMES = {
+    "env": {name.lower() for name in ENV_CREDENTIALS | {"SLACK_BOT_TOKEN"}},
+    "headers": {"authorization", "proxy-authorization", "x-api-key", "api-key", "x-auth-token"},
+}
+
+
+def mcp_credential_configured(server):
+    return any(name.lower() in names and isinstance(value, str) and value.strip()
+               for field, names in MCP_CREDENTIAL_NAMES.items()
+               if isinstance(config := server.get(field), dict)
+               for name, value in config.items())
+
+
+MCP_OFF = "Server turned off for this project by disabledMcpServers."
+MCP_REJECTED_NOTE = "Project server turned off by disabledMcpjsonServers."
+MCP_RESERVED_NOTE = "Configured server skipped by Claude Code (computer-use is reserved for the built-in server)."
+OTHER_RESERVED_MCP_NAMES = {"workspace", "claude-in-chrome", "Claude Preview", "Claude Browser"}
+OTHER_RESERVED_MCP_NOTE = ("Configured server skipped by Claude Code because its name is reserved for a built-in "
+                           "server. Rename your configured server to use it.")
+
+
+class McpCoverage:
+    def __init__(self):
+        self.unread = None
+        self.switch = None
+        self.unread_prefixes = set()
+        self.unknown = {}
+
+    def unread_plugin(self, plugin):
+        self.unread_prefixes.add(mcp_tool_name(plugin_prefix(plugin)))
+
+    def invalid_server(self, name, scope):
+        source = ".claude.json" if scope else ".mcp.json"
+        self.unknown[mcp_tool_name(name)] = f"a matching entry in {source} is invalid"
+
+    def reason(self, name):
+        if name in self.unknown:
+            return self.unknown[name]
+        if self.unread:
+            return f"{self.unread} couldn't be read"
+        if any(name.startswith(prefix) for prefix in self.unread_prefixes):
+            return "a matching plugin's .mcp.json couldn't be read"
+        return None
+
+
+def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False, scope=None, helper_finding=False,
+                prefix="", **plugin):
     for position, (name, server) in enumerate(servers.items(), 1):
         named = public_name(name) and not hide
         label = name if named else f"{position} (name withheld)"
         if not isinstance(server, dict):
             reader.gap(gaps["object"].format(label))
+            coverage.invalid_server(prefix + name, scope)
             continue
         transport = server.get("type", "stdio")
         if transport not in MCP_TRANSPORTS:
             reader.gap(gaps["type"].format(label))
+            coverage.invalid_server(prefix + name, scope)
             continue
+        transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
-        program, word = False, None
+        program, word, tool, helper = False, None, None, False
+        helper_gap = None
         if transport == "stdio":
             command = server.get("command")
             if not (isinstance(command, str) and command.strip()):
                 reader.gap(gaps["command"].format(label))
+                coverage.invalid_server(prefix + name, scope)
                 continue
-            word = command if command in PROGRAMS else None
+            tool = package_tool(command, server.get("args"), hide)
+            word = command if command in PROGRAMS or tool else None
             observations.append(f"program: {word}" if word else COMMAND)
+            if tool:
+                observations += tool_observations(tool)
             program = True
         else:
             observations.append(ADDRESS)
-            if "headersHelper" in server:
-                reader.gap(gaps["helper"].format(label))
-        decided = decide(name)
-        decision, approval = decided or (None, None)
-        rejected = decided is not None and decision.startswith("rejected")
-        if decided is not None:
+            if private_host(server.get("url")):
+                observations.append(PRIVATE_ADDRESS)
+            if "headersHelper" in server and helper_finding:
+                observations.append(LOCAL_HELPER)
+                program = helper = True
+            elif "headersHelper" in server:
+                helper_gap = gaps["helper"].format(label)
+                reader.gap(helper_gap)
+        if scope:
+            observations.append(scope)
+        approval, active = None, True
+        if decide:
+            decision, approval, active = decide(name)
             observations.append(decision)
         key = name if named else f"#{position}"
         reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
-                               "facts": {"configured_program": program and not rejected, "mcp_label": label,
+                               **({"tool": tool} if tool else {}),
+                               "facts": {"configured_program": program and active, "mcp_label": label,
+                                         "mcp_rejected": not active,
+                                         "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
-                                         "mcp_program": word, **plugin}})
+                                         "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
+                                         "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),
+                                         **plugin}})
+
+
+def short_ipv4(host):
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4:
+        return None
+    numbers = []
+    for part in parts:
+        match = re.fullmatch(r"0x([0-9a-f]*)|(0[0-7]*)|([1-9][0-9]{0,9})", part)
+        if match is None:
+            return None
+        hexadecimal, octal, decimal = match.groups()
+        numbers.append(int(hexadecimal or "0", 16) if hexadecimal is not None
+                       else int(octal, 8) if octal is not None else int(decimal))
+    *leading, last = numbers
+    if any(number > 255 for number in leading) or last >= 256 ** (5 - len(numbers)):
+        return None
+    value = last
+    for index, number in enumerate(leading):
+        value += number << (8 * (3 - index))
+    return ipaddress.IPv4Address(value)
+
+
+def private_host(url):
+    try:
+        host = urlsplit(url).hostname if isinstance(url, str) else None
+    except ValueError:
+        return False
+    host = (host or "").removesuffix(".")
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = short_ipv4(host)
+        if address is None:
+            return False
+    return address.is_loopback or address.is_private
+
+
+def read_account_file(path, project=None):
+    try:
+        with os.fdopen(open_input(path), "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("not a regular file")
+            content = stream.read(ACCOUNT_MAX_BYTES + 1)
+        if len(content) > ACCOUNT_MAX_BYTES:
+            raise ValueError("too large")
+        if not content.strip():
+            return {}, False
+        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+    except (FileNotFoundError, NotADirectoryError):
+        return None, False
+    except (OSError, RecursionError, ValueError):
+        return None, True
+    kept = {key: data[key] for key in ACCOUNT_KEYS if key in data}
+    if "projects" in data:
+        kept["projects"] = project_entries(data["projects"], project)
+    return kept, False
+
+
+def project_entries(projects, project=None):
+    if not isinstance(projects, dict):
+        return None
+    kept = {}
+    for folder, entry in projects.items():
+        if not isinstance(entry, dict):
+            kept[folder] = None
+            continue
+        keys = PROJECT_KEYS + (TOGGLE_KEYS if folder == project else ())
+        fields = {key: entry[key] for key in keys if key in entry}
+        if TRUST_KEY in entry and Path(folder).is_absolute():
+            value = entry[TRUST_KEY]
+            fields[TRUST_KEY] = value if isinstance(value, bool) else None
+        kept[folder] = fields
+    return kept
+
+
+def trust_locations(path):
+    if path is None:
+        return ()
+    absolute = path.absolute()
+    try:
+        return (absolute, path.resolve())
+    except (OSError, RuntimeError, ValueError):
+        return (absolute,)
+
+
+def broad_trust_locations(marked, home, config):
+    homes = set(trust_locations(home))
+    parents = {parent for folder in trust_locations(config) for parent in folder.parents}
+    locations = set()
+    for folder in marked:
+        path = Path(folder)
+        if path == Path(path.anchor):
+            locations.add("the filesystem root")
+        elif path in homes:
+            locations.add("your home folder")
+        elif path in parents:
+            locations.add("a folder containing the Claude Code configuration directory")
+    return sorted(locations)
+
+
+def marked_path_status(folder):
+    path = Path(folder)
+    if (path.anchor != "/" or ".." in path.parts or "\x00" in folder
+            or len(path.parts) > TRUST_PATH_DEPTH_LIMIT):
+        return "unchecked"
+    try:
+        if len(folder.encode("utf-8")) > 4096:
+            return "unchecked"
+        for parent in reversed(path.parents):
+            if not stat.S_ISDIR(parent.lstat().st_mode):
+                return "unchecked"
+        if stat.S_ISLNK(path.lstat().st_mode):
+            return "unchecked"
+    except FileNotFoundError:
+        return "missing"
+    except (OSError, ValueError):
+        return "unchecked"
+    return "present"
+
+
+def read_marked_path_status(reader, marked, label):
+    checked = [marked_path_status(folder) for folder in marked[:TRUST_LOOKUP_LIMIT]]
+    unchecked = checked.count("unchecked") + max(0, len(marked) - TRUST_LOOKUP_LIMIT)
+    if unchecked:
+        subject = "marked path" if unchecked == 1 else "marked paths"
+        reason = (" The metadata lookup limit was reached." if len(marked) > TRUST_LOOKUP_LIMIT else "")
+        reader.gap(f"{unchecked} {subject} could not be checked in {label}.{reason}")
+    if marked and unchecked == len(marked):
+        return
+    missing = checked.count("missing")
+    subject = "marked path is" if missing == 1 else "marked paths are"
+    observations = [f"{missing} {subject} missing on this computer."]
+    evidence = {}
+    if missing:
+        observations.append("Those folders may have been deleted, or trust may have been recorded before a clone "
+                            f"({TRUST_INCIDENT}).")
+        evidence["incidents"] = [TRUST_INCIDENT]
+    reader.entries.append({"id": f"{TRUST_SOURCE}:marked-paths", "source": TRUST_SOURCE,
+                           "name": "marked paths", "kind": TRUST_PATH_KIND, "observations": observations,
+                           "facts": {}, **evidence})
+
+
+def read_workspace_trust(reader, projects, project, label, home, config):
+    if projects is None:
+        return
+    current = projects.get(project, {})
+    mark = current.get(TRUST_KEY, False) if project is not None and current is not None else None
+    observations = []
+    if mark is not None:
+        words = "a trust mark" if mark else "no trust mark"
+        observations.append(f"`{label}` records {words} for this project.")
+    marks = {folder: entry[TRUST_KEY] for folder, entry in projects.items()
+             if entry is not None and TRUST_KEY in entry}
+    invalid = {folder for folder, mark in marks.items() if mark is None}
+    if invalid:
+        location = "in project entries" if project is None else "for other projects"
+        if project in invalid:
+            location = "for this project" if len(invalid) == 1 else "for this project and other projects"
+        reader.gap(TRUST_INVALID.format(TRUST_KEY, label, location))
+    marked = [folder for folder, mark in marks.items() if mark is True]
+    folders = "folder" if len(marked) == 1 else "folders"
+    observations.append(f"`{label}` records {len(marked)} {folders} marked as trusted in total.")
+    broad = broad_trust_locations(marked, home, config) if marked else []
+    reader.entries.append({"id": f"{TRUST_SOURCE}:{TRUST_KEY}", "source": TRUST_SOURCE,
+                           "name": TRUST_KEY, "kind": TRUST_KIND, "observations": observations,
+                           "facts": {"workspace_trust": mark, "broad_workspace_trust": bool(broad),
+                                     "broad_locations": broad}})
+    read_marked_path_status(reader, marked, label)
+
+
+def read_global_config(path, label, project=None, home=None, config=None, *, coverage, plugin_servers=(),
+                       remote_control_overridden=False):
+    reader = SettingsReader(USER_MCP_SOURCE)
+    kept, unread = read_account_file(path, project)
+    if unread:
+        coverage.unread = coverage.switch = label
+        reader.gap(USER_MCP_UNREAD.format(label))
+    if kept is None:
+        return [], sorted(reader.gaps), False, None if unread or project is None else False
+    projects = kept.get("projects", {})
+    local = SettingsReader(LOCAL_MCP_SOURCE)
+    if project is None:
+        coverage.unread = coverage.switch = label
+        local.gap(LOCAL_MCP_NO_KEY.format(label) + (TRUST_TOTAL_UNUSABLE if projects is None else ""))
+    else:
+        read_local_mcp(local, projects, project, label, coverage)
+    servers = kept.get("mcpServers", {})
+    if not isinstance(servers, dict):
+        coverage.unread = label
+        reader.gap(USER_MCP_NOT_AN_OBJECT.format(label))
+    else:
+        mcp_servers(reader, USER_MCP_SOURCE, servers, USER_MCP_GAPS, coverage, scope=USER_SCOPE, user_scope=label)
+    entry = projects.get(project, {}) if project is not None and projects is not None else None
+    computer_use = None
+    if isinstance(entry, dict):
+        listed = [server for server in [*reader.entries, *local.entries, *plugin_servers]
+                  if server["kind"] == "MCP server"]
+        computer_use = mcp_toggles(local, entry, listed, label, coverage)
+    else:
+        coverage.switch = label
+    trust = SettingsReader(TRUST_SOURCE)
+    if "projects" in kept:
+        read_workspace_trust(trust, projects, project, label, home, config)
+    startup = SettingsReader(GLOBAL_CONFIG_SOURCE)
+    for key in STARTUP_KEYS:
+        if key not in kept:
+            continue
+        value = kept[key]
+        if not isinstance(value, bool):
+            startup.gap(STARTUP_INVALID.format(key))
+        elif key != REMOTE_CONTROL or not remote_control_overridden:
+            startup.add([key], "setting", [str(value).lower()], {"startup_connection": value})
+    gaps = sorted(reader.gaps) + sorted(local.gaps) + sorted(trust.gaps) + sorted(startup.gaps)
+    return reader.entries + local.entries + trust.entries + startup.entries, gaps, True, computer_use
+
+
+def mcp_toggles(reader, entry, listed, label, coverage):
+    lists = {}
+    for key in TOGGLE_KEYS:
+        value = entry.get(key, [])
+        if isinstance(value, list) and all(isinstance(name, str) for name in value):
+            lists[key] = set(value)
+        else:
+            reader.gap(MCP_TOGGLE_NOT_A_LIST.format(key, label))
+    if "disabledMcpServers" not in lists:
+        coverage.switch = "disabledMcpServers"
+    enabled, disabled = (lists.get(key, set()) for key in TOGGLE_KEYS)
+    for server in listed:
+        name = server["facts"].get("mcp_toggle_name")
+        if name in disabled:
+            server["observations"].append(MCP_TOGGLE_OFF.format(label))
+            server["facts"]["configured_program"] = False
+            server["facts"]["mcp_disabled"] = True
+        if name in enabled:
+            server["observations"].append(MCP_TOGGLE_IGNORED.format(TOGGLE_KEYS[0], label))
+    if COMPUTER_USE in enabled | disabled:
+        observations = [OFF_BY_DEFAULT]
+        if COMPUTER_USE in enabled:
+            observations.append(MCP_TOGGLE_ON.format(label))
+        if COMPUTER_USE in disabled:
+            observations.append(MCP_TOGGLE_IGNORED.format(TOGGLE_KEYS[1], label))
+        reader.entries.append({"id": f"{reader.source}:{COMPUTER_USE}", "source": reader.source,
+                               "name": COMPUTER_USE, "kind": BUILT_IN_MCP, "observations": observations,
+                               "facts": {"computer_use": COMPUTER_USE in enabled, "mcp_file": label}})
+    known = {server["facts"].get("mcp_toggle_name") for server in listed} | {COMPUTER_USE}
+    unknown = sorted(enabled - known)
+    if unknown:
+        for name in unknown:
+            coverage.unknown[mcp_tool_name(name)] = "enabledMcpServers may enable a matching built-in"
+        shown = [f"`{name}`" for name in unknown if public_name(name)]
+        withheld = len(unknown) - len(shown)
+        if withheld:
+            shown.append(f"{withheld} name{'s' if withheld > 1 else ''} stay-safe withholds")
+        words = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+        reader.gap(MCP_TOGGLE_UNKNOWN.format(TOGGLE_KEYS[0], label, words,
+                                             "it is" if len(unknown) == 1 else "each is"))
+    return COMPUTER_USE in enabled if TOGGLE_KEYS[0] in lists else None
+
+
+def resolve_mcp(entries, computer_use, coverage):
+    active, inactive, notes = set(), {}, {}
+    for entry in entries:
+        if entry["kind"] != "MCP server":
+            continue
+        facts = entry["facts"]
+        configured_name = facts["mcp_toggle_name"]
+        name = mcp_tool_name(configured_name)
+        reserved = configured_name in OTHER_RESERVED_MCP_NAMES
+        if configured_name == COMPUTER_USE:
+            note = MCP_RESERVED_NOTE
+        elif reserved:
+            note = OTHER_RESERVED_MCP_NOTE
+        elif facts["mcp_rejected"]:
+            note = MCP_REJECTED_NOTE
+        elif facts.get("mcp_disabled"):
+            note = MCP_OFF
+        elif coverage.switch and "mcp_file" not in facts:
+            note = f"Server state unknown ({coverage.switch} couldn't be read)."
+        else:
+            active.add(name)
+            continue
+        entry["state_note"] = note
+        if not reserved:
+            inactive[name] = note
+        if facts["mcp_helper_gap"]:
+            notes[f"{entry['source']}: {facts['mcp_helper_gap']}"] = note
+    for entry in entries:
+        name = entry["facts"].get("mcp_allow_name")
+        if name is None or name in active:
+            continue
+        if name == COMPUTER_USE:
+            if computer_use is True:
+                continue
+            if computer_use is False:
+                note = "The built-in computer-use server is turned off for this project."
+            else:
+                note = "Server state unknown. The enabledMcpServers switch couldn't be checked."
+        elif reason := coverage.reason(name):
+            note = f"Server state unknown ({reason})."
+        else:
+            note = inactive.get(name, "Server state unknown. No matching definition was found in the files checked.")
+        entry["state_note"] = note
+    return notes
+
+
+def read_local_mcp(reader, projects, project, label, coverage):
+    if projects is None:
+        coverage.unread = label
+        reader.gap(LOCAL_PROJECT_UNUSABLE.format(label) + TRUST_TOTAL_UNUSABLE)
+        return
+    entry = projects.get(project, {})
+    servers = entry.get("mcpServers", {}) if entry is not None else None
+    if entry is None:
+        coverage.unread = label
+        reader.gap(LOCAL_PROJECT_UNUSABLE.format(label))
+    elif not isinstance(servers, dict):
+        coverage.unread = label
+        reader.gap(LOCAL_MCP_UNUSABLE.format(label))
+    else:
+        mcp_servers(reader, LOCAL_MCP_SOURCE, servers, MCP_SERVER_GAPS, coverage, scope=LOCAL_SCOPE,
+                    helper_finding=True, local_scope=label)
+    others = sum(len(entry["mcpServers"]) for folder, entry in projects.items()
+                 if folder != project and entry is not None and isinstance(entry.get("mcpServers"), dict))
+    if others:
+        reader.entries.append({"id": f"{LOCAL_MCP_SOURCE}:otherProjects", "source": LOCAL_MCP_SOURCE,
+                               "name": "otherProjects", "kind": LOCAL_MCP_COUNT,
+                               "observations": [LOCAL_MCP_OTHERS.format(others, "" if others == 1 else "s")],
+                               "facts": {}})

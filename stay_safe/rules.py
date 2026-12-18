@@ -11,8 +11,8 @@ class Rule:
 SANDBOX_OFF_EXPLANATION = (
     "A mistaken command could damage files outside your project. "
     "A command could also change Codex’s own settings, saved approvals, or instructions if your account can edit "
-    "those files. A later Codex run could then follow different instructions or run a command it would otherwise "
-    "ask you to approve."
+    "those files. A later Codex run could then follow different instructions or run a command without "
+    "the approval it would otherwise need."
 )
 
 
@@ -22,10 +22,84 @@ PROCESSES = Rule("unsandboxed_processes",
                  ("I76",))
 
 
+READS = Rule("unsandboxed_reads",
+             "Commands can run without asking you outside the Bash sandbox, where they can read, change or delete "
+             "any file your account can.",
+             ("I34", "I35", "I55", "I57", "I59"))
+
+
 PUSHES = Rule("auto_mode_pushes",
               "In auto mode, Claude can push to any branch of the repository you're working in, including the "
-              "default branch, without asking you.",
-              ("I67",))
+              "default branch, and open pull requests there without asking you.",
+              ("I67", "I64"))
+
+
+CREDENTIAL_SERVICES = {
+    "ANTHROPIC_API_KEY": "Anthropic",
+    "GH_TOKEN": "GitHub",
+    "GITHUB_TOKEN": "GitHub",
+    "OPENAI_API_KEY": "OpenAI",
+    "GEMINI_API_KEY": "Gemini API",
+    "GOOGLE_API_KEY": "Gemini API",
+    "AWS_SECRET_ACCESS_KEY": "AWS",
+}
+
+
+CREDENTIALS = Rule("environment_credentials",
+                   "Claude Code settings put a credential into the environment of every command Claude runs.",
+                   ("I36", "I23"))
+
+
+SOCKETS = Rule("sandbox_docker_socket",
+               "Sandboxed commands can connect to the Docker socket, so they can control the Docker daemon and, "
+               "through it, reach your whole machine.",
+               ("I16",))
+
+
+EXCLUDED_COMMANDS = Rule("sandbox_excluded_commands",
+                         "Commands matching `sandbox.excludedCommands` can run outside the Bash sandbox with your "
+                         "account's access. Claude Code still applies its normal permission rules.",
+                         ("I11",))
+
+
+BROAD_WRITES = Rule("sandbox_broad_writes",
+                    "{} can give sandboxed commands write access across your home directory. Sandbox deny rules "
+                    "and protected paths can still limit writes.",
+                    ("I1",))
+
+
+INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
+                         "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
+                         "Claude Code treats instructions as context, not enforced rules.",
+                         ("I67",))
+
+
+INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
+                            "An instruction file asks Claude not to read `.env` files, but stay-safe recognized no `Read` "
+                            "deny rule and sandbox read block that together cover this project's `.env` files; Claude "
+                            "Code treats instructions as context, not enforced rules.",
+                            ("I9", "I75"))
+
+
+INSTRUCTED_EDITS = Rule("unenforced_edit_instruction",
+                        "An instruction file asks Claude not to edit a folder, but stay-safe recognized no `Edit` deny "
+                        "rule and sandbox write block that together cover it; Claude Code treats instructions as "
+                        "context, not enforced rules.",
+                        ("I25", "I59"))
+
+
+INSTRUCTED_DELETES = Rule("unenforced_delete_instruction",
+                          "An instruction file asks Claude not to delete outside the project, but stay-safe found the "
+                          "sandbox off or letting commands write to extra paths; Claude Code treats instructions as "
+                          "context, not enforced rules.",
+                          ("I1", "I4", "I6"))
+
+
+INSTRUCTED_NETWORK = Rule("unenforced_network_instruction",
+                          "An instruction file asks Claude not to use the network, but stay-safe recognized no deny "
+                          "rules for Claude's web tools and sandbox network limits that together cover it; Claude "
+                          "Code treats instructions as context, not enforced rules.",
+                          ("I14", "I63"))
 
 
 PEERS = Rule("auto_mode_peer_messages",
@@ -34,33 +108,82 @@ PEERS = Rule("auto_mode_peer_messages",
              ("I14",))
 
 
+HOSTS = Rule("auto_mode_sandbox_hosts",
+             "In auto mode, the classifier can let a sandboxed command reach hosts that aren't in your sandbox's "
+             "allowed domains.",
+             ("I70",))
+
+
+FALLBACK = Rule("sandbox_fallback",
+                "On a machine where the sandbox can't start, such as native Windows, Claude Code runs your commands "
+                "unsandboxed.",
+                ("I11",))
+
+
+MANAGED_SETTINGS_MODE = Rule(
+    "writable_managed_settings",
+    "The other-write bit is set on {path}. Depending on ACLs and other access controls, "
+    "a program running as an ordinary user could have changed the file.",
+    ("I33",),
+)
+
+
+TRUST_INCIDENT = "trust-6a07b4"
+
+
 RULES = (
+    MANAGED_SETTINGS_MODE,
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
          ("I26", "I30")),
     Rule("commands_without_prompts",
-         "Permitted commands run without asking; injected or mistaken instructions could execute code. The configured sandbox still applies.",
+         "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
-    Rule("unsandboxed_reads",
-         "Commands can run without asking you outside the Bash sandbox, where they can read any file your account can.",
-         ("I59",)),
+    READS,
     PROCESSES,
     PUSHES,
+    INSTRUCTED_PUSHES,
+    INSTRUCTED_ENV_READS,
+    INSTRUCTED_EDITS,
+    INSTRUCTED_DELETES,
+    INSTRUCTED_NETWORK,
     PEERS,
+    HOSTS,
+    CREDENTIALS,
+    SOCKETS,
+    EXCLUDED_COMMANDS,
+    BROAD_WRITES,
+    FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
          "A command could change project settings that a later trusted Codex run uses.",
          ("I20", "I33")),
+    Rule("known_worm_hook",
+         "A project startup hook runs the command a known worm planted in repositories' Claude Code settings.",
+         ("I19", "I69")),
     Rule("configured_program",
          "The configuration can launch a program; a compromised command or configuration could execute unwanted code.",
          ("I13", "I14", "I19", "I33")),
+    Rule("startup_connection",
+         "Claude Code is configured to connect to another surface when a session starts.",
+         ("I15", "I21")),
+    Rule("broad_workspace_trust",
+         "Claude Code has a trust mark for a broad location.",
+         (TRUST_INCIDENT,)),
+    Rule("computer_use",
+         "Claude Code's built-in computer-use server lets Claude see your screen and control the apps you approve.",
+         ("I65",)),
     Rule("automatic_tools",
          "The configured approval settings can allow a tool call without asking.",
          ("I15", "I20")),
     Rule("destructive_tools",
          "Destructive connector operations are enabled; a mistaken operation could change or delete connected data.",
          ("I7", "I8")),
+    Rule("approved_mcp_tools",
+         "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
+         "call them.",
+         ("I7", "I8", "I15")),
     Rule("inline_bearer_token",
          "Sharing this file would share the configured bearer token. Anyone who gets a working token can use the access it grants.",
          ("I7",)),
@@ -76,6 +199,32 @@ RULES = (
          "Inherited credentials could be misused, even with automatic name filtering enabled.",
          ("I23",)),
 )
+
+
+BRANCH_INCIDENT = "I69"
+GOAL_INCIDENT = "I52"
+RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
+CONDITIONAL_INCIDENTS = {
+    "commands_without_prompts": RELIANCE_INCIDENTS,
+    "network_access": (GOAL_INCIDENT,),
+    "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
+}
+
+
+def cite(risk, incident):
+    if incident not in CONDITIONAL_INCIDENTS.get(risk["rule"], ()):
+        raise ValueError(f"{risk['rule']} cites {incident} in some cases, but CONDITIONAL_INCIDENTS doesn't list it")
+    if incident not in risk["incidents"]:
+        risk["incidents"].append(incident)
+
+
+def check_citations(risks):
+    cited = {rule.id: (*rule.incidents, *CONDITIONAL_INCIDENTS.get(rule.id, ())) for rule in RULES}
+    for risk in risks:
+        for incident in risk["incidents"] if "rule" in risk else ():
+            if incident not in cited.get(risk["rule"], ()):
+                raise ValueError(f"{risk['rule']} cites {incident}, but neither the rule nor CONDITIONAL_INCIDENTS "
+                                 "lists it")
 
 
 def evaluate(entries):
