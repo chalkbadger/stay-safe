@@ -131,11 +131,14 @@ SCOPE = [
     "doesn't read command-line flags.",
 ]
 MANAGED_POLICY_SCOPE = (
-    "On macOS and Linux, local discovery checks the file mode of the system `managed-settings.json` "
-    "and reads only its `allowManagedHooksOnly` setting. "
-    "Other managed settings sources, including drop-ins, device management, remote policy and the server-managed cache, "
-    "are outside this scan. The file alone cannot show which policy Claude Code applies or whether a hook ran."
+    "On macOS and Linux, local discovery reads the system `managed-settings.json` and its drop-ins. "
+    "On macOS it checks the computer-wide configuration profile and leaves per-user profiles unread. "
+    "Fetched remote settings rank above these local sources. stay-safe can't read remote policy or the server-managed "
+    "cache. The local documents alone can't establish which policy Claude Code applies or whether a hook ran."
 )
+MANAGED_HELPER_LIMIT = ("A chosen local source specifies `policyHelper`. The helper's output can change the policy, "
+                        "and stay-safe doesn't run it.")
+MANAGED_SELECTION_UNCERTAIN = "stay-safe can't tell which source Claude Code uses because local policy could not be read."
 CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
                  "Hosted sessions with multiple repositories skip repository hooks. For either case or an unknown "
@@ -1411,24 +1414,35 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit)
                        for source, explains_auto in mode_omissions.items())
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
+    managed_policy = {}
     if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
-        path, read, managed_entries, managed_gaps, other_writable = claude.read_managed_settings(folder)
-        entries.extend(managed_entries)
-        gaps.extend(managed_gaps)
-        if read:
-            sources_read.append(claude.MANAGED_SETTINGS_SOURCE)
-            if discovered_files is not None:
-                discovered_files[claude.MANAGED_SETTINGS_SOURCE] = str(path)
-        if other_writable:
-            risks.append({
-                "rule": MANAGED_SETTINGS_MODE.id,
-                "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:mode",
-                "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=path),
-                "configured_evidence": ["POSIX other-write bit set"],
-                "advice": "Ask your administrator to check the policy and secure the file's permissions.",
-                "incidents": list(MANAGED_SETTINGS_MODE.incidents),
-            })
+        documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform))
+        resolution = claude.resolve_managed_policy(documents)
+        if documents:
+            managed_policy = managed_policy_report(documents, resolution, gaps)
         report_scope.append(MANAGED_POLICY_SCOPE)
+        if any("policyHelper" in source.data for source in resolution.chosen):
+            report_scope.append(MANAGED_HELPER_LIMIT)
+        base = next((document for document in documents if document.source == "file" and not document.gap), None)
+        if base is not None:
+            managed_source = claude.MANAGED_SETTINGS_SOURCE
+            sources_read.append(managed_source)
+            if discovered_files is not None:
+                discovered_files[managed_source] = str(base.path)
+            value = base.data.get(claude.MANAGED_HOOKS)
+            if isinstance(value, bool):
+                observations = ["true", claude.MANAGED_HOOKS_ON] if value else ["false"]
+                entries.append({"id": f"{managed_source}:{claude.MANAGED_HOOKS}", "source": managed_source,
+                                "name": claude.MANAGED_HOOKS, "kind": "setting", "observations": observations})
+            if base.other_writable:
+                risks.append({
+                    "rule": MANAGED_SETTINGS_MODE.id,
+                    "entry": f"{managed_source}:mode",
+                    "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=base.path),
+                    "configured_evidence": ["POSIX other-write bit set"],
+                    "advice": "Ask your administrator to check the policy and secure the file's permissions.",
+                    "incidents": list(MANAGED_SETTINGS_MODE.incidents),
+                })
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links
@@ -1438,6 +1452,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.append(GAP)
     if hook_check_requested:
         report_scope.append("The opt-in checks disableAllHooks in the current folder's private local settings.")
+    gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_note(mcp_labels),
             "_sandbox_off": sandbox_off,
@@ -1455,7 +1470,31 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
-            "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {})}
+            "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {}),
+            **({"gap_advice": gap_advice} if gap_advice else {}),
+            **({"managed_policy": managed_policy} if managed_policy else {})}
+
+
+def managed_policy_report(documents, resolution, gaps):
+    shown = []
+    for document in documents:
+        path = str(document.path).replace("`", "\\x60")
+        path = "".join(char if char.isprintable() else ascii(char)[1:-1] for char in path)
+        record = {"source": document.source, "path": path, "status": document.status}
+        if document.gap:
+            gaps.append(f"{path}: {document.gap}")
+        elif claude.MANAGED_HOOKS in document.data:
+            value = document.data[claude.MANAGED_HOOKS]
+            if isinstance(value, bool):
+                record[claude.MANAGED_HOOKS] = value
+            else:
+                gaps.append(f"{path}: {claude.MANAGED_HOOKS} must be true or false.")
+        shown.append(record)
+    return {"documents": shown, "behavior": resolution.behavior,
+            "chosen_sources": [source.label for source in resolution.chosen],
+            "skipped_sources": [source.label for source in resolution.skipped],
+            "uncertain": resolution.uncertain,
+            **({"note": MANAGED_SELECTION_UNCERTAIN} if resolution.uncertain else {})}
 
 
 def heading_id(heading):
@@ -2519,6 +2558,11 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
             explanation = (f"{lead} it only partly enforced: the sandbox blocks sandboxed commands from reading `.env` "
                            "files in this project, but Claude's file tools can still read them.")
             advice = ENV_RULE_ADVICE
+        elif status in ("allow", "invalid_allow"):
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. The project has a `sandbox.filesystem.denyRead` rule for "
+                           "`.env` files, but stay-safe couldn't confirm that the sandbox blocks sandboxed commands "
+                           "from reading them.")
+            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
         else:
             explanation = f"{lead} no setting that enforces it."
             advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
@@ -3633,6 +3677,26 @@ def setup_line(entry, files, cloud=False, report=None):
     return line
 
 
+def managed_policy_markdown(policy):
+    lines = ["### Local managed policy", ""]
+    lines.extend([policy["note"], ""] if policy["uncertain"] else [])
+    lines += [f"Behavior: `{policy['behavior']}`", ""]
+    for label, key in (("Chosen sources", "chosen_sources"), ("Skipped sources", "skipped_sources")):
+        sources = ", ".join(f"`{source}`" for source in policy[key]) or "none"
+        qualifier = " among readable documents" if policy["uncertain"] else ""
+        lines += [f"{label}{qualifier}: {sources}", ""]
+    for document in policy["documents"]:
+        status = "read" if document["status"] == "read" else "could not be read"
+        line = f"- `{document['path']}` (`{document['source']}`): {status}"
+        if claude.MANAGED_HOOKS in document:
+            value = str(document[claude.MANAGED_HOOKS]).lower()
+            line += f". `{claude.MANAGED_HOOKS}` = `{value}`"
+        lines.append(line + ".")
+    if any(document.get(claude.MANAGED_HOOKS) for document in policy["documents"]):
+        lines += ["", claude.MANAGED_HOOKS_ON]
+    return [*lines, ""]
+
+
 def markdown(report, files=None):
     from .report import PLACE, count, made_by, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
@@ -3730,6 +3794,8 @@ def markdown(report, files=None):
     lines += [f"## {HARNESS} setup", ""]
     groups = {}
     for entry in report["catalog"]:
+        if "managed_policy" in report and entry["source"] == claude.MANAGED_SETTINGS_SOURCE:
+            continue
         group = groups.setdefault(entry["source"], [])
         group.append(setup_line(entry, files, cloud, report))
         if entry["name"] == "sandbox.enabled" and "true" in entry["observations"]:
@@ -3747,6 +3813,8 @@ def markdown(report, files=None):
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
+    if report.get("managed_policy"):
+        lines.extend(managed_policy_markdown(report["managed_policy"]))
     revision = report["provenance"]["source_revision"]
     meanings = source_link(revision, "harnesses/claude-code.md")
     lines += [f"## {HARNESS} sources", "",

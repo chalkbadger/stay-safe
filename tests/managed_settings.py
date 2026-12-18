@@ -1,4 +1,5 @@
 import json
+import plistlib
 import subprocess
 import sys
 
@@ -18,10 +19,13 @@ from unittest.mock import patch
 from stay_safe import claude, cli
 
 open_folder = claude.open_folder
+render_all = cli.render_all
 home = Path(os.environ["HOME"]).resolve()
 system_root = Path(sys.argv[1])
 allowed_relative = {part for part in claude.MANAGED_SETTINGS_DIRS.get(sys.platform, Path("/")).parts[1:]}
-allowed_relative.add("managed-settings.json")
+allowed_relative.update({"managed-settings.json", "managed-settings.d", "Library", "Managed Preferences",
+                         "com.anthropic.claudecode.plist"})
+allowed_relative.update(sys.argv[3].split(","))
 allowed_home_reads = {home / ".claude" / "settings.json", home / ".claude.json"}
 
 def under_fixture_root(name, parent=None):
@@ -46,19 +50,25 @@ def guard(event, args):
                     raise AssertionError("scan opened an unexpected relative file")
                 if system_root in path.parents:
                     raise AssertionError("scan opened a system file by absolute path")
-            if leaf == "remote-settings.json" or leaf == "managed-settings.d":
+            if leaf in {"remote-settings.json", "ignored.json", ".hidden.json", "ignore.txt"}:
                 raise AssertionError("scan opened an out-of-scope source")
             if str(name).startswith(("/etc/claude-code", "/Library/Application Support/ClaudeCode")):
                 raise AssertionError("scan opened actual system settings")
-            if leaf == "managed-settings.json":
-                if sys.argv[2] == "forbid":
+            if leaf in allowed_relative and sys.argv[2] == "forbid":
+                if leaf in {"managed-settings.json", "managed-settings.d", "com.anthropic.claudecode.plist",
+                            *sys.argv[3].split(",")}:
                     raise AssertionError("scan opened settings outside Claude Code discovery")
-                if sys.argv[2] == "denied":
-                    raise PermissionError(name)
+            if (sys.argv[2] == "denied" and leaf == "managed-settings.json"
+                    or sys.argv[2] == "deny:" + leaf):
+                raise PermissionError(13, "Permission denied", name)
 
 sys.addaudithook(guard)
-with patch.object(claude, "open_folder", side_effect=under_fixture_root):
-    sys.exit(cli.main(sys.argv[3:]))
+profile = Path("/Library/Managed Preferences/com.anthropic.claudecode.plist")
+with patch.object(claude, "open_folder", side_effect=under_fixture_root), patch.object(
+        claude, "MANAGED_PROFILE_PATHS", {sys.platform: profile}, create=True), patch.object(
+        cli, "render_all", side_effect=lambda runs, fmt, **opts: render_all(runs, sys.argv[4], **opts)):
+    fmt = sys.argv[4] if sys.argv[4] in {"json", "sarif"} else "markdown"
+    sys.exit(cli.main(["--format", fmt, *sys.argv[5:]]))
 """
 
 
@@ -73,15 +83,30 @@ class ManagedSettingsCase(StartupConfigCase):
         self.managed = self.system / FILE
         (self.home / ".claude" / "remote-settings.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
         (self.home / ".claude" / "another-policy.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
-        (self.system / "managed-settings.d").mkdir()
-        (self.system / "managed-settings.d" / "ignored.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
+        self.drop_ins = self.system / "managed-settings.d"
+        self.drop_ins.mkdir()
+        (self.drop_ins / ".hidden.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
+        (self.drop_ins / "ignore.txt").write_text(json.dumps({KEY: False}), encoding="utf-8")
+        self.profile = self.fake_root / "Library/Managed Preferences/com.anthropic.claudecode.plist"
+        self.profile.parent.mkdir(parents=True, exist_ok=True)
 
     def scan(self, fmt="json", *args, access="read", agent="claude"):
+        leaves = ",".join(path.name for path in self.drop_ins.iterdir()
+                          if not path.name.startswith(".") and path.name.endswith(".json")) if self.drop_ins.is_dir() else ""
         return subprocess.run(
-            [sys.executable, "-B", "-c", SCAN, str(self.fake_root), access, "--agent", agent, "--format", fmt, *args],
+            [sys.executable, "-B", "-c", SCAN, str(self.fake_root), access, leaves, fmt,
+             "--agent", agent, *args],
             cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
             capture_output=True, text=True, timeout=10,
         )
 
     def write_managed(self, data):
         self.managed.write_text(json.dumps(data), encoding="utf-8")
+
+    def write_profile(self, data, fmt=plistlib.FMT_XML):
+        self.profile.write_bytes(plistlib.dumps(data, fmt=fmt))
+
+    def write_drop_in(self, name, data):
+        path = self.drop_ins / name
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path

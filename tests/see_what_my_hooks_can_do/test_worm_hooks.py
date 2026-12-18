@@ -210,7 +210,7 @@ class WormHookTests(ConfigCase):
                 self.assertEqual("can run them" in text, bool(env))
                 self.assertIn("I69", text)
 
-    # Why: #905
+    # Why: #905, #974
     def test_each_selected_startup_gap_respects_its_own_hook_switch(self):
         for command, incident in ((I69_COMMAND, "I69"), (I19_COMMAND, "I19")):
             home, folder = self.project(startup(command, disableAllHooks=True), name=incident)
@@ -224,7 +224,8 @@ class WormHookTests(ConfigCase):
                     report, record = self.report(home, folder, *args)
                     shown, audit = self.scan(home, folder, *args)
                     self.assertEqual(record["forbidden"] + audit["forbidden"], [])
-                    self.assertEqual(record["status"], 2)
+                    self.assertEqual((record["status"], audit["status"]), (2, 2))
+                    self.assertFalse([path for path in record["opened"] + audit["opened"] if path.endswith("setup.mjs")])
                     hooks = {e["source"]: e["observations"] for e in report["catalog"] if e["kind"] == "hook"}
                     self.assertIn("turned off by disableAllHooks in this file", hooks[f"settings-{off}"])
                     self.assertEqual([r["entry"] for r in report["risks"] if r["rule"] == "configured_program"],
@@ -233,11 +234,18 @@ class WormHookTests(ConfigCase):
                         gap, = [g for g in report["inspection_gaps"] if g.startswith(f"settings-{index}: ")
                                 and f"({incident})" in g]
                         self.assertIn("which project this file belongs to", gap)
-                        self.assertIn(f"{SUBJECT} runs `{command}`", gap)
+                        verb = "specifies" if index == off else "runs"
+                        command_text = f"{SUBJECT} {verb} `{command}`"
+                        self.assertIn(command_text, gap)
+                        self.assertIn(command_text, shown.stdout)
+                        if index == off:
+                            self.assertNotIn(f"{SUBJECT} runs", gap)
+                        self.assertEqual(report.get("gap_advice", {}).get(gap), SELECTED_STEP)
                         note = report.get("gap_notes", {}).get(gap, "")
                         self.assertEqual("turned off by disableAllHooks" in note, index == off)
                         self.assertIn(note, shown.stdout)
-                        self.assertIn(gap.partition(": ")[2], shown.stdout)
+                        self.assertIn(f"**Not checked:** {gap.partition(': ')[2]}\n\n*What to do:* {SELECTED_STEP}",
+                                      shown.stdout)
 
     # Why: #497
     def test_a_matching_loader_names_mini_shai_hulud_in_markdown_and_json(self):

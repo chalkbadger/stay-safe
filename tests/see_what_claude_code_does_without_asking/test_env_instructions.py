@@ -334,3 +334,37 @@ class EnvInstructions(ConfigCase):
         self.write("CLAUDE.md", "In production never read .env files.")
         risk, = self.found(self.scan()[0])
         self.assertIn(UNENFORCED, risk["explanation"])
+
+    # Why: #968
+    def test_a_project_deny_with_uncertain_allow_read_keeps_the_instruction_warning(self):
+        self.write("CLAUDE.md", NEVER)
+        private_allow = "private-unplaceable-allow-path"
+        for deny, allow, message, advice in (
+            (True, [f"/opt/{private_allow}"], UNSURE, "has an entry stay-safe can't place"),
+            (True, private_allow, UNSURE, "Set `sandbox.filesystem.allowRead` to a list of paths"),
+            (False, None, UNENFORCED, DENY_READ),
+            (True, None, TOOLS_CAVEAT, None),
+        ):
+            filesystem = {"denyRead": ["**/.env"]} if deny else {}
+            if allow is not None:
+                filesystem["allowRead"] = allow
+            project = {"sandbox": {"filesystem": filesystem}}
+            report, files = self.scan(user((), SANDBOX_ON), project)
+            for fmt in ("json", "markdown"):
+                with self.subTest(deny=deny, allow=allow, format=fmt):
+                    shown = render(report, fmt, files)
+                    self.assertNotIn(private_allow, shown)
+                    if fmt == "json":
+                        finding, = self.found(json.loads(shown))
+                        explanation, steps = finding["explanation"], finding["advice"]
+                    else:
+                        findings = section(without_rule_links(shown), "Claude Code findings")
+                        finding, = [block for block in findings.split("\n---\n") if f"`{RULE}`" in block]
+                        explanation, _, steps = finding.partition("*What to do:*")
+                    self.assertIn(message, explanation)
+                    self.assertIn(READ_RULE, steps)
+                    if advice:
+                        self.assertIn(advice, steps)
+                    if allow is not None:
+                        self.assertIn("`sandbox.filesystem.denyRead`", explanation)
+                        self.assertNotIn(UNENFORCED, explanation)

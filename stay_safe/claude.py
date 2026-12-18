@@ -5,8 +5,11 @@ import json
 import os
 import re
 import stat
+from dataclasses import dataclass
 from pathlib import Path
+from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
+from xml.parsers.expat import ExpatError
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
@@ -241,67 +244,188 @@ MANAGED_SETTINGS_DIRS = {
     "darwin": Path("/Library/Application Support/ClaudeCode"),
     "linux": Path("/etc/claude-code"),
 }
+MANAGED_PROFILE_PATHS = {"darwin": Path("/Library/Managed Preferences/com.anthropic.claudecode.plist")}
 MANAGED_SETTINGS_FILE = "managed-settings.json"
+MANAGED_DROP_INS = "managed-settings.d"
 MANAGED_SETTINGS_SOURCE = "managed-settings"
 MANAGED_HOOKS = "allowManagedHooksOnly"
 MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
                     "Check your organization's policy before relying on these hooks.")
+MANAGED_BEHAVIOR = "managedSourcesBehavior"
+MANAGED_CONTROL_KEYS = {MANAGED_BEHAVIOR, "wslInheritsWindowsSettings"}
 
 
-def managed_settings_content(folder):
-    directory = open_folder(folder.anchor)
+@dataclass
+class ManagedDocument:
+    source: str
+    path: Path
+    data: dict = None
+    gap: str = ""
+    other_writable: bool = False
+
+    @property
+    def status(self):
+        return "unreadable" if self.gap else "read"
+
+
+@dataclass
+class ManagedSource:
+    label: str
+    data: dict
+
+
+@dataclass
+class ManagedResolution:
+    behavior: str
+    chosen: list[ManagedSource]
+    skipped: list[ManagedSource]
+    uncertain: bool
+
+
+def open_managed_folder(name, parent=None):
+    try:
+        return open_folder(name, parent)
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+            raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
+        raise
+
+
+def managed_folder(folder):
+    directory = open_managed_folder(folder.anchor)
     try:
         for part in folder.parts[1:]:
-            try:
-                child = open_folder(part, directory)
-            except OSError as error:
-                if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
-                    raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
-                raise
+            child = open_managed_folder(part, directory)
             os.close(directory)
             directory = child
-        try:
-            descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
-        except OSError as error:
-            if error.errno in (errno.ELOOP, errno.EMLINK):
-                raise ValueError("The file is a symbolic link.") from None
-            raise
-        with os.fdopen(descriptor, "rb") as stream:
-            mode = os.fstat(stream.fileno()).st_mode
-            if not stat.S_ISREG(mode):
-                raise ValueError("Expected a regular file.")
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            raise ValueError("The file exceeds the 1 MiB size limit.")
-        return content, mode
+        return directory
+    except BaseException:
+        os.close(directory)
+        raise
+
+
+def managed_settings_content(name, directory):
+    try:
+        descriptor = open_input(name, dir_fd=directory)
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.EMLINK):
+            raise ValueError("The file is a symbolic link.") from None
+        raise
+    with os.fdopen(descriptor, "rb") as stream:
+        mode = os.fstat(stream.fileno()).st_mode
+        if not stat.S_ISREG(mode):
+            raise ValueError("Expected a regular file.")
+        content = stream.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise ValueError("The file exceeds the 1 MiB size limit.")
+    return content, mode
+
+
+def managed_gap(source, path, error):
+    reason = str(error) if isinstance(error, ValueError) else "The path could not be read."
+    return ManagedDocument(source, path, gap=reason)
+
+
+def read_managed_document(source, path, directory, *, optional=True):
+    try:
+        content, mode = managed_settings_content(path.name, directory)
+    except FileNotFoundError as error:
+        return None if optional else managed_gap(source, path, error)
+    except (OSError, ValueError) as error:
+        return managed_gap(source, path, error)
+
+    plist = source == "plist"
+    try:
+        data = (load_plist(content) if plist else
+                json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant))
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, InvalidFileException, ExpatError, RecursionError, IndexError, AttributeError,
+            OverflowError):
+        kind = "plist dictionary" if plist else "JSON object"
+        return ManagedDocument(source, path, gap=f"The file must contain a valid {kind}.")
+    return ManagedDocument(source, path, data, other_writable=bool(mode & stat.S_IWOTH))
+
+
+def read_managed_profile(path):
+    try:
+        directory = managed_folder(path.parent)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        return managed_gap("plist", path, error)
+    try:
+        return read_managed_document("plist", path, directory)
     finally:
         os.close(directory)
 
 
-def read_managed_settings(folder):
-    path = folder / MANAGED_SETTINGS_FILE
-    reader = Reader(MANAGED_SETTINGS_SOURCE)
+def read_managed_drop_ins(path, parent):
     try:
-        content, mode = managed_settings_content(folder)
+        directory = open_managed_folder(path.name, parent)
     except FileNotFoundError:
-        return path, False, [], [], False
-    except OSError:
-        return path, False, [], [f"{path} could not be read."], False
-    except ValueError as error:
-        return path, False, [], [f"{path}: {error}"], False
+        return []
+    except (OSError, ValueError) as error:
+        return [managed_gap("drop-ins", path, error)]
     try:
-        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
-        if not isinstance(data, dict):
-            raise ValueError
-    except (ValueError, RecursionError):
-        return path, False, [], [f"{path} must contain a valid JSON object."], False
-    other_writable = bool(mode & stat.S_IWOTH)
-    if MANAGED_HOOKS in data:
-        value = data[MANAGED_HOOKS]
-        if not boolean(value):
-            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."], other_writable
-        reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
-    return path, True, reader.entries, [], other_writable
+        names = sorted(os.listdir(directory))
+        return [read_managed_document("drop-ins", path / name, directory, optional=False)
+                for name in names if name.endswith(".json") and not name.startswith(".")]
+    except OSError as error:
+        return [managed_gap("drop-ins", path, error)]
+    finally:
+        os.close(directory)
+
+
+def read_managed_documents(folder, profile_path=None):
+    documents = []
+    if profile_path is not None and (profile := read_managed_profile(profile_path)) is not None:
+        documents.append(profile)
+    path = folder / MANAGED_SETTINGS_FILE
+    try:
+        directory = managed_folder(folder)
+    except FileNotFoundError:
+        return documents
+    except (OSError, ValueError) as error:
+        return [*documents, managed_gap("file", path, error)]
+    try:
+        base = read_managed_document("file", path, directory)
+        if base is not None:
+            documents.append(base)
+        return documents + read_managed_drop_ins(folder / MANAGED_DROP_INS, directory)
+    finally:
+        os.close(directory)
+
+
+def resolve_managed_policy(documents):
+    groups = {}
+    for document in documents:
+        source = "file" if document.source == "drop-ins" else document.source
+        groups.setdefault(source, []).append(document)
+
+    candidates, gaps = [], []
+    behavior_source = None
+    for rank, group in enumerate(groups.values()):
+        labels, data = [], {}
+        for document in group:
+            if document.gap:
+                gaps.append(rank)
+                continue
+            if document.source not in labels:
+                labels.append(document.source)
+            data.update(document.data)
+        has_policy = bool(data.keys() - MANAGED_CONTROL_KEYS)
+        if behavior_source is None and (has_policy or MANAGED_BEHAVIOR in data):
+            behavior_source = data
+        if has_policy:
+            candidates.append((rank, ManagedSource(" + ".join(labels), data)))
+
+    behavior = "merge" if behavior_source is not None and behavior_source.get(MANAGED_BEHAVIOR) == "merge" else "first-wins"
+    sources = [source for _, source in candidates]
+    if behavior == "merge":
+        return ManagedResolution(behavior, sources, [], bool(gaps))
+    uncertain = bool(gaps) and (not candidates or min(gaps) <= candidates[0][0])
+    return ManagedResolution(behavior, sources[:1], sources[1:], uncertain)
 
 
 def cached_folder(install_path, home):
@@ -707,10 +831,10 @@ LOADER_STATES = {"match": "matches a known loader", "different": "differs from t
                  "not regular": "isn't a regular file, or it is reached through a symbolic link",
                  "too large": "is larger than 1 MiB", "unreadable": "couldn't be read"}
 SELECTED_WORM = {
-    "I19": ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
+    "I19": ("{} {} `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
             "know which project this file belongs to, so it couldn't check whether `.claude/setup.mjs` matches a known "
             "copy of the worm's loader."),
-    "I69": ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
+    "I69": ("{} {} `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
             "project this file belongs to, and it doesn't read `.github/setup.js`, so it can't confirm the file is the "
             "worm."),
 }
@@ -1291,10 +1415,10 @@ class SettingsReader(Reader):
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
         self.commands(data)
         if "hooks" in data:
-            self.add_hooks(data["hooks"])
+            self.add_hooks(data["hooks"], disabled=data.get("disableAllHooks") is True)
 
-    def add_hooks(self, value, **plugin):
-        records = self.handlers(value, worms=not plugin)
+    def add_hooks(self, value, *, disabled=False, **plugin):
+        records = self.handlers(value, worms=not plugin, disabled=disabled)
         for record in records if plugin else []:
             record["edit_if_may_skip_write"] = False
         worms = [record for record in records if "worm" in record]
@@ -1429,7 +1553,7 @@ class SettingsReader(Reader):
                 facts["ssh_invalid_positions"] = invalid
             self.add([name], "program", observations, facts)
 
-    def handlers(self, value, worms=False):
+    def handlers(self, value, worms=False, *, disabled=False):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -1469,7 +1593,8 @@ class SettingsReader(Reader):
                             if worm == "I19":
                                 record["loader"] = loader_state(self.folder)
                         elif worm and self.scope is None:
-                            record["context_gap"] = SELECTED_WORM[worm].format(subject_text(event, group, position))
+                            verb = "specifies" if disabled else "runs"
+                            record["context_gap"] = SELECTED_WORM[worm].format(subject_text(event, group, position), verb)
                             self.gap(record["context_gap"])
                         found.append(record)
                     else:
