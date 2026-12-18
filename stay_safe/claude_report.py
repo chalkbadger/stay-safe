@@ -1956,7 +1956,7 @@ def reopens_project(allow, extent, place):
     return not (extent == "project" and folder == allow and folder != place and within(place, folder))
 
 
-def project_kind(facts, place, denies, placed, unplaced, invalid_allow):
+def project_kind(facts, place, denies, placed, unplaced):
     covering = [("project", False) for fact in facts if fact.get("project_env")]
     covering += [(deny, slash) for deny, slash in denies
                  if deny == "/" or (deny in ("~", "~/**/.env") and place not in ("outside", "?"))]
@@ -1968,8 +1968,6 @@ def project_kind(facts, place, denies, placed, unplaced, invalid_allow):
             if not inside and not any(reopens_project(allow, extent, place) for allow in placed)]
     if not kept:
         return "reopened", False, False
-    if invalid_allow:
-        return "invalid_allow", False, False
     if [label for label in unplaced if label != "a relative path"]:
         return "allow", False, False
     return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
@@ -1983,7 +1981,7 @@ def them(items):
     return "it" if len(items) == 1 else "them"
 
 
-def read_kind(kind, denies, placed, unplaced, invalid_allow):
+def read_kind(kind, denies, placed, unplaced):
     covering = [(deny, slash) for deny, slash in denies if deny_covers(deny, kind)]
     if not covering:
         return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False, False
@@ -1991,8 +1989,6 @@ def read_kind(kind, denies, placed, unplaced, invalid_allow):
             for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
     if not kept:
         return "reopened", False, False
-    if invalid_allow:
-        return "invalid_allow", False, False
     if unplaced:
         return "allow", False, False
     if kind in ("ssh", "aws") and any(
@@ -2027,8 +2023,11 @@ def sandbox_project_env(discovered_files, entries, gaps, sources_read):
     facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
     if any(fact["disabled"] is not False and not fact["project"] for fact in facts):
         return "open"
-    status = project_kind(facts, project_place(), *read_lists(facts))[0]
-    return status if status in ("blocked", "reopened", "allow", "invalid_allow") else "open"
+    denies, placed, unplaced, invalid_allow = read_lists(facts)
+    status = project_kind(facts, project_place(), denies, placed, unplaced)[0]
+    if invalid_allow and status in ("blocked", "allow"):
+        return "invalid_allow"
+    return status if status in ("blocked", "reopened", "allow") else "open"
 
 
 def instruction_sandbox(discovered_files, entries, gaps, sources_read):
@@ -2055,8 +2054,11 @@ def read_block_sentence(subject, facts, place=None):
             text = (start + "but `sandbox.filesystem.disabled` isn't `false`, so stay-safe counts none of "
                     f"{series(names, ' and ')} as blocked for sandboxed commands.")
     else:
-        status = {kind: project_kind(facts, place, denies, placed, unplaced, invalid_allow) if kind == "project"
-                  else read_kind(kind, denies, placed, unplaced, invalid_allow) for kind, _, _ in kinds}
+        status = {kind: project_kind(facts, place, denies, placed, unplaced) if kind == "project"
+                  else read_kind(kind, denies, placed, unplaced) for kind, _, _ in kinds}
+        if invalid_allow:
+            status = {kind: ("invalid_allow", False, False) if result[0] == "blocked" else result
+                      for kind, result in status.items()}
         pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
         blocked, open_kinds = pick("blocked"), pick("missing", "reopened")
         unsure = pick("allow", "allow_case", "bare", "invalid_allow")
@@ -2076,7 +2078,7 @@ def read_block_sentence(subject, facts, place=None):
                     f"commands from reading {series(unsure, ' or ')}.")
         if unsure and (blocked or open_kinds):
             text += f" stay-safe couldn't confirm that it blocks {series(unsure, ' or ')}."
-        if pick("invalid_allow"):
+        if invalid_allow and pick("invalid_allow", "allow", "allow_case"):
             text += " stay-safe couldn't check `sandbox.filesystem.allowRead` because it needs a list of paths."
         if pick("allow"):
             text += (f" `sandbox.filesystem.allowRead` has {series(unplaced, ' and ')}, which stay-safe can't place, "
