@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -99,6 +100,7 @@ class SystemHooksTests(ConfigCase):
     def test_a_system_folder_that_cannot_be_searched_gets_the_hooks_read_gap(self):
         self.hooks.write_text(COMMAND)
         path_stat = Path.stat
+        listdir = os.listdir
 
         def denied_stat(path, *args, **kwargs):
             if path.parent == self.system:
@@ -110,7 +112,14 @@ class SystemHooksTests(ConfigCase):
                 raise PermissionError(13, 'private-system-open-error')
             return open_input(path)
 
-        with patch.object(Path, 'stat', denied_stat), patch('stay_safe.codex.open_input', side_effect=denied_open):
+        def denied_listdir(path):
+            if path == self.system / 'rules':
+                raise PermissionError(13, 'private-system-list-error')
+            return listdir(path)
+
+        with patch.object(Path, 'stat', denied_stat), \
+                patch('stay_safe.cli.os.listdir', side_effect=denied_listdir), \
+                patch('stay_safe.codex.open_input', side_effect=denied_open):
             status, out = self.scan('markdown')
         self.assertEqual(status, 2)
         gaps = gap_items(out)
