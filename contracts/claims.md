@@ -1816,7 +1816,7 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
 - An image on another registry host, a package name or version starting with a prefix on stay-safe's token list such as `ghp_`, or an uppercase npm package name shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
-- For an unpinned npm package with a lookalike scope, I see which package to verify against the vendor’s documentation and how to limit future updates. <!-- test_mcp_lookalike_scopes.py::test_unpinned_lookalike_scopes_show_the_package_warning_and_vendor_advice -->
+- For an unpinned npm package with a lookalike scope, I see which package to verify against the vendor documentation and how to limit future updates. <!-- test_mcp_lookalike_scopes.py::test_unpinned_lookalike_scopes_show_the_package_warning_and_vendor_advice -->
 - When I configure a credential for a server with a lookalike package, its warning asks me to check before running. <!-- test_mcp_lookalike_scopes.py::test_only_configured_credentials_raise_the_warning_urgency -->
 - I still see the usual package finding for an exact pin or a scope outside the lookalike list. <!-- test_mcp_lookalike_scopes.py::test_exact_pins_and_other_scopes_keep_the_usual_finding -->
 
