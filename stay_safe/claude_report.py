@@ -3324,6 +3324,9 @@ def markdown(report, files=None):
     for entry in report["catalog"]:
         group = groups.setdefault(entry["source"], [])
         group.append(setup_line(entry, files, cloud, report))
+        if entry["name"] == "sandbox.enabled" and "true" in entry["observations"]:
+            group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
+                         "even with `sandbox.allowAppleEvents` set to `false`.")
         if "state_note" in entry:
             group.append(f"  - {entry['state_note']}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
