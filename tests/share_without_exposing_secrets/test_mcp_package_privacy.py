@@ -3,8 +3,9 @@ import re
 
 from stay_safe.claude import TOKEN_PREFIXES, UVX_ARCHIVES
 from tests.support import REPORT, ROOT, copy_checkout, run_checkout
-from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import (ARCHIVE_SERVERS, DIGEST, TOKEN_SERVERS,
-                                                                          McpPackageCase)
+from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import (
+    ARCHIVES, ARCHIVE_SERVERS, DIGEST, TOKENS, TOKEN_SERVERS, McpPackageCase,
+)
 
 SERVERS = {
     **ARCHIVE_SERVERS, **TOKEN_SERVERS,
@@ -29,7 +30,7 @@ class McpPackagePrivacyTests(McpPackageCase):
         super().setUp()
         self.require_no_system_folder()
 
-    # Why: #921
+    # Why: #870, #895, #921
     def test_only_the_package_and_version_appear_in_every_format(self):
         contract = (ROOT / "contracts/claims.md").read_text(encoding="utf-8")
         evidence = contract.partition("\n### Claude Code values left out of a shared report\n")[2].partition("\n### ")[0]
@@ -41,13 +42,18 @@ class McpPackagePrivacyTests(McpPackageCase):
             evidence,
         )
         self.assertIsNotNone(documented, "Expected the archive suffix and token prefix lists in the cited privacy evidence")
+        suffixes = set(re.findall(r"`([^`]+)`", documented[1]))
+        prefixes = set(re.findall(r"`([^`]+)`", documented[2].lower()))
         with self.subTest(list="archive suffixes"):
-            self.assertSetEqual(set(re.findall(r"`([^`]+)`", documented[1])), set(UVX_ARCHIVES),
+            self.assertSetEqual(suffixes, set(UVX_ARCHIVES),
                                 "Archive suffixes differ between the privacy contract (first) and code (second)")
+            missing = {suffix for suffix in suffixes if not any(archive.strip().endswith(suffix) for archive in ARCHIVES)}
+            self.assertFalse(missing, f"Archive suffixes without a report fixture: {sorted(missing)}")
         with self.subTest(list="token prefixes"):
-            self.assertSetEqual(set(re.findall(r"`([^`]+)`", documented[2].lower())),
-                                {prefix.lower() for prefix in TOKEN_PREFIXES},
+            self.assertSetEqual(prefixes, {prefix.lower() for prefix in TOKEN_PREFIXES},
                                 "Token prefixes differ between the privacy contract (first) and code (second)")
+            missing = {prefix for prefix in prefixes if not any(token.lower().startswith(prefix) for token in TOKENS)}
+            self.assertFalse(missing, f"Token prefixes without a report fixture: {sorted(missing)}")
 
         home, folder = self.project(SERVERS)
         outputs = {name: self.scan(home, folder, *arguments) for name, arguments in
