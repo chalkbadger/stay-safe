@@ -50,6 +50,36 @@ class BranchHookTests(ClaudeHookReportCase):
             for word in PRISMOR_WORDS:
                 self.assertNotIn(word, output.lower())
 
+    # Why: #909
+    def test_the_private_switch_note_keeps_the_branch_warning_and_i69(self):
+        home, folder = self.case("local-switch", project=prompt_hook("seed-check"))
+        local = folder / ".claude/settings.local.json"
+        for args, value, note in (
+                ((), True, "could turn these hooks off"),
+                (("--check-local-hooks",), True, "turned off in your private local settings"),
+                (("--check-local-hooks",), False, "does not turn these hooks off"),
+                (("--check-local-hooks",), "invalid", "could not determine whether")):
+            with self.subTest(args=args, value=value):
+                local.write_text(json.dumps({"disableAllHooks": value}), encoding="utf-8")
+                run = run_home(home, "--format", "json", *args, cwd=folder)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                report = json.loads(run.stdout)
+                markdown = run_home(home, *args, cwd=folder).stdout
+                sarif = run_home(home, "--format", "sarif", *args, cwd=folder).stdout
+                hook, = [item for item in report["catalog"] if item["name"] == "hooks"]
+                risk, = report["risks"]
+                self.assertEqual((risk["entry"], risk["rule"]), (hook["id"], "configured_program"))
+                self.assertIn("I69", risk["incidents"])
+                self.assertIn("[I69](", markdown)
+                self.assertIn("I69", sarif)
+                self.assertIn(note, risk.get("state_note", ""))
+                for output in (markdown, self.sarif_text(sarif)[0]):
+                    self.assertIn("the branch that's checked out", output)
+                    self.assertIn(note, output)
+                if not args:
+                    self.assertIn("skipped", risk["state_note"])
+                    self.assertIn("--check-local-hooks", risk["state_note"])
+
     def test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts(self):
         home, folder = self.case("before", project=(PRISMOR / "2a782e9" / "settings.json").read_text("utf-8"))
         run, report, markdown, sarif = self.outputs(home, folder)

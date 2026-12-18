@@ -5,7 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home
+from tests.support import ConfigCase, closing_line, REPORT, ROOT, agent_home, copy_checkout, run_home
 
 
 GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
@@ -50,6 +50,37 @@ class LocalSettingsTests(ConfigCase):
         self.local(self.sub)
         self.check(self.sub, "repository root", "is present and was not inspected")
         self.check(self.repo, "was not inspected")
+
+    # Why: #909
+    def test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout(self):
+        self.git(self.repo, "init", "-q")
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
+        wt = self.home / "private-linked-tree"
+        self.git(self.repo, "worktree", "add", "--detach", str(wt))
+        self.local(self.repo)
+        script = """
+import os
+import sys
+from stay_safe.cli import main
+
+def guard(event, args):
+    if event == "open" and isinstance(args[0], (str, bytes)):
+        if os.path.basename(os.fsdecode(args[0])) == "settings.local.json":
+            raise AssertionError("opened another checkout's local settings")
+
+sys.addaudithook(guard)
+raise SystemExit(main(sys.argv[1:]))
+"""
+        for folder, role in ((self.sub, "repository root"), (wt, "main checkout")):
+            with self.subTest(role=role):
+                run = subprocess.run([sys.executable, "-B", "-c", script, "--check-local-hooks", "--format", "json"],
+                                     cwd=folder, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
+                                     capture_output=True, text=True, timeout=10)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertEqual(run.stderr, closing_line(run.stdout))
+                gap, = json.loads(run.stdout)["inspection_gaps"]
+                self.assertIn(f"at the {role} was not inspected", gap)
+                self.assertNotIn(str(self.repo), run.stdout)
 
     # Why: #331
     def test_worktree_discovery_reports_the_unread_main_checkout_file_privately(self):
