@@ -18,6 +18,7 @@ BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "d
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
+PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
@@ -1451,7 +1452,7 @@ def read_path(item, scope, *, allow=False):
         return "?an entry that isn't text", False
     path = item.strip()
     if not allow and path != item:
-        return "?a space-padded path", False
+        return PADDED_DENY_PATH, False
     if path in ("/", "//"):
         return "/", False
     if path == "~":
