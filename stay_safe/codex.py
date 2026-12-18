@@ -250,9 +250,11 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
+                 managed_hooks=False):
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
+        self.managed_hooks = managed_hooks
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -777,7 +779,8 @@ class Reader:
                     self.gap(HOOKS_CONFIG_UNKNOWN)
                 self.add(["hooks", name], "automation", observations,
                          {"configured_program": program, "from_branch": program and self.project_config is True})
-            self.gap("Hook execution policy is outside reader coverage.")
+            if not self.managed_hooks:
+                self.gap("Hook execution policy is outside reader coverage.")
 
     def read_hooks_file(self, data):
         self.hooks(data, json_file=True)
@@ -920,11 +923,11 @@ def reject_json_constant(value):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, suppress_ruled_out=False):
+              coverage=None, suppress_ruled_out=False, managed_hooks=False):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
-                    suppress_ruled_out=suppress_ruled_out)
+                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks)
     try:
         try:
             fd = open_input(path)

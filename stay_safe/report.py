@@ -63,7 +63,8 @@ SCOPE = [
 ]
 
 
-def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None, check_header_credentials=False):
+def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
+            check_header_credentials=False, managed_hooks_source=None):
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
@@ -75,7 +76,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
-                                   suppress_ruled_out=suppress_ruled_out)
+                                   suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
