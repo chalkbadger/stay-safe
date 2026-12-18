@@ -66,9 +66,14 @@ class StartsNoProgramTests(ConfigCase):
         self.assertEqual(record, {"started": [], "status": 0}, run.stderr)
         self.assertIn("npm:@anthropic/mcp-github", run.stdout)
 
+    # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
         self.require_no_system_folder()
-        home, project, _, checkout = setup_with_programs(self.root)
+        physical = self.root / "physical-temp"
+        physical.mkdir()
+        alias = self.root / "temp-alias"
+        alias.symlink_to(physical, target_is_directory=True)
+        home, project, _, checkout = setup_with_programs(alias)
         (project / "team.toml").write_text(FIRST + TOKEN_SERVER, encoding="utf-8")
         (project / "workspace.toml").write_text(WORKSPACE % json.dumps(str(project / ".codex")), encoding="utf-8")
         for args in (["init", "-q"], ["add", "--", "team.toml"],

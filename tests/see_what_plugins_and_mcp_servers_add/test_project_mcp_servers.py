@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.support import REPORT, ROOT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home
+from tests.support import REPORT, ROOT, ConfigCase, agent_home, closing_line, copy_checkout, run_checkout, run_home, section
 
 USER = {"permissions": {"defaultMode": "default"}}
 STDIO = {"command": "npx", "args": ["-y", "./seed-package", "/seed/private/path"],
@@ -623,24 +623,55 @@ class ParentMcpServerTests(ConfigCase):
         self.assertIn("stay-safe couldn't find the current folder, so it didn't check the folders above it for a "
                       ".mcp.json.", json.loads(run.stdout)["inspection_gaps"])
 
+    # Why: #937
     @unittest.skipIf(os.name != "posix" or os.geteuid() == 0, "needs a POSIX user that file permissions apply to")
     def test_a_parent_folder_that_cannot_be_checked_is_named_under_not_checked(self):
-        folder = self.work("locked")
+        folder = self.work("private-locked-parent")
         locked = folder.parent
         self.addCleanup(locked.chmod, 0o700)
-        script = ("import os, sys\nfrom stay_safe.cli import main\nos.chdir(sys.argv[1])\nos.chmod(sys.argv[2], 0)\n"
-                  "try:\n    code = main(sys.argv[3:])\nfinally:\n    os.chmod(sys.argv[2], 0o700)\nsys.exit(code)\n")
+        script = """
+import errno
+import os
+import sys
+from contextlib import nullcontext
+from unittest.mock import patch
+from stay_safe.cli import main
+
+folder, locked, cwd_lookup, *args = sys.argv[1:]
+os.chdir(folder)
+os.chmod(locked, 0)
+try:
+    denied = PermissionError(errno.EACCES, os.strerror(errno.EACCES), folder)
+    lookup = patch("os.getcwd", side_effect=denied) if cwd_lookup == "denied" else nullcontext()
+    with lookup:
+        code = main(args)
+finally:
+    os.chmod(locked, 0o700)
+sys.exit(code)
+"""
         cache = tempfile.TemporaryDirectory()
         self.addCleanup(cache.cleanup)
-        runs = [subprocess.run([sys.executable, "-B", "-c", script, str(folder), str(locked), "--agent", "claude",
-                                *arguments],
-                               env={"HOME": str(self.home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
-                               cwd=self.root, capture_output=True, text=True, timeout=10)
-                for arguments in ((), ("--format", "json"))]
-        shown, raw = runs
-        self.assertEqual((shown.returncode, shown.stderr), (2, closing_line(shown.stdout)))
-        self.assertIn(PARENT_UNCHECKED, shown.stdout)
-        report = json.loads(raw.stdout)
-        self.assertIn("stay-safe couldn't check whether ../.mcp.json exists. Claude Code can start the servers in a "
-                      ".mcp.json in any folder above the current one.", report["inspection_gaps"])
-        self.assertNotIn(str(self.root), shown.stdout + raw.stdout)
+        for cwd_lookup in ("native", "denied"):
+            with self.subTest(cwd_lookup=cwd_lookup):
+                shown, raw = [
+                    subprocess.run([sys.executable, "-B", "-c", script, str(folder), str(locked), cwd_lookup,
+                                    "--agent", "claude", *arguments],
+                                   env={"HOME": str(self.home), "PYTHONPATH": str(ROOT),
+                                        "PYTHONPYCACHEPREFIX": cache.name},
+                                   cwd=self.root, capture_output=True, text=True, timeout=10)
+                    for arguments in ((), ("--format", "json"))
+                ]
+                self.assertEqual((shown.returncode, shown.stderr), (2, closing_line(shown.stdout)))
+                self.assertEqual(raw.returncode, 2, raw.stderr)
+                not_checked = section(shown.stdout, "Claude Code not checked")
+                gaps = json.loads(raw.stdout)["inspection_gaps"]
+                self.assertIn(PARENT_UNCHECKED, not_checked)
+                self.assertIn("stay-safe couldn't check whether ../.mcp.json exists. Claude Code can start the servers "
+                              "in a .mcp.json in any folder above the current one.", gaps)
+                if cwd_lookup == "denied":
+                    higher = "stay-safe couldn't check the folders two or more levels up for a .mcp.json."
+                    self.assertIn(higher, not_checked)
+                    self.assertIn(higher, gaps)
+                output = shown.stdout + shown.stderr + raw.stdout + raw.stderr
+                self.assertNotIn(str(self.root), output)
+                self.assertNotIn(locked.name, output)
