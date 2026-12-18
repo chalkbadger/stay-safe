@@ -6,6 +6,8 @@ from tests.support import FIRST, agent_home, copy_checkout
 
 STARTS = ("subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty",
           "os.startfile")
+NETWORK = ("socket.connect", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
+           "socket.getnameinfo", "socket.sendto", "socket.bind")
 TRAP = """
 import io
 import json
@@ -33,7 +35,7 @@ except SystemExit as error:
 finally:
     with open(sys.argv[1], "w", encoding="utf-8") as file:
         file.write(json.dumps(record))
-""" % (STARTS,)
+"""
 CLAUDE_USER = {
     "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "seed-user-hook"}]}]},
     "statusLine": {"type": "command", "command": "seed-status-line"},
@@ -58,8 +60,9 @@ def setup_with_programs(root):
     return home, project, rules, copy_checkout(root / "checkout")
 
 
-def trapped_run(checkout, home, project, record, *args, env=None):
-    run = subprocess.run([sys.executable, "-B", "-c", TRAP, str(record), *args], cwd=project,
+def trapped_run(checkout, home, project, record, *args, env=None, forbid_network=False):
+    trap = TRAP % (STARTS + NETWORK if forbid_network else STARTS,)
+    run = subprocess.run([sys.executable, "-B", "-c", trap, str(record), *args], cwd=project,
                          env={"HOME": str(home), "PYTHONPATH": str(checkout), "BROWSER": "seed-browser", **(env or {})},
                          capture_output=True, text=True, timeout=10)
     return run, json.loads(record.read_text(encoding="utf-8"))
