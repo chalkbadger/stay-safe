@@ -234,6 +234,13 @@ Tests: [test_hooks_json.py](../tests/see_every_connection_and_setting/test_hooks
 - Without `config.toml`, I still see my `hooks.json` program alongside command environment and ChatGPT Apps defaults. <!-- test_hooks_json.py::test_home_hooks_give_a_policy_gap_or_a_read_error_even_without_config_toml -->
 - I get no hook gap when `hooks.json` is missing or names a directory. <!-- test_hooks_json.py::test_codex_home_without_a_hooks_json_file_gives_no_such_gap -->
 
+### System hooks in a normal Codex scan
+Tests: [test_system_folder.py](../tests/see_every_connection_and_setting/test_system_folder.py)
+
+- With `PreToolUse` in my Codex home and system hooks files and no `config.toml` in either folder, I can match each finding to its own file label. <!-- test_system_folder.py::test_system_and_home_hooks_have_distinct_sources_when_both_config_files_are_missing -->
+- With a system hooks file and no home config, I still see the command environment and ChatGPT Apps defaults. <!-- test_system_folder.py::test_defaults_are_still_identified_with_a_system_hooks_file_and_no_home_config -->
+- With `--config`, `--rules` or both, I get the same report with or without a system hooks file. <!-- test_system_folder.py::test_runs_with_file_arguments_keep_their_selected_scope -->
+
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
 
@@ -531,6 +538,19 @@ Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hook
 - When `hooks.json` is a symlink to a file, I see a read error. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - When `hooks.json` links to a file with a command hook, I see no program finding. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
 - For invalid JSON, oversized files or symlinks to files, my scan exits with status 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+
+### Limits on checking Codex system hooks
+Tests: [test_system_hooks.py](../tests/understand_inspection_limits/test_system_hooks.py)
+
+- With a system command hook, I see its program finding without a trust or enablement warning for that hook. <!-- test_system_hooks.py::test_a_system_command_gets_a_program_finding_without_a_per_hook_trust_gap -->
+- With a system command hook and no other gaps, my scan exits with status 0. <!-- test_system_hooks.py::test_a_system_command_gets_a_program_finding_without_a_per_hook_trust_gap -->
+- With a user hook beside a system hook, I still see the trust and enablement gap for my user hook. <!-- test_system_hooks.py::test_a_home_command_beside_a_system_hook_keeps_its_trust_gap -->
+- When the system hooks file contains invalid JSON, exceeds 1 MiB or links to another file, I see a gap for that file. <!-- test_system_hooks.py::test_an_invalid_oversized_or_linked_system_file_gives_a_specific_gap -->
+- When the system hooks file can't be opened, I see a read error for that file. <!-- test_system_hooks.py::test_a_system_hooks_file_denied_at_open_gets_a_file_specific_read_gap -->
+- When stay-safe can't look for files in the system folder, I see a read error for its hooks file beside the folder gap. <!-- test_system_hooks.py::test_a_system_folder_that_cannot_be_searched_gets_the_hooks_read_gap -->
+- With invalid system hooks alongside unchecked system settings and rules, I see the system folder gap beside the hooks file error. <!-- test_system_hooks.py::test_other_system_configuration_still_gives_the_folder_gap_beside_invalid_hooks -->
+- With `{}` in the system hooks file, I see no inspection gap for it. <!-- test_system_hooks.py::test_empty_system_hooks_add_no_gap_and_suppress_ruled_out_statements -->
+- With `{}` in the system hooks file, I see no ruled-out statements for my Codex settings. <!-- test_system_hooks.py::test_empty_system_hooks_add_no_gap_and_suppress_ruled_out_statements -->
 
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
@@ -1577,6 +1597,13 @@ Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_h
 - I see my `~/.codex/hooks.json` or `$CODEX_HOME/hooks.json` hook listed as a program in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
 - I see `PreToolUse` without its command in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
 - Even with `--workspace`, I see no branch warning for hooks found in my Codex home. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
+
+### Codex hooks found in the system folder
+Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
+
+- I see the `PreToolUse` program from `/etc/codex/hooks.json` in a normal Codex scan. <!-- test_codex_hooks_json.py::test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning -->
+- I see the system hook finding with the command withheld in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning -->
+- Even with `--workspace`, I see no branch warning for a system hook. <!-- test_codex_hooks_json.py::test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning -->
 
 ### Codex hooks in a selected `hooks.json`
 Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)

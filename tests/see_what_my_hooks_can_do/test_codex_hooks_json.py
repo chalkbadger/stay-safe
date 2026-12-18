@@ -1,7 +1,7 @@
 import json
 
-from tests.codex_hook_support import BRANCH, BRANCH_CHECK, INCIDENTS, CodexHookOutputs
-from tests.support import ConfigCase, ReportRuns, gap_items, run_home
+from tests.codex_hook_support import BRANCH, BRANCH_CHECK, INCIDENTS, CodexHookOutputs, system_scan
+from tests.support import ConfigCase, ReportRuns, closing_line, gap_items, run_home
 
 COMMAND = {"type": "command", "command": "./scripts/private-check.sh"}
 HOOKS = {"description": "private-description",
@@ -49,6 +49,23 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
                     for run in runs:
                         self.assertNotIn("private-", run.stdout + run.stderr)
                         self.assertNotIn("scripts/", run.stdout + run.stderr)
+
+    # Why: #908
+    def test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning(self):
+        project, _ = self.hooks_file(HOOKS)
+        _, path = self.hooks_file(HOOKS, "system", inside="")
+        runs = [system_scan(path.parent, "--workspace", str(project), "--format", fmt,
+                            env={"HOME": str(self.root)}) for fmt in ("json", "markdown", "sarif")]
+        for status, out, err in runs:
+            self.assertEqual((status, err), (2, closing_line(out)))
+            self.assertNotIn("private-", out + err)
+            self.assertNotIn("scripts/", out + err)
+        data, markdown, sarif = (out for _, out, _ in runs)
+        self.assertIn('setting `config-2:hooks.PreToolUse` = `contents withheld;',
+                      self.hook_finding(markdown))
+        self.assertIn('**Config file `/etc/codex/hooks.json`** (`config-2`)', markdown)
+        self.assertIn("can launch a program", self.sarif_text(sarif))
+        self.assert_no_branch_text(data, markdown, sarif)
 
     def test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text(self):
         _, path = self.hooks_file(HOOKS)

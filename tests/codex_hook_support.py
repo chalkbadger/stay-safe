@@ -1,4 +1,10 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
+import os
+from unittest.mock import patch
+
+from stay_safe.cli import main
 
 from tests.support import finding_items
 
@@ -10,6 +16,14 @@ BRANCH = (" The hooks in this file, and any project script they run, come from t
 BRANCH_CHECK = (" Before you check out a branch or pull request you didn't write in an agent session, read its "
                 "changes to `.codex/` and to the scripts these hooks run.")
 INCIDENTS = ["I13", "I14", "I19", "I33"]
+
+
+def system_scan(folder, *args, env):
+    out, err = io.StringIO(), io.StringIO()
+    with patch("stay_safe.cli.SYSTEM", folder), patch.dict(os.environ, env, clear=True), \
+            redirect_stdout(out), redirect_stderr(err):
+        status = main(list(args))
+    return status, out.getvalue(), err.getvalue()
 
 
 class CodexHookOutputs:
