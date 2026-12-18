@@ -2339,9 +2339,10 @@ def resolve_mcp(entries, computer_use, coverage):
         facts = entry["facts"]
         configured_name = facts["mcp_toggle_name"]
         name = mcp_tool_name(configured_name)
+        reserved = configured_name in OTHER_RESERVED_MCP_NAMES
         if configured_name == COMPUTER_USE:
             note = MCP_RESERVED_NOTE
-        elif configured_name in OTHER_RESERVED_MCP_NAMES:
+        elif reserved:
             note = OTHER_RESERVED_MCP_NOTE
         elif facts["mcp_rejected"]:
             note = MCP_REJECTED_NOTE
@@ -2353,7 +2354,8 @@ def resolve_mcp(entries, computer_use, coverage):
             active.add(name)
             continue
         entry["state_note"] = note
-        inactive[name] = note
+        if not reserved:
+            inactive[name] = note
         if facts["mcp_helper_gap"]:
             notes[f"{entry['source']}: {facts['mcp_helper_gap']}"] = note
     for entry in entries:
