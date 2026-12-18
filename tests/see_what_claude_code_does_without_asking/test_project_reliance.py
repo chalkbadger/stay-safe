@@ -161,6 +161,15 @@ class ProjectReliesOnPrompts(ConfigCase):
                 for label in (*absent, "relies on permission prompts"):
                     self.assertNotIn(label, advice)
 
+        with self.subTest(name="unknown disableAllHooks with no deny or ask rules"):
+            self.setUp()
+            project = {**HOOK, "disableAllHooks": "yes"}
+            report, markdown = self.scan(*self.project(user=SKIP_WARNING, project=project))
+            advice = self.flag_advice(report, markdown)
+            self.assertIn("hook state is unknown", advice)
+            self.assertNotIn("`PreToolUse` hooks", advice)
+            self.assertNotIn("relies on permission prompts", advice)
+
     # Why: #785
     def test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans(self):
         disable = {"permissions": {"disableBypassPermissionsMode": "disable"}}

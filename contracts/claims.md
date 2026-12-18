@@ -1060,7 +1060,6 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_the_sandbox_stops/](../tests/see_what_the_sandbox_stops/)
 
-
 ### Claude Code commands that run unsandboxed when the sandbox can't start
 Tests: [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandbox_fallback.py)
 
