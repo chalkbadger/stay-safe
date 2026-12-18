@@ -1454,7 +1454,7 @@ def broad_write_path(item):
         home = Path.home()
     except RuntimeError:
         return False
-    return home.is_relative_to(path)
+    return path == home or path in home.parents
 
 
 def project_path(item):
