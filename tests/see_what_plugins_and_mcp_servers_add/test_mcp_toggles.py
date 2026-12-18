@@ -289,3 +289,40 @@ class McpToggleTests(McpToggleCase):
                                 self.assertEqual(note, "")
                                 self.assertNotIn("Configured server skipped", markdown.stdout)
                                 self.assertNotIn("Configured server skipped", sarif.stdout)
+
+    # Why: #917
+    def test_an_allowance_keeps_its_warning_without_inheriting_a_reserved_definition_skip(self):
+        home = agent_home(self.root, claude="{}")
+        folder = self.root / "work"
+        folder.mkdir()
+        cases = (
+            ("workspace", ("workspace",), True),
+            ("workspace", ("workspace-custom",), True),
+            ("Claude_Preview", ("Claude Preview",), True),
+            ("Claude_Preview", ("Claude_Preview",), False),
+            ("Claude_Preview", ("Claude Preview", "Claude_Preview"), False),
+        )
+        for tool, names, unknown in cases:
+            with self.subTest(tool=tool, names=names):
+                settings = {"permissions": {"defaultMode": "default", "allow": [f"mcp__{tool}"]}}
+                (home / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
+                account = {"mcpServers": dict.fromkeys(names, USER_SERVER), "projects": {str(folder.resolve()): {}}}
+                (home / ".claude.json").write_text(json.dumps(account), encoding="utf-8")
+                raw, report = self.report(home, folder)
+                markdown = self.scan(home, folder)
+                self.assertEqual((raw.returncode, markdown.returncode), (0, 0))
+
+                warnings = report["risks"]
+                allowance, = [risk for risk in warnings if risk["rule"] == "approved_mcp_tools"]
+                self.assertEqual(allowance["entry"], "settings-1:permissions.allow.1")
+                self.assertIn(f"`{tool}`", allowance["explanation"])
+                heading = f"### Claude Code finding {warnings.index(allowance) + 1}\n"
+                body = markdown.stdout.split(heading)[1].split("\n---\n")[0].split("\n## ")[0]
+                note = "Server state unknown. No matching definition was found in the files checked."
+                self.assertEqual(allowance.get("state_note", ""), note if unknown else "")
+                self.assertEqual(note in body, unknown)
+                self.assertNotIn("Rename your configured server", body)
+                programs = [risk for risk in warnings if risk["rule"] == "configured_program"]
+                self.assertEqual(len(programs), len(names))
+                self.assertEqual(sum("Rename your configured server" in risk.get("state_note", "") for risk in programs),
+                                 int("workspace" in names or "Claude Preview" in names))
