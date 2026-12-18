@@ -1,0 +1,39 @@
+import json
+
+from tests.managed_settings import MODE_RULE, ManagedSettingsCase
+
+
+class ManagedPolicyAdviceTests(ManagedSettingsCase):
+    # Why: #978
+    def test_owner_mode_and_link_findings_give_the_administrator_the_matching_fix(self):
+        self.write_managed({})
+        group_writable = self.write_drop_in("10-group.json", {})
+        group_writable.chmod(0o664)
+        other_writable = self.write_drop_in("20-other.json", {})
+        other_writable.chmod(0o646)
+        linked = self.drop_ins / "30-linked.json"
+        linked.symlink_to(self.root / "private-link-target.json")
+        ownership = {self.managed: (45678, 0), group_writable: (0, 45679)}
+        for fmt in ("json", "markdown"):
+            with self.subTest(format=fmt):
+                run = self.scan(fmt, access="inventory", ownership=ownership)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("1 thing not checked", run.stderr)
+                if fmt == "json":
+                    findings = [(risk["explanation"], risk["advice"]) for risk in json.loads(run.stdout)["risks"]
+                                if risk["rule"] == MODE_RULE]
+                else:
+                    block = run.stdout.partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
+                    findings = [(item, item.partition("*What to do:* ")[2].split("\n", 1)[0])
+                                for item in block.split("### Claude Code finding ") if MODE_RULE in item]
+                for path in (self.managed, group_writable, other_writable, linked):
+                    with self.subTest(path=path.name):
+                        (explanation, advice), = [finding for finding in findings
+                                                  if f"`{self.system_path(path)}`" in finding[0]]
+                        self.assertIn("Ask your administrator", advice)
+                        if path == linked:
+                            self.assertIn("Claude Code reads policy through the link", explanation)
+                            self.assertIn("replace the link with a file in the system folder", advice)
+                        else:
+                            self.assertIn("Depending on ACLs and other access controls", explanation)
+                            self.assertIn("owned by root and writable only by administrators", advice)
