@@ -406,6 +406,22 @@ class ClaudeSettingsTests(ConfigCase):
                     self.assertNotIn(name, run.stdout)
                 self.assertNotIn("private-deny-marker", run.stdout)
 
+    # Why: #940
+    def test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value(self):
+        home = agent_home(self.root)
+        field = "sandbox.filesystem.allowRead"
+        for value in ("private-allow-marker", None, {"private-allow-marker": True}, False, 1):
+            with self.subTest(value=value):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default"},
+                                               "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
+                                                           "filesystem": {"allowRead": value}}}))
+                args = ("--agent", "claude", "--config", str(path))
+                run = run_home(home, *args)
+                notes = section(run.stdout, "Claude Code not checked")
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                self.assertIn(f"**Not checked: `{field}`.** It needs a list of paths.", notes)
+                self.assertNotIn("private-allow-marker", run.stdout)
+
     # Why: #274
     def test_allow_list_reports_non_text_positions_and_keeps_valid_rules(self):
         home = agent_home(self.root)
