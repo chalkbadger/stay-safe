@@ -211,6 +211,8 @@ Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/
 
 - From a repository root, a subfolder or a folder outside Git, I see what `~/.claude.json` records for this project in Markdown and JSON. <!-- test_claude_project_trust.py::test_the_report_shows_the_mark_for_the_repository_root_or_the_folder_outside_git -->
 - With `CLAUDE_CONFIG_DIR` set, I see the total marks from that account file in Markdown and JSON, with a relative key excluded from the count. <!-- test_claude_project_trust.py::test_the_custom_account_file_counts_only_absolute_project_keys_and_shows_zero -->
+- When my saved trust marks include missing folders, Markdown and JSON show how many are missing, with a count of zero when the marked folder still exists. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
+- Beside the missing count, I see how a folder may have been deleted or marked before a clone, with the incident reference. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
 
 ### Codex settings listed from each config file
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
@@ -474,6 +476,11 @@ Tests: [test_claude_startup_config.py](../tests/findings_say_what_to_do/test_cla
 
 - I see what to change in my global config to turn off each startup default and how to skip Chrome for one session. <!-- test_claude_startup_config.py::test_startup_findings_explain_how_to_turn_off_each_default -->
 
+### Advice on Claude Code trust marks
+Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claude_trust_advice.py)
+
+- In Markdown and JSON, I see which broad location has a trust mark and which account setting to review, including with a custom configuration directory. <!-- test_claude_trust_advice.py::test_broad_recorded_marks_name_the_location_and_where_to_review_it -->
+
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
@@ -517,6 +524,8 @@ Tests: [test_claude_trust_gaps.py](../tests/understand_inspection_limits/test_cl
 - When my `projects` map isn't an object, Markdown and JSON explain that both the current trust mark and the total were unchecked, even if Git metadata is unreadable. <!-- test_claude_trust_gaps.py::test_a_malformed_projects_map_explains_why_the_mark_and_total_are_unavailable -->
 - When this project's entry isn't an object, I see a gap for this project's trust mark and still see the total. <!-- test_claude_trust_gaps.py::test_a_malformed_current_entry_explains_the_missing_mark_and_keeps_the_total -->
 - With my account file missing or malformed, I see no trust mark result. <!-- test_claude_trust_gaps.py::test_a_missing_or_unreadable_account_file_gives_no_trust_result -->
+- When my marks exceed the metadata lookup limit, Markdown and JSON report the gap and keep the missing count and broad warning. <!-- test_claude_trust_gaps.py::test_the_lookup_budget_keeps_confirmed_absences_and_broad_marks_after_the_limit -->
+- When a marked path is inaccessible, invalid or reached through a link, I see it counted as unchecked. <!-- test_claude_trust_gaps.py::test_invalid_paths_and_failed_metadata_checks_are_not_confirmed_missing -->
 
 ### Selected files stay-safe can't read
 Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
@@ -2145,6 +2154,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
+- When a broad trust mark warns and another mark cannot be checked, Markdown, JSON, SARIF, the saved page and diagnostics withhold the paths and adjacent account data. <!-- test_account_file.py::test_broad_trust_findings_and_unchecked_paths_keep_account_data_private -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->

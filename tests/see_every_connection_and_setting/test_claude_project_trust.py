@@ -11,8 +11,8 @@ class ClaudeProjectTrustTests(ConfigCase):
         super().setUp()
         self.require_no_system_folder()
         self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
-        self.project = self.root / "workspace"
-        self.project.mkdir()
+        self.project = self.root / "projects" / "workspace"
+        self.project.mkdir(parents=True)
 
     def write_projects(self, projects, directory=None):
         (directory or self.home).joinpath(".claude.json").write_text(
@@ -40,7 +40,7 @@ class ClaudeProjectTrustTests(ConfigCase):
 
     # Why: #481
     def test_the_report_shows_the_mark_for_the_repository_root_or_the_folder_outside_git(self):
-        parent = str(self.root.resolve())
+        parent = str(self.project.parent.resolve())
         project = str(self.project.resolve())
         child = self.project / "child"
         child.mkdir()
@@ -71,3 +71,27 @@ class ClaudeProjectTrustTests(ConfigCase):
         projects[str((self.root / "not-on-disk").resolve())] = {TRUST: True}
         self.write_projects(projects, config)
         self.assert_trust(self.project, marked=False, count=1, config=config)
+
+    # Why: #923
+    def test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them(self):
+        checkout = self.project.resolve()
+        deleted = checkout.parent / "deleted-project"
+        deleted.mkdir()
+        deleted.rmdir()
+        future = checkout.parent / "future-project"
+        for paths, expected in (
+                ([checkout], "0 marked paths are missing on this computer."),
+                ([checkout, deleted, future], "2 marked paths are missing on this computer.")):
+            self.write_projects({str(path): {TRUST: True} for path in paths})
+            for format_name in ("markdown", "json"):
+                with self.subTest(count=len(paths), format_name=format_name):
+                    run = run_home(self.home, "--agent", "claude", "--format", format_name, cwd=checkout)
+                    self.assertEqual((run.returncode, run.stderr), (0, ""), run.stdout)
+                    observations = run.stdout
+                    if format_name == "json":
+                        report = json.loads(run.stdout)
+                        observations = "\n".join(note for entry in report["catalog"] for note in entry["observations"])
+                    self.assertIn(expected, observations)
+                    if len(paths) > 1:
+                        for text in ("may have been deleted", "before a clone", "trust-6a07b4"):
+                            self.assertIn(text, observations)

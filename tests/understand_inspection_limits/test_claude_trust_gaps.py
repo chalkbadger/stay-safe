@@ -1,7 +1,8 @@
 import json
 import subprocess
+import sys
 
-from tests.support import ConfigCase, agent_home, closing_line, run_home
+from tests.support import ROOT, ConfigCase, agent_home, closing_line, run_home
 
 TRUST = "hasTrustDialogAccepted"
 TOTAL = "`~/.claude.json` records 1 folder marked as trusted in total."
@@ -113,3 +114,73 @@ class ClaudeTrustGapTests(ConfigCase):
                     gap, = report["inspection_gaps"]
                     self.assertIn("~/.claude.json", gap)
                     self.assertIn("trust marks", gap)
+
+    # Why: #923
+    def test_the_lookup_budget_keeps_confirmed_absences_and_broad_marks_after_the_limit(self):
+        base = self.project.resolve()
+        projects = {str(base / f"missing-{number}"): {TRUST: True} for number in range(129)}
+        projects[str(self.home.resolve())] = {TRUST: True}
+        for marked, expected, limited in (
+                (dict(list(projects.items())[:128]), 128, False), (projects, 128, True)):
+            with self.subTest(marks=len(marked)):
+                self.account.write_text(json.dumps({"projects": marked}), encoding="utf-8")
+                run = self.scan()
+                report = json.loads(run.stdout)
+                count = f"{expected} marked paths are missing on this computer"
+                observations = [note for entry in report["catalog"] for note in entry["observations"]]
+                self.assertTrue(any(note.startswith(count) for note in observations), observations)
+                gaps = report["inspection_gaps"]
+                markdown = self.scan("markdown")
+                self.assertIn(count, markdown.stdout)
+                if limited:
+                    self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+                    self.assertTrue(any("lookup limit" in gap for gap in gaps), gaps)
+                    self.assertIn("lookup limit", markdown.stdout)
+                    self.assertIn("your home folder", markdown.stdout)
+                    self.assertTrue(any("your home folder" in risk["explanation"] for risk in report["risks"]))
+                    self.assertIn("records 130 folders marked as trusted in total", markdown.stdout)
+                else:
+                    self.assertEqual((run.returncode, run.stderr, gaps), (0, "", []))
+
+    # Why: #923
+    def test_invalid_paths_and_failed_metadata_checks_are_not_confirmed_missing(self):
+        base = self.project.resolve()
+        denied = base / "seed-denied"
+        link = base / "seed-link"
+        missing = base / "seed-missing"
+        invalid = str(base / "seed-invalid") + "\x00"
+        ambiguous = str(base / "seed-ambiguous" / ".." / "seed-unchecked")
+        mark = {TRUST: True}
+        self.account.write_text(json.dumps({"projects": {
+            str(denied): mark, str(link): mark, str(missing): mark, invalid: mark, ambiguous: mark}}), encoding="utf-8")
+        script = """
+import os
+import stat
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from stay_safe.cli import main
+
+original = os.lstat
+denied, link = map(Path, sys.argv[1:])
+def lstat(path, *args, **kwargs):
+    if Path(path) == denied:
+        raise PermissionError("seed-private-error")
+    if Path(path) == link:
+        return SimpleNamespace(st_mode=stat.S_IFLNK)
+    return original(path, *args, **kwargs)
+
+with patch("os.lstat", lstat):
+    sys.exit(main(["--agent", "claude", "--format", "json"]))
+"""
+        run = subprocess.run([sys.executable, "-B", "-c", script, str(denied), str(link)], cwd=self.project,
+                             env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
+                             text=True, capture_output=True, timeout=10)
+        report = json.loads(run.stdout)
+        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+        gap, = report["inspection_gaps"]
+        self.assertIn("4 marked paths could not be checked", gap)
+        self.assertIn("1 marked path is missing on this computer", run.stdout)
+        for value in ("seed-denied", "seed-link", "seed-missing", "seed-invalid", "seed-ambiguous", "seed-private-error"):
+            self.assertNotIn(value, run.stdout + run.stderr)
