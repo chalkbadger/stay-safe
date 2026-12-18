@@ -17,7 +17,7 @@ from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, s
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
+                    MANAGED_SETTINGS_MODE, PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS, SOCKETS, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -102,7 +102,8 @@ SCOPE = [
     "doesn't read command-line flags.",
 ]
 MANAGED_POLICY_SCOPE = (
-    "On macOS and Linux, local discovery checks only `allowManagedHooksOnly` in the system `managed-settings.json`. "
+    "On macOS and Linux, local discovery checks the file mode of the system `managed-settings.json` "
+    "and reads only its `allowManagedHooksOnly` setting. "
     "Other managed settings sources, including drop-ins, device management, remote policy and the server-managed cache, "
     "are outside this scan. The file alone cannot show which policy Claude Code applies or whether a hook ran."
 )
@@ -1356,13 +1357,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                        for source, explains_auto in mode_omissions.items())
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
     if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
-        path, read, managed_entries, managed_gaps = claude.read_managed_settings(folder)
+        path, read, managed_entries, managed_gaps, other_writable = claude.read_managed_settings(folder)
         entries.extend(managed_entries)
         gaps.extend(managed_gaps)
         if read:
             sources_read.append(claude.MANAGED_SETTINGS_SOURCE)
             if discovered_files is not None:
                 discovered_files[claude.MANAGED_SETTINGS_SOURCE] = str(path)
+        if other_writable:
+            risks.append({
+                "rule": MANAGED_SETTINGS_MODE.id,
+                "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:mode",
+                "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=path),
+                "configured_evidence": ["POSIX other-write bit set"],
+                "advice": "Ask your administrator to check the policy and secure the file's permissions.",
+                "incidents": list(MANAGED_SETTINGS_MODE.incidents),
+            })
         report_scope.append(MANAGED_POLICY_SCOPE)
     if discovered_files is not None:
         discovered_files.update(instruction_files)
@@ -3026,6 +3036,12 @@ def hook_advice(rule, details, path):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
+    if rule == MANAGED_SETTINGS_MODE.id:
+        title, _, detail = risk["explanation"].partition(". ")
+        title += "."
+        return (title, f"**{title}** {detail}", "Stay Safe read the mode from the opened policy file. "
+                "The related incident involved changes to project settings.",
+                f"*What to do:* {risk['advice']}")
     if rule == "startup_connection":
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
@@ -3570,26 +3586,32 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] == "startup_connection":
+        if risk["rule"] in ("startup_connection", MANAGED_SETTINGS_MODE.id):
             evidence = f"*Evidence:* {how}"
             if citations:
                 evidence += f" *Related examples:* {citations} ({report['incident_status']})."
         else:
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
+        kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
+        if risk["rule"] == MANAGED_SETTINGS_MODE.id:
+            kind = "file mode"
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead, evidence, step,
-            f"*Rule {rule} · {'instruction file' if source.startswith(INSTRUCTION_SOURCE.format('')) else 'setting'} "
+            f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
     group = None
+    writable_policy = any(risk["rule"] == MANAGED_SETTINGS_MODE.id for risk in risks)
     for number, (risk, title) in enumerate(zip(risks, titles), 1):
         if PLACE[risk["rule"]][0] != group:
             group = PLACE[risk["rule"]][0]
             if number > 1:
                 lines.append("")
             label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
+            if group == 1 and writable_policy:
+                label = "Command permissions and file access"
             if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection") for other in risks):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")

@@ -26,6 +26,8 @@ During local Claude Code discovery, stay-safe checks `allowManagedHooksOnly` in 
 
 A missing file or key supplies no switch. A symbolic link in the path, an unreadable or malformed file, a file over 1 MiB or a value other than a Boolean gives an inspection gap and exit status 2. Stay-safe leaves other managed values private. Discovery leaves drop-ins, device management, remote policy and its local cache unread. The system file alone cannot establish which policy Claude Code applies. A selected `--config` snapshot or Codex-only scan leaves the Claude Code system file unopened.
 
+When stay-safe reads the system policy as a JSON object, it warns if the file's POSIX other-write bit is set, even if the hook switch is absent. Ownership, group access, directory permissions and ACLs are outside the scope of this check. The configured switch stays visible when present, and the warning alone leaves the scan complete.
+
 ## Check which credential names a command receives
 
 From this checkout, run `python3 -m stay_safe --check-env` in an interactive terminal. With an installed version that supports the check, run `stay-safe --check-env`. Use the same launcher that produced the warning, with only `--check-env`. A run in a separate terminal describes the command in that terminal.
