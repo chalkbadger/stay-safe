@@ -8,7 +8,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
-                     ADDITIONAL_DIRECTORIES, ALLOW_WRITE, BYPASS_DISABLE_INVALID, EXCLUDED_COMMANDS_FIELD,
+                     ADDITIONAL_DIRECTORIES, ALLOW_READ_LIST, ALLOW_WRITE, BYPASS_DISABLE_INVALID, EXCLUDED_COMMANDS_FIELD,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
@@ -324,6 +324,8 @@ SELECTED_START_LIMIT = "This scan cannot establish your session’s starting mod
 CREATE_USER_SETTINGS = (CHECK_MODE + " If you want to choose a startup mode, you can create the user settings "
                         "file and set `permissions.defaultMode` to the mode you want, such as `default`.")
 FLAG_GAP = "disableAllHooks has an invalid boolean; its behavior is unknown."
+ALLOW_READ_REPAIR = "Set `sandbox.filesystem.allowRead` to a list of paths sandboxed commands may read, or remove it."
+
 GAPS = {
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
@@ -387,6 +389,8 @@ GAPS = {
     DENY_READ_LIST: (
         "**Not checked: `sandbox.filesystem.denyRead`.** It needs a list of paths.",
         "Make it a list of the paths sandboxed commands should be blocked from reading, or remove it."),
+    ALLOW_READ_LIST: (
+        "**Not checked: `sandbox.filesystem.allowRead`.** It needs a list of paths.", ALLOW_READ_REPAIR),
     SOCKET_LIST: (
         "**Not checked: `sandbox.network.allowUnixSockets`.** It isn't a list of socket paths.",
         "Make it a list of the socket paths sandboxed commands need, or remove it."),
@@ -1952,7 +1956,7 @@ def reopens_project(allow, extent, place):
     return not (extent == "project" and folder == allow and folder != place and within(place, folder))
 
 
-def project_kind(facts, denies, placed, unplaced, place):
+def project_kind(facts, place, denies, placed, unplaced, invalid_allow):
     covering = [("project", False) for fact in facts if fact.get("project_env")]
     covering += [(deny, slash) for deny, slash in denies
                  if deny == "/" or (deny in ("~", "~/**/.env") and place not in ("outside", "?"))]
@@ -1964,6 +1968,8 @@ def project_kind(facts, denies, placed, unplaced, place):
             if not inside and not any(reopens_project(allow, extent, place) for allow in placed)]
     if not kept:
         return "reopened", False, False
+    if invalid_allow:
+        return "invalid_allow", False, False
     if [label for label in unplaced if label != "a relative path"]:
         return "allow", False, False
     return "blocked", all(slash for slash, _ in kept), all(wider for _, wider in kept)
@@ -1977,7 +1983,7 @@ def them(items):
     return "it" if len(items) == 1 else "them"
 
 
-def read_kind(kind, denies, placed, unplaced):
+def read_kind(kind, denies, placed, unplaced, invalid_allow):
     covering = [(deny, slash) for deny, slash in denies if deny_covers(deny, kind)]
     if not covering:
         return "bare" if "?a bare `~`" in [deny for deny, _ in denies] else "missing", False, False
@@ -1985,6 +1991,8 @@ def read_kind(kind, denies, placed, unplaced):
             for deny, slash in covering if not any(reopens(allow, deny, kind) for allow in placed)]
     if not kept:
         return "reopened", False, False
+    if invalid_allow:
+        return "invalid_allow", False, False
     if unplaced:
         return "allow", False, False
     if kind in ("ssh", "aws") and any(
@@ -1999,7 +2007,7 @@ def read_lists(facts):
     allows = [path for fact in facts for path in fact["allow"]]
     placed = [path for path in allows if not path.startswith("?")]
     unplaced = list(dict.fromkeys(path[1:] for path in allows if path.startswith("?")))
-    return denies, placed, unplaced
+    return denies, placed, unplaced, any(fact["invalid_allow"] for fact in facts)
 
 
 def unread_settings(discovered_files, gaps, sources_read):
@@ -2019,8 +2027,8 @@ def sandbox_project_env(discovered_files, entries, gaps, sources_read):
     facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
     if any(fact["disabled"] is not False and not fact["project"] for fact in facts):
         return "open"
-    status = project_kind(facts, *read_lists(facts), project_place())[0]
-    return status if status in ("blocked", "reopened", "allow") else "open"
+    status = project_kind(facts, project_place(), *read_lists(facts))[0]
+    return status if status in ("blocked", "reopened", "allow", "invalid_allow") else "open"
 
 
 def instruction_sandbox(discovered_files, entries, gaps, sources_read):
@@ -2035,7 +2043,7 @@ def instruction_sandbox(discovered_files, entries, gaps, sources_read):
 
 def read_block_sentence(subject, facts, place=None):
     kinds = READ_KINDS if place else READ_KINDS[:3]
-    denies, placed, unplaced = read_lists(facts)
+    denies, placed, unplaced, invalid_allow = read_lists(facts)
     disabled = [fact["disabled"] for fact in facts if fact["disabled"] is not False and not fact["project"]]
     names = [label for _, label, _ in kinds]
     start = f"{subject} the Bash sandbox on, "
@@ -2047,10 +2055,11 @@ def read_block_sentence(subject, facts, place=None):
             text = (start + "but `sandbox.filesystem.disabled` isn't `false`, so stay-safe counts none of "
                     f"{series(names, ' and ')} as blocked for sandboxed commands.")
     else:
-        status = {kind: project_kind(facts, denies, placed, unplaced, place) if kind == "project"
-                  else read_kind(kind, denies, placed, unplaced) for kind, _, _ in kinds}
+        status = {kind: project_kind(facts, place, denies, placed, unplaced, invalid_allow) if kind == "project"
+                  else read_kind(kind, denies, placed, unplaced, invalid_allow) for kind, _, _ in kinds}
         pick = lambda *wanted: [label for kind, label, _ in kinds if status[kind][0] in wanted]
-        blocked, open_kinds, unsure = pick("blocked"), pick("missing", "reopened"), pick("allow", "allow_case", "bare")
+        blocked, open_kinds = pick("blocked"), pick("missing", "reopened")
+        unsure = pick("allow", "allow_case", "bare", "invalid_allow")
         reopened = pick("reopened")
         missing = [entry for kind, _, entry in kinds if status[kind][0] == "missing" and kind != "project"]
         if blocked and not open_kinds:
@@ -2067,6 +2076,8 @@ def read_block_sentence(subject, facts, place=None):
                     f"commands from reading {series(unsure, ' or ')}.")
         if unsure and (blocked or open_kinds):
             text += f" stay-safe couldn't confirm that it blocks {series(unsure, ' or ')}."
+        if pick("invalid_allow"):
+            text += " stay-safe couldn't check `sandbox.filesystem.allowRead` because it needs a list of paths."
         if pick("allow"):
             text += (f" `sandbox.filesystem.allowRead` has {series(unplaced, ' and ')}, which stay-safe can't place, "
                      f"so it may re-open {them(pick('allow'))}.")
@@ -2283,6 +2294,8 @@ ENV_RULE_ADVICE = (f"Add `{ENV_READ}` to `permissions.deny`, which stops Claude'
 
 
 def env_sandbox_advice(sandbox_on, status="open"):
+    if status == "invalid_allow":
+        return ALLOW_READ_REPAIR
     if status == "reopened":
         return ("An entry in `sandbox.filesystem.allowRead` re-opens the `.env` files that "
                 "`sandbox.filesystem.denyRead` blocks in this project. Remove or narrow that `allowRead` entry, so the "
@@ -2315,6 +2328,11 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
                            f"`{name}` {ENV_INSTRUCTION}, but stay-safe {ENV_UNSURE} whether a setting enforces it, "
                            f"{because}.")
             advice = f"Check `permissions.deny` and `sandbox` in {files_named} yourself."
+        elif denied and status == "invalid_allow":
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, "
+                           "but stay-safe couldn't confirm that the sandbox blocks sandboxed commands from reading "
+                           "them.")
+            advice = env_sandbox_advice(sandbox_on, status)
         elif denied:
             explanation = (f"{lead} it only partly enforced: a `Read` deny rule covers `.env` files in this project, "
                            "but a command Claude Code doesn't recognize as reading `.env` can still read it.")
