@@ -319,6 +319,14 @@ Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting
 - `statusLine` is listed with its command withheld. <!-- test_claude_status_line.py::test_status_line_is_listed_with_its_command_withheld -->
 - An invalid `statusLine` command names the setting that needs attention. <!-- test_claude_status_line.py::test_malformed_status_line_names_the_setting -->
 
+### Claude Code startup connections
+Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting/test_claude_startup_config.py)
+
+- I see the startup settings recorded in my global config, with warnings for the ones set to true. <!-- test_claude_startup_config.py::test_global_startup_values_are_listed_and_only_true_warns -->
+- I put the Chrome and IDE keys in settings files and see startup warnings only from the global config. <!-- test_claude_startup_config.py::test_chrome_and_ide_are_global_only -->
+- I see the older Remote Control warning only when scanned settings leave the fallback applicable, alongside the other connections. <!-- test_claude_startup_config.py::test_remote_control_fallback_respects_scanned_settings_and_keeps_other_findings -->
+- I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
+
 ### Keep local Claude Code settings out of commits
 Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py)
 
@@ -386,6 +394,11 @@ Tests: [test_claude_process_wrapper_risk.py](../tests/each_risk_shows_its_cause/
 - With a second SSH connection needing repair, the warning says to fix it first. <!-- test_claude_ssh_host_commands_risk.py::test_selected_file_reports_a_configured_command_beside_an_invalid_connection -->
 - With hooks off in my user settings, the SSH finding becomes a note naming `disableAllHooks`. <!-- test_claude_ssh_host_commands_risk.py::test_user_hook_switch_changes_the_ssh_command_finding -->
 
+### Claude Code startup connection warnings
+Tests: [test_claude_startup_config.py](../tests/each_risk_shows_its_cause/test_claude_startup_config.py)
+
+- I turn on the three startup settings and each warning names my global config, the key and the connection it can start. <!-- test_claude_startup_config.py::test_startup_findings_name_the_global_config_and_reach -->
+
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
 Tests: [tests/findings_say_what_to_do/](../tests/findings_say_what_to_do/)
@@ -423,6 +436,11 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 - Advice for `apiKeyHelper`, `fileSuggestion` or `statusLine` names the file to remove it from. <!-- test_claude_advice.py::test_command_edits_name_the_user_file_or_selected_snapshot -->
 - Removing one of two `sshHostCommands` connections keeps the other's command as a finding. <!-- test_keep_or_change.py::test_removing_one_ssh_connection_keeps_the_other_connection_command -->
 
+### Advice on Claude Code startup connections
+Tests: [test_claude_startup_config.py](../tests/findings_say_what_to_do/test_claude_startup_config.py)
+
+- I see what to change in my global config to turn off each startup default and how to skip Chrome for one session. <!-- test_claude_startup_config.py::test_startup_findings_explain_how_to_turn_off_each_default -->
+
 ## [understand_inspection_limits] I can tell what the report establishes and what needs further checking.
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
@@ -433,6 +451,12 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
+
+### Claude Code startup connection limits
+Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)
+
+- I enter non-Boolean startup values and see the keys under Not checked without their values or a startup warning. <!-- test_claude_startup_config.py::test_non_boolean_startup_values_give_named_gaps_without_findings -->
+- I have a private local settings file and see that it was left unread and could turn off the reported Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional -->
 
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
@@ -1910,6 +1934,11 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+
+### Claude Code startup config values left out of a shared report
+Tests: [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py)
+
+- My Markdown, JSON and SARIF startup reports withhold account details, private paths and invalid values. <!-- test_claude_startup_config.py::test_startup_reports_withhold_account_fields_paths_hosts_and_malformed_values -->
 
 ### Names to check before sharing a report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_page.py](../tests/share_without_exposing_secrets/test_page.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)

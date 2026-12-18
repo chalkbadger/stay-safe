@@ -1,0 +1,33 @@
+import json
+
+from tests.startup_config import CHROME, IDE, KEYS, REMOTE, StartupConfigCase
+
+
+class ClaudeStartupConfigLimitsTests(StartupConfigCase):
+    # Why: #483
+    def test_non_boolean_startup_values_give_named_gaps_without_findings(self):
+        self.write_config({CHROME: "private-invalid-value", IDE: 1, REMOTE: None})
+        run = self.scan()
+        self.assertEqual(run.returncode, 2)
+        report = json.loads(run.stdout)
+        self.assertFalse(set(self.findings(report)) & set(KEYS))
+        self.assertFalse({entry["name"] for entry in report["catalog"]} & set(KEYS))
+        for key in KEYS:
+            self.assertTrue(any(key in gap and "true or false" in gap for gap in report["inspection_gaps"]))
+        self.assertNotIn("private-invalid-value", run.stdout + run.stderr)
+
+    # Why: #483
+    def test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional(self):
+        self.write_config({REMOTE: True})
+        for value in (True, False):
+            with self.subTest(value=value):
+                self.write_settings({REMOTE: value}, "local")
+                run = self.scan()
+                self.assertEqual(run.returncode, 2)
+                report = json.loads(run.stdout)
+                self.assertTrue(any("settings.local.json is present and was not inspected" in gap
+                                    for gap in report["inspection_gaps"]))
+                findings = self.findings(report)
+                self.assertIn(REMOTE, findings)
+                self.assertEqual(findings[REMOTE]["entry"], f"global-config:{REMOTE}")
+                self.assertIn("unread local settings can turn it off", findings[REMOTE]["explanation"])
