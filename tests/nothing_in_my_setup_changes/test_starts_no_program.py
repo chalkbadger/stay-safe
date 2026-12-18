@@ -63,7 +63,7 @@ class StartsNoProgramTests(ConfigCase):
         run, record = trapped_run(checkout, home, project, self.root / "mcp-record.json", "--agent", "claude",
                                   forbid_network=True)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(record, {"started": [], "status": 2}, run.stderr)
+        self.assertEqual(record, {"started": [], "status": 0}, run.stderr)
         self.assertIn("npm:@anthropic/mcp-github", run.stdout)
 
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
