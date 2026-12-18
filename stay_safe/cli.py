@@ -570,7 +570,8 @@ def codex_run(args, repo_files=None):
             base = "$CODEX_HOME" if codex_home_override() else "~/.codex"
             files = {"config-1": f"{base}/config.toml", "rules-1": f"{base}/rules/default.rules"}
             if hooks_json(home):
-                gaps.append("Codex home: hooks.json exists and was not inspected.")
+                paths.append(home / "hooks.json")
+                files["config-2"] = f"{base}/hooks.json"
             cache_gap = plugins_cache(home)
             if cache_gap:
                 gaps.append(cache_gap)

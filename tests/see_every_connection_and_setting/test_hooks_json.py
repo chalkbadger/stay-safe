@@ -6,11 +6,13 @@ from unittest.mock import patch
 
 from stay_safe.cli import main
 from tests.support import closing_line
-from tests.support import ConfigCase
+from tests.support import CHATGPT_APPS, ConfigCase
+from tests.see_every_connection_and_setting.test_defaults import DEFAULTS, GAPS, NOTICE
 
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 HOOKS = '{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "private-hook-program"}]}]}}\n'
-GAP = 'Codex home: hooks.json exists and was not inspected.'
+POLICY = 'config-2: Hook execution policy is outside reader coverage.'
+UNREADABLE = 'config-2: Could not read hooks.json. Check that it is a readable file and not a symlink.'
 
 
 class HooksJsonTests(ConfigCase):
@@ -28,7 +30,8 @@ class HooksJsonTests(ConfigCase):
         self.assertEqual(err.getvalue(), closing_line(out.getvalue()) if code == 2 else "")
         return code, out.getvalue()
 
-    def test_hooks_json_file_gives_a_gap_naming_it_and_exits_2(self):
+    # Why: #858
+    def test_home_hooks_give_a_policy_gap_or_a_read_error_even_without_config_toml(self):
         for kind in ['regular file', 'symlink to a regular file', 'CODEX_HOME unset', 'CODEX_HOME empty',
                      'no config.toml']:
             with self.subTest(kind=kind):
@@ -47,13 +50,36 @@ class HooksJsonTests(ConfigCase):
                     env = {'HOME': str(home.parent), 'CODEX_HOME': ''}
                 code, out = self.run_report(env)
                 report = json.loads(out)
+                linked = kind == 'symlink to a regular file'
+                gaps = [UNREADABLE] if linked else [POLICY]
                 if kind == 'no config.toml':
-                    self.assertEqual(code, 2)
-                    self.assertIn(GAP, report['inspection_gaps'])
-                else:
-                    self.assertEqual((code, report['file_inspection'], report['inspection_gaps']),
-                                     (2, 'incomplete', [GAP]))
+                    gaps = GAPS + gaps
+                    settings = {e['id']: e['observations'] for e in report['catalog']}
+                    self.assertEqual(settings['config-1:config'], [NOTICE])
+                    self.assertEqual(settings['config-1:shell_environment_policy'], DEFAULTS)
+                    self.assertEqual(settings['config-1:features.apps'], CHATGPT_APPS)
+                self.assertEqual((code, report['file_inspection'], report['inspection_gaps']),
+                                 (2, 'incomplete', gaps))
+                self.assertEqual([r['entry'] for r in report['risks'] if r['rule'] == 'configured_program'],
+                                 [] if linked else ['config-2:hooks.PreToolUse'])
                 self.assertNotIn('private-hook-program', out)
+
+    # Why: #858
+    def test_the_same_event_in_both_files_has_two_distinct_sources(self):
+        home = self.home('both')
+        (home / 'config.toml').write_text(CONFIG + '[[hooks.PreToolUse]]\n'
+                                          'hooks=[{type="command", command="private-toml", onFailure="block"}]\n')
+        (home / 'hooks.json').write_text(HOOKS)
+        code, out = self.run_report({'HOME': str(home.parent)})
+        report = json.loads(out)
+        self.assertEqual(code, 2)
+        self.assertEqual(report['inspection_gaps'], ['config-1: Hook execution policy is outside reader coverage.', POLICY])
+        self.assertEqual([(e['id'], e['observations']) for e in report['catalog'] if e['name'] == 'hooks.PreToolUse'],
+                         [('config-1:hooks.PreToolUse', ['contents withheld', 'on failure: the tool call stops']),
+                          ('config-2:hooks.PreToolUse', ['contents withheld', 'on failure: the tool call runs'])])
+        self.assertCountEqual([r['entry'] for r in report['risks'] if r['rule'] == 'configured_program'],
+                              ['config-1:hooks.PreToolUse', 'config-2:hooks.PreToolUse'])
+        self.assertNotIn('private-', out)
 
     def test_codex_home_without_a_hooks_json_file_gives_no_such_gap(self):
         for kind in ['no hooks.json', 'directory named hooks.json']:

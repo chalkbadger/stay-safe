@@ -1,9 +1,11 @@
 import json
 
 from tests.support import REPORT, copy_checkout, run_checkout
-from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST, McpPackageCase
+from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import (ARCHIVE_SERVERS, DIGEST, TOKEN_SERVERS,
+                                                                          McpPackageCase)
 
 SERVERS = {
+    **ARCHIVE_SERVERS, **TOKEN_SERVERS,
     "files": {"command": "npx", "args": ["-y", "@scope/server@1.2.0", "--token", "seed-argument", "/seed/path"],
               "env": {"SEED_NAME": "seed-env-value"}},
     "fetch": {"command": "uvx", "args": ["mcp-server-fetch==2025.1.17", "--user-agent=seed-agent"],
@@ -13,6 +15,8 @@ SERVERS = {
                         f"mcp/github@{DIGEST}", "--url", "https://seed-host.example/seed"]},
     "private-registry": {"command": "docker", "args": ["run", "-i", "--rm", "ghcr.io/seed-image:1.0"]},
     "token-version": {"command": "npx", "args": ["-y", "mcp-tool@ghp_seedtoken0123456789"]},
+    "token-name": {"command": "npx", "args": ["-y", "ghp_seedtoken0123456789@1.0.0"]},
+    "token-image": {"command": "docker", "args": ["run", "-i", "--rm", "mcp/github:ghp_seedtoken0123456789"]},
 }
 PACKAGES = ("npm:@scope/server@1.2.0", "pypi:mcp-server-fetch@2025.1.17", f"docker:mcp/github@{DIGEST}")
 REMINDER = "package names"

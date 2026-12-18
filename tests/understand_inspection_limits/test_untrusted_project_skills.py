@@ -52,6 +52,42 @@ class UntrustedProjectSkillsTests(ConfigCase, ReportRuns):
                     for term in TERMS:
                         self.assertIn(term, found[0])
 
+    # Why: #887
+    def test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice(self):
+        markdown, report, notices = self.scan(ISSUE_CONFIG.replace("workspace-write", "read-only"))
+        item, = [item for item in gap_items(markdown) if ISSUE in item]
+        for term in ("still load", ".codex/skills", ".agents/skills", "codex-cli 0.167.0", "not verified"):
+            self.assertIn(term, item)
+        self.assertNotIn("--sandbox read-only", item)
+        self.assertNotIn("sandbox_mode", item)
+        self.assertIn("*What to do:* This file already requests a read-only sandbox.", item)
+        for gaps in (report["inspection_gaps"], notices):
+            warning, = [gap for gap in gaps if ISSUE in gap]
+            self.assertEqual(warning, "config-1: projects marks a project untrusted, and Codex is reported to still "
+                             f"load its .codex/skills and .agents/skills as instructions ({ISSUE}; reported for "
+                             'codex-cli 0.167.0, not verified). sandbox_mode = "read-only" or --sandbox read-only '
+                             "limits what those instructions can make commands do.")
+
+    # Why: #907
+    def test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file(self):
+        plain = ISSUE_CONFIG.replace("workspace-write", "read-only")
+        conflict = self.config('default_permissions = ":workspace"\n' + plain)
+        other = self.config(plain, "other.toml")
+        run = self.run_cli("--agent", "codex", "--config", str(conflict), "--config", str(other))
+        self.assertEqual(run.returncode, 2, run.stderr)
+        items = [item for item in gap_items(run.stdout) if ISSUE in item]
+        self.assertEqual(len(items), 2)
+        for item in items:
+            self.assertIn("still load", item)
+            self.assertNotIn('sandbox_mode = "read-only"', item)
+        first, = [item for item in items if item.endswith("*File `config-1`*")]
+        second, = [item for item in items if item.endswith("*File `config-2`*")]
+        self.assertIn("already requests a read-only sandbox", second)
+        self.assertNotIn("--sandbox read-only", second)
+        self.assertIn("`--sandbox read-only`", first)
+        self.assertIn("`default_permissions` and `sandbox_mode` conflict", first)
+        self.assertNotIn("already requests a read-only sandbox", first)
+
     def test_a_trusted_project_gives_no_untrusted_skills_item(self):
         markdown, report, notices = self.scan(ISSUE_CONFIG.replace('"untrusted"', '"trusted"'))
         self.assertNotIn("68473", markdown)

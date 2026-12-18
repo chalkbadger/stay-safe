@@ -1637,6 +1637,10 @@ def uncertain_hook(record):
     return eligible(record) and bool(record["invalid"]) and not any(seen for seen, _ in invalid_field_groups(record))
 
 
+def wakes(record):
+    return record["event"] == "Stop" and record["rewake"] and runs(record) and not record["invalid"]
+
+
 def decides(record):
     return (runs(record) and record["kind"] in FACTS and not record["background"]
             and record["event"] in DECISION_EVENTS)
@@ -1702,6 +1706,7 @@ def handler_note(record, disabled):
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] and runs(record) else []
+    notes += ["may wake Claude after it stops"] if not disabled and wakes(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, disabled)] if effect(record, disabled) else []
@@ -1912,7 +1917,11 @@ RUNNERS = {"npx": ("npm", None, {"-y", "--yes", "-q", "--quiet"}, set()),
                        "-p", "--publish", "-w", "--workdir", "-u", "--user", "--platform", "--pull", "-l", "--label",
                        "--entrypoint", "--add-host", "--cap-add", "--cap-drop", "--security-opt", "-m", "--memory",
                        "--cpus"})}
-TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-", "akia", "asia")
+TOKEN_PREFIXES = ("sk-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "xox", "npm_", "pypi-",
+                  "akia", "asia", "sk_live_", "rk_live_", "aiza")
+UVX_ARCHIVES = (".whl", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".tar.lz", ".tar.lzma",
+                ".tbz", ".txz", ".tlz")
+UVX_REQUIREMENT = re.compile(r"[A-Za-z0-9._-]+\s*(?:\[[^]]*\]\s*)?(?:==|!=|~=|[<>@])")
 NPM_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*\Z")
 NPM_EXACT = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z")
 NPM_PART = r"v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
@@ -2008,6 +2017,10 @@ def package_tool(command, args, hide):
     argument = package_argument(command, args)
     if argument is None:
         return None
+    if command == "uvx":
+        trimmed = argument.strip()
+        if trimmed.endswith(UVX_ARCHIVES) and not UVX_REQUIREMENT.match(trimmed):
+            return None
     ecosystem = RUNNERS[command][0]
     found = {"npm": npm_package, "pypi": pypi_package, "docker": docker_package}[ecosystem](argument)
     if found is None:
@@ -2082,7 +2095,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             program = True
         else:
             observations.append(ADDRESS)
-            if scope and private_host(server.get("url")):
+            if private_host(server.get("url")):
                 observations.append(PRIVATE_ADDRESS)
             if "headersHelper" in server and helper_finding:
                 observations.append(LOCAL_HELPER)
@@ -2115,7 +2128,7 @@ def short_ipv4(host):
         return None
     numbers = []
     for part in parts:
-        match = re.fullmatch(r"0x([0-9a-f]+)|(0[0-7]*)|([1-9][0-9]*)", part)
+        match = re.fullmatch(r"0x([0-9a-f]*)|(0[0-7]*)|([1-9][0-9]{0,9})", part)
         if match is None:
             return None
         hexadecimal, octal, decimal = match.groups()
@@ -2271,11 +2284,12 @@ def resolve_mcp(entries, computer_use, coverage):
 
 
 def read_local_mcp(reader, projects, project, label, coverage):
-    if projects is None or projects.get(project, {}) is None:
+    if projects is None:
         coverage.unread = True
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))
         return
-    servers = projects.get(project, {}).get("mcpServers", {})
+    entry = projects.get(project, {})
+    servers = entry.get("mcpServers", {}) if entry is not None else None
     if not isinstance(servers, dict):
         coverage.unread = True
         reader.gap(LOCAL_MCP_UNUSABLE.format(label))

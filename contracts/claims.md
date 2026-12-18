@@ -214,6 +214,13 @@ Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py
 - An MCP server name with a period stays whole, quoted in its JSON entry ID. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example prints the tool-description flag for `team.api` beside its `approve` policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
 
+### Hooks in the Codex home
+Tests: [test_hooks_json.py](../tests/see_every_connection_and_setting/test_hooks_json.py)
+
+- When both files define `PreToolUse`, I see separate entries for `config.toml` and `hooks.json`. <!-- test_hooks_json.py::test_the_same_event_in_both_files_has_two_distinct_sources -->
+- Without `config.toml`, I still see my `hooks.json` program alongside command environment and ChatGPT Apps defaults. <!-- test_hooks_json.py::test_home_hooks_give_a_policy_gap_or_a_read_error_even_without_config_toml -->
+- I get no hook gap when `hooks.json` is missing or names a directory. <!-- test_hooks_json.py::test_codex_home_without_a_hooks_json_file_gives_no_such_gap -->
+
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
 
@@ -453,6 +460,18 @@ Tests: [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_l
 - Scans of user settings, a selected file or the cloud say no setting limits spending. <!-- test_spend_limits.py::test_every_claude_code_report_says_its_settings_cannot_limit_spending -->
 - Markdown and JSON don't say whether my account has a spend limit. <!-- test_spend_limits.py::test_the_report_does_not_say_whether_a_limit_is_set -->
 
+### Limits on checking hooks in the Codex home
+Tests: [test_home_hooks.py](../tests/understand_inspection_limits/test_home_hooks.py)
+
+- With a command in `hooks.json`, I see hook trust and enablement under "Not checked". <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
+- When `hooks.json` defines a command hook, my scan exits with status 2. <!-- test_home_hooks.py::test_a_command_leaves_hook_execution_policy_unchecked -->
+- For invalid JSON or a file over 1 MiB, I see a gap explaining why. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- With unquoted `NaN`, `Infinity` or `-Infinity` in `hooks.json`, I see an invalid JSON warning. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- When I quote those names in the description, my scan finishes without a gap. <!-- test_home_hooks.py::test_quoted_number_names_and_a_numeric_timeout_remain_valid -->
+- When `hooks.json` is a symlink to a file, I see a read error. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- When `hooks.json` links to a file with a command hook, I see no program finding. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+- For invalid JSON, oversized files or symlinks to files, my scan exits with status 2. <!-- test_home_hooks.py::test_an_invalid_oversized_or_linked_file_gives_a_gap_and_no_hook -->
+
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
 
@@ -467,6 +486,8 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes every ruled-out statement for that file. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
+- With `{}` in my Codex home's `hooks.json`, I see no gap for that file. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
+- Even with `{}` in `hooks.json`, I see no ruled-out statements for the neighboring `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - A `work.config.toml` profile file in my Codex folder gets a "Not checked" item that names it. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A `Work.Config.TOML` profile file gets a "Not checked" item that names it without a `--profile` value. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
 - A profile file whose name can't be shared gets the item with its name withheld. <!-- test_ruled_out.py::test_a_profile_file_beside_the_config_is_named_and_blocks_its_statements -->
@@ -502,7 +523,11 @@ Tests: [test_untrusted_project_skills.py](../tests/understand_inspection_limits/
 - When I mark a project untrusted, I get one Not checked item about skills in Markdown, JSON and SARIF. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - The item says Codex is reported to still load the project's skills, and points me to a read-only sandbox. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - The item says the skills behavior is reported for codex-cli 0.167.0 and not verified. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- When I mark a project untrusted, the skills warning links to `openai/codex#68473`. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
 - The report leaves out the untrusted project's path. <!-- test_untrusted_project_skills.py::test_an_untrusted_project_gives_one_item_saying_its_skills_still_load_and_read_only_limits_them -->
+- With `sandbox_mode = "read-only"`, I still see the warning that Codex may load untrusted projects' skills. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
+- When I set `sandbox_mode = "read-only"` without `default_permissions`, the Markdown skills warning acknowledges my choice. <!-- test_untrusted_project_skills.py::test_read_only_keeps_the_untrusted_skills_warning_without_repeating_the_sandbox_advice -->
+- When `default_permissions` conflicts with my read-only `sandbox_mode`, the Markdown skills warning recommends `--sandbox read-only`. <!-- test_untrusted_project_skills.py::test_conflicting_sandbox_settings_keep_the_command_line_option_for_that_file -->
 - When I mark the project trusted instead, I get no such item. <!-- test_untrusted_project_skills.py::test_a_trusted_project_gives_no_untrusted_skills_item -->
 
 ### Codex cached web search with full access
@@ -529,6 +554,8 @@ Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
 - Adding `model` to that file raises only the interpreted count. <!-- test_counts.py::test_one_more_supported_setting_raises_only_the_interpreted_count -->
 - Adding an unknown table raises only the not-recognized count. <!-- test_counts.py::test_one_unknown_table_raises_only_the_not_recognized_count -->
 - An empty file shows zero counts and doesn't claim the report covers the whole file. <!-- test_counts.py::test_an_empty_file_reports_zero_counts_without_claiming_full_coverage -->
+- With `{}` in my home `hooks.json`, I see zero settings in Markdown, plain text and JSON. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
+- When my home `hooks.json` links to a file, I see counts for `config.toml` alone. <!-- test_counts.py::test_home_hooks_counts_include_empty_objects_and_exclude_failed_reads -->
 - Two selected files each get their own counts under their own label. <!-- test_counts.py::test_each_selected_file_gets_its_own_counts -->
 - A server table Codex can't load, named by no "Not checked" item, counts as interpreted. <!-- test_counts.py::test_a_table_codex_cannot_load_counts_as_interpreted_when_no_not_checked_item_names_it -->
 - A top-level setting named by a "Not checked" item counts as not checked. <!-- test_counts.py::test_each_setting_a_not_checked_item_names_counts_as_not_checked -->
@@ -1127,6 +1154,7 @@ Tests: [test_sandbox_overview.py](../tests/see_what_the_sandbox_stops/test_sandb
 Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.py)
 
 - With `danger-full-access`, the warning says commands could change Codex's settings, saved approvals and instructions. <!-- test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions -->
+- With full access, I see how changed settings could bypass approval on a later run. <!-- test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions -->
 - `never` with `read-only` warns, but `on-request` with `read-only` or `workspace-write` doesn't. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
 - With `danger-full-access`, `on-request` lets ordinary commands run without asking, and `never` lets tool calls. <!-- test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking -->
 
@@ -1151,9 +1179,16 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_codex_sandbox_advice.py)
 
 - With `never`, the advice switches to `on-request` while keeping or tightening my sandbox. <!-- test_codex_sandbox_advice.py::test_commands_advice_never_loosens_the_configured_sandbox -->
+- With `never` and AI review, my command edit pairs `on-request` with `approvals_reviewer = "user"`. <!-- test_codex_sandbox_advice.py::test_command_edits_switch_ai_review_to_user_and_preserve_sandbox_limits -->
+- With AI review and `never`, my command edit keeps or tightens my sandbox. <!-- test_codex_sandbox_advice.py::test_command_edits_switch_ai_review_to_user_and_preserve_sandbox_limits -->
+- With AI review and `never`, my full-access tool edit pairs `on-request` with `approvals_reviewer = "user"`. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
+- With AI review and `never`, my full-access tool warning offers sandbox limits instead of prompts. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
+- When I scan two files, command and tool edits follow each file's reviewer. <!-- test_codex_sandbox_advice.py::test_advice_uses_the_reviewer_from_the_file_with_the_finding -->
+- With AI review and `never`, full-access tool warnings recommend `on-request` and `user` in JSON and SARIF. <!-- test_codex_sandbox_advice.py::test_full_access_tool_edits_offer_user_review_or_a_restricted_sandbox -->
 - With prompts off and no sandbox mode, the advice lists `read-only` first. <!-- test_codex_sandbox_advice.py::test_missing_sandbox_gap_leads_with_read_only_when_prompts_are_off -->
 - When one file selects a permission profile, the advice asks me to review it. <!-- test_codex_sandbox_advice.py::test_profile_in_either_file_preserves_approval_and_gap_advice -->
 - With `danger-full-access` and `on-request`, the advice suggests `workspace-write`, or stricter `read-only`. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
+- With full access and `on-request`, I see when commands without matching rules require approval. <!-- test_codex_sandbox_advice.py::test_full_access_command_finding_with_on_request_recommends_a_sandbox -->
 - The full-access tool warning offers a copyable edit setting `approval_policy` to `on-request`. <!-- test_codex_sandbox_advice.py::test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option -->
 - After I follow the sandbox advice, `writable_roots` stays listed under Not checked. <!-- test_codex_sandbox_advice.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review -->
 - When another file sets `read-only`, the advice for my `danger-full-access` file suggests `read-only` too. <!-- test_codex_sandbox_advice.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only -->
@@ -1329,6 +1364,7 @@ Tests: [test_claude_hook_effects.py](../tests/see_what_my_hooks_can_do/test_clau
 - I scan a `SessionStart`, `TaskCompleted`, `TaskCreated` or `async` `Stop` command hook and see no I52. <!-- test_claude_hook_effects.py::test_a_hook_that_cannot_keep_work_going_cites_no_goal_loop -->
 - I scan an `asyncRewake` `Stop` command hook and see it can wake Claude after Claude stops. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
 - I scan that hook and see it still can't block, approve or rewrite the call. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
+- My enabled `asyncRewake` `Stop` command hook shows "may wake Claude" in the setting summary and setup. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_shows_the_wake_in_the_setting_and_setup -->
 - I scan that hook and see I52 in Markdown and JSON, and the `/goal` case in Markdown. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
 - I scan that hook from a plugin and see the same wake sentence and I52. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_says_it_can_wake_claude_and_cites_the_goal_loop -->
 - I scan an `asyncRewake` `Stop` hook beside another and see its own entry say it can wake Claude. <!-- test_claude_hook_effects.py::test_an_async_rewake_stop_hook_beside_another_gets_an_entry_saying_it_can_wake_claude -->
@@ -1417,6 +1453,13 @@ Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex
 - I select an unmatched file whose hooks run no command and see no such Not checked item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_cannot_match_to_my_project_is_listed_under_not_checked -->
 - I select a hook file that stay-safe matches or rules out, or select it without `--workspace`, and see no such item. <!-- test_codex_branch_hooks.py::test_a_hook_file_stay_safe_can_match_either_way_gets_no_match_item -->
 
+### Codex hooks found in my home folder
+Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
+
+- I see my `~/.codex/hooks.json` or `$CODEX_HOME/hooks.json` hook listed as a program in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
+- I see `PreToolUse` without its command in Markdown, JSON and SARIF. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
+- Even with `--workspace`, I see no branch warning for hooks found in my Codex home. <!-- test_codex_hooks_json.py::test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text -->
+
 ### Codex hooks in a selected `hooks.json`
 Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_hooks_json.py)
 
@@ -1428,6 +1471,7 @@ Tests: [test_codex_hooks_json.py](../tests/see_what_my_hooks_can_do/test_codex_h
 - I scan that file and the Markdown Check says to read a branch's `.codex/` and hook-script changes. <!-- test_codex_hooks_json.py::test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch -->
 - I select another project's `.codex/hooks.json`, or a `hooks.json` outside my project's `.codex/`, with `--workspace` and see neither "checked out" nor I69. <!-- test_codex_hooks_json.py::test_another_folders_hooks_json_beside_my_workspace_gets_no_branch_text -->
 - I select a `hooks.json` that isn't a JSON object and see it under Not checked, with no TOML error. <!-- test_codex_hooks_json.py::test_a_hooks_json_that_is_not_a_json_object_is_not_checked -->
+- When I select a `hooks.json` with `"hooks": []`, Not checked recommends a JSON object. <!-- test_codex_hooks_json.py::test_a_non_object_hooks_value_in_hooks_json_calls_for_a_json_object -->
 - I add `version` beside `hooks`, or `state` inside it, in a `hooks.json` and see each under Not checked. <!-- test_codex_hooks_json.py::test_fields_stay_safe_does_not_read_in_a_hooks_json_are_not_checked -->
 
 ### Claude Code prompt hooks that can reject my prompt
@@ -1594,6 +1638,9 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 - A server that starts a program gives a finding naming the plugin and the server. <!-- test_plugin_mcp_servers.py::test_a_server_that_starts_a_program_is_a_finding_that_names_the_plugin_and_withholds_the_command -->
 - A server whose command is a program-list word such as `node` names that program. <!-- test_plugin_mcp_servers.py::test_a_program_list_word_is_named -->
 - A server that connects to an address is listed with no finding. <!-- test_plugin_mcp_servers.py::test_a_server_that_connects_to_an_address_is_listed_with_no_finding -->
+- I see "loopback or private address" for project and plugin servers at `127.0.0.1`, `192.168.1.7` or `0x`. <!-- test_plugin_mcp_servers.py::test_project_and_plugin_servers_mark_loopback_and_private_hosts_and_withhold_addresses -->
+- I see no private address label for project and plugin servers at `8.8.8.8`. <!-- test_plugin_mcp_servers.py::test_project_and_plugin_servers_mark_loopback_and_private_hosts_and_withhold_addresses -->
+- When I scan these project and plugin servers, their addresses stay hidden in Markdown, JSON and SARIF. <!-- test_plugin_mcp_servers.py::test_project_and_plugin_servers_mark_loopback_and_private_hosts_and_withhold_addresses -->
 - A `.mcp.json` without the `mcpServers` wrapper gives the same result. <!-- test_plugin_mcp_servers.py::test_a_file_without_the_mcp_servers_wrapper_gives_the_same_result -->
 - With `disableAllHooks` `true`, the server's finding still shows. <!-- test_plugin_mcp_servers.py::test_disable_all_hooks_leaves_the_finding -->
 - An installed plugin that is turned off shows none of its servers. <!-- test_plugin_mcp_servers.py::test_a_plugin_that_is_installed_but_turned_off_shows_no_servers -->
@@ -1624,6 +1671,7 @@ Tests: [test_user_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/
 - I add a stdio server at user scope, and I get a finding that it starts a program in every project. <!-- test_user_mcp_servers.py::test_a_stdio_user_scope_server_is_a_finding_that_it_starts_a_program_in_every_project -->
 - I set a server's type to `streamable-http` in `~/.claude.json` or `.mcp.json`, and it is listed the same as `http`. <!-- test_user_mcp_servers.py::test_a_streamable_http_server_is_listed_the_same_as_an_http_server -->
 - I point a user-scope server at `localhost`, `localhost.`, `127.0.0.1`, `127.1`, `0x7f000001` or a private IP, and it is marked as a loopback or private address; a public host is not. <!-- test_user_mcp_servers.py::test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not -->
+- I point a user-scope server at `0x` and see "loopback or private address". <!-- test_user_mcp_servers.py::test_a_loopback_or_private_host_is_marked_and_a_public_host_is_not -->
 - I set `CLAUDE_CONFIG_DIR`, and the report reads `.claude.json` there and names it `$CLAUDE_CONFIG_DIR/.claude.json`. <!-- test_user_mcp_servers.py::test_claude_config_dir_reads_the_file_there_and_names_it -->
 - I add a server to `~/.claude.json` or `$CLAUDE_CONFIG_DIR/.claude.json`, and the read summary names that file once. <!-- test_user_mcp_servers.py::test_the_read_summary_names_the_claude_json_file_once -->
 - I break `~/.claude.json`, make it larger than 16 MiB or make it something other than an object, and I get one gap and no servers. <!-- test_user_mcp_servers.py::test_an_unusable_file_gives_one_gap_and_no_servers -->
@@ -1642,6 +1690,8 @@ Tests: [test_local_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add
 - I set `headersHelper` on a local server, and I get a finding naming the server, with the same text trusted or not. <!-- test_local_mcp_servers.py::test_a_headers_helper_on_a_local_server_is_a_finding_naming_the_server_with_the_same_text_trusted_or_not -->
 - I add local servers in other projects, and Markdown and JSON show only their count, with no path or server name in Markdown, JSON or SARIF. <!-- test_local_mcp_servers.py::test_other_projects_servers_appear_only_as_a_count -->
 - I make `projects`, this project's entry or its `mcpServers` something other than an object, and I get one gap and no local servers. <!-- test_local_mcp_servers.py::test_an_unusable_projects_value_or_project_entry_gives_one_gap_and_no_local_servers -->
+- When this project's entry is `false`, I still see the server count for other projects. <!-- test_local_mcp_servers.py::test_a_malformed_current_entry_keeps_the_count_from_other_projects -->
+- I see that discovery counts entries in other projects' `mcpServers`. <!-- test_local_mcp_servers.py::test_a_malformed_current_entry_keeps_the_count_from_other_projects -->
 - I remove `.git/HEAD` from a repository, and I get one `local-mcp` gap naming its git metadata and no local servers. <!-- test_local_mcp_servers.py::test_unreadable_git_metadata_gives_one_gap_naming_it_and_no_local_servers -->
 
 ### Claude Code MCP servers `~/.claude.json` turns on or off for this project
@@ -1697,6 +1747,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - A symlinked `.mcp.json` gives a gap and none of its servers are listed. <!-- test_project_mcp_servers.py::test_a_symlinked_mcp_json_is_not_followed -->
 - A project with readable settings files and a readable one-server `.mcp.json` exits 0 with 0 things not checked. <!-- test_project_mcp_servers.py::test_a_project_whose_only_unchecked_input_was_mcp_json_now_exits_0 -->
 - I scan with `.mcp.json` one and three folders up, and each server that starts a program shows its relative path in Markdown, JSON and SARIF. <!-- test_project_mcp_servers.py::test_a_parent_mcp_json_one_and_three_levels_up_is_listed_by_relative_path_in_every_format -->
+- In Markdown and JSON, my `../.mcp.json` server's finding shows tool ID `npm:@scope/server@1.2.0`, pin `exact`. <!-- test_project_mcp_servers.py::test_a_parent_server_finding_names_its_exact_package_in_markdown_and_json -->
 - I scan with `.mcp.json` here and one folder up, and setup lists each file's servers under that file. <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
 - With a parent `.mcp.json`, the JSON scope pairs each `.mcp.json` with its source ID, such as `../.mcp.json` (`mcp-2`). <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
 - I delete the parent folder's `.mcp.json`, and the report matches the one from before it existed, in Markdown and JSON. <!-- test_project_mcp_servers.py::test_deleting_the_parent_file_gives_the_report_of_a_project_without_one -->
@@ -1715,11 +1766,14 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - An `npx -y @scope/server@1.2.0` server shows tool ID `npm:@scope/server@1.2.0`, pin `exact`, in Markdown and JSON. <!-- test_mcp_packages.py::test_an_exact_npx_package_shows_its_tool_id_and_exact_pin_in_markdown_and_json -->
 - An `npx -y @scope/server` server shows pin `none`, and `@latest` or `@^1.2` shows `range or tag`. <!-- test_mcp_packages.py::test_an_unversioned_package_has_pin_none_and_latest_or_a_range_is_a_range_or_tag -->
 - A pinned and an unpinned `bunx`, `uvx`, `pipx run` and `docker run` server each show their tool ID and pin. <!-- test_mcp_packages.py::test_each_runner_gets_an_id_and_pin_for_a_pinned_and_an_unpinned_package -->
+- For a bare `uvx` archive, I see "an interactive session asks first" without a pin. <!-- test_mcp_packages.py::test_bare_uvx_archives_keep_the_path_entry_without_a_tool_or_pin -->
+- When a name or tag starts with `rk_live_`, I see "package withheld" and the pin. <!-- test_mcp_packages.py::test_token_prefixes_in_names_and_tags_keep_the_ecosystem_and_pin -->
+- For `uvx sample.zip==1.0`, I see tool ID `pypi:sample.zip@1.0` and pin `exact`. <!-- test_mcp_packages.py::test_each_runner_gets_an_id_and_pin_for_a_pinned_and_an_unpinned_package -->
 - A plugin's MCP server shows the same tool ID as a project's. <!-- test_mcp_packages.py::test_a_plugin_server_gets_the_same_tool_id_as_a_project_server -->
 - A user-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_user_scope_server_gets_the_same_tool_id_as_a_project_server -->
 - A local-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_local_scope_server_gets_the_same_tool_id_as_a_project_server -->
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
-- An image on another registry host, a package name or version starting with a known token prefix such as `ghp_`, or an uppercase npm package name, shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
+- An image on another registry host, a package name or version starting with a prefix on stay-safe's token list such as `ghp_`, or an uppercase npm package name shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
 
 ### Codex MCP server tool approval
@@ -1881,6 +1935,7 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
 - I keep my account email, user ID and tokens in `~/.claude.json`, including in this and another project's entry beside their `/mcp` toggle lists, and none appear in Markdown, JSON, SARIF or the saved page. <!-- test_account_file.py::test_account_values_in_claude_json_stay_out_of_every_format_and_the_saved_page -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+- My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 
 ### Names to check before sharing a report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_page.py](../tests/share_without_exposing_secrets/test_page.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)

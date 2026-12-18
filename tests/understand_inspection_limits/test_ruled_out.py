@@ -111,6 +111,9 @@ class RuledOutTests(ConfigCase):
                 self.assertEqual((report["inspection_gaps"], self.findings(report)), ([], []))
                 self.assertEqual(self.ruled_out(report), [sandbox])
                 self.assertEqual([item["rule"] for item in report["ruled_out"]], ["unrestricted_filesystem"])
+                data = json.loads(render(report, "json"))
+                self.assertEqual([(item["rule"], item["statement"]) for item in data["ruled_out"]],
+                                 [("unrestricted_filesystem", plain_words(SANDBOX.format("workspace-write")))])
         report = self.report(base + 'approvals_reviewer = "user"\n' + RELAY.format("prompt"))
         self.assertEqual(sorted(self.ruled_out(report)), sorted([
             line(COMMANDS_USER.format("workspace-write"), "commands_without_prompts", "config-1:approval_policy"),
@@ -162,7 +165,7 @@ class RuledOutTests(ConfigCase):
                 self.assertIn(f"config-1: {gap}", report["inspection_gaps"])
                 self.assertEqual((self.ruled_out(report), report["ruled_out"]), ([], []))
 
-    # Why: #312
+    # Why: #312, #858
     def test_a_hooks_json_found_beside_the_config_blocks_its_statements(self):
         home = self.root / "home" / ".codex"
         home.mkdir(parents=True)
@@ -172,14 +175,21 @@ class RuledOutTests(ConfigCase):
         with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
                 redirect_stderr(io.StringIO()):
             self.assertEqual(main(["--format", "json"]), 0)
-        self.assertEqual(len(json.loads(out.getvalue())["ruled_out"]), 3)
+        self.assertCountEqual([item["rule"] for item in json.loads(out.getvalue())["ruled_out"]],
+                              ["commands_without_prompts", "unrestricted_filesystem", "automatic_tools"])
         (home / "hooks.json").write_text('{"hooks": {"PermissionRequest": []}}\n')
         with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
                 redirect_stderr(io.StringIO()):
             self.assertEqual(main(["--format", "json"]), 2)
         report = json.loads(out.getvalue())
         self.assertEqual((report["inspection_gaps"], report["ruled_out"]),
-                         (["Codex home: hooks.json exists and was not inspected."], []))
+                         (["config-2: Hook execution policy is outside reader coverage."], []))
+        (home / "hooks.json").write_text("{}")
+        with patch.dict(os.environ, environment, clear=True), redirect_stdout(io.StringIO()) as out, \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--format", "json"]), 0)
+        report = json.loads(out.getvalue())
+        self.assertEqual((report["inspection_gaps"], report["ruled_out"]), ([], []))
 
     # Why: #312
     def test_gaps_about_stay_safe_itself_leave_the_statements(self):

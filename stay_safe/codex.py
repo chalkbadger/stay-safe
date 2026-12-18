@@ -67,7 +67,11 @@ HOOKS = {"SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "UserPromptS
          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact",
          "PreModelRequest", "PostModelRequest", "PermissionRequest", "Interrupt"}
 HOOKS_FILE = {"description", "hooks"}
-HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. Fix the JSON syntax locally, then run stay-safe again."
+HOOKS_NOT_OBJECT = "Write hooks as a JSON object in hooks.json, then run stay-safe again."
+JSON_ACTION = "Fix the JSON syntax locally, then run stay-safe again."
+HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_ACTION
+HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
+HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
@@ -246,9 +250,9 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 
 class Reader:
-    def __init__(self, source, workspace=None, *, check_header_credentials=False, folder_gaps=()):
+    def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False):
         self.check_header_credentials = check_header_credentials
-        self.folder_gaps = folder_gaps
+        self.suppress_ruled_out = suppress_ruled_out
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -739,11 +743,15 @@ class Reader:
             for value in self.table(profiles, "profiles").values():
                 self.gap(LEGACY_PROFILE_TABLES if isinstance(value, dict) else "profiles contains an entry that is not a table.")
 
-    def hooks(self, data, events):
+    def hooks(self, data, *, json_file=False):
         self.settings = ("hooks",)
         if "hooks" in data:
-            hooks = self.table(data["hooks"], "hooks")
-            self.unknown(hooks, events, "hooks")
+            if json_file and not isinstance(data["hooks"], dict):
+                self.gap(HOOKS_NOT_OBJECT)
+                hooks = {}
+            else:
+                hooks = self.table(data["hooks"], "hooks")
+            self.unknown(hooks, HOOKS if json_file else HOOKS | {"state"}, "hooks")
             for name in HOOKS & hooks.keys():
                 if not isinstance(hooks[name], list):
                     self.gap("hooks contains an invalid event configuration.")
@@ -772,7 +780,7 @@ class Reader:
             self.gap("Hook execution policy is outside reader coverage.")
 
     def read_hooks_file(self, data):
-        self.hooks(data, HOOKS)
+        self.hooks(data, json_file=True)
         self.settings = ()
         self.unknown(data, HOOKS_FILE, "hooks.json")
         self.entries.sort(key=lambda e: e["name"])
@@ -826,7 +834,7 @@ class Reader:
                 self.add(["notify"], "automation", obs, {"configured_program": True})
             else:
                 self.gap("notify is not a command list with a nonempty program.")
-        self.hooks(data, HOOKS | {"state"})
+        self.hooks(data)
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
         self.unknown(features, {"apps"}, "features")
@@ -858,7 +866,7 @@ class Reader:
         if approval and full:
             self.full_access(approval, apps_enabled is True and not apps_server_off,
                              FULL_ACCESS_PROFILE if full_access_profile(data) else "danger-full-access")
-        if not (self.gaps or self.folder_gaps):
+        if not (self.gaps or self.suppress_ruled_out):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
@@ -906,17 +914,22 @@ def open_input(path, *, dir_fd=None):
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
+def reject_json_constant(value):
+    raise ValueError
+
+
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, folder_gaps=()):
+              coverage=None, suppress_ruled_out=False):
     path = Path(path)
-    hooks_file = not discovered and path.name.casefold() == "hooks.json"
-    reader = Reader(source, workspace, check_header_credentials=check_header_credentials, folder_gaps=folder_gaps)
+    hooks_file = path.name.casefold() == "hooks.json"
+    reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
+                    suppress_ruled_out=suppress_ruled_out)
     try:
         try:
             fd = open_input(path)
         except FileNotFoundError:
-            if not discovered:
+            if not discovered or hooks_file:
                 raise
             reader.add(["config"], "configuration file", [
                 "No default Codex configuration file was found. Assessed defaults: command environment and ChatGPT Apps.",
@@ -931,11 +944,17 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         if len(content) > MAX_BYTES:
             reader.gap("Input exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
-        data = (json if hooks_file else toml).loads(content.decode("utf-8"))
-        if hooks_file and not isinstance(data, dict):
-            raise ValueError
+        text = content.decode("utf-8")
+        if hooks_file:
+            data = json.loads(text, parse_constant=reject_json_constant if discovered else None)
+            if not isinstance(data, dict):
+                raise ValueError
+        else:
+            data = toml.loads(text)
     except (OSError, RecursionError, ValueError) as error:
-        if not discovered and isinstance(error, FileNotFoundError):
+        if discovered and hooks_file and isinstance(error, OSError):
+            reader.gap(HOME_HOOKS_UNREADABLE)
+        elif not discovered and isinstance(error, FileNotFoundError):
             reader.gap('Selected config file is missing. Check the path supplied to --config.')
         elif not discovered and isinstance(error, OSError) and error.errno == errno.ELOOP:
             reader.gap('Selected config file is a symlink and was not followed. Select its target file explicitly with --config.')
@@ -945,7 +964,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         elif not discovered and isinstance(error, UnicodeDecodeError):
             reader.gap('Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.')
         elif hooks_file and isinstance(error, (RecursionError, ValueError)):
-            reader.gap(HOOKS_FILE_INVALID)
+            reader.gap(HOME_HOOKS_INVALID if discovered else HOOKS_FILE_INVALID)
         elif not discovered and isinstance(error, toml.TOMLDecodeError):
             reader.gap('Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.')
         else:
