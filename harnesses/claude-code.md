@@ -189,6 +189,29 @@ For [#415](https://github.com/chalkbadger/stay-safe/issues/415), each run used `
 
 The [pinned hooks reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L906-L910) says a timed-out `PreToolUse` hook doesn't block the call and leaves it to the normal permission flow, unless the [hook's failure blocks the action](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/hooks.md#L940-L1000) with `"onFailure": "block"`, which needs v2.1.295 or later. stay-safe doesn't contact the address or report that a timeout occurred. This run covered timeouts only; for other failures and an omitted `onFailure`, see [HTTP hook failures before a tool call](#pretooluse-http-hook-failures-before-a-tool-call). Command and MCP tool hooks were not part of this run.
 
+## Startup connections and older global copies
+
+The pinned settings reference describes three values in `~/.claude.json` that can
+connect an interactive session to another surface at startup. `$CLAUDE_CONFIG_DIR`
+changes where Claude Code keeps that file. Claude Code ignores the Chrome and IDE
+keys in settings files. A Boolean in scanned user settings or a `false` in
+scanned project settings supersedes the older Remote Control copy. The report
+leaves a superseded older value out of setup. A user `true` still produces the
+unchecked-setting gap. A project or local `true` cannot enable Remote Control. Stay-safe leaves the private local
+file unread and qualifies its fallback warning when that file is present. The
+scan describes configured defaults. Sign-ins, managed settings, per-session
+overrides and live connections are outside discovery.
+
+| Keys | What the pinned reference describes | Expands reach |
+| --- | --- | --- |
+| [`claudeInChromeDefaultEnabled`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5978-L5997) | Starts interactive CLI sessions with Chrome integration on. | Yes. Claude can use the signed-in browser when the integration is available. |
+| [`autoConnectIde`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5934-L5956) | Connects an external terminal session to a running VS Code or JetBrains IDE. | Yes. The terminal session gains an IDE connection. |
+| [`remoteControlAtStartup`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5117-L5135) | Connects interactive sessions to Remote Control. Claude Code accepts the older global copy as a fallback. | Yes. Remote Control makes the session reachable from another device. |
+| [`respectGitignore`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L2982-L2996) | Filters gitignored results from the `@` file picker. | No. It changes which paths the picker lists. |
+| [`showTurnDuration`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3032-L3046), [`terminalProgressBarEnabled`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3201-L3217), [`theme`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3237-L3254), [`verbose`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3331-L3348), [`teammateMode`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L4758-L4775) | Change what the interface shows or how teammates are displayed. | No. |
+| [`workflowSizeGuideline`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3788-L3804) | Guides how many agents a dynamic workflow uses. | No. |
+| [`agentPushNotifEnabled`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L4900-L4912), [`inputNeededNotifEnabled`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5059-L5071), [`preferredNotifChannel`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5075-L5094) | Choose when or how to send notifications. Phone notifications use an existing connection. | No. |
+
 [Settings locations]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L21-L65
 [account and credential files]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L556
 [settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L225-L245
