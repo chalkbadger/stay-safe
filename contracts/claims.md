@@ -423,6 +423,12 @@ Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advi
 - For a Bash rule like `Bash(git:* push)`, the finding says Claude Code reads `:*` as text. <!-- test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text -->
 - A `WebFetch` or `WebFetch(domain:*)` rule gets advice to remove it. <!-- test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence -->
 
+### Advice on npm rules in Claude Code user settings
+Tests: [test_npm_allowance.py](../tests/findings_say_what_to_do/test_npm_allowance.py)
+
+- An npm Bash allow rule found in my user settings explains in Markdown and JSON that when the rule allows a command that runs a project script, the project chooses the code Claude Code can run without asking. The report withholds the rule's arguments, and Markdown tells me how to remove it. <!-- test_npm_allowance.py::test_discovered_npm_user_allowance_explains_project_scripts_without_showing_arguments -->
+- Only a discovered user Bash allow rule for npm that the report does not mark as blocked gets the project script explanation. <!-- test_npm_allowance.py::test_npm_script_risk_is_absent_outside_discovered_unblocked_user_npm_rules -->
+
 ### Advice on Claude Code helper commands
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
 
@@ -762,6 +768,19 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 
 - Allowing `mcp__<server>__*` or `mcp__<server>` gets a finding for every tool on that server. <!-- test_mcp_allow_rules.py::test_whole_server_rules_say_every_tool_on_the_server -->
 - Allowing `mcp__<server>__<tool>` gets a finding that names that one tool and its server. <!-- test_mcp_allow_rules.py::test_a_single_tool_rule_names_its_tool -->
+- When stay-safe cannot locate my home folder, the tool warning says the server state is unknown. <!-- test_mcp_allow_rules.py::test_a_missing_home_or_an_unknown_matching_switch_keeps_an_uncertain_allowance_warning -->
+- I see uncertainty in the tool warning when a matching switch might enable a built-in server. <!-- test_mcp_allow_rules.py::test_a_missing_home_or_an_unknown_matching_switch_keeps_an_uncertain_allowance_warning -->
+- When I disable `audit` but leave `audit__v2` on, the `audit` warning says it is off. <!-- test_mcp_allow_rules.py::test_short_allowance_keeps_its_warning_and_its_own_servers_state -->
+- I see the same off note beside the tool warning and header gap in five formats. <!-- test_mcp_allow_rules.py::test_disabled_tool_warning_and_header_gap_carry_the_same_note_in_five_formats -->
+- When I disable `my_server`, I still see the tool warning for active `my.server`. <!-- test_mcp_allow_rules.py::test_switches_match_configured_names_and_allowances_match_tool_names -->
+- When I disable `plugin:convex:db`, its tool warning tells me the server is off. <!-- test_mcp_allow_rules.py::test_switches_match_configured_names_and_allowances_match_tool_names -->
+- I still see my allow rule when I turn off its server. <!-- test_mcp_allow_rules.py::test_tool_warnings_keep_server_state_even_when_names_are_withheld -->
+- I see that a server is off even when its tool warning withholds the name. <!-- test_mcp_allow_rules.py::test_tool_warnings_keep_server_state_even_when_names_are_withheld -->
+- When a project's or parent's server file is unreadable, I still see the tool warning. <!-- test_mcp_allow_rules.py::test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server -->
+- With no project servers configured, the tool warning says my user server is off. <!-- test_mcp_allow_rules.py::test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server -->
+- When stay-safe cannot read my account file, a project rejection leaves the tool warning visible. <!-- test_mcp_allow_rules.py::test_an_unread_account_can_supply_a_server_rejected_only_in_the_project_file -->
+- When a plugin file is unreadable, its tool warning says the server state is unknown. <!-- test_mcp_allow_rules.py::test_an_unread_plugin_can_supply_only_its_own_scoped_tools -->
+- I still get the tool warning when stay-safe cannot tell whether the server runs. <!-- test_mcp_allow_rules.py::test_tool_warnings_keep_server_state_even_when_names_are_withheld -->
 - In `mcp__<server>__*`, a server name containing `__` is read as one whole name. <!-- test_mcp_allow_rules.py::test_a_server_name_containing_double_underscores_is_read_in_the_wildcard_form -->
 - A deny or ask rule for that server or tool is named beside the allowance. <!-- test_mcp_allow_rules.py::test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance -->
 - Deny or ask rules for another server or tool, or in another file, aren't named. <!-- test_mcp_allow_rules.py::test_rules_for_another_server_tool_or_file_are_not_named -->
@@ -774,6 +793,7 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 - With a `PermissionRequest` hook in my user or project settings, an MCP ask rule says the hook can grant permission first. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - With an unread `.claude/settings.local.json`, an MCP ask rule says that file can add such a hook. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - In those cases, the ask rule's evidence says a `PermissionRequest` hook can grant the call. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
+- When I disable the server, its listed ask rule still explains the permission hook exception. <!-- test_mcp_allow_rules.py::test_disabling_a_server_keeps_the_ask_rules_hook_exception_in_setup -->
 - A turned-off hook, a hook in another `--config` file, or no hook leaves the ask rule saying Claude Code asks. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - Beside such a hook, a deny rule still says it blocks the tools. <!-- test_mcp_allow_rules.py::test_an_ask_rule_says_a_permission_request_hook_can_grant_the_call_first -->
 - A `PermissionRequest` hook with matcher `Bash`, `Bash|Edit` or `Bash, Edit` leaves the ask rule saying Claude Code asks. <!-- test_mcp_allow_rules.py::test_a_permission_request_hook_counts_only_when_its_matcher_can_match_an_mcp_tool -->
@@ -1015,6 +1035,12 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - With those rules, the statement no longer says nothing blocks or asks about a command. <!-- test_project_reliance.py::test_a_deny_rule_ask_rule_or_pre_tool_hook_in_either_file_replaces_the_first_row -->
 - Deny rules, ask rules and `PreToolUse` hooks across my user and project settings are named together. <!-- test_project_reliance.py::test_several_kinds_of_rule_are_named_together -->
 - A `PreToolUse` hook turned off by `disableAllHooks` in my user or project settings leaves the statement saying nothing blocks or asks. <!-- test_project_reliance.py::test_a_pre_tool_hook_turned_off_by_disable_all_hooks_is_not_named -->
+- In bypass mode I still see the program warning for my background hook. <!-- test_project_reliance.py::test_bypass_keeps_the_program_warning_for_a_background_hook_and_its_synchronous_control -->
+- With only a skipped hook, I see that nothing blocks or asks about commands. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
+- I still see the working `PreToolUse` hook in the bypass warning beside a skipped hook. <!-- test_project_reliance.py::test_bypass_counts_a_working_pre_tool_hook_beside_a_skipped_one -->
+- When a hook might be skipped, I still see my ask or deny rule in the bypass warning. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
+- With a hook's effect uncertain, the warning leaves open whether other rules apply. <!-- test_project_reliance.py::test_a_known_rule_keeps_its_bypass_warning_beside_an_uncertain_hook -->
+- When my prompt hook has an invalid timeout, I see that its effect is unknown. <!-- test_project_reliance.py::test_an_uncertain_pre_tool_hook_leaves_protection_unchecked -->
 - When my project's settings are missing or have no allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
 - When only my user settings have an allow rule, the statement leaves out allow rules. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
 - Without `.mcp.json`, the statement leaves out the servers. <!-- test_project_reliance.py::test_rows_follow_what_the_project_has -->
@@ -1403,6 +1429,9 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - A `.claude` folder that's a symbolic link gives "didn't recognize" with that reason. <!-- test_worm_hooks.py::test_a_linked_claude_folder_is_not_followed_to_the_loader -->
 - A missing, unreadable or oversized `.claude/setup.mjs` gets "didn't recognize" with the reason. <!-- test_worm_hooks.py::test_an_unrecognized_loader_gives_its_reason_and_no_match -->
 - A hook running `node .github/setup.js` matches the AI Hulud command (I69) without opening the file. <!-- test_worm_hooks.py::test_the_ai_hulud_command_matches_without_opening_its_file -->
+- When Claude Code skips my startup hook, I still see the matching worm command. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
+- I see why Claude Code skipped the startup hook in local, hosted and selected-file reports. <!-- test_worm_hooks.py::test_a_skipped_startup_command_keeps_the_incident_and_explains_the_skip -->
+- Beside a skipped startup hook, I still see that the working hook runs. <!-- test_worm_hooks.py::test_the_skip_note_identifies_the_affected_startup_hook_beside_a_working_one -->
 - The worm command counts under the matchers `*`, `resume` and `startup`. <!-- test_worm_hooks.py::test_any_matcher_counts_including_the_published_star -->
 - The same command in my user settings or a plugin gets no worm warning. <!-- test_worm_hooks.py::test_no_worm_warning_without_the_exact_project_startup_command -->
 - In a hosted session, the warning says the file runs in the cloud workspace. <!-- test_worm_hooks.py::test_a_hosted_scan_says_the_cloud_workspace_and_gives_removal_advice -->
@@ -1414,6 +1443,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - I scan a worm command with no `.vscode` folder and still get the VS Code warning. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - I scan a worm command beside a `.vscode/tasks.json` and stay-safe doesn't open that file. <!-- test_worm_hooks.py::test_the_vscode_warning_needs_no_vscode_folder_and_never_opens_one -->
 - With `disableAllHooks` set to `true`, the warning doesn't say Claude Code runs the hook. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
+- Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
 
@@ -1421,6 +1451,8 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_claude_branch_hooks.py)
 
 - With hooks on, I scan a command hook in my project's `.claude/settings.json` and see it comes from the checked-out branch, citing I69. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- I see how to repair a skipped project hook with an invalid timeout. <!-- test_claude_branch_hooks.py::test_a_skipped_hook_keeps_its_repair_and_branch_warning_with_the_reason -->
+- I still see the branch warning and I69 when Claude Code skips my hook. <!-- test_claude_branch_hooks.py::test_a_skipped_hook_keeps_its_repair_and_branch_warning_with_the_reason -->
 - I scan Prismor's hooks and see "the branch that's checked out" in Markdown, JSON and SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan Prismor's hooks and the Markdown Check says to read a branch's `.claude/` and hook-script changes, or review it with project hooks off. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
 - I scan in a hosted session and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_hosted_scan_gets_no_branch_text -->
@@ -1501,6 +1533,7 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - The gap for a user-file `"yes"` says hooks are off only under a project `true`. <!-- test_claude_program_risks.py::test_an_invalid_user_flag_under_a_project_true_says_the_hooks_are_off -->
 - `true` in one `--config` file doesn't turn off a hook in another. <!-- test_claude_program_risks.py::test_explicit_files_keep_their_own_disable_flag -->
 - An MCP tool hook is a gap only while it can run. <!-- test_claude_program_risks.py::test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run -->
+- Beside a working hook, the MCP gap tells me which hook Claude Code skipped. <!-- test_claude_program_risks.py::test_an_mcp_hook_gap_distinguishes_skipped_uncertain_and_working_handlers -->
 
 ### Hook types each Claude Code event supports
 Tests: [test_claude_hook_pairs.py](../tests/see_what_my_hooks_can_do/test_claude_hook_pairs.py)
@@ -1691,6 +1724,9 @@ Tests: [test_local_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add
 Tests: [test_mcp_toggles.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_toggles.py)
 
 - I turn on `computer-use` for this project, and I get a finding in Markdown and JSON. <!-- test_mcp_toggles.py::test_computer_use_in_enabled_mcp_servers_is_a_finding_in_markdown_and_json -->
+- When I turn off a server, its header command gap tells me it is off. <!-- test_mcp_toggles.py::test_user_and_plugin_header_gaps_keep_their_servers_switch_state -->
+- The program warning explains why Claude Code skips my configured `computer-use` server. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
+- When I enable the built-in `computer-use` server, I still get its warning. <!-- test_mcp_toggles.py::test_claude_skips_configured_computer_use_even_when_the_builtin_is_on -->
 - I turn off a user-scope, a local-scope and a plugin server for this project, and each is listed as disabled with no program finding. <!-- test_mcp_toggles.py::test_user_local_and_plugin_servers_in_disabled_mcp_servers_are_listed_as_disabled_with_no_program_finding -->
 - I name a plugin server in `disabledMcpServers` without its `plugin:<plugin-name>:` scope, and it stays on. <!-- test_mcp_toggles.py::test_a_plugin_server_named_without_its_plugin_scope_stays_on -->
 - I put a listed server in `enabledMcpServers` and `computer-use` in `disabledMcpServers`, and each gets the ignored note and keeps its state. <!-- test_mcp_toggles.py::test_a_listed_server_in_enabled_mcp_servers_and_computer_use_in_disabled_mcp_servers_get_the_ignored_note -->
@@ -1713,6 +1749,7 @@ Tests: [test_plugin_programs.py](../tests/see_what_plugins_and_mcp_servers_add/t
 Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_add/test_project_mcp_servers.py)
 
 - A stdio and an HTTP server are listed, with addresses, arguments and secrets withheld. <!-- test_project_mcp_servers.py::test_a_stdio_and_an_http_server_are_listed_and_their_values_stay_out_of_every_format -->
+- I see the reason for rejection beside the project server's header command gap. <!-- test_project_mcp_servers.py::test_a_rejected_or_reserved_server_keeps_the_header_command_gap_with_its_reason -->
 - `/usr/bin/npx`, `Npx`, `./run.sh` or `npx -y` shows as "command withheld". <!-- test_project_mcp_servers.py::test_only_an_exact_program_list_word_is_named -->
 - A server name outside the shareable rule shows as "MCP server 1 (name withheld)". <!-- test_project_mcp_servers.py::test_a_server_name_outside_the_shareable_rule_is_withheld -->
 - Scanning servers that are all approved starts no process and opens no connection. <!-- test_project_mcp_servers.py::test_the_scan_starts_no_process_and_opens_no_connection -->

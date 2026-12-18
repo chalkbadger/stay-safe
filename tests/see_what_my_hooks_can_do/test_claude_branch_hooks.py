@@ -172,3 +172,29 @@ class BranchHookTests(ClaudeHookReportCase):
                 for output in (run.stdout, markdown, sarif):
                     self.assertNotIn("reject your prompt", output)
                 self.assertIn(BRANCH, report["risks"][0]["explanation"])
+
+    # Why: #905
+    def test_a_skipped_hook_keeps_its_repair_and_branch_warning_with_the_reason(self):
+        command = {"type": "command", "command": "seed-guard"}
+        for working in (False, True):
+            with self.subTest(working=working):
+                hooks = [{**command, "timeout": "x"}] + ([command] if working else [])
+                project = {"hooks": {"PreToolUse": [{"hooks": hooks}]}}
+                run, report, markdown, sarif = self.outputs(*self.case(str(working), project=project))
+                self.assertEqual(run.returncode, 2)
+                self.assertIn("timeout under hooks.PreToolUse in matcher group 1, hook 1", str(report["inspection_gaps"]))
+                entry, = [item for item in report["catalog"] if item["name"] == "hooks"]
+                self.assertIn("hook 1; invalid `timeout`: Claude Code skipped", str(entry["observations"]))
+                self.assertIn("set `timeout` to a number of seconds above 0", markdown)
+                risk, = report["risks"]
+                self.assertIn("I69", risk["incidents"])
+                self.assertIn(BRANCH_CHECK, markdown)
+                self.assertIn(BRANCH, risk["explanation"])
+                self.assertIn("skipped by Claude Code", risk.get("state_note", ""))
+                self.assertIn("invalid timeout", risk["state_note"])
+                self.assertNotIn("hook 2", risk["state_note"])
+                self.assertEqual("hook 2 can also" in risk["explanation"], working)
+                for text in (markdown, " ".join(self.sarif_text(sarif))):
+                    self.assertIn(BRANCH, text)
+                    self.assertIn(risk["state_note"], text)
+                    self.assertNotIn("seed-guard", text)

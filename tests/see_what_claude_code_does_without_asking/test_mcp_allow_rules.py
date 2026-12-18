@@ -2,7 +2,7 @@ import json
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section
+from tests.support import ConfigCase, agent_home, plugin_home, run_home, section
 
 RULE = "approved_mcp_tools"
 GAP = "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
@@ -287,3 +287,295 @@ class McpAllowRules(ConfigCase):
                 self.assertEqual(risk["configured_evidence"][2:], [evidence])
                 self.assertIn(f"- Allow rule 1: MCP server `github`, tool `get_issue`, {evidence}",
                               section(render(report, "markdown"), "Claude Code setup"))
+
+    # Why: #905, #903
+    def test_tool_warnings_keep_server_state_even_when_names_are_withheld(self):
+        self.require_no_system_folder()
+        rules = ["mcp__off", "mcp__local__*", "mcp__sk-private-server__write", "mcp__rejected",
+                 "mcp__on__ghp_private-tool", "mcp__sk-private-active", "mcp__unknown", "mcp__computer-use"]
+        settings = {"permissions": {"defaultMode": "default", "allow": rules}, "disabledMcpjsonServers": ["rejected"]}
+        home = agent_home(self.root, claude=json.dumps(settings))
+        folder = self.root / "work"
+        folder.mkdir()
+        server = {"type": "http", "url": "https://seed.example"}
+        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {"rejected": server}}), encoding="utf-8")
+        servers = dict.fromkeys(("off", "sk-private-server", "on", "sk-private-active", "computer-use"), server)
+        for enabled, builtin in (([], "turned off"), (["computer-use"], ""), ("invalid", "state unknown")):
+            with self.subTest(enabled=enabled):
+                project = {"mcpServers": {"local": server}, "enabledMcpServers": enabled,
+                           "disabledMcpServers": ["off", "local", "sk-private-server", "unknown"]}
+                data = {"mcpServers": servers, "projects": {str(folder.resolve()): project}}
+                (home / ".claude.json").write_text(json.dumps(data), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                for secret in (*PRIVATE, "sk-private-active"):
+                    self.assertNotIn(secret, run.stdout)
+                ids = [f"settings-1:permissions.allow.{number}" for number in range(1, len(rules) + 1)]
+                self.assertEqual([e["id"] for e in report["catalog"] if e["kind"] == "allow rule"], ids)
+                risks = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual([risk["entry"] for risk in risks], ids)
+                states = ["turned off for this project"] * 3 + ["disabledMcpjsonServers", "", "", "state unknown", builtin]
+                for risk, state in zip(risks, states):
+                    if state:
+                        self.assertIn(state, risk.get("state_note", ""))
+                    else:
+                        self.assertNotIn("state_note", risk)
+        selected = run_home(home, "--agent", "claude", "--config", str(home / ".claude/settings.json"),
+                            "--format", "json", cwd=folder)
+        self.assertEqual([r["entry"] for r in json.loads(selected.stdout)["risks"] if r["rule"] == RULE], ids)
+
+    # Why: #905
+    def test_switches_match_configured_names_and_allowances_match_tool_names(self):
+        self.require_no_system_folder()
+        rules = ["mcp__my_server__*", "mcp__plugin_convex_db__query", "mcp__sk-private_tool", "mcp__unknown"]
+        home = plugin_home(self.root, {"permissions": {"defaultMode": "default", "allow": rules}}, {})
+        install = home / ".claude/plugins/cache/seed-market/convex/1.0.0"
+        (install / ".mcp.json").write_text(json.dumps({"db": {"command": "node"}}), encoding="utf-8")
+        folder = self.root / "work"
+        folder.mkdir()
+        for collision, disabled, off in (
+                (False, [], []),
+                (False, ["my.server", "plugin:convex:db", "sk-private tool"], [1, 2, 3]),
+                (False, ["my_server", "plugin_convex_db", "sk-private_tool"], []),
+                (True, [], []),
+                (True, ["my_server"], []),
+                (True, ["my_server", "my.server"], [1])):
+            with self.subTest(collision=collision, disabled=disabled):
+                servers = {"my.server": {"command": "node"}, "sk-private tool": {"command": "node"}}
+                if collision:
+                    servers["my_server"] = {"command": "npx"}
+                data = {"mcpServers": servers, "projects": {str(folder.resolve()): {"disabledMcpServers": disabled}}}
+                (home / ".claude.json").write_text(json.dumps(data), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                self.assertNotIn("sk-private", run.stdout)
+                warnings = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual([risk["entry"] for risk in warnings],
+                                 [f"settings-1:permissions.allow.{n}" for n in range(1, 5)])
+                self.assertEqual([n for n, risk in enumerate(warnings, 1)
+                                  if "turned off for this project" in risk.get("state_note", "")], off)
+                self.assertIn("state unknown", warnings[3].get("state_note", ""))
+                programs = [risk["entry"] for risk in report["risks"] if risk["rule"] == "configured_program"]
+                self.assertEqual("user-mcp:mcpServers.my.server" in programs, "my.server" not in disabled)
+                self.assertEqual("plugin-1-mcp:mcpServers.db" in programs, "plugin:convex:db" not in disabled)
+
+    # Why: #905
+    def test_disabling_a_server_keeps_the_ask_rules_hook_exception_in_setup(self):
+        self.require_no_system_folder()
+        user = {"permissions": {"defaultMode": "default", "allow": ["mcp__jobs__create"], "ask": ["mcp__jobs"]}}
+        for case, matcher in (("matching", "*"), ("unrelated", "Bash"), ("unread", None)):
+            root = self.root / case
+            root.mkdir()
+            home = agent_home(root, claude=json.dumps(user))
+            folder = root / "project"
+            settings = folder / ".claude"
+            settings.mkdir(parents=True)
+            if matcher is None:
+                (settings / "settings.local.json").write_text("{}", encoding="utf-8")
+            else:
+                group = {"matcher": matcher, "hooks": [{"type": "command", "command": "private-marker"}]}
+                data = {"hooks": {"PermissionRequest": [group]}}
+                (settings / "settings.json").write_text(json.dumps(data), encoding="utf-8")
+            note = "ask rule 1 (`mcp__jobs`) asks first"
+            if matcher != "Bash":
+                note += " unless a PermissionRequest hook grants it"
+            for disabled in ([], ["jobs"]):
+                account = {"mcpServers": {"jobs": {"command": "npx"}},
+                           "projects": {str(folder.resolve()): {"disabledMcpServers": disabled}}}
+                (home / ".claude.json").write_text(json.dumps(account), encoding="utf-8")
+                for kind in ("json", "markdown"):
+                    with self.subTest(case=case, disabled=disabled, kind=kind):
+                        run = run_home(home, "--agent", "claude", "--format", kind, cwd=folder)
+                        self.assertNotIn("private-marker", run.stdout)
+                        if kind == "json":
+                            report = json.loads(run.stdout)
+                            risk, = [r for r in report["risks"] if r["rule"] == RULE]
+                            self.assertEqual("turned off for this project" in risk.get("state_note", ""), bool(disabled))
+                            self.assertEqual(risk["configured_evidence"], ["server: jobs", "tool: create", note])
+                            rule, = [e for e in report["catalog"] if e["kind"] == "allow rule"]
+                            self.assertEqual(rule["observations"], ["server: jobs", "tool: create", note])
+                        else:
+                            self.assertIn(RULE, run.stdout)
+                            findings = section(run.stdout, "Claude Code findings")
+                            self.assertEqual("turned off for this project" in findings, bool(disabled))
+                            setup = section(run.stdout, "Claude Code setup")
+                            self.assertIn(f"- Allow rule 1: MCP server `jobs`, tool `create`, {note}", setup.splitlines())
+
+    # Why: #905
+    def test_an_unread_project_or_parent_file_keeps_the_allowance_warning_for_a_disabled_user_server(self):
+        self.require_no_system_folder()
+        settings = {"permissions": {"defaultMode": "default", "allow": ["mcp__off__*"]}}
+        home = agent_home(self.root, claude=json.dumps(settings))
+        for location in ("project", "parent"):
+            for case, content, possible in (
+                    ("absent", None, False), ("empty", '{"mcpServers":{}}', False), ("unread", "{", True),
+                    ("bad-list", '{"mcpServers":[]}', True),
+                    ("unknown-type", '{"mcpServers":{"off":{"type":"custom"}}}', True),
+                    ("active", '{"mcpServers":{"off":{"command":"node"}}}', True),
+                    ("unrelated", '{"mcpServers":{"other":{"command":5}}}', False)):
+                with self.subTest(location=location, case=case):
+                    folder = self.root / location / case / "project"
+                    folder.mkdir(parents=True)
+                    account = {"mcpServers": {"off": {"command": "npx"}},
+                               "projects": {str(folder.resolve()): {"disabledMcpServers": ["off"]}}}
+                    (home / ".claude.json").write_text(json.dumps(account), encoding="utf-8")
+                    path = (folder if location == "project" else folder.parent) / ".mcp.json"
+                    if content:
+                        path.write_text(content, encoding="utf-8")
+                    run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                    report = json.loads(run.stdout)
+                    incomplete = case in ("unread", "bad-list", "unknown-type", "unrelated")
+                    self.assertEqual(run.returncode, 2 if incomplete else 0)
+                    if incomplete:
+                        self.assertTrue(any(gap.startswith("mcp-1: ") for gap in report["inspection_gaps"]))
+                    entry, = [e for e in report["catalog"] if e["id"] == "user-mcp:mcpServers.off"]
+                    self.assertIn("disabled for this project", " ".join(entry["observations"]))
+                    self.assertNotIn(entry["id"], [r["entry"] for r in report["risks"]])
+                    warning, = [r for r in report["risks"] if r["rule"] == RULE]
+                    self.assertEqual(warning["entry"], "settings-1:permissions.allow.1")
+                    if case == "active":
+                        self.assertNotIn("state_note", warning)
+                        self.assertIn("mcp-1:mcpServers.off", [risk["entry"] for risk in report["risks"]])
+                    elif possible:
+                        self.assertIn("state unknown", warning.get("state_note", ""))
+                        self.assertIn(".mcp.json", warning["state_note"])
+                    else:
+                        self.assertIn("turned off for this project", warning.get("state_note", ""))
+
+    # Why: #905
+    def test_an_unread_account_can_supply_a_server_rejected_only_in_the_project_file(self):
+        self.require_no_system_folder()
+        user = {"permissions": {"defaultMode": "default", "allow": ["mcp__off__*"]}, "disabledMcpjsonServers": ["off"]}
+        home = agent_home(self.root, claude=json.dumps(user))
+        folder = self.root / "project"
+        folder.mkdir()
+        (folder / ".mcp.json").write_text('{"mcpServers":{"off":{"command":"node"}}}', encoding="utf-8")
+        for content, possible in ((None, False), ("{}", False), ("{", True), ('{"mcpServers":[]}', True),
+                                 ('{"projects":[]}', True), ('{"mcpServers":{"off":{"command":"npx"}}}', True)):
+            with self.subTest(content=content):
+                if content:
+                    (home / ".claude.json").write_text(content, encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                warning, = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                if content and "npx" in content:
+                    self.assertNotIn("state_note", warning)
+                elif possible:
+                    self.assertIn("state unknown", warning.get("state_note", ""))
+                    self.assertIn(".claude.json", warning["state_note"])
+                else:
+                    self.assertIn("disabledMcpjsonServers", warning.get("state_note", ""))
+                self.assertNotIn("mcp-1:mcpServers.off", [r["entry"] for r in report["risks"]])
+
+    # Why: #905
+    def test_an_unread_plugin_can_supply_only_its_own_scoped_tools(self):
+        self.require_no_system_folder()
+        names = ["plugin_convex_db", "plugin_other_db", "off"]
+        user = {"permissions": {"defaultMode": "default", "allow": [f"mcp__{name}__*" for name in names]},
+                "disabledMcpjsonServers": names}
+        home = plugin_home(self.root, user, {})
+        folder = self.root / "project"
+        folder.mkdir()
+        servers = dict.fromkeys(names, {"command": "node"})
+        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        path = home / ".claude/plugins/cache/seed-market/convex/1.0.0/.mcp.json"
+        for content in (None, "{}", "{", '{"db":{"command":"node"}}'):
+            with self.subTest(content=content):
+                if content:
+                    path.write_text(content, encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                warnings = [r for r in report["risks"] if r["rule"] == RULE]
+                self.assertEqual([r["entry"] for r in warnings],
+                                 [f"settings-1:permissions.allow.{n}" for n in range(1, 4)])
+                for n, warning in enumerate(warnings):
+                    if n == 0 and content == "{":
+                        self.assertIn("state unknown", warning.get("state_note", ""))
+                        self.assertIn("plugin", warning["state_note"])
+                    elif n == 0 and content and "node" in content:
+                        self.assertNotIn("state_note", warning)
+                    else:
+                        self.assertIn("disabledMcpjsonServers", warning.get("state_note", ""))
+
+    # Why: #905
+    def test_a_missing_home_or_an_unknown_matching_switch_keeps_an_uncertain_allowance_warning(self):
+        self.require_no_system_folder()
+        folder = self.root / "work"
+        (folder / ".claude").mkdir(parents=True)
+        settings = {"permissions": {"defaultMode": "default", "allow": ["mcp__vault__*"]},
+                    "disabledMcpjsonServers": ["vault"]}
+        (folder / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        servers = {"mcpServers": {"vault": {"command": "node"}}}
+        (folder / ".mcp.json").write_text(json.dumps(servers), encoding="utf-8")
+        home = agent_home(self.root, claude="{}")
+        for case, expected in (("no-home", "home"), ("absent", "disabledMcpjsonServers"),
+                               ("malformed", ".claude.json"), ("active", ""),
+                               ("vault", "enabledMcpServers"), ("other", "disabledMcpjsonServers"),
+                               ("empty", "disabledMcpjsonServers"), ("no-project", "enabledMcpServers")):
+            with self.subTest(case=case):
+                if case == "no-project":
+                    (folder / ".mcp.json").unlink()
+                if case not in ("no-home", "absent"):
+                    switch = [] if case == "empty" else ["other" if case == "other" else "vault"]
+                    account = {"projects": {str(folder.resolve()): {"enabledMcpServers": switch}}}
+                    text = "{" if case == "malformed" else json.dumps(servers if case == "active" else account)
+                    (home / ".claude.json").write_text(text, encoding="utf-8")
+                run = run_home("" if case == "no-home" else home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                risk, = [r for r in report["risks"] if r["rule"] == RULE]
+                self.assertEqual(risk["configured_evidence"], ["server: vault", EVERY])
+                self.assertNotIn("mcp-1:mcpServers.vault", [r["entry"] for r in report["risks"]])
+                note = risk.get("state_note", "")
+                self.assertIn(expected, note)
+                unknown = case in ("no-home", "malformed", "vault", "no-project")
+                self.assertEqual("state unknown" in note, unknown)
+                self.assertEqual(bool(note), case != "active")
+                if unknown:
+                    self.assertEqual(run.returncode, 2)
+                    self.assertTrue(report["inspection_gaps"])
+
+    # Why: #905
+    def test_short_allowance_keeps_its_warning_and_its_own_servers_state(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["mcp__audit__*"]}}')
+        folder = self.root / "work"
+        folder.mkdir()
+        for off in (["audit"], [], ["audit", "audit__v2"]):
+            with self.subTest(off=off):
+                account = {"mcpServers": {"audit": {"command": "node"}, "audit__v2": {"command": "node"}},
+                           "projects": {str(folder.resolve()): {"disabledMcpServers": off}}}
+                (home / ".claude.json").write_text(json.dumps(account), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
+                report = json.loads(run.stdout)
+                risk, = [r for r in report["risks"] if r["rule"] == RULE]
+                self.assertEqual(risk["configured_evidence"], ["server: audit", EVERY])
+                self.assertEqual("turned off for this project" in risk.get("state_note", ""), "audit" in off)
+                self.assertEqual("user-mcp:mcpServers.audit__v2" in [r["entry"] for r in report["risks"]],
+                                 "audit__v2" not in off)
+
+    # Why: #905
+    def test_disabled_tool_warning_and_header_gap_carry_the_same_note_in_five_formats(self):
+        path = self.config('{"permissions":{"defaultMode":"default","allow":["mcp__jobs"]}}', "settings.json")
+        account = self.config(json.dumps({"mcpServers": {"jobs": {"type": "http", "headersHelper": "private-marker"}},
+                                          "projects": {"work": {"disabledMcpServers": ["jobs"]}}}), ".claude.json")
+        files = {"settings-1": "~/.claude/settings.json"}
+        report = inspect([path], discovered=True, scopes=["user"], discovered_files=files,
+                         account_file=(account, "~/.claude.json", "work"))
+        warning, = [r for r in report["risks"] if r["rule"] == RULE]
+        gap, = [g for g in report["inspection_gaps"] if "headersHelper" in g]
+        note = warning.get("state_note", "")
+        self.assertIn("turned off for this project", note)
+        self.assertEqual(report["gap_notes"][gap], note)
+        self.assertEqual(warning["incidents"], ["I7", "I8", "I15"])
+        for kind in ("json", "markdown", "plain", "html", "sarif"):
+            with self.subTest(kind=kind):
+                text = render(report, kind, files)
+                self.assertNotIn("private-marker", text)
+                self.assertIn("headersHelper", text)
+                self.assertGreaterEqual(text.count(note), 2)
+                if kind == "sarif":
+                    run, = json.loads(text)["runs"]
+                    result, = [r for r in run["results"] if r["ruleId"] == RULE]
+                    self.assertIn(note, result["message"]["text"])
+                    notices = run["invocations"][0]["toolExecutionNotifications"]
+                    self.assertTrue(any(note in n["message"]["text"] and gap in n["message"]["text"] for n in notices))
