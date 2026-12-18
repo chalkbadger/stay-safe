@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links
+from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
 PROCESSES = "unsandboxed_processes"
@@ -50,7 +50,7 @@ class UnsandboxedReads(ConfigCase):
                 path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
         if platform:
             return subprocess.run([sys.executable, "-B", "-c", AS_PLATFORM, platform, "--agent", "claude", *args],
-                                  cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": str(ROOT)},
+                                  cwd=self.project, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
                                   text=True, capture_output=True, timeout=10)
         return run_home(self.home, "--agent", "claude", *args, cwd=self.project)
 

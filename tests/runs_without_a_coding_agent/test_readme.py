@@ -7,12 +7,26 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import venv
 import zipfile
+from shutil import copyfile
 
 from tests.support import closing_line, ROOT, finding_items
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
 COMMIT_LINK = re.compile(r"https://github\.com/chalkbadger/stay-safe/blob/(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)/")
+
+
+def isolated_python_bin(root):
+    environment = root / "python"
+    venv.EnvBuilder(symlinks=True).create(environment)
+    binaries = environment / "bin"
+    purelib = subprocess.check_output(
+        [str(binaries / "python3"), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+        text=True, timeout=10,
+    ).strip()
+    copyfile(ROOT / "tests" / "fixture_site" / "sitecustomize.py", Path(purelib) / "sitecustomize.py")
+    return binaries
 
 
 def first_quote(text):
@@ -62,7 +76,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertCountEqual(choices, expected.keys())
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            home, project, binaries = root / "home", root / "a different project", root / "bin"
+            home, project = root / "home", root / "a different project"
             (home / ".codex").mkdir(parents=True)
             (home / ".claude").mkdir()
             (home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}')
@@ -70,8 +84,7 @@ class ReadmeTests(unittest.TestCase):
             (project / ".claude").mkdir(parents=True)
             hook = {"type": "command", "command": "fixture-hook"}
             (project / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}))
-            binaries.mkdir()
-            (binaries / "python3").symlink_to(sys.executable)
+            binaries = isolated_python_bin(root)
             env = {"HOME": str(home), "PATH": str(binaries), "TMPDIR": tmp}
             argv = [str(ROOT / "stay_safe") if a == "/actual/path/to/stay_safe" else a for a in shlex.split(source)]
             for flags in choices:
@@ -111,9 +124,7 @@ class ReadmeTests(unittest.TestCase):
             home.mkdir()
             env = dict(HOME=str(home), TMPDIR=tmp, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file",
                        GIT_CONFIG_GLOBAL=str(root / "gitconfig"))
-            binaries = root / "bin"
-            binaries.mkdir()
-            (binaries / "python3").symlink_to(sys.executable)
+            binaries = isolated_python_bin(root)
             env["PATH"] = str(binaries) + os.pathsep + os.environ["PATH"]
             upstream = root / "upstream.git"
             subprocess.run(["git", "clone", "--bare", "--shared", str(ROOT), str(upstream)], env=env, check=True)

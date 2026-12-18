@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from tests.support import ROOT, ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, run_home, fixture_pythonpath
 
 BYPASS = {"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True}
 SKIP_WARNING = {"skipDangerousModePermissionPrompt": True}
@@ -391,7 +391,7 @@ finally:
         cache = tempfile.TemporaryDirectory()
         self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", script, str(record)], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name},
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name},
                              capture_output=True, text=True, timeout=10)
         self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"seen": [], "opened": 1}, run.stderr)
         self.assertTrue(self.bypass(json.loads(run.stdout))["project_reliance"].startswith(RELIES))

@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-from tests.support import ROOT, ConfigCase, agent_home, finding_items, plugin_home
+from tests.support import ConfigCase, agent_home, finding_items, plugin_home, fixture_pythonpath
 
 LOADER = b"console.log('harmless stand-in for a known loader');\n"
 OTHER = b"console.log('a different harmless file');\n"
@@ -135,7 +135,7 @@ class WormHookTests(ConfigCase):
         self.addCleanup(cache.cleanup)
         run = subprocess.run([sys.executable, "-B", "-c", SCRIPT, str(record), hashlib.sha256(LOADER).hexdigest(),
                               "--agent", "claude", *arguments], cwd=folder,
-                             env={"HOME": str(home), "PYTHONPATH": str(ROOT), "PYTHONPYCACHEPREFIX": cache.name,
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(), "PYTHONPYCACHEPREFIX": cache.name,
                                   **(env or {})},
                              capture_output=True, text=True, timeout=10)
         self.assertNotIn("Traceback", run.stderr)

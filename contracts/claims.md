@@ -2159,7 +2159,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 ### Claude Code system policy values left out of a shared report
 Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py)
 
-- When I scan my system policy file, private values stay out of the report, the file stays unchanged and the server-managed cache stays unopened. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
+- When I scan my system policy file, private values stay out of the report, the file stays unchanged and the scan opens no additional settings files in my home or system fixture. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
 
 ### Claude Code startup config values left out of a shared report
 Tests: [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py)

@@ -14,7 +14,7 @@ class ManagedPrivacyTests(ManagedSettingsCase):
         before = self.managed.read_bytes()
         for fmt in ("markdown", "json", "sarif"):
             with self.subTest(format=fmt):
-                run = self.scan(fmt)
+                run = self.scan(fmt, access="inventory")
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 self.assertNotIn("private-", run.stdout + run.stderr)
                 if fmt != "sarif":

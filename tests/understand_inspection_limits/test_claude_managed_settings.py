@@ -6,13 +6,19 @@ from tests.managed_settings import FILE, KEY, SOURCE, ManagedSettingsCase
 class ManagedInspectionTests(ManagedSettingsCase):
     # Why: #490
     def test_missing_system_file_has_only_scope_limits(self):
-        run = self.scan()
-        self.assertEqual((run.returncode, run.stderr), (0, ""))
-        report = json.loads(run.stdout)
-        self.assertEqual(report["inspection_gaps"], [])
-        for output in (" ".join(report["scope"]), self.scan("markdown").stdout):
-            for text in ("remote policy", "server-managed cache", "which policy Claude Code applies"):
-                self.assertIn(text, output)
+        for folder_exists in (True, False):
+            with self.subTest(folder_exists=folder_exists):
+                if not folder_exists:
+                    self.system.rename(self.system.with_name("absent"))
+                json_run = self.scan()
+                markdown_run = self.scan("markdown")
+                for run in (json_run, markdown_run):
+                    self.assertEqual((run.returncode, run.stderr), (0, ""))
+                report = json.loads(json_run.stdout)
+                self.assertEqual(report["inspection_gaps"], [])
+                for output in (" ".join(report["scope"]), markdown_run.stdout):
+                    for text in ("remote policy", "server-managed cache", "which policy Claude Code applies"):
+                        self.assertIn(text, output)
 
     # Why: #490
     def test_unusable_system_file_and_invalid_value_are_inspection_gaps(self):

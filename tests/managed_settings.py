@@ -18,6 +18,11 @@ from unittest.mock import patch
 from stay_safe import claude, cli
 
 open_folder = claude.open_folder
+home = Path(os.environ["HOME"]).resolve()
+system_root = Path(sys.argv[1])
+allowed_relative = {part for part in claude.MANAGED_SETTINGS_DIRS.get(sys.platform, Path("/")).parts[1:]}
+allowed_relative.add("managed-settings.json")
+allowed_home_reads = {home / ".claude" / "settings.json", home / ".claude.json"}
 
 def under_fixture_root(name, parent=None):
     if name == "/" and parent is None:
@@ -32,7 +37,15 @@ def guard(event, args):
         if flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC):
             raise AssertionError("scan tried to write")
         if isinstance(name, (str, bytes, Path)):
-            leaf = Path(os.fsdecode(name)).name
+            path = Path(os.fsdecode(name))
+            leaf = path.name
+            if sys.argv[2] == "inventory":
+                if home in path.parents and path not in allowed_home_reads:
+                    raise AssertionError("scan opened an unexpected home file")
+                if not path.is_absolute() and str(path) not in allowed_relative:
+                    raise AssertionError("scan opened an unexpected relative file")
+                if system_root in path.parents:
+                    raise AssertionError("scan opened a system file by absolute path")
             if leaf == "remote-settings.json" or leaf == "managed-settings.d":
                 raise AssertionError("scan opened an out-of-scope source")
             if str(name).startswith(("/etc/claude-code", "/Library/Application Support/ClaudeCode")):
@@ -59,6 +72,7 @@ class ManagedSettingsCase(StartupConfigCase):
         self.system.mkdir(parents=True)
         self.managed = self.system / FILE
         (self.home / ".claude" / "remote-settings.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
+        (self.home / ".claude" / "another-policy.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
         (self.system / "managed-settings.d").mkdir()
         (self.system / "managed-settings.d" / "ignored.json").write_text(json.dumps({KEY: False}), encoding="utf-8")
 
