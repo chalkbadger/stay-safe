@@ -53,6 +53,19 @@ class StartsNoProgramTests(ConfigCase):
                     self.assertIn(text, run.stdout)
         self.assertTrue((checkout / REPORT).is_file())
 
+    # Why: #922
+    def test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup(self):
+        self.require_no_system_folder()
+        home, project, _, checkout = setup_with_programs(self.root)
+        servers = {"files": {"command": "npx", "args": ["-y", "@anthropic/mcp-github"],
+                             "env": {"GITHUB_TOKEN": "seed-mcp-token"}}}
+        (project / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        run, record = trapped_run(checkout, home, project, self.root / "mcp-record.json", "--agent", "claude",
+                                  forbid_network=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(record, {"started": [], "status": 2}, run.stderr)
+        self.assertIn("npm:@anthropic/mcp-github", run.stdout)
+
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
         self.require_no_system_folder()
         home, project, _, checkout = setup_with_programs(self.root)
