@@ -25,6 +25,10 @@ EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipp
 PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
 ALLOW_READ_LIST = "sandbox.filesystem.allowRead must be a list of paths. stay-safe couldn't check it."
+DENY_WRITE_LIST = "sandbox.filesystem.denyWrite must be a list of paths. stay-safe skipped it."
+ALLOW_WRITE_LIST = f"{ALLOW_WRITE} must be a list of paths. stay-safe couldn't check it."
+FILESYSTEM_LIST_GAPS = {"denyRead": DENY_READ_LIST, "allowRead": ALLOW_READ_LIST,
+                        "denyWrite": DENY_WRITE_LIST, "allowWrite": ALLOW_WRITE_LIST}
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
@@ -37,8 +41,6 @@ NAMED = {"additionalDirectories", "agent", "allowedMcpServers", "apiKeyHelper",
          "enableAllProjectMcpServers", "enabledMcpjsonServers", "enabledPlugins", "env", "extraKnownMarketplaces",
          "hooks", "autoContinueAtUsageLimit", "pluginConfigs", "processWrapper", "skipAutoPermissionPrompt",
          "skipDangerousModePermissionPrompt", "sshConfigs", "sshHostCommands", "statusLine", "worktree"}
-HOOK_FIELDS = {"command": ("command",), "http": ("url",), "mcp_tool": ("server", "tool"), "prompt": ("prompt",),
-               "agent": ("prompt",)}
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
 EFFECTS = {"Stop": "can block stopping and keep Claude working",
            "SubagentStop": "can block the subagent from stopping",
@@ -72,12 +74,13 @@ TESTED_KINDS = ("command", "http")
 
 
 class HookField:
-    def __init__(self, kinds, accepts=None, expected=None, reason=None, observed=()):
+    def __init__(self, kinds, accepts=None, expected=None, reason=None, observed=(), presence=None):
         self.kinds = kinds
         self.accepts = accepts
         self.expected = expected
         self.reason = reason
         self.observed = observed
+        self.presence = presence
 
 
 APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
@@ -418,6 +421,10 @@ def text(value):
     return isinstance(value, str)
 
 
+def nonempty(value):
+    return text(value) and bool(value.strip())
+
+
 def text_values(value):
     return isinstance(value, dict) and all(isinstance(item, str) for item in value.values())
 
@@ -445,11 +452,18 @@ FIELD_TABLE = {
     "input": HookField(("mcp_tool",), lambda v: isinstance(v, dict), "an object of tool arguments",
                        observed=("mcp_tool",)),
     "model": HookField(("prompt", "agent"), text, "text", observed=("prompt",)),
-    "type": HookField(ALL_TYPES), "if": HookField(ALL_TYPES), "command": HookField(("command",)),
-    "args": HookField(("command",)), "url": HookField(("http",)), "server": HookField(("mcp_tool",)),
-    "tool": HookField(("mcp_tool",)), "prompt": HookField(("prompt", "agent")),
-    "continueOnBlock": HookField(("prompt",))}
-FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *(name for name, row in FIELD_TABLE.items() if row.accepts))) +
+    "type": HookField(ALL_TYPES),
+    "if": HookField(ALL_TYPES, nonempty, presence="optional"),
+    "command": HookField(("command",), nonempty, presence="required"),
+    "args": HookField(("command",), text_list, presence="exclusive"),
+    "url": HookField(("http",), nonempty, presence="required"),
+    "server": HookField(("mcp_tool",), nonempty, presence="required"),
+    "tool": HookField(("mcp_tool",), nonempty, presence="required"),
+    "prompt": HookField(("prompt", "agent"), nonempty, presence="required"),
+    "continueOnBlock": HookField(("prompt",), boolean, "true or false")}
+HANDLER_SHAPES = {name: row for name, row in FIELD_TABLE.items() if row.presence}
+OPTIONAL_HOOK_FIELDS = {name: row for name, row in FIELD_TABLE.items() if row.accepts and not row.presence}
+FIELD_GAP = re.compile(r"(" + "|".join(("matcher", *OPTIONAL_HOOK_FIELDS)) +
                        r") under hooks\.([A-Za-z]+) in matcher group ([0-9]+)(?:, hooks? ([0-9, and]+))? (is .+)")
 EVENT_TYPES = {
     **dict.fromkeys(("PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop",
@@ -1327,7 +1341,7 @@ class SettingsReader(Reader):
                 if not isinstance(handlers, list):
                     self.gap("hooks contains a matcher group without a list of handlers; it was not evaluated.")
                     continue
-                matcher_bad = "matcher" in entry and not isinstance(entry["matcher"], str)
+                matcher_bad = "matcher" in entry and not text(entry["matcher"])
                 if matcher_bad:
                     problems.setdefault((event, group, "matcher"), [])
                 for position, handler in enumerate(handlers, 1):
@@ -1393,9 +1407,6 @@ class SettingsReader(Reader):
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
-        filesystem = value.get("filesystem")
-        if isinstance(filesystem, dict):
-            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
@@ -1439,16 +1450,17 @@ class SettingsReader(Reader):
         permissions = data.get("permissions")
         permissions = permissions if isinstance(permissions, dict) else {}
         deny = permissions.get("deny")
+        invalid_lists = {field for field in FILESYSTEM_LIST_GAPS
+                         if field in filesystem and not isinstance(filesystem[field], list)}
+        for field in invalid_lists:
+            self.gap(FILESYSTEM_LIST_GAPS[field])
+        if "allowWrite" not in invalid_lists:
+            self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         deny_read = filesystem.get("denyRead")
-        if "denyRead" in filesystem and not isinstance(deny_read, list):
-            self.gap(DENY_READ_LIST)
         allow_read = filesystem.get("allowRead")
-        invalid_allow = "allowRead" in filesystem and not isinstance(allow_read, list)
-        if invalid_allow:
-            self.gap(ALLOW_READ_LIST)
         facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
                  "allow": [read_path(item, self.scope, allow=True)[0] for item in read_list(allow_read)],
-                 "invalid_allow": invalid_allow,
+                 "invalid_allow": "allowRead" in invalid_lists,
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
                  "project_env": self.scope == "project" and any(
@@ -1460,6 +1472,7 @@ class SettingsReader(Reader):
                  "deny_write": [path for item in read_list(filesystem.get("denyWrite"))
                                 if self.scope == "project" and (path := project_path(item)) is not None],
                  "allow_write": any(isinstance(item, str) for item in read_list(filesystem.get("allowWrite"))),
+                 "invalid_allow_write": "allowWrite" in invalid_lists,
                  "domains": isinstance(table.get("network"), dict) and any(
                      isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
         if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):
@@ -1558,25 +1571,21 @@ def loader_state(folder):
     return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
 
 
-def nonempty(value):
-    return isinstance(value, str) and bool(value.strip())
-
-
 def invalid_json_constant(token):
     raise ValueError("Invalid JSON number")
 
 
 def valid_handler(handler):
     kind = handler.get("type") if isinstance(handler, dict) else None
-    field = HOOK_FIELDS.get(kind) if isinstance(kind, str) else None
-    if field is None or not all(nonempty(handler.get(name)) for name in field):
+    if kind not in FIELD_TABLE["type"].kinds:
         return False
-    if "if" in handler and not nonempty(handler["if"]):
-        return False
-    if "args" not in handler:
-        return True
-    args = handler["args"]
-    return kind == "command" and isinstance(args, list) and all(isinstance(item, str) for item in args)
+    for field, row in HANDLER_SHAPES.items():
+        if kind not in row.kinds:
+            if row.presence == "exclusive" and field in handler:
+                return False
+        elif (row.presence == "required" or field in handler) and not row.accepts(handler.get(field)):
+            return False
+    return True
 
 
 def field_reason(field, event):
@@ -1607,8 +1616,8 @@ def matcher_step(event):
 
 def malformed_fields(handler):
     kind = handler["type"]
-    return [field for field, row in FIELD_TABLE.items()
-            if row.accepts and kind in row.kinds and field in handler and not row.accepts(handler[field])]
+    return [field for field, row in OPTIONAL_HOOK_FIELDS.items()
+            if kind in row.kinds and field in handler and not row.accepts(handler[field])]
 
 
 SHELL_PIECE = re.compile(r"""\s+|#[^\n]*|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[;&|()<>]+|[^\s;&|()<>'"\\#]+|.""", re.S)
