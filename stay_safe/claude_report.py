@@ -8,7 +8,8 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_user_mcp, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
                      JSON_STOPPED, MISSING_FILE_MODE, MISSING_MODE, SELECTED_LIST, SELECTED_MISSING, WORKSPACE_COMMANDS,
                      PLUGIN_SCOPE, PLUGIN_SCOPE_LOCAL, UNREAD_PLUGINS, UNREAD_PLUGINS_LOCAL, AUTO_CONTINUE, resolve, runs, wakes,
-                     BYPASS_DISABLE_INVALID)
+                     BYPASS_DISABLE_INVALID, LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND,
+                     TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, CREDENTIALS, FALLBACK, GOAL_INCIDENT, HOSTS, INSTRUCTED_DELETES, INSTRUCTED_EDITS,
@@ -61,6 +62,9 @@ SCOPE = [
     "`mcpServers`, `enabledMcpServers` and `disabledMcpServers` there, and "
     "`.claude/settings.json` and `.mcp.json` in the current folder. "
     "Discovery counts the entries in other projects' `mcpServers` in `.claude.json` without listing their names or paths. "
+    "It checks `hasTrustDialogAccepted` for this project and counts absolute project keys with a true flag, "
+    "withholding project paths. The file shows recorded marks. Who set them and what Claude Code ran are outside "
+    "this scan. "
     "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
     "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
     "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders, or "
@@ -959,12 +963,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         mcp_labels[source] = label
         if read:
             mcp_read.append(source)
-    user_mcp_read = False
+    account_read = False
     computer_use = None
     if account_file is not None:
-        servers, missing, user_mcp_read, computer_use = read_user_mcp(
+        account_entries, missing, account_read, computer_use = read_user_mcp(
             *account_file, coverage=coverage, plugin_servers=[entry for entry in entries if "from_plugin" in entry["facts"]])
-        entries.extend(servers)
+        entries.extend(account_entries)
         gaps.extend(missing)
     elif discovered and not cloud:
         coverage.unread = coverage.switch = "the Claude Code home"
@@ -1173,8 +1177,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         sources_read.extend(mcp_read)
     if account_file is not None:
         discovered_files[USER_MCP_SOURCE] = discovered_files[LOCAL_MCP_SOURCE] = account_file[1]
-        if user_mcp_read:
+        if account_read:
             sources_read += [USER_MCP_SOURCE, LOCAL_MCP_SOURCE]
+        if any(entry["source"] == TRUST_SOURCE for entry in account_entries):
+            discovered_files[TRUST_SOURCE] = account_file[1]
+            sources_read.append(TRUST_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
     goal_loop_hooks(entries)
     if discovered_files is not None:
@@ -2940,7 +2947,7 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
 
 def gap(text, files, entries, gaps):
     source, separator, message = text.partition(": ")
-    if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE)) or from_mcp_file(source))):
+    if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE, TRUST_SOURCE)) or from_mcp_file(source))):
         source, message = None, text
     plugin = source is not None and source.startswith("plugin-")
     label = files.get(source) if source is not None and from_mcp_file(source) else None
@@ -3017,10 +3024,16 @@ def gap(text, files, entries, gaps):
     if user_file and message == USER_MCP_UNREAD.format(user_file):
         lead_step = (f"**Not checked: MCP servers in `{user_file}`.** {message} Claude Code loads its user-scope "
                      "servers in every project and its local-scope servers in the project that added them.",
-                     f"Check the top-level `mcpServers` and this project's `mcpServers` under `projects` in "
+                     f"Check the top-level `mcpServers` and this project's `mcpServers` and `{TRUST_KEY}` under `projects` in "
                      f"`{user_file}` yourself. Keep it a regular JSON file, not a symbolic link, so stay-safe can "
                      "read it.")
-    if user_file and message in (LOCAL_MCP_UNUSABLE.format(user_file), LOCAL_MCP_NO_KEY.format(user_file)):
+    if source == TRUST_SOURCE:
+        detail = message.replace(TRUST_KEY, f"`{TRUST_KEY}`").replace(files[source], f"`{files[source]}`")
+        lead_step = (f"**Not checked: workspace trust in `{files[source]}`.** {detail}",
+                     f"Review `{TRUST_KEY}` under `projects` in that file.")
+    if user_file and message.removesuffix(TRUST_TOTAL_UNUSABLE) in (
+            LOCAL_MCP_UNUSABLE.format(user_file), LOCAL_MCP_NO_KEY.format(user_file),
+            LOCAL_PROJECT_UNUSABLE.format(user_file)):
         lead_step = (f"**Not checked: local-scope MCP servers for this project in `{user_file}`.** {message} Claude "
                      "Code loads these servers in this project.",
                      f"Check `projects` in `{user_file}` yourself. Claude Code keeps this project's entry under the "
@@ -3120,6 +3133,8 @@ def setup_line(entry, files, cloud=False, report=None):
                 hidden = note.removesuffix(" withheld")
                 names.append(f"{'and ' if names else ''}{hidden} stay-safe withholds")
         return f"- Names in `bin/`, which Claude Code adds to the Bash tool's PATH while the plugin is on: {', '.join(names)}"
+    if entry["kind"] == TRUST_KIND:
+        return "\n".join(f"- {observation}" for observation in entry["observations"])
     if entry["kind"] == LOCAL_MCP_COUNT:
         return f"- Other projects: {entry['observations'][0].removesuffix(' in other projects')}"
     if entry["kind"] == BUILT_IN_MCP:
@@ -3256,7 +3271,8 @@ def markdown(report, files=None):
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
-                else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format("")) else "Settings")
+                else "Instruction" if source.startswith(INSTRUCTION_SOURCE.format(""))
+                else "Account" if source == TRUST_SOURCE else "Settings")
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
