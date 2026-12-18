@@ -151,9 +151,15 @@ class SandboxReadBlocks(ConfigCase):
         padded = "  ~/.ssh  "
         run = self.run_scan(sandbox({"denyRead": [padded]}))
         self.assertIn(NONE, self.opening(run))
+        note = "Check `sandbox.filesystem.denyRead` entries for spaces around paths."
+        self.assertIn(note, self.opening(run))
         self.assertNotIn(padded, run.stdout)
         opening = self.opening(self.run_scan(sandbox({"denyRead": [padded, "~/.ssh"]})))
         self.assertIn(partial("`~/.ssh`", "`~/.aws` or `.env` files in your home folder"), opening)
+        self.assertIn(note, opening)
+        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh"]})))
+        self.assertIn(partial("`~/.ssh`", "`~/.aws` or `.env` files in your home folder"), opening)
+        self.assertNotIn(note, opening)
 
     # Why: #798
     def test_a_non_list_deny_does_not_count_as_a_block(self):
