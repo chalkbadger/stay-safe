@@ -27,6 +27,7 @@ class McpPackagePrivacyTests(McpPackageCase):
         super().setUp()
         self.require_no_system_folder()
 
+    # Why: #921
     def test_only_the_package_and_version_appear_in_every_format(self):
         home, folder = self.project(SERVERS)
         outputs = {name: self.scan(home, folder, *arguments) for name, arguments in
