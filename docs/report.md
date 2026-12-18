@@ -220,7 +220,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
 ("the catalog" is the JSON report's name for Your setup):
 
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
-- Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context and current effect are not checked; other lines, including prompt and forbidden rules that may override a candidate, make the check incomplete.
+- Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
 - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.

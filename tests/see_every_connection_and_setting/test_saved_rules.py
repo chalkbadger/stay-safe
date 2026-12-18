@@ -19,14 +19,14 @@ from unittest.mock import patch
 from stay_safe.cli import main
 from stay_safe.codex_rules import PROGRAMS as CODE_PROGRAMS
 from tests.support import closing_line
-from tests.support import ConfigCase, HARD_WORDS, NEAR_PROGRAMS, PROGRAMS, ROOT, full_scope
+from tests.support import ConfigCase, HARD_WORDS, NEAR_PROGRAMS, PROGRAMS, ROOT, full_scope, run_home
 
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 ALLOW = 'prefix_rule(pattern=["curl"], decision="allow")\n'
 UNSUPPORTED = 'rules-1: Rules contain lines that are not inspected.'
-SCOPE = ('Rules inspection lists saved-format approval candidates, one-line allow records whose syntax context '
-         'and current effect are not checked; other lines, including prompt and forbidden rules that may '
-         'override a candidate, make the check incomplete.')
+SCOPE = ('Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. '
+         'Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, '
+         'including prompt and forbidden rules that could override these approvals, make inspection incomplete.')
 
 
 class SavedApprovalTests(ConfigCase):
@@ -73,6 +73,81 @@ prefix_rule(pattern=["curl"], decision="allow")
             'A saved rule declares matching commands allowed outside the sandbox without prompting.'})
         self.assertEqual(report['inspection_gaps'], [])
 
+    # Why: #301
+    def test_literal_approvals_keep_their_starting_line_and_words(self):
+        multiline = ('prefix_rule(\n    pattern = ["git", "status"],\n'
+                     '    decision = "allow",\n    justification = "reason",\n)\n')
+        with_examples = ('prefix_rule (\n    match = ["git status", ["git", "status"],],\n'
+                         '    not_match = ["git push"],\n    pattern = [\n        # "curl" is another program\n        "git",\n'
+                         '        "status",\n    ],\n)\n')
+        for declaration in (multiline, with_examples):
+            with self.subTest(declaration=declaration):
+                path = self.rules('\n# description\n' + declaration)
+                report = self.run_report(['--rules', str(path)])
+                self.assertEqual([(e['id'], e['kind'], e['observations']) for e in report['catalog']],
+                                 [('rules-1:prefix_rule.3', 'saved approval', ['program: git', 'tokens: 2'])])
+                self.assertEqual([(r['rule'], r['entry']) for r in report['risks']],
+                                 [('saved_approval', 'rules-1:prefix_rule.3')])
+                self.assertEqual(report['inspection_gaps'], [])
+        for declaration in (
+            'prefix_rule(pattern=["curl"])',
+            'prefix_rule(pattern=["curl"], decision="allow", justification="private-value")',
+            'prefix_rule(decision="allow", pattern=["curl"])',
+            'prefix_rule(pattern=["curl"], decision="allow") # trailing comment',
+            'prefix_rule(pattern=["curl"], decision="allow")\r',
+        ):
+            with self.subTest(declaration=declaration):
+                path = self.root / 'selected.rules'
+                path.write_bytes((declaration + '\n' + ALLOW).encode())
+                report = self.run_report(['--rules', str(path)])
+                self.assertEqual([(e['id'], e['kind'], e['observations']) for e in report['catalog']],
+                                 [(f'rules-1:prefix_rule.{line}', 'saved approval',
+                                   ['program: curl', 'tokens: 1', 'broad: one-token prefix']) for line in (1, 2)])
+                self.assertEqual([(r['rule'], r['entry']) for r in report['risks']],
+                                 [('saved_approval', f'rules-1:prefix_rule.{line}') for line in (1, 2)])
+                self.assertEqual(report['inspection_gaps'], [])
+        path = self.rules(ALLOW + 'prefix_rule(\n    pattern=["private-secret"], decision="allow"\n)\n' + ALLOW)
+        report = self.run_report(['--rules', str(path)])
+        self.assertEqual([(e['id'], e['observations']) for e in report['catalog']],
+                         [('rules-1:prefix_rule.1', ['program: curl', 'tokens: 1', 'broad: one-token prefix']),
+                          ('rules-1:prefix_rule.2', ['tokens: 1', 'broad: one-token prefix']),
+                          ('rules-1:prefix_rule.5', ['program: curl', 'tokens: 1', 'broad: one-token prefix'])])
+        self.assertEqual([r['entry'] for r in report['risks']],
+                         [f'rules-1:prefix_rule.{line}' for line in (1, 2, 5)])
+        self.assertEqual(report['inspection_gaps'], [])
+        self.assertNotIn('private-secret', json.dumps(report))
+        self.assertNotIn('private-secret', self.run_report(['--rules', str(path)], format_name='markdown'))
+
+    # Why: #301
+    def test_default_and_explicit_allow_give_the_same_approval_in_every_format(self):
+        for text in ('prefix_rule(pattern=["git", "status"])\n',
+                     'prefix_rule(pattern=["git", "status"], decision="allow")\n'):
+            path = self.rules(text, 'case.rules')
+            for fmt in ('markdown', 'json', 'sarif'):
+                with self.subTest(text=text, format=fmt):
+                    run = run_home(self.root, '--agent', 'codex', '--rules', path.name, '--format', fmt)
+                    self.assertEqual((run.returncode, run.stderr), (0, ''))
+                    if fmt == 'markdown':
+                        self.assertIn('1 finding, 0 things not checked.', run.stdout)
+                        self.assertIn('Saved approval, line 1: starts with `git`, 2 words', run.stdout)
+                        self.assertRegex(run.stdout, r'`saved_approval`[^\n]*rules entry `rules-1:prefix_rule\.1`')
+                    elif fmt == 'json':
+                        report = json.loads(run.stdout)
+                        self.assertEqual([(e['id'], e['kind'], e['observations']) for e in report['catalog']],
+                                         [('rules-1:prefix_rule.1', 'saved approval', ['program: git', 'tokens: 2'])])
+                        self.assertEqual([(r['rule'], r['entry']) for r in report['risks']],
+                                         [('saved_approval', 'rules-1:prefix_rule.1')])
+                        self.assertEqual(report['inspection_gaps'], [])
+                    else:
+                        report, = json.loads(run.stdout)['runs']
+                        result, = report['results']
+                        self.assertEqual(result['ruleId'], 'saved_approval')
+                        self.assertEqual(result['locations'],
+                                         [{'logicalLocations': [{'fullyQualifiedName': 'rules-1:prefix_rule.1'}]}])
+                        invocation, = report['invocations']
+                        self.assertTrue(invocation['executionSuccessful'])
+                        self.assertEqual(invocation.get('toolExecutionNotifications', []), [])
+
     def test_only_a_first_word_exactly_on_the_program_list_is_shown(self):
         self.assertEqual(sorted(CODE_PROGRAMS), sorted(PROGRAMS))
         approvals = ([[name, 'Hunter2Secret'] for name in PROGRAMS] + [['rm'], ['backupctl']]
@@ -111,10 +186,21 @@ prefix_rule(pattern=["curl"], decision="allow")
             'prefix_rule(pattern=[], decision="allow")',
             'prefix_rule(pattern=[1], decision="allow")',
             'prefix_rule(pattern=["git", 7], decision="allow")',
-            'prefix_rule(pattern=["curl"])',
             'prefix_rule(pattern=["curl"], decision="unknown")',
+            'prefix_rule(pattern=["curl"], pattern=["git"])',
+            'prefix_rule(pattern=["curl"], justification="    ")',
+            'prefix_rule(pattern=["curl"], match=[["curl", 1]])',
+            'prefix_rule(pattern=["git", "status"], match=[""])',
+            "prefix_rule(pattern=[\"git\", \"status\"], match=[\"git 'status\"])",
+            'prefix_rule(pattern=["git", "status"], not_match=["   "])',
+            r'prefix_rule(pattern=["git", "status"], not_match=["git \u0027status"])',
+            'prefix_rule(pattern=["curl"], not_match=examples)',
+            'prefix_rule(pattern=["curl"], not_match=[[]])',
+            'prefix_rule(pattern=["curl"]) + []',
+            'prefix_rule(pattern=["curl"]) garbage',
+            'prefix_rule(\n    pattern=["curl"]\n    decision="allow"\n)',
+            'prefix_rule(\n    pattern=["curl"],\n    decision="allow"\n) garbage',
             'prefix_rule(pattern=["curl"], decision="allow", decision="forbidden")',
-            'prefix_rule(pattern=["curl"], decision="allow", justification="private-value")',
             'prefix_rule(pattern=["curl"], decision="allow", canonical_matching=True)',
             'prefix_rule(["curl"], "allow")',
             'prefix_rule(pattern=["cu" "rl"], decision="allow")',
@@ -123,35 +209,34 @@ prefix_rule(pattern=["curl"], decision="allow")
             'prefix_rule(pattern=["curl"], decision="al" "low")',
             'prefix_rule(pattern=["curl"], decision=r"allow")',
             "prefix_rule(pattern=['curl'], decision='allow')",
-            'prefix_rule(decision="allow", pattern=["curl"])',
-            'prefix_rule(pattern=["curl"], decision="allow") # trailing comment',
-            'prefix_rule(pattern=["curl"], decision="allow")\r',
             '    prefix_rule(pattern=["curl"], decision="allow")',
             'network_rule(host="api.github.com", protocol="https", decision="allow")',
         ]:
             with self.subTest(statement=statement):
                 path = self.rules(statement + '\n' + ALLOW)
                 report = self.run_report(['--rules', str(path)], status=2)
-                self.assertEqual([e['id'] for e in report['catalog']], ['rules-1:prefix_rule.2'])
-                self.assertEqual([r['entry'] for r in report['risks']], ['rules-1:prefix_rule.2'])
+                line = statement.count('\n') + 2
+                entry = f'rules-1:prefix_rule.{line}'
+                self.assertEqual([e['id'] for e in report['catalog']], [entry])
+                self.assertEqual([r['entry'] for r in report['risks']], [entry])
                 self.assertEqual(report['inspection_gaps'], [UNSUPPORTED])
 
-    def test_broken_and_multiline_input_keeps_other_lines_without_echoing_it(self):
+    def test_broken_input_keeps_other_approvals_without_echoing_it(self):
         unbalanced = ('rules-1: Rules file selected.rules has an unbalanced bracket or quote starting on line 2; '
                       'Codex may ignore every rules file.')
         for broken, gaps in [('private-secret = "unterminated', [UNSUPPORTED, unbalanced]),
-                             ('prefix_rule(', [UNSUPPORTED, unbalanced]), ('\0private-secret', [UNSUPPORTED]),
-                             ('prefix_rule(\n    pattern=["private-secret"], decision="allow"\n)', [UNSUPPORTED])]:
-            with self.subTest(broken=broken):
-                path = self.rules(ALLOW + broken + '\n' + ALLOW)
-                report = self.run_report(['--rules', str(path)], status=2)
-                ids = ['rules-1:prefix_rule.1', f'rules-1:prefix_rule.{len(broken.splitlines()) + 2}']
-                self.assertEqual([e['id'] for e in report['catalog']], ids)
-                self.assertEqual([r['entry'] for r in report['risks']], ids)
-                self.assertEqual(report['inspection_gaps'], gaps)
-                self.assertNotIn('private-secret', json.dumps(report))
-                markdown = self.run_report(['--rules', str(path)], status=2, format_name='markdown')
-                self.assertNotIn('private-secret', markdown)
+                             ('prefix_rule(', [UNSUPPORTED, unbalanced]), ('\0private-secret', [UNSUPPORTED])]:
+            for approval in (ALLOW, 'prefix_rule(\n    pattern=["curl"],\n)\n'):
+                with self.subTest(broken=broken, approval=approval):
+                    path = self.rules(ALLOW + broken + '\n' + approval)
+                    report = self.run_report(['--rules', str(path)], status=2)
+                    ids = ['rules-1:prefix_rule.1', f'rules-1:prefix_rule.{len(broken.splitlines()) + 2}']
+                    self.assertEqual([e['id'] for e in report['catalog']], ids)
+                    self.assertEqual([r['entry'] for r in report['risks']], ids)
+                    self.assertEqual(report['inspection_gaps'], gaps)
+                    self.assertNotIn('private-secret', json.dumps(report))
+                    markdown = self.run_report(['--rules', str(path)], status=2, format_name='markdown')
+                    self.assertNotIn('private-secret', markdown)
 
     def test_file_selection_keeps_configuration_and_rules_independent(self):
         config = self.config(CONFIG)
