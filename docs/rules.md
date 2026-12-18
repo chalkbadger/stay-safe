@@ -220,7 +220,7 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 
 ## broad_workspace_trust
 
-- Setting: [Claude Code workspace trust](../harnesses/claude-code.md)
+- Settings: [Claude Code workspace trust](../harnesses/claude-code.md)
 - Incidents: [trust-6a07b4](../incidents/trust-6a07b4.md)
-- The incident shows a mark recorded before a clone. The finding identifies broad locations from their saved keys.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+broad_workspace_trust+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+broad_workspace_trust)
