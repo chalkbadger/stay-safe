@@ -1,6 +1,14 @@
 import json
+import subprocess
+import sys
 
-from tests.support import ConfigCase, run_home
+from tests.support import ConfigCase, run_home, fixture_pythonpath
+
+WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
+           "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
+           "Claude Code in WSL2.")
+AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
+OFF = {"sandbox": {"enabled": False}, "permissions": {"defaultMode": "default"}}
 
 
 class SandboxSummary(ConfigCase):
@@ -20,18 +28,33 @@ class SandboxSummary(ConfigCase):
                 path.write_text(value, encoding="utf-8")
         return run_home(self.home, "--agent", "claude", *args, cwd=self.project)
 
+    def on(self, platform, *settings, output="markdown"):
+        args = []
+        for number, content in enumerate(settings, 1):
+            args += ["--config", str(self.config(json.dumps(content), f"{platform}-{number}.json"))]
+        return subprocess.run([sys.executable, "-B", "-c", AS_PLATFORM, platform, "--agent", "claude", *args,
+                               "--format", output], cwd=self.project,
+                              env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
+                              text=True, capture_output=True, timeout=10)
+
+    def opening(self, run):
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        return run.stdout.split("stay-safe read", 1)[0]
+
+    # Why: #588
     def test_count_is_followed_by_the_sandbox_consequence_and_edit(self):
         for user, project in (("{}", None), ('{"sandbox":{"enabled":false}}', "{}"),
                               ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}')):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
-                self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("3 findings,", run.stdout)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
                 opening = run.stdout.split("stay-safe read", 1)[0]
+                self.assertIn("3 findings, 0 things not checked.", opening)
                 self.assertIn("leave the Bash sandbox off", opening)
                 self.assertIn("which files it can change", opening)
                 self.assertIn("`sandbox.enabled` to `true`", opening)
 
+    # Why: #588
     def test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off(self):
         for user, project in (("{}", '{"sandbox":{"enabled":true}}'), ("{}", '{"sandbox":{"enabled":null}}'),
                               ("{}", "{broken"), (None, "{}"), ("{broken", "{}"), (None, None)):
@@ -47,6 +70,7 @@ class SandboxSummary(ConfigCase):
         self.assertIn("findings,", run.stdout)
         self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
+    # Why: #588
     def test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off(self):
         on = self.config(json.dumps({"sandbox": {"enabled": True}}), "first.json")
         off = self.config(json.dumps({"sandbox": {"enabled": False}}), "second.json")
@@ -56,3 +80,31 @@ class SandboxSummary(ConfigCase):
         self.assertIn("`settings-2` leaves the Bash sandbox off", opening)
         self.assertNotIn("`settings-1` leaves", opening)
         self.assertNotIn("`settings-3` leaves", opening)
+
+    def test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once(self):
+        for settings in ((OFF,), (OFF, OFF)):
+            with self.subTest(files=len(settings)):
+                run = self.on("win32", *settings)
+                self.assertIn("0 findings,", run.stdout)
+                opening = self.opening(run)
+                self.assertIn("leaves the Bash sandbox off", opening)
+                self.assertIn(f"To enable the Bash sandbox, set `sandbox.enabled` to `true`. {WINDOWS}", opening)
+                self.assertEqual(run.stdout.count("WSL2"), 2, run.stdout)
+
+    def test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note(self):
+        run = self.on("win32", {"sandbox": {"enabled": False}})
+        self.assertIn("`unsandboxed_reads`", run.stdout)
+        opening = self.opening(run)
+        self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
+        self.assertNotIn("WSL2", opening)
+        self.assertEqual(run.stdout.count(WINDOWS), 1, run.stdout)
+
+    def test_on_macos_and_linux_the_opening_leaves_out_the_windows_note(self):
+        for platform in ("darwin", "linux"):
+            with self.subTest(platform=platform):
+                run = self.on(platform, OFF)
+                opening = self.opening(run)
+                self.assertTrue(opening.rstrip().endswith("To enable the Bash sandbox, set `sandbox.enabled` to `true`."),
+                                opening)
+                self.assertNotIn("WSL2", run.stdout)
+                self.assertNotIn("native Windows", run.stdout)

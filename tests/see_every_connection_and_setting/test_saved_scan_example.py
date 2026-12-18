@@ -6,6 +6,7 @@ from tests.support import ROOT
 
 
 class SavedScanExampleTests(unittest.TestCase):
+    # Why: #203
     def test_published_example_pairs_the_flag_with_the_selected_snapshot(self):
         guide = (ROOT / "docs/report.md").read_text()
         section = guide.partition("## Entry IDs\n")[2].partition("\n## ")[0]

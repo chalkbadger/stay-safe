@@ -1,5 +1,5 @@
 from stay_safe.report import inspect
-from tests.support import CHATGPT_APPS, ConfigCase
+from tests.support import CHATGPT_APPS, REVIEWER_UNSET_NEVER, ConfigCase
 
 LIMIT = 1024 * 1024
 CONFIG = b'approval_policy="never"\nsandbox_mode="read-only"\n'
@@ -19,6 +19,7 @@ class SizeLimitTests(ConfigCase):
         self.assertEqual(report['inspection_gaps'], [])
         self.assertEqual([(e['name'], e['observations']) for e in report['catalog']], [
             ('approval_policy', ['never']),
+            ('approvals_reviewer', REVIEWER_UNSET_NEVER),
             ('features.apps', CHATGPT_APPS),
             ('sandbox_mode', ['read-only']),
             ('shell_environment_policy', ['inherit: all (default)', 'ignore_default_excludes: true (default)']),

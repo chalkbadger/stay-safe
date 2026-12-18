@@ -5,7 +5,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home
+from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_home, fixture_pythonpath
 
 
 GIT_PATH = os.pathsep.join((os.path.dirname(shutil.which("git")), os.defpath))
@@ -42,6 +42,7 @@ class LocalSettingsTests(ConfigCase):
             self.assertTrue(any(role in gap and "settings.local.json" in gap for gap in gaps), gaps)
         return gaps
 
+    # Why: #331
     def test_subfolder_discovery_names_both_root_and_starting_copies(self):
         self.git(self.repo, "init", "-q")
         self.local(self.repo)
@@ -50,6 +51,7 @@ class LocalSettingsTests(ConfigCase):
         self.check(self.sub, "repository root", "is present and was not inspected")
         self.check(self.repo, "was not inspected")
 
+    # Why: #331
     def test_worktree_discovery_reports_the_unread_main_checkout_file_privately(self):
         self.git(self.repo, "init", "-q")
         self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
@@ -75,7 +77,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         for args in (("--format", "json"), ("--format", "sarif"), ("--format", "markdown"), (), ("--save",)):
             with self.subTest(args=args):
                 run = subprocess.run([sys.executable, "-B", "-c", script, "--agent", "claude", *args],
-                                     cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": str(checkout)},
+                                     cwd=wt, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(checkout)},
                                      capture_output=True, text=True, timeout=10)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout
@@ -85,12 +87,14 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         (wt / ".git").unlink()
         self.check(wt)
 
+    # Why: #331
     def test_uncertain_location_keeps_the_starting_copy_visible(self):
         (self.repo / ".git").write_text("gitdir: missing\n")
         self.check(self.sub, "could not")
         self.local(self.sub)
         self.check(self.sub, "could not", "was not inspected")
 
+    # Why: #331
     def test_an_unresolved_git_marker_alone_keeps_the_default_codex_report(self):
         (self.repo / ".git").write_text("gitdir: missing\n")
         empty_home = self.root / "empty-home"
@@ -99,6 +103,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.assertEqual(run.returncode, 2)
         self.assertEqual(json.loads(run.stdout)["harness"], "Codex")
 
+    # Why: #331
     def test_outside_git_and_home_root_ignore_a_parent_copy(self):
         self.local(self.repo)
         self.check(self.sub)

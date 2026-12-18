@@ -12,7 +12,7 @@ import tempfile
 import unittest
 import zipfile
 
-from tests.support import closing_line, ROOT
+from tests.support import closing_line, ROOT, fixture_pythonpath
 
 
 def run(*args, cwd, **kwargs):
@@ -36,6 +36,7 @@ def write_session_start_hook(project):
 
 
 class PackageTests(unittest.TestCase):
+    # Why: #517
     def test_usage_guide_virtual_environment_commands_run_the_installed_scanner(self):
         usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
         self.assertIn("### From PyPI\n", usage, "The usage guide needs a From PyPI section")
@@ -61,6 +62,7 @@ class PackageTests(unittest.TestCase):
             self.assertIn("hook 1 of matcher group 1 under `hooks.SessionStart`", result.stdout)
             self.assertTrue((home / ".stay-safe/bin/stay-safe").is_file())
 
+    # Why: #518
     def test_usage_guide_full_path_command_runs_the_user_install_not_project_code(self):
         usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
         section = usage.split("### From PyPI\n", 1)[1].split("\n### ", 1)[0]
@@ -114,7 +116,7 @@ class PackageTests(unittest.TestCase):
             work.mkdir()
             config = work / 'config.toml'
             config.write_text('approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n[mcp_servers.sample]\nurl = "https://private.invalid"\n')
-            env = dict(os.environ, PYTHONPATH=str(install), PYTHONDONTWRITEBYTECODE='1')
+            env = dict(os.environ, PYTHONPATH=fixture_pythonpath(install), PYTHONDONTWRITEBYTECODE='1')
             args = ('-S', '-m', 'stay_safe', '--config', str(config))
             installed = run(sys.executable, *args, '--format', 'json', cwd=work, env=env)
             clone = run(sys.executable, *args, '--format', 'json', cwd=source)
@@ -176,6 +178,7 @@ class PackageTests(unittest.TestCase):
                 stamp = archive.extractfile(next(n for n in names if n.endswith('/stay_safe/release.txt'))).read().decode().strip()
                 self.assertEqual(stamp, revision)
 
+    # Why: #519
     def test_pip_prints_the_quoted_error_for_a_python_older_than_the_package_supports(self):
         usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")
         section = usage.split("### From PyPI\n", 1)[1].split("\n### ", 1)[0]
