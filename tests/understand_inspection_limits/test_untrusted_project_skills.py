@@ -88,12 +88,13 @@ class UntrustedProjectSkillsTests(ConfigCase, ReportRuns):
         self.assertIn("`default_permissions` and `sandbox_mode` conflict", first)
         self.assertNotIn("already requests a read-only sandbox", first)
 
-    # Why: #920
+    # Why: #920, #788
     def test_writable_sandbox_conflicts_change_the_skills_advice_for_that_file(self):
         mode_only = self.config(ISSUE_CONFIG, "mode-only.toml")
         profile_only = self.config(ISSUE_CONFIG.replace('sandbox_mode = "workspace-write"',
                                                         'default_permissions = ":workspace"'), "profile-only.toml")
-        cases = (("workspace-write", ":danger-full-access"), ("danger-full-access", ":workspace"))
+        cases = (("workspace-write", ":danger-full-access"), ("danger-full-access", ":workspace"),
+                 ("read-only", ":danger-full-access"))
         for mode, profile in cases:
             with self.subTest(mode=mode, profile=profile):
                 conflict = self.config(f'default_permissions = "{profile}"\n' + ISSUE_CONFIG.replace("workspace-write", mode))
