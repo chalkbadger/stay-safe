@@ -228,3 +228,64 @@ class McpToggleTests(McpToggleCase):
                     self.assertIn(risk["state_note"], text)
                     self.assertIn("MCP server `computer-use`: stdio, starts", text)
                     self.assertEqual("start the servers in `.mcp.json` without asking" in text, scope == "project")
+
+    # Why: #917
+    def test_reserved_names_explain_how_to_rename_beside_existing_program_warnings_and_header_gaps(self):
+        cases = (("workspace", "workspace-custom", True),
+                 ("claude-in-chrome", "claude-in-chrome-custom", True),
+                 ("Claude Preview", "Claude_Preview", False),
+                 ("Claude Browser", "Claude_Browser", False))
+        for scope in ("user", "local", "project"):
+            home, folder = self.toggle_case(scope, enabledMcpServers=["computer-use"])
+            account = home / ".claude.json"
+            config = json.loads(account.read_text("utf-8"))
+            owner = config["projects"][str(folder.resolve())] if scope == "local" else config
+            source = "mcp-1" if scope == "project" else f"{scope}-mcp"
+            for reserved, ordinary, shareable in cases:
+                for kind, server in (("stdio", USER_SERVER), ("headersHelper", VAULT)):
+                    for name in (ordinary, reserved):
+                        with self.subTest(scope=scope, name=name, kind=kind):
+                            servers = {name: server, "active": LOCAL_SERVER}
+                            if scope == "project":
+                                path, data = folder / ".mcp.json", {"mcpServers": servers}
+                            else:
+                                owner["mcpServers"] = servers
+                                path, data = account, config
+                            path.write_text(json.dumps(data), encoding="utf-8")
+
+                            raw, report = self.report(home, folder)
+                            markdown = self.scan(home, folder)
+                            sarif = self.scan(home, folder, "--format", "sarif")
+                            for output in (raw.stdout, markdown.stdout, sarif.stdout):
+                                for secret in (*PRIVATE, *((reserved,) if name == reserved and not shareable else ())):
+                                    self.assertNotIn(secret, output)
+
+                            shown = shareable or name == ordinary
+                            key = f"{source}:mcpServers." + (name if shown else "#1")
+                            label = name if shown else "1 (name withheld)"
+                            catalog = {entry["id"]: entry for entry in report["catalog"]}
+                            risks = {risk["entry"]: risk for risk in report["risks"]}
+                            active = risks[f"{source}:mcpServers.active"]
+                            self.assertEqual(active["rule"], "configured_program")
+                            self.assertIn("starts `node`", active["explanation"])
+                            self.assertNotIn("state_note", active)
+                            self.assertEqual(risks[COMPUTER_USE]["rule"], "computer_use")
+                            self.assertNotIn("state_note", risks[COMPUTER_USE])
+
+                            note = catalog[key].get("state_note", "")
+                            if kind == "stdio" or scope == "local":
+                                risk = risks[key]
+                                self.assertEqual(risk["rule"], "configured_program")
+                                self.assertIn("starts `npx`" if kind == "stdio" else "headersHelper", risk["explanation"])
+                                self.assertEqual(risk.get("state_note", ""), note)
+                            else:
+                                gap, = [g for g in report["inspection_gaps"] if f"Server {label} sets headersHelper" in g]
+                                self.assertEqual(report.get("gap_notes", {}).get(gap, ""), note)
+                            if name == reserved:
+                                self.assertRegex(note, r"skipped by Claude Code.*reserved.*[Rr]ename")
+                                self.assertIn(note, markdown.stdout)
+                                self.assertIn(note, sarif.stdout)
+                            else:
+                                self.assertEqual(note, "")
+                                self.assertNotIn("Configured server skipped", markdown.stdout)
+                                self.assertNotIn("Configured server skipped", sarif.stdout)
