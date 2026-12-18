@@ -24,6 +24,7 @@ ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
 EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
 PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
+ALLOW_READ_LIST = "sandbox.filesystem.allowRead must be a list of paths. stay-safe couldn't check it."
 SOCKET_LIST = "sandbox.network.allowUnixSockets isn't a list of paths; stay-safe skipped it."
 PREFERENCES = {"$schema", "model", "theme", "language", "verbose", "outputStyle", "editorMode", "tui", "viewMode",
                "alwaysThinkingEnabled", "effortLevel", "autoUpdatesChannel", "cleanupPeriodDays", "timeFormat",
@@ -1506,9 +1507,13 @@ class SettingsReader(Reader):
         deny_read = filesystem.get("denyRead")
         if "denyRead" in filesystem and not isinstance(deny_read, list):
             self.gap(DENY_READ_LIST)
+        allow_read = filesystem.get("allowRead")
+        invalid_allow = "allowRead" in filesystem and not isinstance(allow_read, list)
+        if invalid_allow:
+            self.gap(ALLOW_READ_LIST)
         facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
-                 "allow": [read_path(item, self.scope, allow=True)[0]
-                           for item in read_list(filesystem.get("allowRead"))],
+                 "allow": [read_path(item, self.scope, allow=True)[0] for item in read_list(allow_read)],
+                 "invalid_allow": invalid_allow,
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
                  "project_env": self.scope == "project" and any(
