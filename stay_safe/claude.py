@@ -213,6 +213,35 @@ def open_folder(name, parent=None):
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
 
 
+def read_local_hook_switch():
+    name = "settings.local.json"
+    try:
+        folder = open_folder(".claude")
+        try:
+            descriptor = open_input(name, dir_fd=folder)
+        finally:
+            os.close(folder)
+        with os.fdopen(descriptor, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_BYTES:
+                return "unreadable"
+            content = stream.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            return "unreadable"
+        fields = json.loads(content.decode("utf-8"), object_pairs_hook=tuple, parse_constant=invalid_json_constant)
+    except (OSError, ValueError, RecursionError):
+        return "unreadable"
+    if not isinstance(fields, tuple):
+        return "unreadable"
+    switches = [value for key, value in fields if key == "disableAllHooks"]
+    if not switches:
+        return "unset"
+    if len(switches) > 1:
+        return "duplicate"
+    value = switches[0]
+    return value if isinstance(value, bool) else "invalid"
+
+
 MANAGED_SETTINGS_DIRS = {
     "darwin": Path("/Library/Application Support/ClaudeCode"),
     "linux": Path("/etc/claude-code"),

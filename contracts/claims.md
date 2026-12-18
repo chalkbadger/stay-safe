@@ -104,6 +104,7 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 - The report's suggested command, run on a file setting `apiKeyHelper`, reports the configured helper. <!-- test_select_claude_settings.py::test_report_command_finds_the_selected_files_credential_helper -->
 - `--help` says `--config` reads Codex settings unless I add `--agent claude`. <!-- test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files -->
 - `--help` says repeating `--config` checks each file independently. <!-- test_select_claude_settings.py::test_help_explains_agent_selection_and_independent_files -->
+- If I add `--check-local-hooks` to a hosted, Codex-only or selected-file scan, the command exits with status 1 and leaves the current folder's local settings unopened. <!-- test_agents.py::test_the_flag_requires_local_claude_discovery -->
 
 ### Unusual `HOME` and Claude Code folder settings
 Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [test_account_home.py](../tests/check_every_installed_agent/test_account_home.py)
@@ -133,6 +134,8 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - With a broken `.git` file and no agent settings, I get the default Codex report. <!-- test_local_settings.py::test_an_unresolved_git_marker_alone_keeps_the_default_codex_report -->
 - Outside Git, a copy only in a parent folder gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - When my home folder is the Git root, a copy there gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
+- With `--check-local-hooks` in a subfolder or linked worktree, the copy at the repository root or main checkout stays unopened. <!-- test_local_settings.py::test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout -->
+- When I check the starting folder's switch and an unchecked repository-root copy remains, the blocking-hook advice still says the other copy leaves the hook state uncertain. <!-- test_local_settings.py::test_an_unchecked_root_copy_still_qualifies_the_hook_failure_advice -->
 
 ## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
@@ -372,9 +375,14 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 - I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
 
 ### Keep local Claude Code settings out of commits
-Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py)
+Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py), [test_claude_local_hook_switch.py](../tests/see_every_connection_and_setting/test_claude_local_hook_switch.py)
 
 - If I stage my local settings before ignoring them, Git still tracks the file. <!-- test_git_status.py::test_ignore_before_staging_and_ignore_after_staging -->
+- With `--check-local-hooks`, I still see whether Git ignores or tracks the current folder's copy. <!-- test_git_status.py::test_checking_the_hook_switch_keeps_the_git_status_of_the_private_file -->
+- With `--check-local-hooks` and a true switch, the inspection gap reports `disableAllHooks` and says other settings remain unchecked. <!-- test_claude_local_hook_switch.py::test_opt_in_reports_the_switch_and_leaves_other_local_settings_unchecked -->
+- My private setting names and values stay out of Markdown, JSON and SARIF when I check the switch. <!-- test_claude_local_hook_switch.py::test_opt_in_reports_the_switch_and_leaves_other_local_settings_unchecked -->
+- When I check the switch, a missing key, invalid value, duplicate key or unusable JSON gets an inspection gap explaining the result. <!-- test_claude_local_hook_switch.py::test_unusable_or_missing_switch_states_are_distinct -->
+- A linked settings file or `.claude` folder leaves the switch unchecked. <!-- test_claude_local_hook_switch.py::test_a_link_cannot_select_another_folders_local_settings -->
 - With an ignore rule added before staging, the report says Git ignores the file. <!-- test_git_status.py::test_ignore_before_staging_and_ignore_after_staging -->
 - When my repository overrides a global ignore rule, the report follows the rule Git applies. <!-- test_git_status.py::test_global_repository_and_nearer_rules_follow_git -->
 - Copies in my starting folder and repository root each get their own Git status. <!-- test_git_status.py::test_separate_starting_folder_and_repository_root -->
@@ -1698,6 +1706,12 @@ Tests: [test_claude_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_clau
 - I put a hook in my user settings and don't see "the branch that's checked out". <!-- test_claude_branch_hooks.py::test_a_hook_in_user_settings_gets_no_branch_text_but_can_still_reject_prompts -->
 - I set `"disableAllHooks": true` in that project file and see neither "the branch that's checked out" nor I69. <!-- test_claude_branch_hooks.py::test_a_project_file_that_turns_hooks_off_gets_no_branch_text -->
 - I scan Prismor's hooks and see no command text in Markdown, JSON or SARIF. <!-- test_claude_branch_hooks.py::test_prismor_before_the_fix_says_a_branch_runs_its_hooks_and_the_prompt_hook_can_reject_prompts -->
+- When my local file is skipped, the branch finding says the file could turn the hooks off and offers `--check-local-hooks`. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- With `--check-local-hooks`, the branch finding says what the private switch sets or that its value is unknown. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- When I check a private file with no switch, the branch finding says the file does not set `disableAllHooks`. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- When I check the switch, the branch finding's blocking-hook advice no longer calls the starting folder's private file unread. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- When my private file turns the hooks off, the branch finding still tells me to review the branch changes without asking me to set the switch again. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
+- I still see the project hook, branch warning and I69 when my private file turns the hooks off. <!-- test_claude_branch_hooks.py::test_the_private_switch_note_keeps_the_branch_warning_and_i69 -->
 
 ### Codex project hooks after a branch checkout
 Tests: [test_codex_branch_hooks.py](../tests/see_what_my_hooks_can_do/test_codex_branch_hooks.py)
