@@ -25,7 +25,9 @@ def isolated_python_bin(root):
         [str(binaries / "python3"), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
         text=True, timeout=10,
     ).strip()
-    copyfile(ROOT / "tests" / "fixture_site" / "sitecustomize.py", Path(purelib) / "sitecustomize.py")
+    fixture = "stay_safe_system_fixture.py"
+    copyfile(ROOT / "tests" / "fixture_site" / fixture, Path(purelib) / fixture)
+    (Path(purelib) / "stay_safe_system_fixture.pth").write_text("import stay_safe_system_fixture\n")
     return binaries
 
 
