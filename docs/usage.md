@@ -22,7 +22,11 @@ With `--format json`, a single report is an object with a `harness` field. For t
 
 ### Check your private hook switch
 
-In the project you want to check, add `--agent claude --check-local-hooks` to the [source quickstart command](../README.md#run-it-yourself).
+In the project you want to check, run this with the path to a Stay Safe source checkout that supports the flag:
+
+```sh
+python3 -I -B /path/to/stay-safe/stay_safe --agent claude --check-local-hooks
+```
 
 By default, discovery leaves `.claude/settings.local.json` unopened. The flag lets Stay Safe read the current folder’s copy and report its `disableAllHooks` setting beside the project command-hook branch warning. With `true`, the report says your private settings turn the hooks off. With `false`, it says this file leaves them on. The warning and I69 citation stay visible. The rest of the private settings stay unchecked, with exit status 2 when the file is present.
 
