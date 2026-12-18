@@ -23,8 +23,28 @@ PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspect
 ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
                           "It can override settings in the user and shared project files."
                    for place in ("repository root", "main checkout")}
-def local_git_message(place, status):
-    previous = PROJECT_LOCAL_GAP if place == "starting folder" else ROOT_LOCAL_GAPS[place]
+LOCAL_SWITCH_RESULTS = {
+    True: "disableAllHooks is true.",
+    False: "disableAllHooks is false.",
+    "unset": "The file does not set disableAllHooks.",
+    "invalid": "The disableAllHooks value must be true or false.",
+    "duplicate": "The disableAllHooks key appears more than once.",
+    "unreadable": "The file could not be read as a JSON object. The check needs a regular UTF-8 file of at most 1 MiB "
+                  "with no links.",
+}
+LOCAL_SWITCH_GAPS = {state: f".claude/settings.local.json: {result} Other settings were not checked."
+                     for state, result in LOCAL_SWITCH_RESULTS.items()}
+LOCAL_SWITCH_NOTES = {
+    "skipped": "Stay Safe skipped .claude/settings.local.json. It could turn these hooks off. "
+               "Rerun with --check-local-hooks from this folder to check disableAllHooks.",
+    True: "These hooks are turned off in your private local settings (disableAllHooks is true).",
+    False: "The disableAllHooks switch in your private local settings is false and does not turn these hooks off.",
+    "unset": "Your private local settings do not set disableAllHooks.",
+}
+
+
+def local_git_message(place, status, switch_gap=None):
+    previous = switch_gap or (PROJECT_LOCAL_GAP if place == "starting folder" else ROOT_LOCAL_GAPS[place])
     if place == "starting folder":
         previous = "In the starting folder, " + previous
     location = f"in the {place}" if place == "starting folder" else f"at the {place}"
@@ -48,16 +68,22 @@ def local_git_message(place, status):
     raw = f"{diagnosis} {previous} {step}".replace("`", "")
     lead = (f"**{diagnosis}** The contents of `.claude/settings.local.json` {location} were not inspected. "
             "Its settings can override the user and shared project files.")
+    if switch_gap:
+        lead = f"**{diagnosis}** {switch_gap}"
     return raw, (lead, step)
 
 
+LOCAL_GIT_STATUSES = ("tracked", "eligible", "ignored", "unknown index", "unknown config", "unknown ignore")
 LOCAL_GIT = {(place, status): local_git_message(place, status)
              for place in ("starting folder", *ROOT_LOCAL_GAPS)
-             for status in ("tracked", "eligible", "ignored", "unknown index", "unknown config", "unknown ignore")}
-GIT_LOCAL_GAPS = dict(LOCAL_GIT.values())
+             for status in LOCAL_GIT_STATUSES}
+LOCAL_SWITCH_GIT = {(status, state): local_git_message("starting folder", status, message)
+                    for status in LOCAL_GIT_STATUSES for state, message in LOCAL_SWITCH_GAPS.items()}
+GIT_LOCAL_GAPS = dict([*LOCAL_GIT.values(), *LOCAL_SWITCH_GIT.values()])
 LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be checked. "
                       "Repository metadata or the settings folder was inaccessible or invalid.")
-LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *GIT_LOCAL_GAPS}
+LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(), *LOCAL_SWITCH_GAPS.values(),
+              *GIT_LOCAL_GAPS}
 SCOPE = [
     "Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`, "
     "`autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's "
@@ -337,6 +363,9 @@ GAPS = {
         "**Not checked: `.claude/settings.local.json`.** This project-local file can override the user and "
         "shared project settings.",
         "Check the project-local file before relying on the settings listed here."),
+    **{message: (f"**Private local settings.** {message}",
+                 "Check the rest of the file before relying on the settings listed here.")
+       for message in LOCAL_SWITCH_GAPS.values()},
     **{message: (f"**Not checked: `.claude/settings.local.json` at the {place}.** This local file can override "
                  "the user and shared project settings.",
                  f"Check the local file at the {place} before relying on the settings listed here.")
@@ -970,7 +999,8 @@ def goal_loop_hooks(entries):
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
-            plugin_home=None, mcp_files=(), hosted=False, instructions_folder=None, account_file=None):
+            plugin_home=None, mcp_files=(), hosted=False, instructions_folder=None, account_file=None,
+            local_hook_state=None):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -1134,9 +1164,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif risk["rule"] == "known_worm_hook":
             risk["explanation"] = worm_headline(entry, cloud)
         elif entry["kind"] == "hook":
-            risk["explanation"] = hook_headline(risk["rule"], entry["facts"], cloud)
-            if from_branch(risk["rule"], entry["facts"], cloud):
+            details = entry["facts"]
+            if from_branch(risk["rule"], details, cloud):
                 cite(risk, BRANCH_INCIDENT)
+                if local_hook_state is not None:
+                    note = LOCAL_SWITCH_NOTES.get(local_hook_state, "Stay Safe could not determine whether your private "
+                                                  "local settings turn these hooks off. See Not checked.")
+                    risk["state_note"] = " ".join(filter(None, (risk.get("state_note"), note)))
+                    if local_hook_state is True:
+                        details["private_hooks_off"] = True
+            risk["explanation"] = hook_headline(risk["rule"], details, cloud)
             if keeps_working(entry["facts"]):
                 cite(risk, GOAL_INCIDENT)
             if "from_plugin" in entry["facts"]:
@@ -1283,8 +1320,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
+    scope_lines = list(CLOUD_SCOPE if cloud else SCOPE)
+    if local_hook_state in LOCAL_SWITCH_RESULTS:
+        scope_lines[0] = scope_lines[0].replace("`.claude/settings.local.json`, managed settings and ",
+                                                "other settings in `.claude/settings.local.json`, managed settings and ")
+        scope_lines[0] += " The opt-in checks disableAllHooks in the current folder's private local settings."
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": list(CLOUD_SCOPE if cloud else SCOPE) + read_note + parent_note(mcp_labels),
+            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": scope_lines + read_note + parent_note(mcp_labels),
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
             "_cloud": cloud,
@@ -1294,7 +1336,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         if entry["kind"] != "sandbox reads"],
             "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
-                                                                    "from_project", "plugin_advice", "local_off")
+                                                                    "from_project", "plugin_advice", "local_off",
+                                                                    "private_hooks_off")
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "incident_status": INCIDENT_STATUS,
@@ -1586,13 +1629,14 @@ def hook_trust(running, details, cloud, *, named=0):
         valid = details.get("from_project") and not cloud and any(not record["invalid"] for record in running)
         return PLUGIN_TRUST if valid else ""
     if details["project"] and not cloud:
+        trust = TRUST if not details.get("private_hooks_off") else TRUST.replace(" Claude Code runs", " With hooks on, Claude Code runs")
         if all(not record["invalid"] for record in running):
             if named:
-                return TRUST.format("this hook" if len(running) == 1 else
+                return trust.format("this hook" if len(running) == 1 else
                                     "these hooks" if len(running) == named else "every hook in this file")
-            return TRUST.format("it" if len(running) == 1 else "them")
+            return trust.format("it" if len(running) == 1 else "them")
         if any(not record["invalid"] for record in running):
-            return TRUST.format("valid hooks")
+            return trust.format("valid hooks")
     return ""
 
 
@@ -1611,7 +1655,12 @@ def branch_notes(rule, details, cloud):
                       "needs is missing." for record in details["handlers"]
                       if record["rejects_prompt"] and runs(record) and not record["background"]
                       and not record["invalid"])
-    return (BRANCH if from_branch(rule, details, cloud) else "") + rejects
+    branch = ""
+    if from_branch(rule, details, cloud):
+        branch = BRANCH
+        if details.get("private_hooks_off"):
+            branch = branch.replace("Claude Code runs that branch's versions", "with hooks on, Claude Code can run that branch's versions")
+    return branch + rejects
 
 
 def hook_headline(rule, facts, cloud):
@@ -1624,7 +1673,7 @@ def hook_headline(rule, facts, cloud):
     invalid = any(record["invalid"] for record in running)
     plugin = f"The cached hooks file of {facts['from_plugin']}" if "from_plugin" in facts else None
     source = plugin or "This file's `hooks` setting"
-    if invalid:
+    if invalid or facts.get("private_hooks_off"):
         lead = f"{plugin or 'This file'} configures {count}: {places}."
     elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
