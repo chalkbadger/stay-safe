@@ -5,7 +5,7 @@ import stat
 import sys
 
 from . import claude_report
-from .codex import codex_home_override, public_name
+from .codex import codex_home_override, public_name, user_home
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
 from .report import count, inspect, render_all, report_problems
@@ -37,15 +37,6 @@ class Parser(argparse.ArgumentParser):
 
     def error(self, message):
         self.exit(1, "Invalid arguments. Use --help.\n")
-
-
-def user_home():
-    if os.environ.get("HOME") != "":
-        try:
-            return Path.home()
-        except RuntimeError:
-            pass
-    return None
 
 
 def codex_home():
