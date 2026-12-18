@@ -1130,6 +1130,8 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - A socket path with trailing slashes stays out of every output format. <!-- test_sockets.py::test_a_trailing_slash_keeps_the_docker_warning_and_the_path_private -->
 - During discovery, the project socket warning explains when an admin-required sandbox makes Claude Code ignore that grant. <!-- test_sockets.py::test_discovery_qualifies_the_repository_socket_grant_in_the_markdown_finding -->
 - The admin-required caveat applies to a discovered repository source, including project-local attribution. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
+- A user-file finding or a separately selected snapshot keeps the warning without the repository caveat. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
+- The project warning tells me when my user settings still allow the Docker socket under an admin-required sandbox. <!-- test_sockets.py::test_the_project_warning_explains_what_the_user_socket_grant_still_allows -->
 - Trailing slashes on other names or glob spellings give no Docker socket warning. <!-- test_sockets.py::test_trailing_slashes_do_not_match_other_names_or_glob_spellings -->
 
 ### Credential locations in my home folder that the Claude Code sandbox blocks

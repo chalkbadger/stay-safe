@@ -1018,7 +1018,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if message == AUTO_MODE_GAP:
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread, competing_rules)
-    risks += socket_risks(by_id, gaps, discovered_files, sources_read)
+    risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
@@ -2034,7 +2034,7 @@ SOCKET_SETTINGS = {
 }
 
 
-def socket_risks(entries, gaps, discovered_files, sources_read):
+def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
     risks = []
     for sources in [list(discovered_files)] if discovered_files else [[source] for source in sources_read]:
         if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
@@ -2051,6 +2051,13 @@ def socket_risks(entries, gaps, discovered_files, sources_read):
                 ignored = "the grant of all sockets" if key == "allowAllUnixSockets" else "the listed sockets"
                 explanation += (f" Claude Code v2.1.285 or later ignores {ignored} from this file "
                                 "when the sandbox is admin-required.")
+                users = [candidate for candidate in sources if scopes.get(candidate) == "user"]
+                if sandbox_setting("network.allowAllUnixSockets", users, entries, gaps)[0] == "true":
+                    explanation += (" Your user settings still allow every Unix socket, including Docker's, through "
+                                    "`sandbox.network.allowAllUnixSockets`.")
+                elif any(candidate in listed for candidate in users):
+                    explanation += (" On macOS, your user settings still allow a Docker socket through "
+                                    "`sandbox.network.allowUnixSockets`.")
             risks.append({"rule": SOCKETS.id, "entry": f"{source}:sandbox.network.{key}",
                           "incidents": list(SOCKETS.incidents), "explanation": explanation, "advice": advice})
     return risks
