@@ -1430,7 +1430,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
     managed_policy = {}
     if resolution is not None:
-        for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents):
+        for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents, gaps):
             risks.append(managed_access_risk(folder, path, causes, is_folder))
         if documents:
             managed_policy = managed_policy_report(documents, resolution, gaps)
@@ -1513,16 +1513,20 @@ def managed_policy_report(documents, resolution, gaps):
     shown = []
     for document in documents:
         path = managed_path_label(document.path)
-        record = {"source": document.source, "path": path, "status": document.status}
         if document.gap:
             gaps.append(f"{path}: {document.gap}")
-        elif document.data is not None and claude.MANAGED_HOOKS in document.data:
+        if document.source == claude.MANAGED_MCP_SOURCE:
+            continue
+        record = {"source": document.source, "path": path, "status": document.status}
+        if not document.gap and claude.MANAGED_HOOKS in document.data:
             value = document.data[claude.MANAGED_HOOKS]
             if isinstance(value, bool):
                 record[claude.MANAGED_HOOKS] = value
             else:
                 gaps.append(f"{path}: {claude.MANAGED_HOOKS} must be true or false.")
         shown.append(record)
+    if not shown:
+        return {}
     return {"documents": shown, "behavior": resolution.behavior,
             "chosen_sources": [source.label for source in resolution.chosen],
             "skipped_sources": [source.label for source in resolution.skipped],
@@ -3730,7 +3734,7 @@ def managed_policy_markdown(policy):
         qualifier = " among readable documents" if policy["uncertain"] else ""
         lines += [f"{label}{qualifier}: {sources}", ""]
     for document in policy["documents"]:
-        status = "could not be read" if document["status"] == "unreadable" else document["status"]
+        status = "read" if document["status"] == "read" else "could not be read"
         line = f"- `{document['path']}` (`{document['source']}`): {status}"
         if claude.MANAGED_HOOKS in document:
             value = str(document[claude.MANAGED_HOOKS]).lower()

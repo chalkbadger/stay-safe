@@ -30,11 +30,13 @@ class ManagedPolicyAccessTests(ManagedSettingsCase):
 
     # Why: #978
     def test_sticky_ancestors_protect_root_owned_children_but_empty_system_folders_can_accept_policy(self):
+        self.system.parent.chmod(0o1777)
+        self.system.chmod(0o1777)
+        self.assert_findings({self.system: "other-write bit"})
+
         for path in self.drop_ins.iterdir():
             path.unlink()
         self.drop_ins.rmdir()
-        self.system.parent.chmod(0o1777)
-        self.system.chmod(0o1777)
         self.assert_findings({self.system: "other-write bit"})
 
         self.system.chmod(0o755)
@@ -43,6 +45,8 @@ class ManagedPolicyAccessTests(ManagedSettingsCase):
             self.system: "owned by an account other than root",
         }, ownership={self.system: (45678, 0)})
         self.assert_findings({})
+        self.assert_findings({self.system.parent: "owned by an account other than root"},
+                             ownership={self.system.parent: (45678, 0)})
 
     # Why: #978
     def test_group_write_by_root_group_or_macos_admin_group_is_allowed(self):

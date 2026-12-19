@@ -257,6 +257,8 @@ MANAGED_MCP_SOURCE = "managed-mcp"
 MANAGED_MCP_FILE = "managed-mcp.json"
 MANAGED_SETTINGS_SOURCE = "managed-settings"
 MANAGED_LINK_OUTSIDE = "symbolic link may leave the system folder"
+LINUX_OVERFLOW_ID = 65534
+MANAGED_OWNERSHIP_GAP = "Stay Safe can't tell who owns the system policy files from where it runs."
 MANAGED_HOOKS = "allowManagedHooksOnly"
 MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
                     "Check your organization's policy before relying on these hooks.")
@@ -275,9 +277,7 @@ class ManagedDocument:
 
     @property
     def status(self):
-        if self.gap:
-            return "unreadable"
-        return "metadata checked" if self.source == MANAGED_MCP_SOURCE else "read"
+        return "unreadable" if self.gap else "read"
 
 
 @dataclass
@@ -463,32 +463,35 @@ def managed_admin_groups():
     return groups
 
 
-def managed_mode_causes(info, admin_groups, *, protected_child=False):
+def managed_mode_causes(info, admin_groups, gaps, *, protected_child=False):
     causes = []
-    if info.st_uid != 0:
+    unknown_owner = sys.platform == "linux" and LINUX_OVERFLOW_ID in (info.st_uid, info.st_gid)
+    if unknown_owner and MANAGED_OWNERSHIP_GAP not in gaps:
+        gaps.append(MANAGED_OWNERSHIP_GAP)
+    if not unknown_owner and info.st_uid != 0:
         causes.append("non-root ownership")
     if info.st_mode & stat.S_ISVTX and protected_child:
         return causes
-    if info.st_mode & stat.S_IWGRP and info.st_gid not in admin_groups:
+    if not unknown_owner and info.st_mode & stat.S_IWGRP and info.st_gid not in admin_groups:
         causes.append("non-administrator group-write bit set")
     if info.st_mode & stat.S_IWOTH:
         causes.append("POSIX other-write bit set")
     return causes
 
 
-def managed_access_findings(folder, opened, documents):
+def managed_access_findings(folder, opened, documents, gaps):
     admin_groups = managed_admin_groups()
     children = {path.parent: info for path, info in opened.items()
                 if path != path.parent and path != folder / MANAGED_DROP_INS}
     for path, info in opened.items():
         child = children.get(path)
         protected = child is not None and child.st_uid == 0
-        if causes := managed_mode_causes(info, admin_groups, protected_child=protected):
+        if causes := managed_mode_causes(info, admin_groups, gaps, protected_child=protected):
             yield path, causes, True
     for document in documents:
         if document.link_may_leave:
             yield document.path, [MANAGED_LINK_OUTSIDE], False
-        elif document.metadata is not None and (causes := managed_mode_causes(document.metadata, admin_groups)):
+        elif document.metadata is not None and (causes := managed_mode_causes(document.metadata, admin_groups, gaps)):
             yield document.path, causes, False
 
 

@@ -46,6 +46,8 @@ A missing source or switch gives no gap. A linked, unreadable or malformed sourc
 
 Stay-safe checks the owner and mode of readable system policy files, the system folder, `managed-settings.d/` and the folders above the system folder. It checks `managed-mcp.json` by metadata and leaves its contents unread. The folder checks still run when the system folder is empty because it could accept policy files. The warning names the path and the owner or mode condition. On macOS, the `admin` group counts as administrators alongside GID 0. A sticky folder above the system folder protects the root-owned child on that path. A sticky system folder or drop-in folder can still accept new policy files. ACLs and other access controls remain unchecked.
 
+On Linux, owner or group ID `65534` can represent an unmapped account or group in a sandbox. Stay-safe gives one inspection gap for ambiguous ownership and still checks the other-write bit.
+
 A symbolic link is judged by its text. The report keeps the inspection gap and adds a warning when the text points outside the system folder or leaves its destination uncertain. The scan leaves the link target unopened and withholds its text, as well as account and group names. A warning alone leaves the scan complete.
 
 ## Check which credential names a command receives
