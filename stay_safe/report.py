@@ -17,9 +17,10 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
+from . import codex_instructions
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import BRANCH_INCIDENT, SANDBOX_OFF_EXPLANATION, check_citations, cite, evaluate, ruled_out
+from .rules import BRANCH_INCIDENT, INSTRUCTED_NETWORK, SANDBOX_OFF_EXPLANATION, check_citations, cite, evaluate, ruled_out
 from .incidents import Catalog
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
@@ -64,19 +65,20 @@ SCOPE = [
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
-            check_header_credentials=False, managed_hooks_source=None):
+            check_header_credentials=False, managed_hooks_source=None, instruction_home=None):
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
     hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
-    repo_locations = {}
+    repo_locations, discovery_settings = {}, {}
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         selected = (repo_files or {}).get(path)
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
-                                   suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source)
+                                   suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
+                                   discovery_settings=discovery_settings if instruction_home is not None and index == 1 else None)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -88,6 +90,13 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if discovered:
             gaps.extend(other_files(rules_path, "rules-1"))
     risks = evaluate(entries)
+    instructions = None
+    if instruction_home is not None:
+        inspected, instruction_gaps, instruction_risks = codex_instructions.inspect(instruction_home, discovery_settings)
+        if any(inspected.values()) or instruction_gaps:
+            instructions = inspected
+        gaps.extend(instruction_gaps)
+        risks.extend(instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     full_profiles = full_access_profiles(entries)
@@ -130,7 +139,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     unchecked = set(report_problems(gaps)[1])
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": "Codex", "provenance": provenance,
-            "scope": list(SCOPE),
+            "scope": list(SCOPE) + ([codex_instructions.SCOPE] if instructions is not None else []),
+            **({"project_instructions": instructions} if instructions is not None else {}),
             "file_inspection": "incomplete" if gaps else "complete for supported fields",
             "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
@@ -1264,6 +1274,11 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 def finding(risk, files=None, contexts=None):
     keys = parts(risk["entry"].split(":", 1)[1])
+    if risk["rule"] == INSTRUCTED_NETWORK.id:
+        step = ('Set `sandbox_mode = "read-only"`, or choose `"workspace-write"` with its network access off.'
+                if keys == ["sandbox_mode"] else "Set `network_access = false` under `[sandbox_workspace_write]`.")
+        return ("**A network instruction disagrees with your shell settings.** " + risk["explanation"],
+                "An agent can follow injected instructions and send data to an outside service.", f"*What to do:* {step}")
     if risk["rule"] == "inline_bearer_token":
         table = risk["entry"].split(":", 1)[1].removesuffix(".http_headers")
         entries = risk["configured_evidence"][1:]
@@ -1855,6 +1870,12 @@ def markdown(report, files=None):
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
     lines.pop()
+    if instructions := report.get("project_instructions"):
+        lines += ["", "## Codex instruction files", "", codex_instructions.SCOPE]
+        for key, heading in (("loaded", "Loaded under the checked rules"),
+                             ("skipped", "Skipped because a neighboring override takes precedence")):
+            if instructions[key]:
+                lines += ["", f"### {heading}", "", *(f"- {label}" for label in instructions[key])]
     lines += ["", "## Sources", ""]
     sources = sorted({risk["interpretation_source"] for risk in risks}, key=str)
     if not risks:

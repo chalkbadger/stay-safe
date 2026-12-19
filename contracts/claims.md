@@ -1497,6 +1497,22 @@ Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_per
 - With `web_search = "cached"`, the full-access profile explains when Codex can switch to live search. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 - With `web_search = "cached"` and the full-access profile, the live-search Not checked item advises `default_permissions = ":read-only"`. <!-- test_permission_profile.py::test_the_profile_carries_the_full_access_approval_facts -->
 
+### Network instructions in Codex instruction files
+Tests: [test_codex_instructions.py](../tests/see_what_the_sandbox_stops/test_codex_instructions.py)
+
+- A rule against network use in my repository root gives a finding when the configured sandbox allows shell network access. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- Turning off the workspace-write network setting clears the finding and keeps the same instruction files listed. <!-- test_codex_instructions.py::test_root_instruction_follows_configured_shell_network_access -->
+- An override takes the place of the instruction file beside it and the report names the file it skipped. <!-- test_codex_instructions.py::test_project_overrides_only_replace_the_file_beside_them -->
+- A rule in my Codex home gives a finding and its file is listed ahead of project instructions. <!-- test_codex_instructions.py::test_home_falls_back_from_blank_override_and_loads_before_project -->
+- A rule above the Git root gives no finding. <!-- test_codex_instructions.py::test_home_falls_back_from_blank_override_and_loads_before_project -->
+- Without a sandbox mode or with a permission profile selected, Not checked explains why the comparison was skipped. <!-- test_codex_instructions.py::test_unknown_shell_network_setting_leaves_comparison_under_not_checked -->
+- Not checked names custom project instruction settings or untrusted project declarations. <!-- test_codex_instructions.py::test_nondefault_discovery_records_what_was_left_unchecked -->
+- Not checked names the byte budget when the project instruction files exceed it. <!-- test_codex_instructions.py::test_project_budget_observes_total_bytes_without_claiming_truncated_files -->
+- Selecting a config or rules file leaves instruction files unopened. <!-- test_codex_instructions.py::test_explicit_config_and_rules_never_open_instruction_files -->
+- The finding from the command line limits the comparison to shell network access. <!-- test_codex_instructions.py::test_report_withholds_instruction_text_and_names_an_unreadable_file -->
+- Not checked names an unreadable instruction file by location. <!-- test_codex_instructions.py::test_report_withholds_instruction_text_and_names_an_unreadable_file -->
+- Instruction text and folder names stay out of every report format. <!-- test_codex_instructions.py::test_report_withholds_instruction_text_and_names_an_unreadable_file -->
+
 ### Codex advice that keeps or tightens the sandbox
 Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_codex_sandbox_advice.py)
 
