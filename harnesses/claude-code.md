@@ -117,6 +117,28 @@ The hidden-text check covers Unicode format and private-use characters in each d
 [Embrace the Red]: https://embracethered.com/blog/posts/2026/scary-agent-skills/
 
 
+## Auto memory
+
+[Claude Code's auto memory docs][Memory] describe the local-session default,
+the per-project memory directory and the switches that can disable memory.
+stay-safe lists configured `autoMemoryEnabled` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY`
+values alongside their sources. For the environment switch it displays `0` and
+`1`, and withholds other values. The scan leaves the final on or off state to
+Claude Code.
+
+A shared project file or explicitly selected current project's
+`.claude/settings.local.json` can set [`autoMemoryDirectory`][Memory directory].
+The finding describes the configured location with private folder names withheld.
+When the checked files set `permissions.blockReadsOutsideWorkingDirectories`
+to true, it describes the effect for auto memory while the block applies.
+[Settings precedence] determines which setting takes priority among the files
+read together. Managed memory settings and Claude Code's `--settings` are outside
+the check. stay-safe does not open memory files or the directories they name.
+
+[Memory]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/memory.md#L491-L564
+[Memory directory]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L2357-L2372
+[Settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L236
+
 ## What changed
 
 This comparison covers the Claude Code docs update from `161fdcb` to `cd01e4e`.

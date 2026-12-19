@@ -363,7 +363,7 @@ def claude_instructions():
         start = Path(".").resolve(strict=True)
     except (OSError, RuntimeError):
         read, gaps = read_instructions(Path("."), None, None)
-        return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder. Imports were not checked."]
+        return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder. Imports were not checked."], None
     home = user_home()
     if home is not None:
         try:
@@ -378,7 +378,7 @@ def claude_instructions():
     read, gaps = read_instructions(start, project, home)
     if project is None and any(record.name.startswith("../") for record in read):
         gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
-    return read, gaps
+    return read, gaps, project
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None):
@@ -398,13 +398,13 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
         gaps.append(project_gap)
     parents, unchecked = parent_mcp_files()
     gaps.extend(unchecked)
-    instructions, unchecked = claude_instructions()
+    instructions, unchecked, project = claude_instructions()
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
-                                 local_hook_state=local_hook_state), files
+                                 local_hook_state=local_hook_state, memory_project=project), files
 
 
 def discover_runs(args, agents, *, check_local_hooks=False):

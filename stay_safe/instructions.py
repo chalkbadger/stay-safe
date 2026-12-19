@@ -283,16 +283,19 @@ def within(path, folder):
 
 
 def import_place(path, project, start, home):
-    folder = path.parent
     if within(path, start) or (project is not None and within(path, project)):
         return "this project"
-    if folder == Path(path.anchor):
+    return outside_place(path.parent, project or start, home)
+
+
+def outside_place(folder, project, home):
+    if folder == Path(folder.anchor):
         return "`/`"
     if home is not None and within(folder, home / "Downloads"):
         return "`~/Downloads`"
     if home is not None and folder == home:
         return "`~`"
-    if folder in (project or start).parents:
+    if folder in project.parents:
         return "a folder above this project"
     if home is not None and within(folder, home):
         return "`~`"
