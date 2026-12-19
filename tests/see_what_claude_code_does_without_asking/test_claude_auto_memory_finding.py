@@ -1,9 +1,14 @@
 import json
+import os
 import subprocess
 import sys
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from stay_safe.cli import discover_runs
+from stay_safe.report import render
 from tests.startup_config import StartupConfigCase
-from tests.support import fixture_pythonpath
+from tests.support import chdir, fixture_pythonpath
 
 
 RULE = "project_auto_memory_directory"
@@ -22,15 +27,17 @@ class ClaudeAutoMemoryFindingTests(StartupConfigCase):
     # Why: #488
     def test_project_memory_finding_names_the_source_and_the_place_in_each_format(self):
         self.write_settings({DIRECTORY: "~/.claude/projects/private-other-project-488/memory"}, "project")
+        with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
+            (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
+        self.assertEqual(report["inspection_gaps"], [])
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
-                run = self.scan(output)
-                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                rendered = render(report, output, files)
                 for phrase in (RULE, SOURCE, "another project's memory folder"):
-                    self.assertIn(phrase, run.stdout)
-                self.assertNotIn("private-other-project-488", run.stdout)
-                self.assertNotIn(str(self.home), run.stdout)
-        risk = self.memory_finding(json.loads(self.scan().stdout))
+                    self.assertIn(phrase, rendered)
+                self.assertNotIn("private-other-project-488", rendered)
+                self.assertNotIn(str(self.home), rendered)
+        risk = self.memory_finding(report)
         self.assertIn("trust", risk["explanation"])
         self.assertIn("load", risk["explanation"])
         self.assertIn("save", risk["explanation"])
