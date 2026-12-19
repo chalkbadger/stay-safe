@@ -362,6 +362,16 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 - When my system file sets `allowManagedHooksOnly`, I see its Boolean and source alongside my user hook in Markdown and JSON. <!-- test_claude_managed_settings.py::test_system_boolean_and_user_hook_appear_in_both_reports -->
 - When the file or key is absent, I see no configured switch from that source. <!-- test_claude_managed_settings.py::test_missing_system_file_or_absent_key_supplies_no_switch -->
 - When I select a settings snapshot or scan Codex alone, the system Claude Code file stays unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_the_system_file_unopened -->
+- When I scan local managed policy, I see the documents in precedence order with their configured hook switches in Markdown and JSON. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
+- When local policy sources compete, I see which sources Claude Code would choose under the configured behavior. <!-- test_claude_managed_settings.py::test_local_policy_reports_ranked_documents_and_selected_sources_in_both_formats -->
+- When the chosen policy turns on `allowManagedHooksOnly`, I still see my user and project hooks and their findings, marked with the conditional block and its source in Markdown and JSON. <!-- test_claude_managed_settings.py::test_managed_lock_marks_user_and_project_hooks_and_their_findings -->
+- When a later drop-in turns the lock off or first-wins skips the source that turns it on, my hooks have no blocked mark. In merge mode I see which source turns it on. <!-- test_claude_managed_settings.py::test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources -->
+- When I select a snapshot or scan only Codex, Claude Code profiles and drop-ins stay unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_all_local_policy_unopened -->
+
+### Ranked Claude Code policy on Windows
+Tests: [test_claude_windows_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_windows_managed_settings.py)
+
+- When I scan Windows managed policy, I see the source inventory and local policy choice in Markdown and JSON. <!-- test_claude_windows_managed_settings.py::test_windows_policy_shows_documents_and_selected_sources -->
 
 ### Claude Code startup connections
 Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting/test_claude_startup_config.py)
@@ -449,11 +459,20 @@ Tests: [test_claude_startup_config.py](../tests/each_risk_shows_its_cause/test_c
 - I turn on the three startup settings and each warning names my global config, the key and the connection it can start. <!-- test_claude_startup_config.py::test_startup_findings_name_the_global_config_and_reach -->
 
 ### Claude Code system policy file warning
-Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause/test_claude_managed_settings_mode.py)
+Tests: [test_claude_managed_settings_mode.py](../tests/each_risk_shows_its_cause/test_claude_managed_settings_mode.py), [test_claude_managed_policy_access.py](../tests/each_risk_shows_its_cause/test_claude_managed_policy_access.py)
 
 - When my readable system policy file grants write access to others in its mode, I see a warning naming the file and the mode risk in Markdown and JSON. <!-- test_claude_managed_settings_mode.py::test_other_write_warns_on_readable_policy_without_hiding_the_switch -->
 - When my other-writable system policy file contains a JSON array, I see the inspection gap without a mode finding. <!-- test_claude_managed_settings_mode.py::test_an_unusable_policy_object_gets_a_gap_without_a_mode_finding -->
 - When my other-writable system policy file contains an invalid hook switch, I still see the mode finding alongside the switch's inspection gap. <!-- test_claude_managed_settings_mode.py::test_an_invalid_switch_keeps_its_gap_and_the_mode_finding -->
+- When ownership or mode permits ordinary users to change my system policy, I see the file or folder and the cause in Markdown and JSON. <!-- test_claude_managed_policy_access.py::test_policy_file_and_folder_warnings_name_the_path_and_untrusted_owner_or_mode -->
+- When my empty system folder and its parent are both sticky and other-writable and my system folder belongs to root, I see the warning naming my system folder alone. <!-- test_claude_managed_policy_access.py::test_sticky_ancestors_protect_root_owned_children_but_empty_system_folders_can_accept_policy -->
+- When my system folder and policy file allow group writes to GID 0 or the macOS `admin` group, the access check clears them in Markdown and JSON. <!-- test_claude_managed_policy_access.py::test_group_write_by_root_group_or_macos_admin_group_is_allowed -->
+
+### Claude Code managed policy warnings on Windows
+Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_cause/test_claude_windows_managed_settings.py)
+
+- When the user registry supplies local policy, the warning names it and explains who could have written it. <!-- test_claude_windows_managed_settings.py::test_hkcu_warns_only_when_it_supplies_local_policy -->
+- When the old ProgramData policy file remains, the warning names it and tells me which versions read it. <!-- test_claude_windows_managed_settings.py::test_legacy_file_warns_by_presence_and_stays_unread -->
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12
@@ -510,10 +529,17 @@ Tests: [test_claude_startup_config.py](../tests/findings_say_what_to_do/test_cla
 - I see what to change in my global config to turn off each startup default and how to skip Chrome for one session. <!-- test_claude_startup_config.py::test_startup_findings_explain_how_to_turn_off_each_default -->
 
 ### Advice on Claude Code system policy file permissions
-Tests: [test_claude_managed_settings_mode.py](../tests/findings_say_what_to_do/test_claude_managed_settings_mode.py)
+Tests: [test_claude_managed_settings_mode.py](../tests/findings_say_what_to_do/test_claude_managed_settings_mode.py), [test_claude_managed_policy_access.py](../tests/findings_say_what_to_do/test_claude_managed_policy_access.py)
 
 - When my system policy gets a file mode finding, I see advice to ask my administrator to check the policy and secure the file's permissions. <!-- test_claude_managed_settings_mode.py::test_a_mode_finding_asks_an_administrator_to_review_and_secure_the_file -->
 - When my system policy gets a file mode finding, I see how ACLs and other access controls affect whether a program could have changed the file. <!-- test_claude_managed_settings_mode.py::test_a_mode_finding_asks_an_administrator_to_review_and_secure_the_file -->
+- When my policy file or folder has an owner or mode warning, I see advice to ask my administrator to give root ownership and restrict writes to administrators. <!-- test_claude_managed_policy_access.py::test_owner_mode_and_link_findings_give_the_administrator_the_matching_fix -->
+- When my policy file links outside the system folder, I see advice to ask my administrator to replace the link with a file in the system folder. <!-- test_claude_managed_policy_access.py::test_owner_mode_and_link_findings_give_the_administrator_the_matching_fix -->
+
+### Advice on Claude Code managed policy on Windows
+Tests: [test_claude_windows_managed_settings.py](../tests/findings_say_what_to_do/test_claude_windows_managed_settings.py)
+
+- When the scan finds a Windows policy risk, I see what to ask my administrator to do and what the source's presence establishes. <!-- test_claude_windows_managed_settings.py::test_windows_policy_findings_give_administrator_advice -->
 
 ### Advice on Claude Code trust marks
 Tests: [test_claude_trust_advice.py](../tests/findings_say_what_to_do/test_claude_trust_advice.py)
@@ -538,11 +564,27 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
 
 ### Claude Code system policy inspection limits
-Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py)
+Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py), [test_claude_managed_policy_access.py](../tests/understand_inspection_limits/test_claude_managed_policy_access.py)
 
 - When my optional system file is absent, I see the remote policy and cache scope limits without an inspection error. <!-- test_claude_managed_settings.py::test_missing_system_file_has_only_scope_limits -->
 - When my system file or its switch cannot be read as supported input, I see the reason and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_system_file_and_invalid_value_are_inspection_gaps -->
 - When a symbolic link leads outside the system folder, I see a gap and no policy from its target. <!-- test_claude_managed_settings.py::test_system_settings_links_do_not_supply_policy -->
+- When a system policy file is a symbolic link, I see an inspection gap and status 2. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
+- When a policy file's link text stays inside the system folder, I see its inspection gap without an access warning. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
+- When a policy file's symbolic link points outside the system folder or its text leaves the destination uncertain, I see a warning naming the link. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
+- When Linux reports the default overflow ID as the owner or group of system policy paths, I see one ownership gap and status 2. <!-- test_claude_managed_policy_access.py::test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning -->
+- When Linux reports the default overflow ID for an other-writable policy folder, I still see the mode warning. <!-- test_claude_managed_policy_access.py::test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning -->
+- When a local policy document or drop-in folder can't be read, I see its inspection gap and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
+- When an unreadable source could change the local policy choice, I see that stay-safe can't determine which source Claude Code uses. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
+- When optional local policy documents are absent, I see the limits of the scan without a policy inventory or inspection gap. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
+- When the chosen source specifies a policy helper, I see that its output can change the policy. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
+
+### Claude Code managed policy inspection limits on Windows
+Tests: [test_claude_windows_managed_settings.py](../tests/understand_inspection_limits/test_claude_windows_managed_settings.py)
+
+- When the Windows registry policy values are absent, I see the inspection limits without a gap. <!-- test_claude_windows_managed_settings.py::test_missing_and_unreadable_registry_values_have_different_status -->
+- When a Windows registry policy value cannot be read, I see the gap and exit status 2. <!-- test_claude_windows_managed_settings.py::test_missing_and_unreadable_registry_values_have_different_status -->
+- When my Program Files policy file or drop-in folder is linked or unreadable, I see a gap, exit status 2 and no chosen source. <!-- test_claude_windows_managed_settings.py::test_unreadable_program_files_policy_leaves_hkcu_unselected -->
 
 ### Claude Code startup connection limits
 Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)
@@ -1126,6 +1168,7 @@ Tests: [test_env_instructions.py](../tests/see_what_claude_code_does_without_ask
 - When an instruction file isn't valid UTF-8, Not checked says it wasn't checked for either instruction. <!-- test_env_instructions.py::test_unreadable_files_name_both_instructions_under_not_checked -->
 - With an `allowRead` entry that re-opens the block, the advice points at `allowRead`, not `denyRead`. <!-- test_env_instructions.py::test_an_allow_read_entry_that_reopens_the_block_gets_advice_about_allow_read -->
 - With a covering `Read` deny rule and a malformed sandbox `allowRead` list, the finding still says stay-safe couldn't confirm the sandbox block. <!-- test_env_instructions.py::test_a_malformed_allow_read_list_keeps_the_instruction_warning_with_a_covering_read_deny -->
+- With a project sandbox deny and no `Read` deny rule, I see when stay-safe can't confirm the sandbox blocks `.env` reads. <!-- test_env_instructions.py::test_a_project_deny_with_uncertain_allow_read_keeps_the_instruction_warning -->
 
 ### Folder edit instructions in Claude Code instruction files
 Tests: [test_edit_instructions.py](../tests/see_what_claude_code_does_without_asking/test_edit_instructions.py)
@@ -1682,6 +1725,7 @@ Tests: [test_worm_hooks.py](../tests/see_what_my_hooks_can_do/test_worm_hooks.py
 - When `disableAllHooks` turns off my startup hook during discovery, the finding shows the configured command with no claim that the hook runs, in Markdown and JSON. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Setup also shows the disabled startup hook's configured command with no claim that it runs, in both formats. <!-- test_worm_hooks.py::test_a_hook_turned_off_by_disable_all_hooks_is_not_described_as_running -->
 - Each selected file's startup warning respects its own `disableAllHooks` setting. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
+- When a selected file turns off a known worm's startup hook, I see a gap that describes the configured command without saying it runs, alongside the next step in Markdown and JSON, and the scan exits with status 2. <!-- test_worm_hooks.py::test_each_selected_startup_gap_respects_its_own_hook_switch -->
 - Selecting the file with `--config` lists `.claude/setup.mjs` under Not checked. <!-- test_worm_hooks.py::test_a_selected_file_keeps_the_program_finding_and_says_the_file_was_not_checked -->
 - The worm check starts no process and opens no network connection. <!-- test_worm_hooks.py::test_the_check_starts_nothing_and_opens_no_connection -->
 
@@ -2266,9 +2310,16 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 - Sandbox command patterns and writable directory paths stay out of every report format. <!-- test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
 
 ### Claude Code system policy values left out of a shared report
-Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py)
+Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py), [test_claude_managed_policy_access.py](../tests/share_without_exposing_secrets/test_claude_managed_policy_access.py)
 
 - When I scan my system policy file, private values stay out of the report, the file stays unchanged and the scan opens no additional settings files in my home or system fixture. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
+- When I scan a local profile and drop-ins, private policy values stay out of each report format. <!-- test_claude_managed_settings.py::test_profile_and_drop_in_values_stay_private_in_all_reports -->
+- When I see system policy access warnings, the Markdown, plain, HTML, JSON and SARIF reports withhold account and group names, link targets and private policy values. <!-- test_claude_managed_policy_access.py::test_managed_access_findings_withhold_account_group_link_and_policy_details_in_each_format -->
+
+### Claude Code managed policy values on Windows
+Tests: [test_claude_windows_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_windows_managed_settings.py)
+
+- When I scan Windows managed policy, private policy values stay out of each report format. <!-- test_claude_windows_managed_settings.py::test_private_windows_policy_values_stay_out_of_each_format -->
 
 ### Claude Code startup config values left out of a shared report
 Tests: [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py)

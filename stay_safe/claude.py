@@ -5,12 +5,21 @@ import json
 import os
 import re
 import stat
+import sys
+from dataclasses import dataclass
 from pathlib import Path
+from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
+from xml.parsers.expat import ExpatError
 
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
+
+if sys.platform == "darwin":
+    from grp import getgrnam
+else:
+    getgrnam = None
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
@@ -241,67 +250,385 @@ MANAGED_SETTINGS_DIRS = {
     "darwin": Path("/Library/Application Support/ClaudeCode"),
     "linux": Path("/etc/claude-code"),
 }
+MANAGED_PROFILE_PATHS = {"darwin": Path("/Library/Managed Preferences/com.anthropic.claudecode.plist")}
 MANAGED_SETTINGS_FILE = "managed-settings.json"
+MANAGED_DROP_INS = "managed-settings.d"
+MANAGED_MCP_SOURCE = "managed-mcp"
+MANAGED_MCP_FILE = "managed-mcp.json"
 MANAGED_SETTINGS_SOURCE = "managed-settings"
+MANAGED_LINK_OUTSIDE = "symbolic link may leave the system folder"
+LINUX_OVERFLOW_ID = 65534
+MANAGED_OWNERSHIP_GAP = "Stay Safe can't tell who owns the system policy files from where it runs."
 MANAGED_HOOKS = "allowManagedHooksOnly"
 MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
                     "Check your organization's policy before relying on these hooks.")
+MANAGED_BEHAVIOR = "managedSourcesBehavior"
+MANAGED_CONTROL_KEYS = {MANAGED_BEHAVIOR, "wslInheritsWindowsSettings"}
+WINDOWS_MANAGED_KEY = r"SOFTWARE\Policies\ClaudeCode"
+WINDOWS_MANAGED_VALUE = "Settings"
 
 
-def managed_settings_content(folder):
-    directory = open_folder(folder.anchor)
+@dataclass
+class ManagedDocument:
+    source: str
+    path: Path
+    data: dict = None
+    gap: str = ""
+    metadata: os.stat_result = None
+    link_may_leave: bool = False
+
+    @property
+    def status(self):
+        return "unreadable" if self.gap else "read"
+
+
+@dataclass
+class ManagedSource:
+    label: str
+    data: dict
+
+
+@dataclass
+class ManagedResolution:
+    behavior: str
+    chosen: list[ManagedSource]
+    skipped: list[ManagedSource]
+    uncertain: bool
+
+    def hook_lock_source(self):
+        if self.uncertain:
+            return None
+        return next((source.label for source in self.chosen if source.data.get(MANAGED_HOOKS) is True), None)
+
+
+def open_managed_folder(name, parent=None):
     try:
+        return open_folder(name, parent)
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+            raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
+        raise
+
+
+def managed_folder(folder, opened=None):
+    directory = open_managed_folder(folder.anchor)
+    try:
+        path = Path(folder.anchor)
+        if opened is not None:
+            opened[path] = os.fstat(directory)
         for part in folder.parts[1:]:
-            try:
-                child = open_folder(part, directory)
-            except OSError as error:
-                if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
-                    raise ValueError("A folder in its path is a symbolic link or is not a directory.") from None
-                raise
+            child = open_managed_folder(part, directory)
             os.close(directory)
             directory = child
-        try:
-            descriptor = open_input(MANAGED_SETTINGS_FILE, dir_fd=directory)
-        except OSError as error:
-            if error.errno in (errno.ELOOP, errno.EMLINK):
-                raise ValueError("The file is a symbolic link.") from None
-            raise
-        with os.fdopen(descriptor, "rb") as stream:
-            mode = os.fstat(stream.fileno()).st_mode
-            if not stat.S_ISREG(mode):
-                raise ValueError("Expected a regular file.")
-            content = stream.read(MAX_BYTES + 1)
-        if len(content) > MAX_BYTES:
-            raise ValueError("The file exceeds the 1 MiB size limit.")
-        return content, mode
+            path /= part
+            if opened is not None:
+                opened[path] = os.fstat(directory)
+        return directory
+    except BaseException:
+        os.close(directory)
+        raise
+
+
+def managed_settings_content(name, directory):
+    descriptor = open_input(name, dir_fd=directory)
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Expected a regular file.")
+        content = stream.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise ValueError("The file exceeds the 1 MiB size limit.")
+    return content, info
+
+
+def managed_gap(source, path, error):
+    reason = str(error) if isinstance(error, ValueError) else "The path could not be read."
+    return ManagedDocument(source, path, gap=reason)
+
+
+def managed_link_may_leave(path, directory, system):
+    try:
+        target = Path(os.readlink(path.name, dir_fd=directory))
+    except OSError:
+        return True
+    if target.parts[:1] == ("..",) and path.parent == system / MANAGED_DROP_INS:
+        candidate = system / Path(*target.parts[1:])
+    else:
+        candidate = path.parent / target
+    return (candidate != system and system not in candidate.parents) or ".." in candidate.parts
+
+
+def managed_link_document(source, path, directory, system):
+    may_leave = system is not None and managed_link_may_leave(path, directory, system)
+    return ManagedDocument(source, path, gap="The file is a symbolic link.", link_may_leave=may_leave)
+
+
+def read_managed_document(source, path, directory, *, optional=True, system=None):
+    try:
+        content, info = managed_settings_content(path if directory is None else path.name, directory)
+    except FileNotFoundError as error:
+        return None if optional else managed_gap(source, path, error)
+    except (OSError, ValueError) as error:
+        if isinstance(error, OSError) and error.errno in (errno.ELOOP, errno.EMLINK):
+            if directory is None:
+                return ManagedDocument(source, path, gap="The file is a symbolic link.")
+            return managed_link_document(source, path, directory, system)
+        return managed_gap(source, path, error)
+
+    plist = source == "plist"
+    try:
+        data = (load_plist(content) if plist else
+                json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant))
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, InvalidFileException, ExpatError, RecursionError, IndexError, AttributeError,
+            OverflowError):
+        kind = "plist dictionary" if plist else "JSON object"
+        return ManagedDocument(source, path, gap=f"The file must contain a valid {kind}.")
+    return ManagedDocument(source, path, data, metadata=info if system is not None else None)
+
+
+def read_managed_mcp_metadata(path, directory):
+    try:
+        info = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return managed_gap(MANAGED_MCP_SOURCE, path, error)
+    if stat.S_ISLNK(info.st_mode):
+        return managed_link_document(MANAGED_MCP_SOURCE, path, directory, path.parent)
+    if not stat.S_ISREG(info.st_mode):
+        return ManagedDocument(MANAGED_MCP_SOURCE, path, gap="Expected a regular file.")
+    return ManagedDocument(MANAGED_MCP_SOURCE, path, metadata=info)
+
+
+def read_managed_profile(path):
+    try:
+        directory = managed_folder(path.parent)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        return managed_gap("plist", path, error)
+    try:
+        return read_managed_document("plist", path, directory)
     finally:
         os.close(directory)
 
 
-def read_managed_settings(folder):
-    path = folder / MANAGED_SETTINGS_FILE
-    reader = Reader(MANAGED_SETTINGS_SOURCE)
+def read_managed_drop_ins(path, parent, opened):
     try:
-        content, mode = managed_settings_content(folder)
+        directory = open_managed_folder(path.name, parent)
     except FileNotFoundError:
-        return path, False, [], [], False
-    except OSError:
-        return path, False, [], [f"{path} could not be read."], False
-    except ValueError as error:
-        return path, False, [], [f"{path}: {error}"], False
+        return []
+    except (OSError, ValueError) as error:
+        return [managed_gap("drop-ins", path, error)]
     try:
-        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if opened is not None:
+            opened[path] = os.fstat(directory)
+        return [read_managed_document("drop-ins", path / name, directory, optional=False, system=path.parent)
+                for name in managed_drop_in_names(directory)]
+    except OSError as error:
+        return [managed_gap("drop-ins", path, error)]
+    finally:
+        os.close(directory)
+
+
+def read_managed_documents(folder, profile_path=None, *, opened=None):
+    documents = []
+    if profile_path is not None and (profile := read_managed_profile(profile_path)) is not None:
+        documents.append(profile)
+    path = folder / MANAGED_SETTINGS_FILE
+    try:
+        directory = managed_folder(folder, opened)
+    except FileNotFoundError:
+        if opened is not None:
+            opened.clear()
+        return documents
+    except (OSError, ValueError) as error:
+        return [*documents, managed_gap("file", path, error)]
+    try:
+        for document in (read_managed_document("file", path, directory, system=folder),
+                         read_managed_mcp_metadata(folder / MANAGED_MCP_FILE, directory)):
+            if document is not None:
+                documents.append(document)
+        return documents + read_managed_drop_ins(folder / MANAGED_DROP_INS, directory, opened)
+    finally:
+        os.close(directory)
+
+
+def managed_drop_in_names(directory):
+    return [name for name in sorted(os.listdir(directory)) if name.endswith(".json") and not name.startswith(".")]
+
+
+def windows_managed_paths():
+    if os.name != "nt":
+        return None
+    return Path(r"C:\Program Files\ClaudeCode"), Path(r"C:\ProgramData\ClaudeCode") / MANAGED_SETTINGS_FILE
+
+
+def read_windows_registry_settings(hive):
+    from winreg import HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, OpenKey, QueryValueEx, REG_EXPAND_SZ, REG_SZ
+
+    root = HKEY_LOCAL_MACHINE if hive == "HKLM" else HKEY_CURRENT_USER
+    with OpenKey(root, WINDOWS_MANAGED_KEY, 0, KEY_QUERY_VALUE) as key:
+        content, kind = QueryValueEx(key, WINDOWS_MANAGED_VALUE)
+    if kind not in (REG_SZ, REG_EXPAND_SZ) or not isinstance(content, str):
+        raise ValueError("The registry value must be a JSON string.")
+    return content
+
+
+def read_windows_registry_document(hive):
+    path = Path(f"{hive}\\{WINDOWS_MANAGED_KEY}\\{WINDOWS_MANAGED_VALUE}")
+    try:
+        content = read_windows_registry_settings(hive)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return ManagedDocument(hive, path, gap="The registry value could not be read.")
+    except ValueError as error:
+        return managed_gap(hive, path, error)
+    if len(content) > MAX_BYTES or len(content.encode("utf-8", errors="surrogatepass")) > MAX_BYTES:
+        return ManagedDocument(hive, path, gap="The registry value exceeds the 1 MiB size limit.")
+    try:
+        data = json.loads(content, parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
             raise ValueError
     except (ValueError, RecursionError):
-        return path, False, [], [f"{path} must contain a valid JSON object."], False
-    other_writable = bool(mode & stat.S_IWOTH)
-    if MANAGED_HOOKS in data:
-        value = data[MANAGED_HOOKS]
-        if not boolean(value):
-            return path, True, [], [f"{path}: {MANAGED_HOOKS} must be true or false."], other_writable
-        reader.add([MANAGED_HOOKS], "setting", ["true", MANAGED_HOOKS_ON] if value else ["false"])
-    return path, True, reader.entries, [], other_writable
+        return ManagedDocument(hive, path, gap="The registry value must contain a valid JSON object.")
+    return ManagedDocument(hive, path, data)
+
+
+def check_windows_managed_folder(folder):
+    for path in (*reversed(folder.parents), folder):
+        if not stat.S_ISDIR(path.lstat().st_mode):
+            raise ValueError("A folder in its path is a symbolic link or is not a directory.")
+
+
+def read_windows_managed_files(folder):
+    base = folder / MANAGED_SETTINGS_FILE
+    try:
+        check_windows_managed_folder(folder)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as error:
+        return [managed_gap("file", base, error)]
+    file = read_managed_document("file", base, None)
+    documents = [file] if file is not None else []
+    drop_ins = folder / MANAGED_DROP_INS
+    try:
+        check_windows_managed_folder(drop_ins)
+        names = managed_drop_in_names(drop_ins)
+    except FileNotFoundError:
+        return documents
+    except (OSError, ValueError) as error:
+        return [*documents, managed_gap("drop-ins", drop_ins, error)]
+    return documents + [read_managed_document("drop-ins", drop_ins / name, None, optional=False) for name in names]
+
+
+def read_windows_managed_documents(folder):
+    hklm = read_windows_registry_document("HKLM")
+    files = read_windows_managed_files(folder)
+    hkcu = read_windows_registry_document("HKCU")
+    return [document for document in (hklm, *files, hkcu) if document is not None]
+
+
+def legacy_windows_policy_present(path, gaps):
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return False
+    except OSError:
+        gaps.append(f"{path}: Could not check for a legacy policy file.")
+        return False
+    return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
+
+
+def managed_admin_groups():
+    groups = {0}
+    if sys.platform == "darwin" and getgrnam is not None:
+        try:
+            groups.add(getgrnam("admin").gr_gid)
+        except KeyError:
+            pass
+    return groups
+
+
+def managed_mode_causes(info, admin_groups, gaps, *, protected_child=False):
+    causes = []
+    unknown_owner = sys.platform == "linux" and LINUX_OVERFLOW_ID in (info.st_uid, info.st_gid)
+    if unknown_owner and MANAGED_OWNERSHIP_GAP not in gaps:
+        gaps.append(MANAGED_OWNERSHIP_GAP)
+    if not unknown_owner and info.st_uid != 0:
+        causes.append("non-root ownership")
+    if info.st_mode & stat.S_ISVTX and protected_child:
+        return causes
+    if not unknown_owner and info.st_mode & stat.S_IWGRP and info.st_gid not in admin_groups:
+        causes.append("non-administrator group-write bit set")
+    if info.st_mode & stat.S_IWOTH:
+        causes.append("POSIX other-write bit set")
+    return causes
+
+
+def managed_access_findings(folder, opened, documents, gaps):
+    admin_groups = managed_admin_groups()
+    children = {path.parent: info for path, info in opened.items()
+                if path != path.parent and path != folder / MANAGED_DROP_INS}
+    for path, info in opened.items():
+        child = children.get(path)
+        protected = child is not None and child.st_uid == 0
+        if causes := managed_mode_causes(info, admin_groups, gaps, protected_child=protected):
+            yield path, causes, True
+    for document in documents:
+        if document.link_may_leave:
+            yield document.path, [MANAGED_LINK_OUTSIDE], False
+        elif document.metadata is not None and (causes := managed_mode_causes(document.metadata, admin_groups, gaps)):
+            yield document.path, causes, False
+
+
+def has_managed_policy(data, windows):
+    return any(key not in MANAGED_CONTROL_KEYS and (not windows or value is not None)
+               for key, value in data.items())
+
+
+def resolve_managed_policy(documents, *, windows=False):
+    groups = {}
+    for document in documents:
+        if document.source == MANAGED_MCP_SOURCE:
+            continue
+        source = "file" if document.source == "drop-ins" else document.source
+        groups.setdefault(source, []).append(document)
+
+    candidates, gaps, skipped = [], [], []
+    behavior_source = None
+    admin_present = False
+    for rank, group in enumerate(groups.values()):
+        if group[0].source == "HKCU" and admin_present:
+            hkcu = group[0]
+            if not hkcu.gap and has_managed_policy(hkcu.data, windows):
+                skipped.append(ManagedSource(hkcu.source, hkcu.data))
+            continue
+        if windows and group[0].source != "HKCU":
+            admin_present |= any(document.gap or has_managed_policy(document.data, windows) for document in group)
+        labels, data = [], {}
+        for document in group:
+            if document.gap:
+                gaps.append(rank)
+                continue
+            if document.source not in labels:
+                labels.append(document.source)
+            data.update(document.data)
+        has_policy = has_managed_policy(data, windows)
+        if behavior_source is None and (has_policy or MANAGED_BEHAVIOR in data):
+            behavior_source = data
+        if has_policy:
+            candidates.append((rank, ManagedSource(" + ".join(labels), data)))
+
+    behavior = "merge" if behavior_source is not None and behavior_source.get(MANAGED_BEHAVIOR) == "merge" else "first-wins"
+    sources = [source for _, source in candidates]
+    if behavior == "merge":
+        return ManagedResolution(behavior, sources, skipped, bool(gaps))
+    uncertain = bool(gaps) and (not candidates or min(gaps) <= candidates[0][0])
+    return ManagedResolution(behavior, sources[:1], sources[1:] + skipped, uncertain)
 
 
 def cached_folder(install_path, home):
@@ -707,10 +1034,10 @@ LOADER_STATES = {"match": "matches a known loader", "different": "differs from t
                  "not regular": "isn't a regular file, or it is reached through a symbolic link",
                  "too large": "is larger than 1 MiB", "unreadable": "couldn't be read"}
 SELECTED_WORM = {
-    "I19": ("{} runs `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
+    "I19": ("{} {} `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe doesn't "
             "know which project this file belongs to, so it couldn't check whether `.claude/setup.mjs` matches a known "
             "copy of the worm's loader."),
-    "I69": ("{} runs `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
+    "I69": ("{} {} `node .github/setup.js`, the command the AI Hulud worm planted (I69). stay-safe doesn't know which "
             "project this file belongs to, and it doesn't read `.github/setup.js`, so it can't confirm the file is the "
             "worm."),
 }
@@ -1291,10 +1618,10 @@ class SettingsReader(Reader):
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
         self.commands(data)
         if "hooks" in data:
-            self.add_hooks(data["hooks"])
+            self.add_hooks(data["hooks"], disabled=data.get("disableAllHooks") is True)
 
-    def add_hooks(self, value, **plugin):
-        records = self.handlers(value, worms=not plugin)
+    def add_hooks(self, value, *, disabled=False, **plugin):
+        records = self.handlers(value, worms=not plugin, disabled=disabled)
         for record in records if plugin else []:
             record["edit_if_may_skip_write"] = False
         worms = [record for record in records if "worm" in record]
@@ -1429,7 +1756,7 @@ class SettingsReader(Reader):
                 facts["ssh_invalid_positions"] = invalid
             self.add([name], "program", observations, facts)
 
-    def handlers(self, value, worms=False):
+    def handlers(self, value, worms=False, *, disabled=False):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -1469,7 +1796,8 @@ class SettingsReader(Reader):
                             if worm == "I19":
                                 record["loader"] = loader_state(self.folder)
                         elif worm and self.scope is None:
-                            record["context_gap"] = SELECTED_WORM[worm].format(subject_text(event, group, position))
+                            verb = "specifies" if disabled else "runs"
+                            record["context_gap"] = SELECTED_WORM[worm].format(subject_text(event, group, position), verb)
                             self.gap(record["context_gap"])
                         found.append(record)
                     else:

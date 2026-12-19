@@ -113,6 +113,8 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
 | 2 | Command approvals and file access | `sandbox_fallback` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
 | 2 | Command approvals and file access | `writable_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
+| 2 | Command approvals and file access | `user_writable_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
+| 2 | Command approvals and file access | `legacy_windows_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 | 2 | Command approvals and file access | `broad_workspace_trust` | [trust-6a07b4](../incidents/trust-6a07b4.md) |
 | 3 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
 | 3 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets); [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code HTTP hook can keep Claude, a subagent or a teammate working |
@@ -228,7 +230,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
 - Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
 - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
-- For Claude Code, see the [system hook policy and unread managed sources](usage.md#system-hook-policy-on-macos-and-linux).
+- For Claude Code, see the [local managed policy and inspection limits](usage.md#system-hook-policy-on-macos-and-linux).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.

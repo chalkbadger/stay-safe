@@ -14,6 +14,12 @@ BANNED_NAMES = {"exec", "eval", "compile", "__import__", "open", "getattr", "imp
 PATHLIB_ARGPARSE = set(dir(pathlib.Path)) | set(dir(argparse)) | set(dir(argparse.ArgumentParser))
 USED_NAMES = {"Path", "match", "relative_to", "absolute", "is_absolute", "anchor", "parts", "home", "resolve", "parents", "parent", "name", "is_dir", "is_file", "stat", "lstat", "read_text", "read_bytes", "as_uri",
               "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
+CLAUDE_READER = "stay_safe/claude.py"
+CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
+                         "grp": {"getgrnam"},
+                         "winreg": {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE", "KEY_QUERY_VALUE",
+                                    "OpenKey", "QueryValueEx", "REG_EXPAND_SZ", "REG_SZ"}}
+CLAUDE_METADATA_NAMES = {"stat", "stat_result", "readlink"}
 WRITER = "stay_safe/save.py"
 WRITER_MODULES = {"tempfile"}
 WRITER_OS_NAMES = {"replace", "unlink"}
@@ -49,6 +55,8 @@ def violations(source, filename):
         used_names = used_names | {"__init__", "group"}
         modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
+    if filename == CLAUDE_READER:
+        os_names = os_names | CLAUDE_METADATA_NAMES | {"name"}
     tree = ast.parse(source, filename)
     found = []
     exempt = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)
@@ -66,6 +74,9 @@ def violations(source, filename):
                 elif alias.name == "os" and alias.asname not in (None, "os"):
                     report(node, "os may not be renamed")
         elif isinstance(node, ast.ImportFrom):
+            if filename == CLAUDE_READER and node.level == 0 and all(
+                    alias.name in CLAUDE_READER_IMPORTS.get(node.module, ()) for alias in node.names):
+                continue
             if node.level == 0 and node.module not in modules:
                 report(node, f"import from {node.module} is outside the allowed modules")
             elif node.level > 1:
@@ -90,6 +101,13 @@ def violations(source, filename):
                 mode = argument(node, 1, "mode")
                 if mode is not None and not (isinstance(mode, ast.Constant) and mode.value in {"r", "rb"}):
                     report(node, "os.fdopen mode must be read-only")
+            elif filename == CLAUDE_READER and node.func.attr in {"stat", "readlink"}:
+                if not isinstance(argument(node, 1, "dir_fd"), ast.Name):
+                    report(node, f"os.{node.func.attr} requires a directory descriptor")
+                if node.func.attr == "stat":
+                    follow = argument(node, 2, "follow_symlinks")
+                    if not (isinstance(follow, ast.Constant) and follow.value is False):
+                        report(node, "os.stat must leave symbolic links unfollowed")
     return sorted(found, key=lambda line: (int(line.split(":")[1]), line))
 
 
@@ -115,6 +133,9 @@ class ReadOnlySourceTests(unittest.TestCase):
             "with open(p) as f: pass": ["open is not allowed"],
             "os.posix_spawn(p, [], {})": ["os.posix_spawn is outside the allowed os names"],
             "os.system('git')": ["os.system is outside the allowed os names"],
+            "os.stat(p, dir_fd=d, follow_symlinks=False)": ["os.stat is outside the allowed os names"],
+            "os.readlink(p, dir_fd=d)": ["os.readlink is outside the allowed os names"],
+            "from grp import getgrnam": ["import from grp is outside the allowed modules"],
             "os.open(p, 1)": ["os.open flags must be read-only"],
             "os.open(p, os.O_RDONLY | os.O_CREAT)": ["os.O_CREAT is outside the allowed os names",
                                                     "os.open flags must be read-only"],
@@ -138,6 +159,15 @@ class ReadOnlySourceTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(violations("\n" + source + "\n", "stay_safe/planted.py"),
                                  [f"stay_safe/planted.py:2: {m}" for m in messages])
+        claude_cases = {
+            "os.readlink(p)": ["os.readlink requires a directory descriptor"],
+            "os.stat(p, dir_fd=d)": ["os.stat must leave symbolic links unfollowed"],
+            "os.stat(p, dir_fd=None, follow_symlinks=False)": ["os.stat requires a directory descriptor"],
+            "from grp import getgrgid": ["import from grp is outside the allowed modules"],
+        }
+        for source, messages in claude_cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(violations(source, CLAUDE_READER), [f"{CLAUDE_READER}:1: {m}" for m in messages])
 
     def test_the_entry_files_may_import_their_own_package_and_nothing_else_new(self):
         for filename in ("stay_safe/__init__.py", "stay_safe/__main__.py"):
@@ -155,6 +185,23 @@ class ReadOnlySourceTests(unittest.TestCase):
                 with self.subTest(filename=filename, source=source):
                     self.assertEqual(violations("\n" + source + "\n", filename),
                                      [f"{filename}:2: {m}" for m in messages])
+
+    # Why: #961
+    def test_the_claude_reader_can_import_the_byte_parser_and_parse_errors(self):
+        allowed = ("from plistlib import InvalidFileException, loads as load_plist",
+                   "from xml.parsers.expat import ExpatError")
+        filenames = ("stay_safe/claude.py", "stay_safe/codex.py")
+        for filename in filenames:
+            for source in allowed:
+                with self.subTest(filename=filename, source=source):
+                    expected = ([] if filename == "stay_safe/claude.py" else
+                                [f"{filename}:1: import from {source.split()[1]} is outside the allowed modules"])
+                    self.assertEqual(violations(source, filename), expected)
+        for source in ("import plistlib", "from plistlib import load", "from plistlib import dump",
+                       "from plistlib import loads, dump", "from xml.parsers.expat import ParserCreate"):
+            with self.subTest(source=source):
+                self.assertTrue(any("outside the allowed modules" in violation
+                                    for violation in violations(source, "stay_safe/claude.py")))
 
     def test_the_save_step_may_write_but_still_cannot_run_programs_connect_or_evaluate_input(self):
         allowed = ["import tempfile", "tempfile.mkstemp(dir=d)", "os.fdopen(fd, 'w', encoding='utf-8')",
