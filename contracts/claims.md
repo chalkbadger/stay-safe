@@ -21,6 +21,7 @@
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
+- [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
@@ -1313,6 +1314,22 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - With no project input, unread settings that determine project reliance, or separate `--config` snapshots, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass disabled, an invalid mode, or a saved setting that's absent, false, invalid or project-only, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass already selected in my user settings, I see the existing bypass finding and its project explanation without the conditional advice. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
+
+## [see_instructions_above_my_claude_project] I see which instruction files above my project can reach Claude Code sessions started in it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/485
+Tests: [tests/see_instructions_above_my_claude_project/](../tests/see_instructions_above_my_claude_project/)
+
+### Parent instruction files
+Tests: [test_parent_instructions.py](../tests/see_instructions_above_my_claude_project/test_parent_instructions.py)
+
+- When I put the five project instruction file names in a folder above my Git project, I get one finding per relative path, with its session scope, what stay-safe checked, and what I can do. <!-- test_parent_instructions.py::test_every_documented_name_above_a_git_project_gets_its_own_finding -->
+- From a subfolder in Git, I see the repository root's instruction file under scope and in a push finding, while the file above the root gets the warning about parent instructions. <!-- test_parent_instructions.py::test_repository_root_loading_adds_scope_and_the_push_finding_without_a_parent_warning -->
+- From a subfolder of a linked worktree, I see a push finding for the worktree root's file and a warning about the file above the worktree. <!-- test_parent_instructions.py::test_worktree_uses_its_own_repository_root -->
+- Outside Git, I get a finding naming `../AGENTS.md` from the folder above my working folder, with exit status 0. <!-- test_parent_instructions.py::test_warning_without_a_git_repository_uses_the_parent_and_exits_zero -->
+- I see `~` and `~/Downloads` in findings for files from those folders, with my `~/.claude/CLAUDE.md` outside the scan. <!-- test_parent_instructions.py::test_discovery_names_home_and_downloads_in_the_warning -->
+- I see `/` in the finding for an instruction file at the filesystem root. <!-- test_parent_instructions.py::test_discovery_reaches_the_filesystem_root -->
+- I see symlinked, oversized and non-UTF-8 parent files under Not checked by relative path, with exit status 2. <!-- test_parent_instructions.py::test_unread_parent_files_are_named_under_not_checked -->
+- I see a parent file by relative path and its findings in Markdown, plain text, HTML, JSON and SARIF while its instruction text and private folder names stay out. <!-- test_parent_instructions.py::test_parent_findings_show_relative_paths_and_keep_instruction_text_and_private_folders_out -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

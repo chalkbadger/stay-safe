@@ -9,6 +9,7 @@ from .claude import read_local_hook_switch
 from .codex import codex_home_override, public_name, user_home
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
+from .instructions import read_instructions
 from .report import count, inspect, render_all, report_problems
 from .repo_locations import selected_files
 from .save import NAME, save
@@ -357,6 +358,29 @@ def parent_mcp_files():
     return found, gaps
 
 
+def claude_instructions():
+    try:
+        start = Path.cwd()
+    except OSError:
+        read, gaps = read_instructions(Path("."), None, None)
+        return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder."]
+    home = user_home()
+    if home is not None:
+        try:
+            home = home.resolve()
+        except (OSError, RuntimeError):
+            home = None
+    try:
+        checkout = git_checkout(start)
+        project = checkout[0] if checkout is not None else start
+    except (OSError, ValueError, RuntimeError):
+        project = None
+    read, gaps = read_instructions(start, project, home)
+    if project is None and any(name.startswith("../") for name, _, _ in read):
+        gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
+    return read, gaps
+
+
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
@@ -374,11 +398,12 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
         gaps.append(project_gap)
     parents, unchecked = parent_mcp_files()
     gaps.extend(unchecked)
+    instructions, unchecked = claude_instructions()
+    gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
-                                 mcp_files=mcp_files + parents,
-                                 instructions_folder=Path("."), account_file=account_file(home),
+                                 mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  local_hook_state=local_hook_state), files
 
 

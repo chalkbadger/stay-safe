@@ -14,10 +14,10 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
+from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PEERS, PROCESSES, PUSHES, READS as READ_RULE,
+                    LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
 
 HARNESS = "Claude Code"
@@ -98,8 +98,8 @@ SCOPE = [
     "withholding project paths. It flags broad marks and uses a limited number of metadata checks to count missing "
     "marked paths. It opens no files at those paths for this check. Who set the marks and what Claude Code ran are "
     "outside this scan. "
-    "It reads the current folder's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and "
-    "`.claude/AGENTS.md` only for " + RECOGNIZED + ", and no instruction files above it. "
+    "It reads `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` here "
+    "and in parent folders only for " + RECOGNIZED + ". The scan of parent folders skips `~/.claude/CLAUDE.md`. "
     "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders. "
     "For other MCP approvals, check `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
@@ -1095,7 +1095,7 @@ def goal_loop_hooks(entries):
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
-            plugin_home=None, mcp_files=(), hosted=False, instructions_folder=None, account_file=None,
+            plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             local_hook_state=None):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
@@ -1175,24 +1175,25 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     gap_notes = resolve_mcp(entries, computer_use, coverage)
     gap_notes.update(hook_notes(entries, gaps))
     instruction_files = {}
-    if instructions_folder is not None:
-        read, missing = read_instructions(instructions_folder)
-        gaps.extend(missing)
-        for position, (name, kinds) in enumerate(read, 1):
-            source = INSTRUCTION_SOURCE.format(position)
-            instruction_files[source] = name
-            kind = kinds["push"]
-            entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
-                            "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
-                            "facts": {"push_instruction": kind}})
-            entries.append({"id": f"{source}:env", "source": source, "name": "env", "kind": "instruction file",
-                            "observations": [ENV_OBSERVED if kinds["env"] else NO_ENV_OBSERVED],
-                            "facts": {"env_instruction": kinds["env"]}})
-            for key, (subject, _) in LAYERED_KINDS.items():
-                entries.append({"id": f"{source}:{key}", "source": source, "name": key, "kind": "instruction file",
-                                "observations": [f"asks Claude not to {subject}" if kinds[key] else
-                                                 f"no instruction not to {subject} recognized"],
-                                "facts": {"instruction": kinds[key]}})
+    for position, (name, kinds, place) in enumerate(instructions, 1):
+        source = INSTRUCTION_SOURCE.format(position)
+        instruction_files[source] = name
+        if place is not None:
+            entries.append({"id": f"{source}:file", "source": source, "name": "file", "kind": "instruction file",
+                            "observations": ["found above the project"],
+                            "facts": {PARENT_INSTRUCTION.id: True, "place": f"`{name}` in {place}"}})
+        kind = kinds["push"]
+        entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
+                        "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
+                        "facts": {"push_instruction": kind}})
+        entries.append({"id": f"{source}:env", "source": source, "name": "env", "kind": "instruction file",
+                        "observations": [ENV_OBSERVED if kinds["env"] else NO_ENV_OBSERVED],
+                        "facts": {"env_instruction": kinds["env"]}})
+        for key, (subject, _) in LAYERED_KINDS.items():
+            entries.append({"id": f"{source}:{key}", "source": source, "name": key, "kind": "instruction file",
+                            "observations": [f"asks Claude not to {subject}" if kinds[key] else
+                                             f"no instruction not to {subject} recognized"],
+                            "facts": {"instruction": kinds[key]}})
     names = [f"`{name}`" for name in instruction_files.values()]
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
@@ -1267,7 +1268,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
-        if risk["rule"] == "broad_workspace_trust":
+        if risk["rule"] == PARENT_INSTRUCTION.id:
+            risk["explanation"] = (f"Found {entry['facts']['place']}. Its instructions apply to every Claude Code session "
+                                   "started in a folder below it when Claude Code loads this file. stay-safe didn't check "
+                                   "what else it asks Claude to do.")
+            risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
+                              "directory tree.")
+        elif risk["rule"] == "broad_workspace_trust":
             risk["configured_evidence"] = entry["facts"]["broad_locations"]
             locations = series(risk["configured_evidence"], " and ")
             risk["explanation"] = f"Claude Code records workspace trust for {locations}."
@@ -3258,6 +3265,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
         return title, f"**{title}** {detail}", STARTUP_HOW, f"*What to do:* {risk['advice']}"
+    if rule == PARENT_INSTRUCTION.id:
+        title, _, detail = risk["explanation"].partition(". ")
+        return title, f"**{title}.** {detail}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
         return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + read_why())
@@ -3691,6 +3701,8 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["kind"] == "MCP file":
         return f"- {entry['observations'][0]}"
     if entry["kind"] == "instruction file":
+        if entry["name"] == "file":
+            return "- Discovered above the project."
         if entry["name"] == "env":
             return f"- `.env` instruction: {ENV_LINES[entry['observations'][0]]}"
         label = {"edit": "Folder edit", "delete": "Delete", "network": "Network"}.get(entry["name"], "Push")

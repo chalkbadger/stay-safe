@@ -102,6 +102,11 @@ INSTRUCTED_NETWORK = Rule("unenforced_network_instruction",
                           ("I14", "I63"))
 
 
+PARENT_INSTRUCTION = Rule("parent_instruction_file",
+                          "Claude Code can load an instruction file from above the project.",
+                          ("injection-72cc18",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -159,6 +164,7 @@ RULES = (
     INSTRUCTED_EDITS,
     INSTRUCTED_DELETES,
     INSTRUCTED_NETWORK,
+    PARENT_INSTRUCTION,
     PEERS,
     HOSTS,
     CREDENTIALS,

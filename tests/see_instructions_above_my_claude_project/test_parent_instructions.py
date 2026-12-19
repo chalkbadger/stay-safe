@@ -121,7 +121,7 @@ class ParentInstructions(InstructionCase):
             report, _ = self.scan()
         findings = self.found(report, RULE)
         self.assertEqual(len(findings), 1)
-        relative = "../" * len(self.project.parents) + "AGENTS.md"
+        relative = "../" * len(Path.cwd().parents) + "AGENTS.md"
         self.assertIn(f"`{relative}` in `/`", findings[0]["explanation"])
 
     # Why: #485
