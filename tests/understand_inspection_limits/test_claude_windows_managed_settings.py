@@ -1,4 +1,4 @@
-from tests.windows_managed_settings import HKCU, HKLM, KEY, WindowsManagedSettingsCase
+from tests.windows_managed_settings import HKCU, HKCU_RULE, HKLM, KEY, WindowsManagedSettingsCase
 
 
 class WindowsManagedLimitsTests(WindowsManagedSettingsCase):
@@ -12,6 +12,7 @@ class WindowsManagedLimitsTests(WindowsManagedSettingsCase):
             for text in (markdown, scope):
                 self.assertIn("Windows file and registry ACLs", text)
                 self.assertIn("remote settings rank above", text)
+                self.assertIn("The local documents alone can't establish which policy Claude Code applies or whether a hook ran.", text)
 
         for hive, path in (("HKLM", HKLM), ("HKCU", HKCU)):
             with self.subTest(hive=hive):
@@ -30,3 +31,37 @@ class WindowsManagedLimitsTests(WindowsManagedSettingsCase):
                 self.assertTrue(policy["uncertain"])
                 self.assertEqual(policy["chosen_sources"], [])
                 self.assertIn("can't tell which source Claude Code uses", markdown)
+
+    # Why: #979, #983
+    def test_unreadable_program_files_policy_leaves_hkcu_unselected(self):
+        self.registry["HKCU"] = {KEY: True}
+        policy = {KEY: False}
+        drop_in = self.drop_ins / "10-policy.json"
+        self.write_policy(drop_in, policy)
+        self.assert_unreadable_policy(self.drop_ins, "drop-ins", "The path could not be read.", deny_drop_ins=True)
+        drop_in.unlink()
+        self.drop_ins.rmdir()
+        target = self.root / "elsewhere" / "10-policy.json"
+        self.write_policy(target, policy)
+        self.managed.symlink_to(target)
+        self.assert_unreadable_policy(self.managed, "file", "The file is a symbolic link")
+        self.managed.unlink()
+        self.drop_ins.symlink_to(target.parent, target_is_directory=True)
+        self.assert_unreadable_policy(self.drop_ins, "drop-ins", "A folder in its path is a symbolic link")
+        self.drop_ins.unlink()
+        markdown, report = self.reports()
+        self.assertEqual(report["managed_policy"]["chosen_sources"], ["HKCU"])
+        self.assertIn(HKCU_RULE, markdown)
+
+    def assert_unreadable_policy(self, path, source, reason, **options):
+        markdown, report = self.reports(status=2, **options)
+        gap, = report["inspection_gaps"]
+        self.assertIn(f"{path}: {reason}", gap)
+        self.assertIn(f"{path}: {reason}", markdown)
+        self.assertIn(f"`{path}` (`{source}`): could not be read", markdown)
+        policy = report["managed_policy"]
+        self.assertTrue(policy["uncertain"])
+        self.assertEqual(policy["chosen_sources"], [])
+        self.assertIn({"path": str(path), "source": source, "status": "unreadable"}, policy["documents"])
+        self.assertNotIn(HKCU_RULE, markdown)
+        self.assertNotIn(HKCU_RULE, {risk["rule"] for risk in report["risks"]})

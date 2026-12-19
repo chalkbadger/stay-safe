@@ -584,6 +584,7 @@ Tests: [test_claude_windows_managed_settings.py](../tests/understand_inspection_
 
 - When the Windows registry policy values are absent, I see the inspection limits without a gap. <!-- test_claude_windows_managed_settings.py::test_missing_and_unreadable_registry_values_have_different_status -->
 - When a Windows registry policy value cannot be read, I see the gap and exit status 2. <!-- test_claude_windows_managed_settings.py::test_missing_and_unreadable_registry_values_have_different_status -->
+- When my Program Files policy file or drop-in folder is linked or unreadable, I see a gap, exit status 2 and no chosen source. <!-- test_claude_windows_managed_settings.py::test_unreadable_program_files_policy_leaves_hkcu_unselected -->
 
 ### Claude Code startup connection limits
 Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/test_claude_startup_config.py)

@@ -52,6 +52,8 @@ A symbolic link is judged by its text. The report keeps the inspection gap and a
 
 ### Managed policy on Windows
 
+Stay-safe doesn't run on native Windows yet. The tests use simulated Windows sources. [Native Windows support (#989)](https://github.com/chalkbadger/stay-safe/issues/989)
+
 Local Claude Code discovery checks the `Settings` value under `SOFTWARE\Policies\ClaudeCode` in HKLM and HKCU, plus `managed-settings.json` and the visible JSON drop-ins under `C:\Program Files\ClaudeCode\`. The report lists the documents in local precedence order and shows which sources would supply policy. HKCU applies only when no administrator document is present. A missing source adds no inspection gap. An unreadable source gives an inspection gap and exit status 2. The scan leaves linked policy files and folders unopened. Private policy values stay out of the report. [Managed settings files and precedence](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#L97-L160)
 
 The report warns when HKCU supplies the local policy or when the legacy `C:\ProgramData\ClaudeCode\managed-settings.json` file remains. Stay-safe checks the legacy file's presence by metadata and leaves its contents unread. Windows file and registry ACLs, remote settings, the server-managed cache and host-supplied policy remain unchecked. [Legacy file advisory](https://github.com/advisories/GHSA-5cwg-9f6j-9jvx)

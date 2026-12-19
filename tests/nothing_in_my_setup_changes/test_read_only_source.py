@@ -7,9 +7,8 @@ from tests.support import ROOT
 
 MODULES = {"argparse", "bisect", "dataclasses", "errno", "hashlib", "html", "ipaddress", "json", "os", "pathlib", "posixpath", "re",
            "stat", "sys", "tomllib", "unicodedata", "urllib.parse", "zlib"}
-OS_NAMES = {"open", "close", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "name",
-            "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY", "O_BINARY"}
-OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY", "O_BINARY"}
+OS_NAMES = {"open", "close", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
+OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
 BANNED_NAMES = {"exec", "eval", "compile", "__import__", "open", "getattr", "importlib",
                 "__builtins__", "globals", "vars"}
 PATHLIB_ARGPARSE = set(dir(pathlib.Path)) | set(dir(argparse)) | set(dir(argparse.ArgumentParser))
@@ -57,7 +56,7 @@ def violations(source, filename):
         modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
     if filename == CLAUDE_READER:
-        os_names = os_names | CLAUDE_METADATA_NAMES
+        os_names = os_names | CLAUDE_METADATA_NAMES | {"name"}
     tree = ast.parse(source, filename)
     found = []
     exempt = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)

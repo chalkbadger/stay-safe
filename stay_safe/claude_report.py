@@ -142,8 +142,9 @@ MANAGED_POLICY_SCOPE = (
 WINDOWS_MANAGED_POLICY_SCOPE = (
     "On Windows, local discovery reads the HKLM and HKCU policy values, the Program Files policy file and its drop-ins. "
     "It checks the legacy ProgramData file's presence. Windows file and registry ACLs remain unchecked. "
-    "Fetched remote settings rank above these local sources. Stay Safe leaves remote policy, the server-managed cache "
-    "and host-supplied policy unchecked."
+    "Fetched remote settings rank above these local sources. stay-safe leaves remote policy, the server-managed cache "
+    "and host-supplied policy unchecked. "
+    "The local documents alone can't establish which policy Claude Code applies or whether a hook ran."
 )
 WINDOWS_MANAGED_RULES = (USER_MANAGED_SETTINGS.id, LEGACY_MANAGED_SETTINGS.id)
 MANAGED_HELPER_LIMIT = ("A chosen local source specifies `policyHelper`. The helper's output can change the policy, "

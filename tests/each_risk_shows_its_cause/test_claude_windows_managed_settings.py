@@ -17,6 +17,10 @@ class WindowsManagedRiskTests(WindowsManagedSettingsCase):
         self.assert_hkcu_warning(False)
         drop_in.unlink()
         self.assert_hkcu_warning(True)
+        self.registry["HKLM"] = {"model": None}
+        self.assert_hkcu_warning(True)
+        self.registry["HKLM"]["permissions"] = {"deny": ["Bash"]}
+        self.assert_hkcu_warning(False)
         for control in ({"managedSourcesBehavior": "merge"}, {"wslInheritsWindowsSettings": True}):
             with self.subTest(control=control):
                 self.registry["HKCU"] = control

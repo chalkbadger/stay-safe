@@ -12,7 +12,7 @@ from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, windows_path_info
+from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
 
@@ -214,8 +214,6 @@ def unread_origin(plugin, origins):
 
 
 def open_folder(name, parent=None):
-    if os.name == "nt":
-        raise OSError(errno.ENOTSUP, "Directory-relative opens are unavailable.")
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
 
 
@@ -373,7 +371,7 @@ def read_managed_document(source, path, directory, *, optional=True, system=None
     except (OSError, ValueError) as error:
         if isinstance(error, OSError) and error.errno in (errno.ELOOP, errno.EMLINK):
             if directory is None:
-                return ManagedDocument(source, path, gap="The file is a symbolic link or reparse point.")
+                return ManagedDocument(source, path, gap="The file is a symbolic link.")
             return managed_link_document(source, path, directory, system)
         return managed_gap(source, path, error)
 
@@ -502,8 +500,8 @@ def read_windows_registry_document(hive):
 
 def check_windows_managed_folder(folder):
     for path in (*reversed(folder.parents), folder):
-        if not stat.S_ISDIR(windows_path_info(path).st_mode):
-            raise ValueError("A folder in its path is not a directory.")
+        if not stat.S_ISDIR(path.lstat().st_mode):
+            raise ValueError("A folder in its path is a symbolic link or is not a directory.")
 
 
 def read_windows_managed_files(folder):

@@ -27,6 +27,7 @@ legacy = root / "ProgramData" / "ClaudeCode" / "managed-settings.json"
 system = root / "Program Files" / "ClaudeCode"
 registry = json.loads(sys.argv[2])
 requested_format = sys.argv[3]
+deny_drop_ins = sys.argv[4] == "deny-drop-ins"
 render_all = cli.render_all
 
 def read_registry(hive):
@@ -41,6 +42,11 @@ def guard(event, args):
     if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "socket.connect",
                  "winreg.OpenKey", "winreg.QueryValue"}:
         raise AssertionError(event)
+    if event == "os.listdir" and isinstance(args[0], str) and Path(args[0]) == system / "managed-settings.d":
+        if deny_drop_ins:
+            raise PermissionError(13, "Permission denied")
+        if Path(args[0]).is_symlink():
+            raise AssertionError("scan listed a linked drop-in folder")
     if event == "open":
         name, _, flags = args
         if flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC):
@@ -70,9 +76,10 @@ class WindowsManagedSettingsCase(StartupConfigCase):
         self.drop_ins = self.system / "managed-settings.d"
         self.legacy = self.root.resolve() / "ProgramData" / "ClaudeCode" / FILE
 
-    def scan(self, fmt="json"):
+    def scan(self, fmt="json", *, deny_drop_ins=False):
         return subprocess.run(
-            [sys.executable, "-B", "-c", SCAN, str(self.root.resolve()), json.dumps(self.registry), fmt],
+            [sys.executable, "-B", "-c", SCAN, str(self.root.resolve()), json.dumps(self.registry), fmt,
+             "deny-drop-ins" if deny_drop_ins else ""],
             cwd=self.project,
             env={**os.environ, "HOME": str(self.home), "PYTHONPATH": str(ROOT),
                  "CLAUDE_CONFIG_DIR": str(self.home / ".claude"), "CLAUDE_CODE_REMOTE": "false"},
@@ -83,8 +90,8 @@ class WindowsManagedSettingsCase(StartupConfigCase):
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_text(json.dumps(data), encoding="utf-8")
 
-    def reports(self, status=0):
-        markdown, structured = self.scan("markdown"), self.scan()
+    def reports(self, status=0, **options):
+        markdown, structured = self.scan("markdown", **options), self.scan(**options)
         for run in (markdown, structured):
             self.assertEqual(run.returncode, status, run.stderr)
             self.assertTrue(run.stdout)

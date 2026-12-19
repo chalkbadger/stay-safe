@@ -3,7 +3,7 @@ import re
 import stat
 from pathlib import Path
 
-from .codex import MAX_BYTES, open_input, windows_path_info
+from .codex import MAX_BYTES, open_input
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 INSTRUCTION_SOURCE = "instructions-{}"
@@ -171,11 +171,6 @@ def read_instruction(name, folder):
     descriptors = []
     try:
         directory = None
-        if os.name == "nt" and parents:
-            folder = Path(folder) / parents[0]
-            if not stat.S_ISDIR(windows_path_info(folder).st_mode):
-                raise ValueError("not a directory")
-            parents = []
         for part in parents:
             directory = os.open(Path(folder) / part if directory is None else part,
                                 os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
