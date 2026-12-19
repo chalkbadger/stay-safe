@@ -194,21 +194,56 @@ def present(folder):
     try:
         names = set(os.listdir(folder))
     except OSError:
-        names = set()
+        return []
     if ".claude" in names:
         try:
-            names.update(f".claude/{name}" for name in os.listdir(Path(folder) / ".claude"))
+            names.update(f".claude/{name}" for name in os.listdir(folder / ".claude"))
         except OSError:
             pass
     return [name for name in INSTRUCTION_FILES if name in names]
 
 
-def read_instructions(folder="."):
-    read, gaps = [], []
-    for name in present(folder):
-        text = read_instruction(name, folder)
-        if isinstance(text, Exception):
-            gaps.append(INSTRUCTION_UNREAD.format(name))
+def parent_names(folder, home):
+    found, unchecked = [], False
+    for name in INSTRUCTION_FILES:
+        if folder == home and name == ".claude/CLAUDE.md":
             continue
-        read.append((name, recognize(text)))
+        try:
+            (folder / name).lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            unchecked = True
+            continue
+        found.append(name)
+    return found, unchecked
+
+
+def read_instructions(start, project, home):
+    read, gaps = [], []
+    above_project = project.parents if project is not None else ()
+    broad_places = {Path("/"): "`/`"}
+    if home is not None:
+        broad_places[home / "Downloads"] = "`~/Downloads`"
+        broad_places.setdefault(home, "`~`")
+    for level, folder in enumerate((start, *start.parents)):
+        prefix = "../" * level
+        place = None
+        if level:
+            place = broad_places.get(folder)
+            if place is None and folder in above_project:
+                place = "a folder above your project"
+            names, unchecked = parent_names(folder, home)
+            if unchecked:
+                gaps.append(f"Instruction files in `{prefix}`: stay-safe couldn't check this folder.")
+        else:
+            names = present(folder)
+        for name in names:
+            relative = prefix + name
+            text = read_instruction(name, folder)
+            if isinstance(text, Exception):
+                gaps.append(INSTRUCTION_UNREAD.format(relative))
+                read.append((relative, None, place))
+            else:
+                read.append((relative, recognize(text), place))
     return read, gaps
