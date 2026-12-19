@@ -6,7 +6,7 @@ from bisect import bisect_right
 from pathlib import Path
 from posixpath import normpath
 
-from .codex import MAX_BYTES, open_input
+from .codex import MAX_BYTES, account_or_credential_file, open_input
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 INSTRUCTION_SOURCE = "instructions-{}"
@@ -14,6 +14,7 @@ INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opene
                       "stay-safe didn't read it.")
 IMPORT_UNREAD = ("An import from {} referenced through line {} of `{}` should be a regular UTF-8 file of at most "
                  "1 MiB, opened without a symbolic link. stay-safe didn't read it.")
+IMPORT_ACCOUNT_EXCLUDED = "stay-safe didn't check the account or credential file imported through line {} of `{}`."
 IMPORT_EXCLUDED = "stay-safe didn't check the user-scope file imported through line {} of `{}`."
 IMPORT_HOME_UNKNOWN = "stay-safe couldn't determine the home folder for the import on line {} of `{}`."
 IMPORT_DEPTH = 4
@@ -24,7 +25,7 @@ TICKS = re.compile(r"`+")
 IMPORT = re.compile(r"""(?<![\w@\\])@((?:\\ |[^\s\\`"'])+)""")
 RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
               "network")
-OTHER_INSTRUCTIONS = ("stay-safe read {} only for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
+OTHER_INSTRUCTIONS = ("stay-safe read {} for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
                       "settings, not instructions, decide what Claude Code does without asking.")
 
 NEGATION = r"(?:never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't|avoid)"
@@ -196,9 +197,17 @@ def read_instruction(name, folder):
                 raise FileNotFoundError(path) from error
             descriptors.append(directory)
         fd = open_input(leaf if directory is not None else Path(folder) / leaf, dir_fd=directory)
-        with os.fdopen(fd, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        try:
+            mode = os.fstat(fd).st_mode
+            if stat.S_ISDIR(mode):
+                raise IsADirectoryError()
+            if not stat.S_ISREG(mode):
                 raise ValueError("not a regular file")
+            stream = os.fdopen(fd, "rb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with stream:
             content = stream.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError("too large")
@@ -311,7 +320,7 @@ class ImportScan:
     def excluded(self, path):
         if self.home is None:
             return False
-        return (path in (self.home / ".claude.json", self.home / ".claude/CLAUDE.md") or
+        return (path == self.home / ".claude/CLAUDE.md" or
                 within(path, self.home / ".claude/rules"))
 
     def follow(self, instruction, source):
@@ -330,12 +339,15 @@ class ImportScan:
             if target.anchor == "//":
                 target = Path("/") / target.relative_to("//")
             normalized = Path(normpath(target))
+            if account_or_credential_file(normalized):
+                self.gaps.append(IMPORT_ACCOUNT_EXCLUDED.format(first_line, instruction.name))
+                continue
             if self.excluded(normalized):
                 self.gaps.append(IMPORT_EXCLUDED.format(first_line, instruction.name))
                 continue
             place = import_place(normalized, self.project, self.start, self.home)
             document = self.document(target)
-            if isinstance(document, FileNotFoundError):
+            if isinstance(document, (FileNotFoundError, IsADirectoryError)):
                 continue
             if isinstance(document, Exception):
                 self.gaps.append(IMPORT_UNREAD.format(place, first_line, instruction.name))
@@ -404,7 +416,7 @@ def read_instructions(start, project, home):
             if unchecked:
                 gaps.append(f"Instruction files in `{prefix}`: stay-safe couldn't check this folder.")
         else:
-            names = [name for name in present(folder) if folder != home or name != ".claude/CLAUDE.md"]
+            names = present(folder)
         for name in names:
             relative = prefix + name
             text = read_instruction(name, folder)
@@ -413,12 +425,13 @@ def read_instructions(start, project, home):
                 read.append(Instruction(relative, None, place))
             else:
                 record = Instruction(relative, recognize(text), place)
-                if hidden_text(text):
-                    record.hidden.append(f"`{relative}`")
-                if start.is_absolute():
-                    path = folder / name
-                    discovered[path] = record
-                    documents[path] = (bool(record.hidden), tuple(imports(text)))
+                if folder != home or name != ".claude/CLAUDE.md":
+                    if hidden_text(text):
+                        record.hidden.append(f"`{relative}`")
+                    if start.is_absolute():
+                        path = folder / name
+                        discovered[path] = record
+                        documents[path] = (bool(record.hidden), tuple(imports(text)))
                 read.append(record)
     scan = ImportScan(start, project, home, documents, gaps)
     for path, record in discovered.items():

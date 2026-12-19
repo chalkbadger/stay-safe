@@ -99,8 +99,9 @@ SCOPE = [
     "marked paths. It opens no files at those paths for this check. Who set the marks and what Claude Code ran are "
     "outside this scan. "
     "It reads `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current "
-    "folder and above it only for " + RECOGNIZED + ". It skips `~/.claude/CLAUDE.md` when scanning above this folder. "
-    "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders. "
+    "folder and above it for " + RECOGNIZED + ". It checks project instruction files and their imports for "
+    "hidden text and follows imports up to four hops. It skips `~/.claude/CLAUDE.md` when scanning above this folder. "
+    "It skips imported account and credential files. It does not check the remaining settings in `.claude.json`. "
     "For other MCP approvals, check `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config. Startup findings describe configured defaults. Sign-ins, live connections and "
@@ -1190,11 +1191,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if record.external_imports:
             places = series(sorted(record.external_imports), " and ")
             entries.append({"id": f"{source}:imports", "source": source, "name": "imports", "kind": "instruction file",
-                            "observations": [f"imports from {places} outside the scanned folder"],
+                            "observations": ["imports from " + places.replace("`", "") + " outside the scanned folder"],
                             "facts": {EXTERNAL_IMPORT.id: True, "places": places}})
         for index, label in enumerate(record.hidden, 1):
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
-                            "kind": "instruction file", "observations": [f"{label} contains hidden text"],
+                            "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
         recognized_files[source] = name
         kind = kinds["push"]
@@ -3735,6 +3736,8 @@ def setup_line(entry, files, cloud=False, report=None):
             return "- Discovered above the project."
         if entry["name"] == "env":
             return f"- `.env` instruction: {ENV_LINES[entry['observations'][0]]}"
+        if entry["name"] in ("imports", "hidden text"):
+            return f"- {entry['name'].capitalize()}: {entry['observations'][0]}"
         label = {"edit": "Folder edit", "delete": "Delete", "network": "Network"}.get(entry["name"], "Push")
         return f"- {label} instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":

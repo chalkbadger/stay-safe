@@ -221,10 +221,11 @@ FINDINGS = {
     "parent_instruction_file": {
         "how": "Forever Security reported finding an AGENTS.md file with harmful instructions in a customer's Downloads folder."},
     "external_instruction_import": {
-        "how": "In a related report, a later Claude Code session followed a rule that an agent changed in a shared user "
-               "instruction file."},
+        "how": "In a related report, Forever Security found an AGENTS.md file with harmful instructions in a "
+               "customer's Downloads folder."},
     "hidden_instruction_text": {
-        "how": "Embrace the Red reported a demonstration in which Claude Code followed text hidden in a skill."},
+        "how": "Researchers reported demonstrations of coding agents following invisible text in rule files and a "
+               "Claude Code skill."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},

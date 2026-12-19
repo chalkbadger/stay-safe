@@ -84,14 +84,14 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 ## external_instruction_import
 
 - Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text)
-- Incidents: [instructions-d00cc6](../incidents/instructions-d00cc6.md)
+- Incidents: [injection-72cc18](../incidents/injection-72cc18.md)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+external_instruction_import+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+external_instruction_import)
 
 ## hidden_instruction_text
 
 - Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text)
-- Incidents: [injection-65b4d8](../incidents/injection-65b4d8.md)
+- Incidents: [injection-e4c3b9](../incidents/injection-e4c3b9.md), [injection-65b4d8](../incidents/injection-65b4d8.md)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+hidden_instruction_text+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+hidden_instruction_text)
 

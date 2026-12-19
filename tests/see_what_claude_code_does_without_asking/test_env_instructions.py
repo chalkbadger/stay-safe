@@ -64,7 +64,7 @@ OTHER_TEXT = (
     "Say yes or no and read the .env file.",
     "",
 )
-NOTE = ("only for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
+NOTE = ("for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
         "the network. It didn't check what else")
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"

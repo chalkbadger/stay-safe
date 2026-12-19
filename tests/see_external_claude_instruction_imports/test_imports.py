@@ -38,6 +38,11 @@ class ExternalImports(InstructionCase):
                 for phrase in (RULE, "CLAUDE.md", ".claude/CLAUDE.md", "~/Downloads", "a folder above this project",
                                "a folder outside this project", "asks once", "every session", "even after they change"):
                     self.assertIn(phrase, result)
+                if output == "markdown":
+                    self.assertIn("checks project instruction files and their imports for hidden text", result)
+                    self.assertIn("[injection-72cc18]", result)
+                    self.assertIn("- Imports: imports from ~/Downloads outside the scanned folder", result)
+                    self.assertIn("= `imports from ~/Downloads outside the scanned folder`", result)
                 for private in (MARKER, "Design Docs", str(self.home), elsewhere.parent.name, "team.md", "preferences.md"):
                     self.assertNotIn(private, result)
 
@@ -58,13 +63,14 @@ class ExternalImports(InstructionCase):
     def test_code_quotes_missing_files_and_internal_imports_give_no_finding_or_gap(self):
         self.write("../standards.md", "Use short headings.\n")
         self.write("inside.md", "Use short headings.\n")
+        (self.project / "examples").mkdir()
         self.write("CLAUDE.md", "`@../standards.md` and ``another ` @../standards.md``\n"
                                "```markdown\n@../standards.md\n```\n"
                                "~~~text\n@../standards.md\n~~~\n"
                                "> ~~~text\n> @../standards.md\n> ~~~~\n"
                                "- ```markdown\n  @../standards.md\n  ````\n"
                                "@\"../standards.md\" and @'../standards.md'\n"
-                               "@../missing.md and @inside.md/missing.md and @inside.md\n")
+                               "@../missing.md and @inside.md/missing.md and @inside.md and @examples\n")
         report, _ = self.scan()
         self.assertEqual(self.found(report, RULE), [])
         self.assertEqual(report["inspection_gaps"], [])
@@ -90,6 +96,32 @@ class ExternalImports(InstructionCase):
         self.write("one.md", "@CLAUDE.md\n@../two.md\n")
         control = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((control.returncode, control.stderr, control.stdout), (0, "", run.stdout))
+
+    # Why: #487
+    def test_a_shorter_chain_reopens_an_imports_remaining_hops(self):
+        self.write("CLAUDE.md", "@one.md\n@shared.md\n")
+        self.write("one.md", "@two.md\n")
+        self.write("two.md", "@shared.md\n")
+        self.write("shared.md", "@three.md\n")
+        self.write("three.md", "@~/external.md\n")
+        (self.home / "external.md").write_text("Use short headings.\n", encoding="utf-8")
+        report, _ = self.scan()
+        self.assertEqual(len(self.found(report, RULE)), 1)
+        self.assertIn("imports from `~`", self.found(report, RULE)[0]["explanation"])
+        self.write("CLAUDE.md", "@one.md\n")
+        report, _ = self.scan()
+        self.assertEqual(self.found(report, RULE), [])
+
+    # Why: #487
+    def test_credential_paths_are_excluded_from_import_traversal(self):
+        credentials = self.home / ".claude" / ".credentials.json"
+        credentials.write_text("@~/external.md\n", encoding="utf-8")
+        (self.home / "external.md").write_text("Use short headings.\n", encoding="utf-8")
+        self.write("CLAUDE.md", "@~/.claude/.credentials.json\n")
+        report, _ = self.scan()
+        self.assertEqual(self.found(report, RULE), [])
+        self.assertIn("stay-safe didn't check the account or credential file imported through line 1 of `CLAUDE.md`.",
+                      report["inspection_gaps"])
 
     # Why: #487
     def test_explicit_imports_do_not_read_user_scope_instruction_files(self):

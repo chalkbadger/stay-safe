@@ -36,6 +36,11 @@ class HiddenText(InstructionCase):
                 result = render(report, output, files)
                 for phrase in (RULE, "CLAUDE.md", "this project", "contains hidden text"):
                     self.assertIn(phrase, result)
+                if output == "markdown":
+                    self.assertIn("[injection-e4c3b9]", result)
+                    self.assertIn("[injection-65b4d8]", result)
+                    self.assertIn("- Hidden text: An import from ~ referenced through line 2 of CLAUDE.md", result)
+                    self.assertIn("= `An import from ~ referenced through line 2 of CLAUDE.md contains hidden text`", result)
                 for private in (*CHARACTERS, "private-folder", "private-outside", "private sentence", MARKER):
                     self.assertNotIn(private, result)
                 for escaped in (r"\udb40\udc61", r"\u200d", "&#8205;", "&#917601;"):
@@ -55,3 +60,11 @@ class HiddenText(InstructionCase):
         self.write("four.md", "@five.md\n")
         report, _ = self.scan()
         self.assertEqual(self.found(report, RULE), [])
+
+    # Why: #487
+    def test_an_import_of_a_discovered_file_gets_one_hidden_text_finding(self):
+        self.write("CLAUDE.md", "@AGENTS.md\n")
+        self.write("AGENTS.md", "Some text " + CHARACTERS[0])
+        report, _ = self.scan()
+        findings = self.found(report, RULE)
+        self.assertEqual([item["explanation"] for item in findings], ["`AGENTS.md` contains hidden text."])
