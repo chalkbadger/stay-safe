@@ -363,7 +363,7 @@ def claude_instructions():
         start = Path(".").resolve(strict=True)
     except (OSError, RuntimeError):
         read, gaps = read_instructions(Path("."), None, None)
-        return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder."]
+        return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder. Imports were not checked."]
     home = user_home()
     if home is not None:
         try:
@@ -376,7 +376,7 @@ def claude_instructions():
     except (OSError, ValueError, RuntimeError):
         project = None
     read, gaps = read_instructions(start, project, home)
-    if project is None and any(name.startswith("../") for name, _, _ in read):
+    if project is None and any(record.name.startswith("../") for record in read):
         gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
     return read, gaps
 

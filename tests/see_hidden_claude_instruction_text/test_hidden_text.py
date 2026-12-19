@@ -34,7 +34,8 @@ class HiddenText(InstructionCase):
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
                 result = render(report, output, files)
-                self.assertIn(RULE, result)
+                for phrase in (RULE, "CLAUDE.md", "this project", "contains hidden text"):
+                    self.assertIn(phrase, result)
                 for private in (*CHARACTERS, "private-folder", "private-outside", "private sentence", MARKER):
                     self.assertNotIn(private, result)
                 for escaped in (r"\udb40\udc61", r"\u200d", "&#8205;", "&#917601;"):

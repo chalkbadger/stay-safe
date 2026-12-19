@@ -1,7 +1,11 @@
 import os
 import re
 import stat
+import unicodedata
+from bisect import bisect_right
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 from .codex import MAX_BYTES, open_input
 
@@ -9,6 +13,16 @@ INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENT
 INSTRUCTION_SOURCE = "instructions-{}"
 INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opened without a symbolic link; "
                       "stay-safe didn't read it.")
+IMPORT_UNREAD = ("An import from {} referenced through line {} of `{}` should be a regular UTF-8 file of at most "
+                 "1 MiB, opened without a symbolic link. stay-safe didn't read it.")
+IMPORT_EXCLUDED = "stay-safe didn't check the user-scope file imported through line {} of `{}`."
+IMPORT_HOME_UNKNOWN = "stay-safe couldn't determine the home folder for the import on line {} of `{}`."
+IMPORT_DEPTH = 4
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+QUOTE = re.compile(r"^(?: {0,3}>[ \t]?)+")
+LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]+")
+TICKS = re.compile(r"`+")
+IMPORT = re.compile(r"""(?<![\w@\\])@((?:\\ |[^\s\\`"'])+)""")
 RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
               "network")
 OTHER_INSTRUCTIONS = ("stay-safe read {} only for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
@@ -166,14 +180,22 @@ def env_kind(text):
     return KINDS["env"].recognize(text)
 
 
+def open_instruction_directory(path, directory):
+    try:
+        return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+    except NotADirectoryError as error:
+        if stat.S_ISLNK(os.stat(path, follow_symlinks=False, dir_fd=directory).st_mode):
+            raise
+        raise FileNotFoundError(path) from error
+
+
 def read_instruction(name, folder):
     *parents, leaf = name.split("/")
     descriptors = []
     try:
         directory = None
         for part in parents:
-            directory = os.open(Path(folder) / part if directory is None else part,
-                                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            directory = open_instruction_directory(Path(folder) / part if directory is None else part, directory)
             descriptors.append(directory)
         fd = open_input(leaf if directory is not None else Path(folder) / leaf, dir_fd=directory)
         with os.fdopen(fd, "rb") as stream:
@@ -188,6 +210,148 @@ def read_instruction(name, folder):
     finally:
         for descriptor in descriptors:
             os.close(descriptor)
+
+
+def prose_blocks(text):
+    fence = None
+    block = []
+    for line_number, line in enumerate(text.split("\n"), 1):
+        line = line.removesuffix("\r")
+        quote = QUOTE.match(line)
+        quote_depth = quote[0].count(">") if quote else 0
+        content = line[quote.end():] if quote else line
+        if fence is not None:
+            delimiter, depth, indent = fence
+            if quote_depth == depth and (not content.strip() or content.startswith(" " * indent)):
+                marker = FENCE.match(content[indent:])
+                if marker and marker[1].startswith(delimiter) and not marker[2].strip():
+                    fence = None
+                continue
+            fence = None
+        item = LIST_ITEM.match(content)
+        indent = item.end() if item else 0
+        marker = FENCE.match(content[indent:])
+        if marker and ("`" not in marker[2] or marker[1][0] == "~"):
+            fence = marker[1], quote_depth, indent
+        elif line.strip():
+            block.append(line)
+            continue
+        if block:
+            yield line_number - len(block), "\n".join(block)
+            block = []
+    if block:
+        yield line_number - len(block) + 1, "\n".join(block)
+
+
+def prose_imports(block):
+    runs = list(TICKS.finditer(block))
+    next_run, closing = {}, {}
+    for run in reversed(runs):
+        width = len(run[0])
+        if width in next_run:
+            closing[run.start()] = next_run[width]
+        next_run[width] = run
+    offset = 0
+    for run in runs:
+        if run.start() < offset or run.start() not in closing:
+            continue
+        yield from IMPORT.finditer(block, offset, run.start())
+        offset = closing[run.start()].end()
+    yield from IMPORT.finditer(block, offset)
+
+
+def imports(text):
+    for line, block in prose_blocks(text.removeprefix("\ufeff")):
+        breaks = [match.start() for match in re.finditer("\n", block)]
+        for match in prose_imports(block):
+            yield line + bisect_right(breaks, match.start()), match[1].replace("\\ ", " ")
+
+
+def hidden_text(text):
+    return any(unicodedata.category(character) in ("Cf", "Co") for character in text.removeprefix("\ufeff"))
+
+
+def import_place(path, project, start, home):
+    folder = path.parent
+    if path.is_relative_to(start) or (project is not None and path.is_relative_to(project)):
+        return "this project"
+    if folder == Path(path.anchor):
+        return "`/`"
+    if home is not None and folder.is_relative_to(home / "Downloads"):
+        return "`~/Downloads`"
+    if home is not None and folder == home:
+        return "`~`"
+    if folder in (project or start).parents:
+        return "a folder above this project"
+    if home is not None and folder.is_relative_to(home):
+        return "`~`"
+    return "a folder outside this project"
+
+
+@dataclass
+class Instruction:
+    name: str
+    kinds: Optional[dict]
+    place: Optional[str]
+    external_imports: set = field(default_factory=set)
+    hidden: list = field(default_factory=list)
+
+
+class ImportScan:
+    def __init__(self, start, project, home, discovered, gaps):
+        self.start = start
+        self.project = project
+        self.home = home
+        self.documents = discovered
+        self.gaps = gaps
+        self.hidden_reported = set(discovered)
+
+    def excluded(self, path):
+        if self.home is None:
+            return False
+        return (path in (self.home / ".claude.json", self.home / ".claude/CLAUDE.md") or
+                path.is_relative_to(self.home / ".claude/rules"))
+
+    def follow(self, instruction, source):
+        self.walk(instruction, source, None, 0, {source: 0})
+
+    def walk(self, instruction, path, origin_line, depth, expanded):
+        for line, name in self.document(path)[1]:
+            first_line = line if origin_line is None else origin_line
+            if name.startswith("~/"):
+                if self.home is None:
+                    self.gaps.append(IMPORT_HOME_UNKNOWN.format(first_line, instruction.name))
+                    continue
+                target = self.home / name[2:].lstrip("/")
+            else:
+                target = path.parent / name
+            if target.anchor == "//":
+                target = Path("/") / target.relative_to("//")
+            normalized = Path(os.path.normpath(target))
+            if self.excluded(normalized):
+                self.gaps.append(IMPORT_EXCLUDED.format(first_line, instruction.name))
+                continue
+            place = import_place(normalized, self.project, self.start, self.home)
+            document = self.document(target)
+            if isinstance(document, FileNotFoundError):
+                continue
+            if isinstance(document, Exception):
+                self.gaps.append(IMPORT_UNREAD.format(place, first_line, instruction.name))
+                continue
+            if not normalized.is_relative_to(self.start):
+                instruction.external_imports.add(place)
+            if document[0] and normalized not in self.hidden_reported:
+                instruction.hidden.append(f"An import from {place} referenced through line {first_line} of `{instruction.name}`")
+                self.hidden_reported.add(normalized)
+            if depth + 1 < expanded.get(normalized, IMPORT_DEPTH):
+                expanded[normalized] = depth + 1
+                self.walk(instruction, target, first_line, depth + 1, expanded)
+
+    def document(self, path):
+        if path not in self.documents:
+            text = read_instruction("/".join(path.parts[1:]), Path(path.anchor))
+            self.documents[path] = text if isinstance(text, Exception) else (hidden_text(text), tuple(imports(text)))
+        return self.documents[path]
 
 
 def present(folder):
@@ -221,6 +385,7 @@ def parent_names(folder, home):
 
 def read_instructions(start, project, home):
     read, gaps = [], []
+    discovered, documents = {}, {}
     above_project = project.parents if project is not None else ()
     broad_places = {Path("/"): "`/`"}
     if home is not None:
@@ -237,13 +402,23 @@ def read_instructions(start, project, home):
             if unchecked:
                 gaps.append(f"Instruction files in `{prefix}`: stay-safe couldn't check this folder.")
         else:
-            names = present(folder)
+            names = [name for name in present(folder) if folder != home or name != ".claude/CLAUDE.md"]
         for name in names:
             relative = prefix + name
             text = read_instruction(name, folder)
             if isinstance(text, Exception):
                 gaps.append(INSTRUCTION_UNREAD.format(relative))
-                read.append((relative, None, place))
+                read.append(Instruction(relative, None, place))
             else:
-                read.append((relative, recognize(text), place))
-    return read, gaps
+                record = Instruction(relative, recognize(text), place)
+                if hidden_text(text):
+                    record.hidden.append(f"`{relative}`")
+                if start.is_absolute():
+                    path = folder / name
+                    discovered[path] = record
+                    documents[path] = (bool(record.hidden), tuple(imports(text)))
+                read.append(record)
+    scan = ImportScan(start, project, home, documents, gaps)
+    for path, record in discovered.items():
+        scan.follow(record, path)
+    return read, list(dict.fromkeys(gaps))

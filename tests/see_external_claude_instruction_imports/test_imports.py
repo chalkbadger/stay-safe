@@ -14,7 +14,8 @@ class ExternalImports(InstructionCase):
         shared = self.home / "Design Docs" / "preferences.md"
         shared.parent.mkdir()
         shared.write_text("Use short headings.\n", encoding="utf-8")
-        elsewhere = self.root / "private-shared-4391.md"
+        elsewhere = self.root / "private-shared-4391" / "preferences.md"
+        elsewhere.parent.mkdir()
         elsewhere.write_text("Use short headings.\n", encoding="utf-8")
         downloads = self.home / "Downloads"
         downloads.mkdir()
@@ -34,9 +35,10 @@ class ExternalImports(InstructionCase):
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
                 result = render(report, output, files)
-                for phrase in (RULE, "asks once", "every session", "even after they change"):
+                for phrase in (RULE, "CLAUDE.md", ".claude/CLAUDE.md", "~/Downloads", "a folder above this project",
+                               "a folder outside this project", "asks once", "every session", "even after they change"):
                     self.assertIn(phrase, result)
-                for private in (MARKER, "Design Docs", str(self.home), elsewhere.name, "team.md", "preferences.md"):
+                for private in (MARKER, "Design Docs", str(self.home), elsewhere.parent.name, "team.md", "preferences.md"):
                     self.assertNotIn(private, result)
 
     # Why: #487
@@ -59,8 +61,10 @@ class ExternalImports(InstructionCase):
         self.write("CLAUDE.md", "`@../standards.md` and ``another ` @../standards.md``\n"
                                "```markdown\n@../standards.md\n```\n"
                                "~~~text\n@../standards.md\n~~~\n"
+                               "> ~~~text\n> @../standards.md\n> ~~~~\n"
+                               "- ```markdown\n  @../standards.md\n  ````\n"
                                "@\"../standards.md\" and @'../standards.md'\n"
-                               "@../missing.md and @inside.md\n")
+                               "@../missing.md and @inside.md/missing.md and @inside.md\n")
         report, _ = self.scan()
         self.assertEqual(self.found(report, RULE), [])
         self.assertEqual(report["inspection_gaps"], [])
@@ -68,10 +72,12 @@ class ExternalImports(InstructionCase):
     # Why: #487
     def test_four_hops_are_followed_and_cycles_end(self):
         self.write("CLAUDE.md", "@one.md\n")
-        self.write("one.md", "@two.md\n")
-        self.write("two.md", "@three.md\n")
-        self.write("three.md", "@../four.md\n")
-        four = self.write("../four.md", "@~/five.md\n@./app/CLAUDE.md\n")
+        self.write("one.md", "@../two.md\n")
+        self.write("../two.md", "@app/three.md\n")
+        self.write("three.md", "@~/Downloads/four.md\n")
+        downloads = self.home / "Downloads"
+        downloads.mkdir()
+        (downloads / "four.md").write_text("@~/five.md\n", encoding="utf-8")
         (self.home / "five.md").write_text("Use short headings.\n", encoding="utf-8")
         self.scan()
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
@@ -79,11 +85,25 @@ class ExternalImports(InstructionCase):
         findings = section(run.stdout, "Claude Code findings")
         self.assertIn(RULE, findings)
         self.assertIn("a folder above this project", findings)
+        self.assertIn("`~/Downloads`", findings)
         self.assertNotIn("`~`", findings)
-        self.write("one.md", "@CLAUDE.md\n@two.md\n")
-        four.write_text("@~/five.md\n", encoding="utf-8")
+        self.write("one.md", "@CLAUDE.md\n@../two.md\n")
         control = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((control.returncode, control.stderr, control.stdout), (0, "", run.stdout))
+
+    # Why: #487
+    def test_explicit_imports_do_not_read_user_scope_instruction_files(self):
+        rule_dir = self.home / ".claude" / "rules"
+        rule_dir.mkdir()
+        (rule_dir / "sample.md").write_text("@~/visible.md\n", encoding="utf-8")
+        (rule_dir.parent / "CLAUDE.md").write_text("@~/visible.md\n", encoding="utf-8")
+        (self.home / "visible.md").write_text("Use short headings.\n", encoding="utf-8")
+        self.write("CLAUDE.md", "@~/.claude/CLAUDE.md\n@~/.claude/rules/sample.md\n")
+        report, _ = self.scan()
+        self.assertEqual(self.found(report, RULE), [])
+        for line in (1, 2):
+            self.assertIn(f"stay-safe didn't check the user-scope file imported through line {line} of `CLAUDE.md`.",
+                          report["inspection_gaps"])
 
     # Why: #487
     def test_unreadable_imports_are_named_under_not_checked_without_names(self):
@@ -96,10 +116,10 @@ class ExternalImports(InstructionCase):
                                "@private-link.md\n@private-link-dir/private-target.md\n")
         self.scan()
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
-        self.assertEqual((run.returncode, run.stderr), (2, ""))
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("4 things not checked.", run.stderr)
         gaps = section(run.stdout, NOT_CHECKED)
         for line, place in enumerate(("a folder above this project", "a folder above this project",
                                       "this project", "this project"), 1):
-            self.assertIn(f"line {line} of `CLAUDE.md`", gaps)
-            self.assertIn(place, gaps)
+            self.assertIn(f"import from {place} referenced through line {line} of `CLAUDE.md`", gaps)
         self.assertNotIn("private-", run.stdout)
