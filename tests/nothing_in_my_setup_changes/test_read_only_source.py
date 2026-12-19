@@ -16,7 +16,9 @@ USED_NAMES = {"Path", "match", "relative_to", "absolute", "is_absolute", "anchor
               "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
 CLAUDE_READER = "stay_safe/claude.py"
 CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
-                         "grp": {"getgrnam"}}
+                         "grp": {"getgrnam"},
+                         "winreg": {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE", "KEY_QUERY_VALUE",
+                                    "OpenKey", "QueryValueEx", "REG_EXPAND_SZ", "REG_SZ"}}
 CLAUDE_METADATA_NAMES = {"stat", "stat_result", "readlink"}
 WRITER = "stay_safe/save.py"
 WRITER_MODULES = {"tempfile"}
@@ -54,7 +56,7 @@ def violations(source, filename):
         modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
     if filename == CLAUDE_READER:
-        os_names = os_names | CLAUDE_METADATA_NAMES
+        os_names = os_names | CLAUDE_METADATA_NAMES | {"name"}
     tree = ast.parse(source, filename)
     found = []
     exempt = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)
