@@ -6,7 +6,7 @@ from unittest.mock import patch
 from stay_safe.codex import open_input
 from stay_safe.report import render
 from tests.instruction_support import MARKER, NOTE, InstructionCase
-from tests.support import run_home, section
+from tests.support import items, run_home, section
 
 RULE = "parent_instruction_file"
 PUSH = "unenforced_push_instruction"
@@ -34,6 +34,8 @@ class ParentInstructions(InstructionCase):
         report, files = self.scan()
         findings = self.found(report, RULE)
         self.assertEqual(len(findings), len(FILES))
+        markdown = render(report, "markdown", files)
+        blocks = items(section(markdown, "Claude Code findings"))
         for name in FILES:
             with self.subTest(name=name):
                 path = f"`../{name}`"
@@ -43,7 +45,12 @@ class ParentInstructions(InstructionCase):
                 self.assertIn("didn't check what else it asks Claude to do", finding["explanation"])
                 self.assertIn("Move or delete", finding["advice"])
                 self.assertIn("start Claude Code from outside that folder", finding["advice"])
-                self.assertIn(path, section(render(report, "markdown", files), SCOPE))
+                block, = [block for block in blocks if path in block and RULE in block]
+                self.assertIn("every Claude Code session started in a folder below it", block)
+                self.assertIn("didn't check what else it asks Claude to do", block)
+                self.assertIn("Move or delete", block)
+                self.assertIn("start Claude Code from outside that folder", block)
+                self.assertIn(path, section(markdown, SCOPE))
 
     # Why: #485
     def test_repository_root_loading_adds_scope_and_the_push_finding_without_a_parent_warning(self):
@@ -96,19 +103,26 @@ class ParentInstructions(InstructionCase):
         self.write_parent("AGENTS.md")
         self.write_parent("CLAUDE.md", folder=self.home)
         self.write_parent(".claude/CLAUDE.md", "Never push to main.", folder=self.home)
-        report, _ = self.scan()
-        findings = self.found(report, RULE)
-        self.assertEqual(len(findings), 2)
-        for filename, folder in (("../AGENTS.md", "~/Downloads"), ("../../CLAUDE.md", "~")):
-            with self.subTest(filename=filename):
-                self.assertTrue(any(f"`{filename}` in `{folder}`" in risk["explanation"] for risk in findings))
-        self.assertEqual(self.found(report, PUSH), [])
+        for home_in_git in (False, True):
+            with self.subTest(home_in_git=home_in_git):
+                if home_in_git:
+                    self.git(self.home, "init", "-q")
+                report, _ = self.scan()
+                findings = self.found(report, RULE)
+                self.assertEqual(len(findings), 2)
+                for filename, folder in (("../AGENTS.md", "~/Downloads"), ("../../CLAUDE.md", "~")):
+                    self.assertTrue(any(f"`{filename}` in `{folder}`" in risk["explanation"] for risk in findings))
+                self.assertEqual(self.found(report, PUSH), [])
 
     # Why: #485
     def test_discovery_reaches_the_filesystem_root(self):
         root = Path(self.project.anchor)
         fixture = self.write_parent("root-fixture.md")
+        lstat = Path.lstat
         listdir = os.listdir
+
+        def root_entry(path):
+            return lstat(fixture if path == root / "AGENTS.md" else path)
 
         def root_entries(folder):
             return ["AGENTS.md"] if Path(folder) == root else listdir(folder)
@@ -116,7 +130,8 @@ class ParentInstructions(InstructionCase):
         def root_file(path, **kwargs):
             return open_input(fixture if path == root / "AGENTS.md" else path, **kwargs)
 
-        with patch("stay_safe.instructions.os.listdir", side_effect=root_entries), \
+        with patch.object(Path, "lstat", root_entry), \
+             patch("stay_safe.instructions.os.listdir", side_effect=root_entries), \
              patch("stay_safe.instructions.open_input", side_effect=root_file):
             report, _ = self.scan()
         findings = self.found(report, RULE)
@@ -134,12 +149,77 @@ class ParentInstructions(InstructionCase):
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual(run.returncode, 2)
         notes = section(run.stdout, NOT_CHECKED)
+        blocks = items(section(run.stdout, "Claude Code findings"))
         for name in ("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md"):
             with self.subTest(name=name):
-                self.assertIn(f"**Not checked: `../{name}`.**", notes)
+                path = f"`../{name}`"
+                self.assertIn(f"**Not checked: {path}.**", notes)
+                matches = [block for block in blocks if path in block and RULE in block]
+                self.assertEqual(len(matches), 1)
+                self.assertIn("stay-safe couldn't read this file", matches[0])
         self.assertNotIn(str(target), run.stdout)
-        self.assertNotIn(RULE, run.stdout)
         self.assertNotIn(PUSH, run.stdout)
+
+    # Why: #485
+    def test_search_reads_a_named_file_from_a_folder_it_cannot_list(self):
+        parent = Path.cwd().parent
+        self.write_parent("AGENTS.md")
+        listdir = os.listdir
+
+        def listed(folder):
+            if Path(folder) == parent:
+                raise PermissionError(parent)
+            return listdir(folder)
+
+        with patch("stay_safe.instructions.os.listdir", side_effect=listed):
+            report, files = self.scan()
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertIn("`../AGENTS.md`", section(render(report, "markdown", files), "Claude Code findings"))
+
+    # Why: #485
+    def test_inaccessible_parent_is_named_under_not_checked(self):
+        parent = Path.cwd().parent
+        lstat = Path.lstat
+
+        def checked(path):
+            if path in (parent / name for name in FILES):
+                raise PermissionError(path)
+            return lstat(path)
+
+        with patch.object(Path, "lstat", checked):
+            report, files = self.scan()
+        self.assertIn("Instruction files in `../`: stay-safe couldn't check this folder.",
+                      section(render(report, "markdown", files), NOT_CHECKED))
+        self.assertEqual(self.found(report, RULE), [])
+
+    # Why: #485
+    def test_an_unresolved_git_root_names_the_missing_boundary(self):
+        self.write(".git", "gitdir: missing-directory\n")
+        self.write_parent("CLAUDE.md", "Never push to main.")
+        self.scan()
+        run = run_home(self.home, "--agent", "claude", cwd=self.project)
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("stay-safe couldn't determine which files are above the Git project.",
+                      section(run.stdout, NOT_CHECKED))
+        self.assertIn("`../CLAUDE.md` asks Claude not to push", run.stdout)
+        self.assertNotIn(RULE, run.stdout)
+
+    # Why: #485
+    def test_an_unknown_starting_folder_names_the_skipped_parent_scan(self):
+        self.write("AGENTS.md", "Never push to main.")
+        resolve = Path.resolve
+
+        def resolved(path, *args, **kwargs):
+            if path == Path("."):
+                raise PermissionError(path)
+            return resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", resolved):
+            report, files = self.scan()
+        text = render(report, "markdown", files)
+        self.assertIn("Parent instruction files: stay-safe couldn't determine the starting folder.",
+                      section(text, NOT_CHECKED))
+        self.assertIn("`AGENTS.md` asks Claude not to push", text)
 
     # Why: #485
     def test_parent_findings_show_relative_paths_and_keep_instruction_text_and_private_folders_out(self):
