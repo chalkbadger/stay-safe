@@ -1,0 +1,144 @@
+from pathlib import Path
+import stat
+
+from .instructions import INSTRUCTION_UNREAD, read_instruction, recognize
+from .rules import INSTRUCTED_NETWORK
+
+OVERRIDE = "AGENTS.override.md"
+DEFAULT = "AGENTS.md"
+PROJECT_BUDGET = 32 * 1024
+SCOPE = ("The instruction comparison covers configured network access for shell commands. "
+         "Web search, MCP servers and apps were not compared.")
+
+
+def candidate(folder, name):
+    try:
+        mode = (folder / name).lstat().st_mode
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
+
+
+def read(folder, name, label, gaps):
+    text = read_instruction(name, folder)
+    if isinstance(text, Exception):
+        gaps.append(INSTRUCTION_UNREAD.format(f"{label}: {name}"))
+        return None
+    return text
+
+
+def home_document(home, skipped, gaps):
+    label = "Codex home"
+    for name in (OVERRIDE, DEFAULT):
+        if not candidate(home, name):
+            continue
+        text = read(home, name, label, gaps)
+        if text and text.strip():
+            if name == OVERRIDE and candidate(home, DEFAULT):
+                skipped.append(f"{label}: {DEFAULT}")
+            return [(f"{label}: {name}", text)]
+    return []
+
+
+def project_folders():
+    cwd = Path.cwd()
+    folders = (cwd, *cwd.parents)
+    for depth, folder in enumerate(folders):
+        try:
+            (folder / ".git").stat()
+        except FileNotFoundError:
+            continue
+        return reversed(folders[:depth + 1])
+    return (cwd,)
+
+
+def project_document_gaps(settings):
+    names = [key for key in ("project_doc_fallback_filenames", "project_root_markers", "project_doc_max_bytes")
+             if key in settings]
+    projects = settings.get("projects")
+    if isinstance(projects, dict) and any(isinstance(project, dict) and project.get("trust_level") == "untrusted"
+                                           for project in projects.values()):
+        names.append("untrusted project declarations")
+    return [f"Project instructions weren't checked because stay-safe doesn't apply {name}." for name in names]
+
+
+def project_documents(skipped, gaps):
+    try:
+        folders = list(project_folders())
+    except OSError:
+        gaps.append("Project instructions weren't checked because stay-safe couldn't locate the repository root.")
+        return []
+    documents, used = [], 0
+    for index, folder in enumerate(folders):
+        if index == len(folders) - 1:
+            label = "Current folder"
+        elif index == 0:
+            label = "Repository root"
+        else:
+            label = "Folder between the repository root and current folder"
+        if candidate(folder, OVERRIDE):
+            name = OVERRIDE
+            if candidate(folder, DEFAULT):
+                skipped.append(f"{label}: {DEFAULT}")
+        elif candidate(folder, DEFAULT):
+            name = DEFAULT
+        else:
+            continue
+        if used == PROJECT_BUDGET:
+            gaps.append("Project instructions weren't checked because the default 32 KiB budget ran out before the last file.")
+            return []
+        text = read(folder, name, label, gaps)
+        if text is None:
+            return []
+        size = len(text.encode("utf-8"))
+        if used + size > PROJECT_BUDGET:
+            gaps.append("Project instructions weren't checked because the files exceed the default 32 KiB budget.")
+            return []
+        if text.strip():
+            used += size
+            documents.append((f"{label}: {name}", text))
+    return documents
+
+
+def network_setting(settings):
+    if "default_permissions" in settings:
+        return None, "default_permissions selects a permission profile"
+    mode = settings.get("sandbox_mode")
+    if mode == "danger-full-access":
+        return "sandbox_mode", 'sandbox_mode = "danger-full-access"'
+    if mode == "read-only":
+        return None, None
+    if mode != "workspace-write":
+        return None, "sandbox_mode is missing or unsupported"
+    workspace = settings.get("sandbox_workspace_write", {})
+    access = workspace.get("network_access", False) if isinstance(workspace, dict) else None
+    if access is True:
+        return "sandbox_workspace_write.network_access", "sandbox_workspace_write.network_access = true"
+    if access is not False:
+        return None, "sandbox_workspace_write.network_access is invalid"
+    return None, None
+
+
+def inspect(home, settings):
+    skipped, gaps, risks = [], [], []
+    documents = home_document(home, skipped, gaps)
+    limits = project_document_gaps(settings)
+    if limits:
+        gaps.extend(limits)
+    else:
+        documents.extend(project_documents(skipped, gaps))
+
+    sources = [label for label, text in documents if recognize(text)["network"]]
+    if sources:
+        setting, reason = network_setting(settings)
+        if setting:
+            labels = "; ".join(sources)
+            risks.append({"rule": INSTRUCTED_NETWORK.id, "entry": f"config-1:{setting}",
+                          "explanation": (f"A network instruction appears in {labels}. Configured "
+                                          f"{reason} allows network access for shell commands. {SCOPE}"),
+                          "incidents": list(INSTRUCTED_NETWORK.incidents)})
+        elif reason:
+            gaps.append(f"The network instruction wasn't compared with the configured network setting because {reason}.")
+    return {"loaded": [label for label, _ in documents], "skipped": skipped}, gaps, risks

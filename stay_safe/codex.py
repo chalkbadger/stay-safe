@@ -971,7 +971,7 @@ def reject_json_constant(value):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, suppress_ruled_out=False, managed_hooks=False):
+              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
@@ -1035,6 +1035,8 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
                 pass
     if location:
         location.capture(info, content, "Codex")
+    if discovery_settings is not None and not hooks_file:
+        discovery_settings.update(data)
     result = reader.read_hooks_file(data) if hooks_file else reader.read(data)
     if coverage is not None:
         coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)

@@ -1,6 +1,7 @@
 from argparse import Namespace
 import contextlib
 import errno
+from html import unescape
 import io
 import json
 import os
@@ -36,6 +37,7 @@ class CodexInstructions(ConfigCase):
         self.current.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True, timeout=10,
                        env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(self.home)})
+        self.current = self.current.resolve()
         os.chdir(self.current)
         env = patch.dict(os.environ, {"CODEX_HOME": str(self.home)})
         env.start()
@@ -128,7 +130,7 @@ class CodexInstructions(ConfigCase):
                 report = self.scan()
                 self.assertEqual(self.instructions(report), [REPOSITORY])
                 self.assertEqual(self.findings(report), [])
-                gaps = section(self.scan("markdown"), "Not checked")
+                gaps = unescape(section(self.scan("markdown"), "Not checked"))
                 self.assertRegex(gaps, rf"(?m)^.*instruction.*wasn't compared.*{reason}")
 
     # Why: #1001
@@ -194,7 +196,7 @@ class CodexInstructions(ConfigCase):
             return opener(path, *args, **kwargs)
 
         with patch("os.open", new=unreadable):
-            gap = section(self.scan("markdown"), "Not checked")
+            gap = unescape(section(self.scan("markdown"), "Not checked"))
         self.assertIn(CURRENT, gap)
         self.assertIn("didn't read", gap)
         self.assertNotIn("private error", gap)

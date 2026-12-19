@@ -69,6 +69,7 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 
 ## unenforced_network_instruction
 
+- Settings: [Codex instruction discovery and shell network access](../harnesses/codex.md#codex-instructions-and-shell-network-access)
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to use the network, `permissions.deny` with `Bash`, `Bash(*)` or `WebFetch`, and `sandbox.enabled`
 - Incidents: [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I63](../incidents.md#i63-malware-campaign-ran-opencode-to-upload-browser-cookies)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_network_instruction+in%3Atitle%2Cbody)

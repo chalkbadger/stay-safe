@@ -567,7 +567,7 @@ def codex_run(args, repo_files=None):
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
     gaps, files = [], {}
-    managed_hooks_source = None
+    managed_hooks_source = instruction_home = None
     if args.rules:
         files["rules-1"] = None
     if defaults:
@@ -575,6 +575,7 @@ def codex_run(args, repo_files=None):
         if home is None:
             paths, rules, gaps = [], None, [gap]
         else:
+            instruction_home = home
             paths = [home / "config.toml"]
             rules = home / "rules" / "default.rules"
 
@@ -599,4 +600,4 @@ def codex_run(args, repo_files=None):
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    repo_files=repo_files, check_header_credentials=args.check_header_credentials,
-                   managed_hooks_source=managed_hooks_source), files
+                   managed_hooks_source=managed_hooks_source, instruction_home=instruction_home), files
