@@ -1174,14 +1174,19 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         coverage.unread = coverage.switch = "the Claude Code home"
     gap_notes = resolve_mcp(entries, computer_use, coverage)
     gap_notes.update(hook_notes(entries, gaps))
-    instruction_files = {}
-    for position, (name, kinds, place) in enumerate(instructions, 1):
+    instruction_files, recognized_files = {}, {}
+    classified = (record for record in instructions if record[1] is not None or record[2] is not None)
+    for position, (name, kinds, place) in enumerate(classified, 1):
         source = INSTRUCTION_SOURCE.format(position)
         instruction_files[source] = name
         if place is not None:
             entries.append({"id": f"{source}:file", "source": source, "name": "file", "kind": "instruction file",
                             "observations": ["found above the project"],
-                            "facts": {PARENT_INSTRUCTION.id: True, "place": f"`{name}` in {place}"}})
+                            "facts": {PARENT_INSTRUCTION.id: True, "place": f"`{name}` in {place}",
+                                      "read": kinds is not None}})
+        if kinds is None:
+            continue
+        recognized_files[source] = name
         kind = kinds["push"]
         entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
                         "observations": [f"asks Claude not to {kind}" if kind else NO_PUSH_INSTRUCTION],
@@ -1194,7 +1199,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             "observations": [f"asks Claude not to {subject}" if kinds[key] else
                                              f"no instruction not to {subject} recognized"],
                             "facts": {"instruction": kinds[key]}})
-    names = [f"`{name}`" for name in instruction_files.values()]
+    names = [f"`{name}`" for name in recognized_files.values()]
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
     documents, resolution = [], None
@@ -1219,16 +1224,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
-    risks += instruction_risks(instruction_files, by_id, competing_rules)
+    risks += instruction_risks(recognized_files, by_id, competing_rules)
     hook_check_requested = local_hook_state in LOCAL_SWITCH_RESULTS
     unread_action = "didn't check the relevant settings in" if hook_check_requested else "didn't read"
-    if instruction_files:
+    if recognized_files:
         sandbox_on = sandbox_setting("enabled", list(discovered_files or ()), by_id, gaps)[0] == "true"
         env_status = sandbox_project_env(discovered_files, by_id, gaps, sources_read)
         unread = unread_settings(discovered_files or {}, gaps, sources_read)
-        risks += env_instruction_risks(instruction_files, by_id, competing_rules, sandbox_on, env_status, unread,
+        risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread,
                                        unread_action)
-        risks += layered_instruction_risks(instruction_files, by_id, competing_rules,
+        risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
                                            instruction_sandbox(discovered_files, by_id, gaps, sources_read), unread,
                                            unread_action)
     if discovered_files:
@@ -1269,9 +1274,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                             SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
         if risk["rule"] == PARENT_INSTRUCTION.id:
+            checked = ("stay-safe didn't check what else it asks Claude to do." if entry["facts"]["read"] else
+                       "stay-safe couldn't read this file. See Not checked.")
             risk["explanation"] = (f"Found {entry['facts']['place']}. Its instructions apply to every Claude Code session "
-                                   "started in a folder below it when Claude Code loads this file. stay-safe didn't check "
-                                   "what else it asks Claude to do.")
+                                   f"started in a folder below it when Claude Code loads this file. {checked}")
             risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
                               "directory tree.")
         elif risk["rule"] == "broad_workspace_trust":

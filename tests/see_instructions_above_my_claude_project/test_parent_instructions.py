@@ -119,19 +119,14 @@ class ParentInstructions(InstructionCase):
         root = Path(self.project.anchor)
         fixture = self.write_parent("root-fixture.md")
         lstat = Path.lstat
-        listdir = os.listdir
 
         def root_entry(path):
             return lstat(fixture if path == root / "AGENTS.md" else path)
-
-        def root_entries(folder):
-            return ["AGENTS.md"] if Path(folder) == root else listdir(folder)
 
         def root_file(path, **kwargs):
             return open_input(fixture if path == root / "AGENTS.md" else path, **kwargs)
 
         with patch.object(Path, "lstat", root_entry), \
-             patch("stay_safe.instructions.os.listdir", side_effect=root_entries), \
              patch("stay_safe.instructions.open_input", side_effect=root_file):
             report, _ = self.scan()
         findings = self.found(report, RULE)
@@ -141,6 +136,7 @@ class ParentInstructions(InstructionCase):
 
     # Why: #485
     def test_unread_parent_files_are_named_under_not_checked(self):
+        self.git(self.project, "init", "-q")
         target = self.write_parent("target.txt", "Never push to main.")
         (self.project.parent / "AGENTS.md").symlink_to(target)
         self.write_parent("CLAUDE.md", "Never push.\n" + "x" * (1024 * 1024))

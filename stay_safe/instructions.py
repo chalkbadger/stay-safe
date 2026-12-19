@@ -193,45 +193,57 @@ def read_instruction(name, folder):
 def present(folder):
     try:
         names = set(os.listdir(folder))
-    except (FileNotFoundError, NotADirectoryError):
-        return [], ()
     except OSError:
-        return [], ("",)
-    unchecked = ()
+        return []
     if ".claude" in names:
         try:
             names.update(f".claude/{name}" for name in os.listdir(folder / ".claude"))
-        except (FileNotFoundError, NotADirectoryError):
-            pass
         except OSError:
-            unchecked = (".claude/",)
-    return [name for name in INSTRUCTION_FILES if name in names], unchecked
+            pass
+    return [name for name in INSTRUCTION_FILES if name in names]
+
+
+def parent_names(folder, home):
+    found, unchecked = [], False
+    for name in INSTRUCTION_FILES:
+        if folder == home and name == ".claude/CLAUDE.md":
+            continue
+        try:
+            (folder / name).lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            unchecked = True
+            continue
+        found.append(name)
+    return found, unchecked
 
 
 def read_instructions(start, project, home):
     read, gaps = [], []
     above_project = project.parents if project is not None else ()
+    broad_places = {Path("/"): "`/`"}
+    if home is not None:
+        broad_places[home / "Downloads"] = "`~/Downloads`"
+        broad_places.setdefault(home, "`~`")
     for level, folder in enumerate((start, *start.parents)):
         prefix = "../" * level
         place = None
-        if folder in above_project:
-            place = "a folder above your project"
-            if folder == Path("/"):
-                place = "`/`"
-            elif folder == home:
-                place = "`~`"
-            elif home is not None and folder == home / "Downloads":
-                place = "`~/Downloads`"
-        names, unchecked = present(folder)
         if level:
-            gaps.extend(f"Instruction files in `{prefix}{path}`: stay-safe couldn't check this folder."
-                        for path in unchecked)
+            place = broad_places.get(folder)
+            if place is None and folder in above_project:
+                place = "a folder above your project"
+            names, unchecked = parent_names(folder, home)
+            if unchecked:
+                gaps.append(f"Instruction files in `{prefix}`: stay-safe couldn't check this folder.")
+        else:
+            names = present(folder)
         for name in names:
-            if level and folder == home and name == ".claude/CLAUDE.md":
-                continue
+            relative = prefix + name
             text = read_instruction(name, folder)
             if isinstance(text, Exception):
-                gaps.append(INSTRUCTION_UNREAD.format(prefix + name))
-                continue
-            read.append((prefix + name, recognize(text), place))
+                gaps.append(INSTRUCTION_UNREAD.format(relative))
+                read.append((relative, None, place))
+            else:
+                read.append((relative, recognize(text), place))
     return read, gaps
