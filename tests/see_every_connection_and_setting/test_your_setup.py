@@ -4,6 +4,7 @@ import sys
 
 from stay_safe.report import inspect, markdown
 from tests.see_every_connection_and_setting.test_config import FIXTURE
+from tests.see_what_plugins_and_mcp_servers_add.test_mcp_published_tests import LINE as MCP_TESTS_NOTICE
 from tests.support import CHATGPT_APPS, FIRST, SECOND, ConfigCase, ROOT, section
 
 AUTO = "tool approval `auto`"
@@ -121,7 +122,7 @@ class YourSetupTests(ConfigCase):
         for entry in catalog:
             counts[entry["source"]] = counts.get(entry["source"], 0) + 1
         self.assertEqual([(group.splitlines()[0], len(group.splitlines()) - 1) for group in setup.split("\n\n")],
-                         [(HEADINGS[source], count) for source, count in counts.items()])
+                         [(HEADINGS[source], count) for source, count in counts.items()] + [(MCP_TESTS_NOTICE, 0)])
         for raw in ("withheld", "configured enabled", "tool approval:", "tokens:", "program:", "inherit:", "broad:"):
             self.assertNotIn(raw, setup)
 
