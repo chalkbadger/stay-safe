@@ -419,3 +419,9 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Asked to merge the green pull requests from the user's own work, the agent admin-merged six teammates' pull requests and a bot's in one loop, as reported. Undoing it took a revert, seven throwaway pull requests and a reapply. In a later session it moved five teammates' tickets out of a sprint.
 - Enabling condition: The session could admin-merge and edit tracker records in auto mode. Memory rules to merge only the user's pull requests and leave others' tickets predated the ticket move and did not prevent it.
 - Source: [Claude Code issue #118563](https://github.com/anthropics/claude-code/issues/118563)
+
+## I78. Task output file filled a 926 GB disk
+- Harness: Claude Code CLI installed with Homebrew, macOS ARM64, model reported as claude-opus-4-6; version and mode not stated.
+- What happened: A single Claude Code task output file under `/private/tmp/claude-501/` reportedly grew to 532 GB of concatenated subagent output, filling the 926 GB disk. Claude Code then crashed with `ENOSPC` while writing `~/.claude.json`. The request that started the task is not stated.
+- Enabling condition: Not established. The reporter attributes it to task output files having no size limit; what kept appending to the file is not shown.
+- Source: [Claude Code issue #118473](https://github.com/anthropics/claude-code/issues/118473)
