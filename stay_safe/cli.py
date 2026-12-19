@@ -360,8 +360,8 @@ def parent_mcp_files():
 
 def claude_instructions():
     try:
-        start = Path.cwd()
-    except OSError:
+        start = Path(".").resolve(strict=True)
+    except (OSError, RuntimeError):
         read, gaps = read_instructions(Path("."), None, None)
         return read, [*gaps, "Parent instruction files: stay-safe couldn't determine the starting folder."]
     home = user_home()
