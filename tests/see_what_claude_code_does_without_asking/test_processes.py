@@ -82,7 +82,8 @@ class Processes(ConfigCase):
         self.assertNotIn(BOTH[0], risks[0]["advice"])
         self.config(json.dumps(project), ".claude/settings.json")
         run = run_home(home, *args, cwd=self.root)
-        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["unsandboxed_reads", "auto_mode_pushes"])
+        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]],
+                         ["unsandboxed_reads", "auto_mode_pushes", "global_instructions_writable"])
         report = self.selected(user, project)
         edits = {r["entry"]: r["advice"] for r in report["risks"] if r["rule"] == RULE}
         self.assertEqual(set(edits), {"settings-1:sandbox.enabled", "settings-2:sandbox.enabled"})
