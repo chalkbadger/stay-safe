@@ -122,8 +122,7 @@ FALLBACK = Rule("sandbox_fallback",
 
 MANAGED_SETTINGS_MODE = Rule(
     "writable_managed_settings",
-    "The other-write bit is set on {path}. Depending on ACLs and other access controls, "
-    "a program running as an ordinary user could have changed the file.",
+    "{path} {cause}. {effect}",
     ("I33",),
 )
 
