@@ -1123,8 +1123,12 @@ def memory_place(value, start, project, home):
     return outside_place(folder, project, home)
 
 
-def auto_memory(entries, paths, scopes, discovered, project):
+def auto_memory(entries, paths, scopes, files, discovered, project):
     summary = {"default": MEMORY_DEFAULT, "directory": {"place": MEMORY_DEFAULT_DIRECTORY}}
+    setting_sources = {entry["source"] for entry in entries if entry["name"] in MEMORY_LABELS}
+    if setting_sources:
+        summary["sources"] = {source: (files or {}).get(source, "file selected with --config")
+                              for source in sorted(setting_sources)}
     directories = [entry for entry in entries if "memory_directory" in entry["facts"]]
     if not directories:
         return summary
@@ -1140,13 +1144,17 @@ def auto_memory(entries, paths, scopes, discovered, project):
         source, facts = entry["source"], entry["facts"]
         place = memory_place(facts.pop("memory_directory"), start, project, home)
         entry["observations"] = [place.replace("`", "")]
-        if discovered or len(paths) == 1:
-            summary["directory"] = {"source": source, "place": entry["observations"][0]}
         if source in project_files:
+            summary["sources"][source] = project_files[source]
             facts[PROJECT_MEMORY.id] = True
             facts["memory_file"] = project_files[source]
             facts["memory_place"] = place
             facts["memory_blocked"] = next(reversed(blocks.values()), False) if discovered else blocks.get(source, False)
+    if discovered or len(paths) == 1:
+        directory = directories[-1]
+        summary["directory"] = {"source": directory["source"], "place": directory["observations"][0]}
+    else:
+        del summary["directory"]
     return summary
 
 
@@ -1302,7 +1310,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                     entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
                                            f"(`{lock_source}`), if this policy applies.")
                     entry["facts"]["managed_hook_block"] = True
-    memory = auto_memory(entries, paths, scopes, discovered, memory_project)
+    memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if claude.MEMORY_DISABLE_ENV in os.environ:
         environment = claude.SettingsReader("environment")
         environment.auto_memory_environment(os.environ[claude.MEMORY_DISABLE_ENV])
@@ -1557,6 +1565,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
     report_scope.append("The auto memory check reports the settings it reads and the scanner's environment switch. "
                         "It leaves memory files, managed memory settings and Claude Code's `--settings` unchecked.")
+    if not cloud:
+        report_scope.append("To check auto memory in this project's `.claude/settings.local.json`, "
+                            "select the file with `--agent claude --config .claude/settings.local.json`.")
     managed_policy = {}
     if resolution is not None:
         if windows_policy:
@@ -4049,13 +4060,16 @@ def markdown(report, files=None):
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
     if memory := report.get("auto_memory"):
-        directory = memory["directory"]
+        directory = memory.get("directory", {})
         lines += [memory["default"]]
         if source := directory.get("source"):
             label = ("Highest-priority directory in the files checked" if source in files
                      else "Directory in the selected settings file")
-            lines += [f"{label}: `{directory['place']}` from `{files.get(source, source)}`."]
-        else:
+            file = memory["sources"][source]
+            if file == "file selected with --config":
+                file = source
+            lines += [f"{label}: `{directory['place']}` from `{file}`."]
+        elif directory:
             lines += [f"Default directory for this project: `{directory['place']}`."]
         for entry in report["catalog"]:
             if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:

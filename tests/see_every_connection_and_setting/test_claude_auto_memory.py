@@ -35,6 +35,8 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
             self.assertIn(f"Auto memory environment switch (`{DISABLE}`): configured as `{value}`", block)
         self.assertIn(f"Environment variable `{DISABLE}` is set to `1`", user)
         report = json.loads(self.scan(**{DISABLE: "1"}).stdout)
+        self.assertEqual(report["auto_memory"]["sources"], {"settings-1": "~/.claude/settings.json",
+                                                           "settings-2": ".claude/settings.json"})
         for name, expected in (
             (ENABLED, [("settings-1", ["false"]), ("settings-2", ["false"])]),
             (f"env.{DISABLE}", [("settings-1", ["1"]), ("settings-2", ["0"])]),
