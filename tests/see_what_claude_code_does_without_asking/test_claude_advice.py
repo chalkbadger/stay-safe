@@ -196,8 +196,11 @@ class ClaudeAdviceTests(ConfigCase):
         data = json.loads(selected.stdout)
         self.assertEqual(selected.returncode, 2, selected.stderr)
         self.assertIn("settings-2: sandbox must be a table.", data["inspection_gaps"])
-        risk, instructions, push = without_read_risks(data["risks"])
-        self.assertEqual(instructions["rule"], "global_instructions_writable")
+        risk, instructions, push, snapshot_instructions = without_read_risks(data["risks"])
+        self.assertEqual((instructions["rule"], instructions["entry"]),
+                         ("global_instructions_writable", "settings-1:permissions.defaultMode"))
+        self.assertEqual((snapshot_instructions["rule"], snapshot_instructions["entry"]),
+                         ("global_instructions_writable", "settings-2:permissions.defaultMode"))
         self.assertEqual((push["rule"], push["entry"]), ("auto_mode_pushes", "settings-2:permissions.defaultMode"))
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         self.assertNotIn("can't read", risk["explanation"])

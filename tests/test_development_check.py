@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-WHY = re.compile(r'# Why: #\d+(, #\d+)*')
+REFERENCE = r'(?:#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+|incidents/[a-z]+-[0-9a-f]{6}\.md)'
+WHY = re.compile(rf'# Why: {REFERENCE}(, {REFERENCE})*')
 
 
 TOMLI_2_3_0 = {
@@ -94,7 +95,9 @@ class NoCommentsTests(unittest.TestCase):
                 'import unittest\n\n\n# Why: #12\ndef test_function():\n    pass\n\n\n'
                 'class Cases(unittest.TestCase):\n    # Why: #3, #45\n    @unittest.skip("x")\n'
                 '    def test_decorated(self):\n        pass\n\n    # Why: #7\n'
-                '    async def test_async(self):\n        pass\n')
+                '    async def test_async(self):\n        pass\n\n'
+                '    # Why: #955, https://github.com/anthropics/claude-code/issues/118336, incidents/instructions-d00cc6.md\n'
+                '    def test_external_source(self):\n        pass\n')
             (root / 'tests' / 'test_not_cited.py').write_text(
                 '# Why: #9\nvalue = 1\nother = 2  # Why: #9\n\n\n# Why: #9\n\ndef test_gap():\n    pass\n\n\n'
                 '# Why: #9 and #10\ndef test_text():\n    pass\n\n\n# Why: #9,#10\ndef test_spacing():\n    pass\n\n\n'

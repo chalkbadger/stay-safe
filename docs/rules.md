@@ -41,7 +41,7 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 
 ## global_instructions_writable
 
-The warning covers settings that select `auto` or `bypassPermissions`. It clears when stay-safe reads `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` in `permissions.ask` or `permissions.deny` for the same scan snapshot. When `CLAUDE_CONFIG_DIR` is set, only the whole-tool `Edit` rule clears it.
+The warning covers `auto` and `bypassPermissions`, including when eligible sessions start in built-in auto mode from Claude Code 2.1.283. It clears when stay-safe reads `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` in `permissions.ask` or `permissions.deny` for the same scan snapshot. When `CLAUDE_CONFIG_DIR` is set, only the whole-tool `Edit` rule clears it.
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) row for edits to the user's `CLAUDE.md`
 - Incidents: [instructions-d00cc6](../incidents/instructions-d00cc6.md)

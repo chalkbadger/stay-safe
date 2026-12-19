@@ -1069,11 +1069,14 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
 
 - With auto or bypass mode set, Markdown and JSON show which file selects the mode, what Claude can rewrite, and how to make Claude ask before editing. <!-- test_global_instructions.py::test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json -->
-- When I choose another mode or leave the mode unset, I see no warning about my global instructions. <!-- test_global_instructions.py::test_other_modes_and_absent_mode_leave_the_warning_out -->
-- Only an ask or deny rule stay-safe recognizes as covering my global instructions clears the warning. <!-- test_global_instructions.py::test_only_recognized_edit_rules_in_ask_or_deny_clear_the_warning -->
+- When I leave the mode unset, both reports warn about the built-in auto mode and explain when it applies. <!-- test_global_instructions.py::test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots -->
+- When I choose `default`, `acceptEdits` or `plan`, I see no warning about my global instructions. <!-- test_global_instructions.py::test_default_accept_edits_and_plan_leave_the_warning_out -->
+- An `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` ask or deny clears the warning. Those rules in allow, or `Edit(./CLAUDE.md)` or `Edit(/CLAUDE.md)` in ask or deny, leave it. <!-- test_global_instructions.py::test_covering_edit_ask_or_deny_rules_clear_the_warning -->
 - A covering rule in my discovered project settings clears the warning from my user settings. Scanning the same files as separate snapshots keeps the warning. <!-- test_global_instructions.py::test_discovered_project_rule_clears_user_mode_but_a_separate_snapshot_does_not -->
-- When only the project file requests auto mode, I see no warning about my global instructions. <!-- test_global_instructions.py::test_a_project_auto_request_does_not_select_auto -->
-- With `CLAUDE_CONFIG_DIR` set, only an ask or deny covering all of `Edit` clears the warning. <!-- test_global_instructions.py::test_a_custom_config_directory_requires_a_whole_edit_rule -->
+- A project file that requests auto leaves the warning tied to my user mode or the built-in default. <!-- test_global_instructions.py::test_an_ignored_project_auto_request_keeps_the_user_mode -->
+- When I disable bypass mode, my bypass setting gives no warning about my global instructions. <!-- test_global_instructions.py::test_disabled_bypass_leaves_the_warning_out -->
+- Not checked says stay-safe recognized the ask rule for editing my global instructions. <!-- test_global_instructions.py::test_not_checked_says_stay_safe_recognized_a_global_instructions_rule -->
+- With `CLAUDE_CONFIG_DIR` set, `Edit` in ask or deny clears the warning. `Edit(~/.claude/CLAUDE.md)` and `Edit(~/.claude/**)` leave it. <!-- test_global_instructions.py::test_a_custom_config_directory_requires_a_whole_edit_rule -->
 
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)

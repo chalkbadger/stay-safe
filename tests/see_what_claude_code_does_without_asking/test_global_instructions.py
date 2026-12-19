@@ -25,7 +25,7 @@ class GlobalInstructions(ConfigCase):
     def findings(self, report):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
-    # Why: #955
+    # Why: #955, https://github.com/anthropics/claude-code/issues/118336, incidents/instructions-d00cc6.md
     def test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json(self):
         for mode in MODES:
             with self.subTest(mode=mode):
@@ -48,17 +48,40 @@ class GlobalInstructions(ConfigCase):
                     self.assertIn(words, block)
 
     # Why: #955
-    def test_other_modes_and_absent_mode_leave_the_warning_out(self):
-        for settings in ({}, *({"permissions": {"defaultMode": mode}} for mode in ("default", "acceptEdits", "plan"))):
-            with self.subTest(settings=settings):
-                self.assertEqual(self.findings(self.selected(settings)), [])
-        home = agent_home(self.root, claude="{}")
-        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
-        self.assertIn(run.returncode, (0, 2), run.stderr)
-        self.assertEqual(self.findings(json.loads(run.stdout)), [])
+    def test_default_accept_edits_and_plan_leave_the_warning_out(self):
+        for mode in ("default", "acceptEdits", "plan"):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.findings(self.selected({"permissions": {"defaultMode": mode}})), [])
 
     # Why: #955
-    def test_only_recognized_edit_rules_in_ask_or_deny_clear_the_warning(self):
+    def test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots(self):
+        home = agent_home(self.root, claude="{}")
+        for output in ("markdown", "json"):
+            with self.subTest(output=output):
+                run = run_home(home, "--agent", "claude", "--format", output, cwd=self.root)
+                self.assertIn(run.returncode, (0, 2), run.stderr)
+                for rendered, anchor in ((run.stdout, "settings-1:sandbox.enabled"),
+                                         (render(self.selected({}), output), "settings-1:permissions.defaultMode")):
+                    if output == "json":
+                        findings = self.findings(json.loads(rendered))
+                        self.assertEqual(len(findings), 1, "the built-in mode should warn")
+                        risk = findings[0]
+                        self.assertEqual(risk["entry"], anchor)
+                        evidence = risk["explanation"]
+                    else:
+                        details = section(without_rule_links(rendered), "Claude Code findings")
+                        blocks = [block for block in details.split("\n---\n") if f"Rule `{RULE}`" in block]
+                        self.assertEqual(len(blocks), 1, "the built-in mode should warn")
+                        block = blocks[0]
+                        self.assertIn(anchor, block)
+                        evidence = block
+                    for phrase in (PATH, "without asking", "built-in auto mode"):
+                        self.assertIn(phrase, evidence)
+                    self.assertIn("Claude Code 2.1.283", rendered)
+        self.assertEqual(self.findings(self.selected({"permissions": {"ask": [f"Edit({PATH})"]}})), [])
+
+    # Why: #955
+    def test_covering_edit_ask_or_deny_rules_clear_the_warning(self):
         for mode in MODES:
             for key in ("ask", "deny", "allow"):
                 for rule in (*COVERING, "Edit(./CLAUDE.md)", "Edit(/CLAUDE.md)"):
@@ -103,10 +126,38 @@ class GlobalInstructions(ConfigCase):
                             self.assertNotIn("private-config-directory", render(report, "json"))
 
     # Why: #955
-    def test_a_project_auto_request_does_not_select_auto(self):
+    def test_an_ignored_project_auto_request_keeps_the_user_mode(self):
         home = agent_home(self.root, claude="{}")
         (self.root / ".claude").mkdir()
         self.config(json.dumps({"permissions": {"defaultMode": "auto"}}), ".claude/settings.json")
-        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
-        self.assertIn(run.returncode, (0, 2), run.stderr)
-        self.assertEqual(self.findings(json.loads(run.stdout)), [])
+        user = home / ".claude/settings.json"
+        for mode in (*MODES, "default", None):
+            with self.subTest(mode=mode):
+                user.write_text(json.dumps({"permissions": {"defaultMode": mode}} if mode else {}), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+                self.assertIn(run.returncode, (0, 2), run.stderr)
+                findings = self.findings(json.loads(run.stdout))
+                if mode == "default":
+                    self.assertEqual(findings, [])
+                else:
+                    self.assertEqual(len(findings), 1, "the ignored project mode should leave the warning")
+                    risk = findings[0]
+                    anchor = "permissions.defaultMode" if mode else "sandbox.enabled"
+                    self.assertEqual(risk["entry"], f"settings-1:{anchor}")
+                    self.assertIn(mode or "built-in auto mode", risk["explanation"])
+                    if mode is None:
+                        self.assertIn("Claude Code 2.1.283", run.stdout)
+
+    # Why: #955
+    def test_disabled_bypass_leaves_the_warning_out(self):
+        permissions = {"defaultMode": "bypassPermissions"}
+        self.assertEqual(len(self.findings(self.selected({"permissions": permissions}))), 1)
+        disabled = {"permissions": {**permissions, "disableBypassPermissionsMode": "disable"}}
+        self.assertEqual(self.findings(self.selected(disabled)), [])
+
+    # Why: #955
+    def test_not_checked_says_stay_safe_recognized_a_global_instructions_rule(self):
+        line = "stay-safe recognized rules for editing your global instructions. Other matches were not checked."
+        report = self.selected({"permissions": {"defaultMode": "auto", "ask": [f"Edit({PATH})"]}})
+        self.assertTrue(any(line in gap for gap in json.loads(render(report, "json"))["inspection_gaps"]))
+        self.assertIn(line, section(render(report, "markdown"), "Claude Code not checked"))

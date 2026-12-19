@@ -333,10 +333,11 @@ SELECTED_READ_TITLES = {
     "off": f"In auto mode, Bash commands can read your credential files when the sandbox is off. {READ_WRITES}",
     "retry": f"In auto mode, Bash commands retried outside the sandbox can read your credential files. {RETRIED_WRITES}",
 }
+AUTO_START_CHECK = ("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
+                    "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
+                    "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
 SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
-                       "Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
-                       "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
-                       "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
+                       + AUTO_START_CHECK)
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
             "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
             "such as a local web server. The sandbox applies these rules to the files commands open.")
@@ -2592,7 +2593,7 @@ def push_risks(entry, sources, competing_rules):
              "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
 
 
-def global_instruction_risks(entry, sources, competing_rules):
+def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):
     custom_dir = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if any(competing_rules[source][2].intersection(claude.GLOBAL_INSTRUCTION_RULES)
            for source in sources if source in competing_rules):
@@ -2601,8 +2602,13 @@ def global_instruction_risks(entry, sources, competing_rules):
     ask = "Edit" if custom_dir else f"Edit({path})"
     advice = (f"Add `{ask}` to `permissions.ask` in your user settings to ask before Claude edits this file. "
               "Bash commands that run outside the sandbox can still change the file.")
-    return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry["id"], "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
-             "explanation": GLOBAL_INSTRUCTIONS.explanation.format(entry["observations"][0], path), "advice": advice}]
+    explanation = GLOBAL_INSTRUCTIONS.explanation.format(mode, path) if mode else (
+        f"In built-in auto mode, Claude can rewrite `{path}` without asking you. "
+        "The change can shape what later sessions follow as your instructions.")
+    if mode is None and not version_reported:
+        explanation += f" {AUTO_START_CHECK}"
+    return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
+             "explanation": explanation, "advice": advice}]
 
 
 NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
@@ -2965,18 +2971,19 @@ def selected_default_risks(entries, gaps, competing_rules, mode_omissions):
             continue
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
-        pushes = (push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
-                  + host_risks(anchor, (source,), entries, gaps, {}, None))
-        if pushes and anchor not in entries:
+        state = unsandboxed((source,), entries, gaps)
+        mode_risks = (push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
+                      + host_risks(anchor, (source,), entries, gaps, {}, None)
+                      + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
+        if mode_risks and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
-        state = unsandboxed((source,), entries, gaps)
         if state:
             risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
                           "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": read_what(),
                           "check": SELECTED_READ_CHECK})
             risks += process_risks(entry, (source,), competing_rules)
-        risks += pushes
+        risks += mode_risks
     return risks
 
 
@@ -2995,6 +3002,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
              if scopes.get(entry["source"]) != "project" and
              (entry["observations"][0] == "bypassPermissions" or
               entry["observations"][0] == "auto" and entry["source"] not in disabled)]
+    global_modes = {entry["source"]: entry for entry in modes if len(entry["observations"]) == 1}
     project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
     project = project_modes[0] if project_modes else None
     user_mode = len(project_modes) < len(mode_entries)
@@ -3038,9 +3046,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             risks += push_risks(entry["id"], sources, competing_rules)
             risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
             risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
-        if (entry["name"] == "permissions.defaultMode" and len(entry["observations"]) == 1
-                and (mode != "bypassPermissions" or not bypass_turned_off(entries, sources))):
-            risks += global_instruction_risks(entry, sources, competing_rules)
+        explicit = global_modes.get(entry["source"])
+        if explicit:
+            global_mode = explicit["observations"][0]
+            if global_mode != "bypassPermissions" or not bypass_turned_off(entries, sources):
+                risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
+        elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
+            risks += global_instruction_risks(entry["id"], sources, competing_rules, version_reported=bool(state))
     return risks
 
 
