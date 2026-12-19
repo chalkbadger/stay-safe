@@ -51,8 +51,9 @@ class ParentInstructions(InstructionCase):
         self.write_parent("CLAUDE.md", "Never push to main.")
         self.write_parent("AGENTS.md", folder=self.home)
         report, files = self.scan()
-        warning, = self.found(report, RULE)
-        self.assertIn("`../../AGENTS.md`", warning["explanation"])
+        warnings = self.found(report, RULE)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("`../../AGENTS.md`", warnings[0]["explanation"])
         push, = self.found(report, PUSH)
         self.assertIn("`../CLAUDE.md` asks Claude not to push", push["explanation"])
         self.assertIn("`../CLAUDE.md`", section(render(report, "markdown", files), SCOPE))
@@ -72,8 +73,9 @@ class ParentInstructions(InstructionCase):
         self.project.mkdir()
         os.chdir(self.project)
         report, _ = self.scan()
-        warning, = self.found(report, RULE)
-        self.assertIn("`../../AGENTS.md`", warning["explanation"])
+        warnings = self.found(report, RULE)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("`../../AGENTS.md`", warnings[0]["explanation"])
         push, = self.found(report, PUSH)
         self.assertIn("`../CLAUDE.md` asks Claude not to push", push["explanation"])
 
@@ -117,9 +119,10 @@ class ParentInstructions(InstructionCase):
         with patch("stay_safe.instructions.os.listdir", side_effect=root_entries), \
              patch("stay_safe.instructions.open_input", side_effect=root_file):
             report, _ = self.scan()
-        finding, = self.found(report, RULE)
+        findings = self.found(report, RULE)
+        self.assertEqual(len(findings), 1)
         relative = "../" * len(self.project.parents) + "AGENTS.md"
-        self.assertIn(f"`{relative}` in `/`", finding["explanation"])
+        self.assertIn(f"`{relative}` in `/`", findings[0]["explanation"])
 
     # Why: #485
     def test_unread_parent_files_are_named_under_not_checked(self):
