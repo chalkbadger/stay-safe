@@ -166,13 +166,15 @@ class CodexInstructions(ConfigCase):
     def test_project_budget_observes_total_bytes_without_claiming_truncated_files(self):
         self.configure(FULL)
         self.write(self.repo, content=INSTRUCTION + "x" * (16 * 1024))
-        self.write(self.current, content="é" * (8 * 1024))
-        report = self.scan()
-        findings = self.findings(report)
-        self.assertEqual(len(findings), 1)
-        self.assertIn(REPOSITORY, findings[0])
-        self.assertEqual(self.instructions(report), [REPOSITORY])
-        self.assertRegex(section(self.scan("markdown"), "Not checked"), r"(?m)^.*instruction.*32 KiB")
+        for content in ("é" * (8 * 1024), "x" * (1024 * 1024 + 1)):
+            with self.subTest(bytes=len(content.encode("utf-8"))):
+                self.write(self.current, content=content)
+                report = self.scan()
+                findings = self.findings(report)
+                self.assertEqual(len(findings), 1)
+                self.assertIn(REPOSITORY, findings[0])
+                self.assertEqual(self.instructions(report), [REPOSITORY])
+                self.assertRegex(section(self.scan("markdown"), "Not checked"), r"(?m)^.*instruction.*32 KiB")
 
     # Why: #1001
     def test_explicit_config_and_rules_never_open_instruction_files(self):

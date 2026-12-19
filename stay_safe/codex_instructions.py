@@ -11,14 +11,16 @@ SCOPE = ("The instruction comparison covers configured network access for shell 
          "Web search, MCP servers and apps were not compared.")
 
 
-def candidate(folder, name):
+def candidate_size(folder, name):
     try:
-        mode = (folder / name).lstat().st_mode
+        info = (folder / name).lstat()
     except FileNotFoundError:
-        return False
+        return None
     except OSError:
-        return True
-    return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
+        return 0
+    if stat.S_ISREG(info.st_mode):
+        return info.st_size
+    return 0 if stat.S_ISLNK(info.st_mode) else None
 
 
 def read(folder, name, label, gaps):
@@ -32,11 +34,11 @@ def read(folder, name, label, gaps):
 def home_document(home, skipped, gaps):
     label = "Codex home"
     for name in (OVERRIDE, DEFAULT):
-        if not candidate(home, name):
+        if candidate_size(home, name) is None:
             continue
         text = read(home, name, label, gaps)
         if text and text.strip():
-            if name == OVERRIDE and candidate(home, DEFAULT):
+            if name == OVERRIDE and candidate_size(home, DEFAULT) is not None:
                 skipped.append(f"{label}: {DEFAULT}")
             return [(f"{label}: {name}", text)]
     return []
@@ -64,6 +66,11 @@ def project_document_gaps(settings):
     return [f"Project instructions weren't checked because stay-safe doesn't apply {name}." for name in names]
 
 
+def budget_gap(label, name):
+    return (f"{label}: {name} and any later project instructions were not checked "
+            "because the default 32 KiB budget ran out.")
+
+
 def project_documents(skipped, gaps):
     try:
         folders = list(project_folders())
@@ -78,25 +85,25 @@ def project_documents(skipped, gaps):
             label = "Repository root"
         else:
             label = "Folder between the repository root and current folder"
-        if candidate(folder, OVERRIDE):
-            name = OVERRIDE
-            if candidate(folder, DEFAULT):
-                skipped.append(f"{label}: {DEFAULT}")
-        elif candidate(folder, DEFAULT):
+        name = OVERRIDE
+        size = candidate_size(folder, name)
+        if size is None:
             name = DEFAULT
-        else:
-            continue
-        if used == PROJECT_BUDGET:
-            gaps.append(f"{label}: {name} and any later project instructions were not checked because "
-                        "the default 32 KiB budget ran out.")
+            size = candidate_size(folder, name)
+            if size is None:
+                continue
+        elif candidate_size(folder, DEFAULT) is not None:
+            skipped.append(f"{label}: {DEFAULT}")
+        remaining = PROJECT_BUDGET - used
+        if not remaining or size > remaining:
+            gaps.append(budget_gap(label, name))
             break
         text = read(folder, name, label, gaps)
         if text is None:
             return []
         size = len(text.encode("utf-8"))
-        if used + size > PROJECT_BUDGET:
-            gaps.append(f"{label}: {name} and any later project instructions were not checked because "
-                        "the files exceed the default 32 KiB budget.")
+        if size > remaining:
+            gaps.append(budget_gap(label, name))
             break
         if text.strip():
             used += size
