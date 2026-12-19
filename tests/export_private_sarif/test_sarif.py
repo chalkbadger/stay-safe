@@ -94,7 +94,8 @@ class SarifTests(ConfigCase):
         runs = self.export("--agent", "codex", "--agent", "claude", status=2, env=self.two_agent_homes())["runs"]
         self.assertEqual([r["automationDetails"]["id"] for r in runs], ["Codex", "Claude Code"])
         self.assertEqual([[r["ruleId"] for r in run["results"]] for run in runs],
-                         [["saved_approval"], ["commands_without_prompts", "unsandboxed_reads"]])
+                         [["saved_approval"],
+                          ["commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"]])
         self.assertEqual([[n["message"]["text"] for n in run["invocations"][0].get("toolExecutionNotifications", [])]
                           for run in runs], [["rules-1: Rules contain lines that are not inspected."], []])
 
@@ -107,11 +108,13 @@ class SarifTests(ConfigCase):
         reports = json.loads(result.stdout)["reports"]
         expected = [[(risk["rule"], risk["incidents"]) for risk in report["risks"]] for report in reports]
         self.assertEqual([[rule for rule, _ in run] for run in expected],
-                         [["saved_approval"], ["commands_without_prompts", "unsandboxed_reads"]])
+                         [["saved_approval"],
+                          ["commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"]])
         self.assertTrue(all(incidents for run in expected for _, incidents in run))
         self.assertEqual([[(r["ruleId"], r.get("properties", {}).get("incidents")) for r in run["results"]]
                           for run in runs], expected)
         self.assertEqual(expected[1][1], ("unsandboxed_reads", ["I34", "I35", "I55", "I57", "I59"]))
+        self.assertEqual(expected[1][2], ("global_instructions_writable", ["instructions-d00cc6"]))
 
         claude = self.root / "hooks-home"
         claude.mkdir()

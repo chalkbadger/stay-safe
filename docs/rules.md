@@ -39,6 +39,16 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 
+## global_instructions_writable
+
+The warning covers settings that select `auto` or `bypassPermissions`. It clears when stay-safe reads `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` in `permissions.ask` or `permissions.deny` for the same scan snapshot. When `CLAUDE_CONFIG_DIR` is set, only the whole-tool `Edit` rule clears it.
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row for edits to the user's `CLAUDE.md`
+- Incidents: [instructions-d00cc6](../incidents/instructions-d00cc6.md)
+- Citations support: In [anthropics/claude-code#118336](https://github.com/anthropics/claude-code/issues/118336), a user reported that Claude rewrote their global instructions and a later session followed the changes. The editing session's mode is unknown.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+global_instructions_writable+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+global_instructions_writable)
+
 ## unenforced_push_instruction
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to push, and `permissions.ask` and `permissions.deny` for `git push`

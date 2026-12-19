@@ -29,6 +29,8 @@ NOTES = {
     'configured_program': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/116910', ''),
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561')]},
+    'global_instructions_writable': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/118336', '')]},
 }
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
 FIELDS = ('- Settings:', '- Incidents:', '- Citations support:', '- Challenges:', '- [Challenge this rule](')

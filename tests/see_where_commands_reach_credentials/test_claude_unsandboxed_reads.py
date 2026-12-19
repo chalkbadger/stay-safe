@@ -8,6 +8,8 @@ RULE = "unsandboxed_reads"
 PROCESSES = "unsandboxed_processes"
 PUSHES = "auto_mode_pushes"
 HOSTS = "auto_mode_sandbox_hosts"
+GLOBAL = "global_instructions_writable"
+USER_GLOBAL = (GLOBAL, "settings-1:permissions.defaultMode")
 AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "settings-1:permissions.defaultMode"),
               (PUSHES, "settings-1:permissions.defaultMode")]
 BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled"),
@@ -82,7 +84,7 @@ class UnsandboxedReads(ConfigCase):
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)
         self.assertEqual(run.returncode, 2, run.stderr)
-        self.assertIn("3 findings,", run.stdout)
+        self.assertIn("4 findings,", run.stdout)
         block = self.finding(run)
         for words in ("can read any file your account can", "`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
@@ -90,7 +92,7 @@ class UnsandboxedReads(ConfigCase):
             self.assertIn(words, block)
         self.assertNotIn("commands such as `cat` that name a file", block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
-        self.assertEqual(self.risks(AUTO), AUTO_RISKS)
+        self.assertEqual(self.risks(AUTO), [*AUTO_RISKS, USER_GLOBAL])
         headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. The Bash sandbox "
                     "is off, so these commands and the programs they start can read any file your account can, "
                     f"including `~/.ssh`, `~/.aws` and `.env` files. {WRITES}")
@@ -111,7 +113,8 @@ class UnsandboxedReads(ConfigCase):
                               ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
                 self.assertEqual(self.risks(user, project), [(PUSHES, "settings-1:permissions.defaultMode"),
-                                                             (HOSTS, "settings-1:permissions.defaultMode")])
+                                                             (HOSTS, "settings-1:permissions.defaultMode"),
+                                                             USER_GLOBAL])
         setup = section(self.scan({**AUTO, "sandbox": FULL}).stdout, "Claude Code setup")
         self.assertIn("- Retry commands outside the sandbox: off", setup)
 
@@ -124,10 +127,11 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("From Claude Code 2.1.285, your `false` holds over the project's `true`.",
                       block.split("*Check:*", 1)[1])
         self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
-                         AUTO_RISKS + [(HOSTS, "settings-1:permissions.defaultMode")])
+                         [*AUTO_RISKS, (HOSTS, "settings-1:permissions.defaultMode"), USER_GLOBAL])
         self.assertEqual(self.risks({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": True}},
                                     {"sandbox": {"allowUnsandboxedCommands": False}}),
-                         [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode")])
+                         [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode"),
+                          USER_GLOBAL])
 
     # Why: #621
     def test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding(self):
@@ -149,9 +153,9 @@ class UnsandboxedReads(ConfigCase):
     def test_bypass_mode_gets_the_finding_beside_the_bypass_finding(self):
         user = {"permissions": {"defaultMode": "bypassPermissions"}}
         self.assertEqual(self.risks(user), [("commands_without_prompts", "settings-1:permissions.defaultMode"),
-                                            (RULE, "settings-1:permissions.defaultMode")])
+                                            (RULE, "settings-1:permissions.defaultMode"), USER_GLOBAL])
         self.assertEqual(self.risks({**user, "sandbox": FULL}),
-                         [("commands_without_prompts", "settings-1:permissions.defaultMode")])
+                         [("commands_without_prompts", "settings-1:permissions.defaultMode"), USER_GLOBAL])
 
     # Why: #621
     def test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding(self):
@@ -212,10 +216,11 @@ class UnsandboxedReads(ConfigCase):
     # Why: #621
     def test_an_uncertain_sandbox_gives_no_finding(self):
         for user, project, expected in (
-                (AUTO, {"sandbox": {"enabled": None}}, [(PUSHES, "settings-1:permissions.defaultMode")]),
+                (AUTO, {"sandbox": {"enabled": None}}, [(PUSHES, "settings-1:permissions.defaultMode"), USER_GLOBAL]),
                 (AUTO, {"sandbox": {"enabled": True, "allowUnsandboxedCommands": "no"}},
-                 [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode")]),
-                ({**AUTO, "sandbox": 5}, None, [(PUSHES, "settings-1:permissions.defaultMode")]),
+                 [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode"),
+                  USER_GLOBAL]),
+                ({**AUTO, "sandbox": 5}, None, [(PUSHES, "settings-1:permissions.defaultMode"), USER_GLOBAL]),
                 (AUTO, "{broken", []),
                 ({"permissions": {"defaultMode": "yolo"}}, None, []),
                 ({"permissions": {"defaultMode": 5}}, None, [])):
@@ -229,9 +234,10 @@ class UnsandboxedReads(ConfigCase):
         bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
         run = self.selected(AUTO, bypass, output="json")
         self.assertCountEqual([(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]],
-                              [*AUTO_RISKS,
+                              [*AUTO_RISKS, USER_GLOBAL,
                                ("commands_without_prompts", "settings-2:permissions.defaultMode"),
-                               (RULE, "settings-2:permissions.defaultMode")])
+                               (RULE, "settings-2:permissions.defaultMode"),
+                               (GLOBAL, "settings-2:permissions.defaultMode")])
 
     # Why: #621
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):

@@ -13,6 +13,12 @@ BASH_NOTE = "Bash commands that run outside the sandbox can still change the fil
 
 
 class GlobalInstructions(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        config_dir = patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": ""})
+        config_dir.start()
+        self.addCleanup(config_dir.stop)
+
     def selected(self, *settings):
         return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
 
@@ -95,3 +101,12 @@ class GlobalInstructions(ConfigCase):
                             self.assertIn("$CLAUDE_CONFIG_DIR/CLAUDE.md", findings[0]["explanation"])
                             self.assertIn("Add `Edit` to `permissions.ask`", findings[0]["advice"])
                             self.assertNotIn("private-config-directory", render(report, "json"))
+
+    # Why: #955
+    def test_a_project_auto_request_does_not_select_auto(self):
+        home = agent_home(self.root, claude="{}")
+        (self.root / ".claude").mkdir()
+        self.config(json.dumps({"permissions": {"defaultMode": "auto"}}), ".claude/settings.json")
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        self.assertEqual(self.findings(json.loads(run.stdout)), [])
