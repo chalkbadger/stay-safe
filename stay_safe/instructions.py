@@ -3,9 +3,8 @@ import re
 import stat
 import unicodedata
 from bisect import bisect_right
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from posixpath import normpath
 
 from .codex import MAX_BYTES, open_input
 
@@ -180,22 +179,21 @@ def env_kind(text):
     return KINDS["env"].recognize(text)
 
 
-def open_instruction_directory(path, directory):
-    try:
-        return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
-    except NotADirectoryError as error:
-        if stat.S_ISLNK(os.stat(path, follow_symlinks=False, dir_fd=directory).st_mode):
-            raise
-        raise FileNotFoundError(path) from error
-
-
 def read_instruction(name, folder):
     *parents, leaf = name.split("/")
     descriptors = []
     try:
         directory = None
+        path = Path(folder)
         for part in parents:
-            directory = open_instruction_directory(Path(folder) / part if directory is None else part, directory)
+            path /= part
+            try:
+                directory = os.open(path if directory is None else part,
+                                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            except NotADirectoryError as error:
+                if stat.S_ISLNK(path.lstat().st_mode):
+                    raise
+                raise FileNotFoundError(path) from error
             descriptors.append(directory)
         fd = open_input(leaf if directory is not None else Path(folder) / leaf, dir_fd=directory)
         with os.fdopen(fd, "rb") as stream:
@@ -271,30 +269,34 @@ def hidden_text(text):
     return any(unicodedata.category(character) in ("Cf", "Co") for character in text.removeprefix("\ufeff"))
 
 
+def within(path, folder):
+    return path == folder or folder in path.parents
+
+
 def import_place(path, project, start, home):
     folder = path.parent
-    if path.is_relative_to(start) or (project is not None and path.is_relative_to(project)):
+    if within(path, start) or (project is not None and within(path, project)):
         return "this project"
     if folder == Path(path.anchor):
         return "`/`"
-    if home is not None and folder.is_relative_to(home / "Downloads"):
+    if home is not None and within(folder, home / "Downloads"):
         return "`~/Downloads`"
     if home is not None and folder == home:
         return "`~`"
     if folder in (project or start).parents:
         return "a folder above this project"
-    if home is not None and folder.is_relative_to(home):
+    if home is not None and within(folder, home):
         return "`~`"
     return "a folder outside this project"
 
 
-@dataclass
 class Instruction:
-    name: str
-    kinds: Optional[dict]
-    place: Optional[str]
-    external_imports: set = field(default_factory=set)
-    hidden: list = field(default_factory=list)
+    def __init__(self, name, kinds, place):
+        self.name = name
+        self.kinds = kinds
+        self.place = place
+        self.external_imports = set()
+        self.hidden = []
 
 
 class ImportScan:
@@ -310,12 +312,12 @@ class ImportScan:
         if self.home is None:
             return False
         return (path in (self.home / ".claude.json", self.home / ".claude/CLAUDE.md") or
-                path.is_relative_to(self.home / ".claude/rules"))
+                within(path, self.home / ".claude/rules"))
 
     def follow(self, instruction, source):
-        self.walk(instruction, source, None, 0, {source: 0})
+        self.follow_from(instruction, source, None, 0, {source: 0})
 
-    def walk(self, instruction, path, origin_line, depth, expanded):
+    def follow_from(self, instruction, path, origin_line, depth, expanded):
         for line, name in self.document(path)[1]:
             first_line = line if origin_line is None else origin_line
             if name.startswith("~/"):
@@ -327,7 +329,7 @@ class ImportScan:
                 target = path.parent / name
             if target.anchor == "//":
                 target = Path("/") / target.relative_to("//")
-            normalized = Path(os.path.normpath(target))
+            normalized = Path(normpath(target))
             if self.excluded(normalized):
                 self.gaps.append(IMPORT_EXCLUDED.format(first_line, instruction.name))
                 continue
@@ -338,14 +340,14 @@ class ImportScan:
             if isinstance(document, Exception):
                 self.gaps.append(IMPORT_UNREAD.format(place, first_line, instruction.name))
                 continue
-            if not normalized.is_relative_to(self.start):
+            if not within(normalized, self.start):
                 instruction.external_imports.add(place)
             if document[0] and normalized not in self.hidden_reported:
                 instruction.hidden.append(f"An import from {place} referenced through line {first_line} of `{instruction.name}`")
                 self.hidden_reported.add(normalized)
             if depth + 1 < expanded.get(normalized, IMPORT_DEPTH):
                 expanded[normalized] = depth + 1
-                self.walk(instruction, target, first_line, depth + 1, expanded)
+                self.follow_from(instruction, target, first_line, depth + 1, expanded)
 
     def document(self, path):
         if path not in self.documents:

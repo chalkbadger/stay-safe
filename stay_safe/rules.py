@@ -108,11 +108,11 @@ PARENT_INSTRUCTION = Rule("parent_instruction_file",
 
 
 EXTERNAL_IMPORT = Rule("external_instruction_import",
-                       "A Claude Code instruction file imports from outside the scanned folder.", ())
+                       "A Claude Code instruction file imports from outside the scanned folder.", ("instructions-d00cc6",))
 
 
 HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
-                          "A Claude Code instruction file or import contains hidden text.", ())
+                          "A Claude Code instruction file or import contains hidden text.", ("injection-65b4d8",))
 
 
 PEERS = Rule("auto_mode_peer_messages",

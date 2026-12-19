@@ -107,8 +107,8 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `unenforced_edit_instruction` | [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |
 | 2 | Command approvals and file access | `unenforced_delete_instruction` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I4](../incidents.md#i4-repository-and-parent-folder-contents-deleted), [I6](../incidents.md#i6-uncommitted-work-lost-despite-a-claudemd-warning) |
 | 2 | Command approvals and file access | `parent_instruction_file` | [injection-72cc18](../incidents/injection-72cc18.md) |
-| 2 | Command approvals and file access | `external_instruction_import` | [Claude Code import approval](../harnesses/claude-code.md#instruction-imports-and-hidden-text) |
-| 2 | Command approvals and file access | `hidden_instruction_text` | [Reported hidden-text cases](../harnesses/claude-code.md#instruction-imports-and-hidden-text) |
+| 2 | Command approvals and file access | `external_instruction_import` | [instructions-d00cc6](../incidents/instructions-d00cc6.md) |
+| 2 | Command approvals and file access | `hidden_instruction_text` | [injection-65b4d8](../incidents/injection-65b4d8.md) |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist) |
 | 2 | Command approvals and file access | `sandbox_docker_socket` | [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) |
 | 2 | Command approvals and file access | `sandbox_excluded_commands` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
