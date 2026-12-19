@@ -353,8 +353,9 @@ reader does not read their contents; each one it finds is an inspection gap.
 In a discovered-settings scan, stay-safe uses the Codex 0.172.0 [home instruction selection][home-instructions]
 and [project instruction search][project-instructions]. It reports locations with generic folder labels.
 Its bounded reads require regular UTF-8 files without following file symlinks. When the configuration
-changes instruction discovery or declares an untrusted project, or the search reaches the 32 KiB
-project byte limit before reading the full chain, the report leaves the project comparison unchecked.
+changes instruction discovery or declares an untrusted project, the report leaves the project
+comparison unchecked. If the project files run out of the 32 KiB budget, the report compares the
+files that fit before the budget ran out and names the unchecked portion.
 
 The comparison uses the configured [shell sandbox][sandbox]. Instructions give the model guidance.
 Shell network access is enabled by `danger-full-access` or by `workspace-write` with

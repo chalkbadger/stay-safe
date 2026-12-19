@@ -5,6 +5,7 @@ from html import unescape
 import io
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 from unittest.mock import patch
@@ -83,6 +84,13 @@ class CodexInstructions(ConfigCase):
                     self.assertIn("shell commands", findings[0])
                 else:
                     self.assertEqual(findings, [])
+        with self.subTest(marker=".git file"):
+            shutil.rmtree(self.repo / ".git")
+            (self.repo / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
+            self.configure(FULL)
+            report = self.scan()
+            self.assertEqual(self.instructions(report), [REPOSITORY])
+            self.assertIn(REPOSITORY, self.findings(report)[0])
 
     # Why: #1001
     def test_project_overrides_only_replace_the_file_beside_them(self):
@@ -148,6 +156,11 @@ class CodexInstructions(ConfigCase):
                 self.assertEqual(self.instructions(report), [HOME])
                 self.assertEqual(len(self.findings(report)), 1)
                 self.assertRegex(section(self.scan("markdown"), "Not checked"), rf"(?m)^.*instruction.*{name}")
+        self.configure(FULL + '[projects."/some-other-private-project"]\ntrust_level = "trusted"\n')
+        report = self.scan()
+        self.assertEqual(self.instructions(report), [HOME, REPOSITORY])
+        self.assertIn(REPOSITORY, self.findings(report)[0])
+        self.assertNotIn("Project instructions weren't checked", "\n".join(report["inspection_gaps"]))
 
     # Why: #1001
     def test_project_budget_observes_total_bytes_without_claiming_truncated_files(self):
@@ -155,8 +168,10 @@ class CodexInstructions(ConfigCase):
         self.write(self.repo, content=INSTRUCTION + "x" * (16 * 1024))
         self.write(self.current, content="é" * (8 * 1024))
         report = self.scan()
-        self.assertEqual(self.findings(report), [])
-        self.assertEqual(self.instructions(report), [])
+        findings = self.findings(report)
+        self.assertEqual(len(findings), 1)
+        self.assertIn(REPOSITORY, findings[0])
+        self.assertEqual(self.instructions(report), [REPOSITORY])
         self.assertRegex(section(self.scan("markdown"), "Not checked"), r"(?m)^.*instruction.*32 KiB")
 
     # Why: #1001

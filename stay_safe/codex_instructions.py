@@ -43,7 +43,7 @@ def home_document(home, skipped, gaps):
 
 
 def project_folders():
-    cwd = Path.cwd()
+    cwd = Path(".").resolve(strict=True)
     folders = (cwd, *cwd.parents)
     for depth, folder in enumerate(folders):
         try:
@@ -87,15 +87,17 @@ def project_documents(skipped, gaps):
         else:
             continue
         if used == PROJECT_BUDGET:
-            gaps.append("Project instructions weren't checked because the default 32 KiB budget ran out before the last file.")
-            return []
+            gaps.append(f"{label}: {name} and any later project instructions were not checked because "
+                        "the default 32 KiB budget ran out.")
+            break
         text = read(folder, name, label, gaps)
         if text is None:
             return []
         size = len(text.encode("utf-8"))
         if used + size > PROJECT_BUDGET:
-            gaps.append("Project instructions weren't checked because the files exceed the default 32 KiB budget.")
-            return []
+            gaps.append(f"{label}: {name} and any later project instructions were not checked because "
+                        "the files exceed the default 32 KiB budget.")
+            break
         if text.strip():
             used += size
             documents.append((f"{label}: {name}", text))
