@@ -64,7 +64,8 @@ class Processes(ConfigCase):
                 report = self.selected({"permissions": {"defaultMode": "auto", **rules}})
                 blocked = rules.get("deny") in (["Bash"], ["Bash(*)"])
                 pushes = [] if rules.get("ask") in (["Bash"], ["Bash(*)"]) else ["auto_mode_pushes"]
-                self.assertEqual([r["rule"] for r in report["risks"]], [] if blocked else ["unsandboxed_reads", *pushes])
+                bash_risks = [] if blocked else ["unsandboxed_reads", *pushes]
+                self.assertEqual([r["rule"] for r in report["risks"]], [*bash_risks, "global_instructions_writable"])
                 self.assertTrue(any("classifier" in gap for gap in report["inspection_gaps"]))
 
     # Why: #682
@@ -81,7 +82,8 @@ class Processes(ConfigCase):
         self.assertNotIn(BOTH[0], risks[0]["advice"])
         self.config(json.dumps(project), ".claude/settings.json")
         run = run_home(home, *args, cwd=self.root)
-        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["unsandboxed_reads", "auto_mode_pushes"])
+        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]],
+                         ["unsandboxed_reads", "auto_mode_pushes", "global_instructions_writable"])
         report = self.selected(user, project)
         edits = {r["entry"]: r["advice"] for r in report["risks"] if r["rule"] == RULE}
         self.assertEqual(set(edits), {"settings-1:sandbox.enabled", "settings-2:sandbox.enabled"})

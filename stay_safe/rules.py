@@ -34,6 +34,12 @@ PUSHES = Rule("auto_mode_pushes",
               ("I67", "I64"))
 
 
+GLOBAL_INSTRUCTIONS = Rule("global_instructions_writable",
+                           "When this setting starts Claude Code in `{}`, Claude can rewrite `{}` without asking you. "
+                           "The change can shape what later sessions follow as your instructions.",
+                           ("instructions-d00cc6",))
+
+
 CREDENTIAL_SERVICES = {
     "ANTHROPIC_API_KEY": "Anthropic",
     "GH_TOKEN": "GitHub",
@@ -167,6 +173,7 @@ RULES = (
     READS,
     PROCESSES,
     PUSHES,
+    GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,

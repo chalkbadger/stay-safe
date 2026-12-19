@@ -102,6 +102,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `unsandboxed_reads` | [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |
 | 2 | Command approvals and file access | `unsandboxed_processes` | [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session) |
 | 2 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) |
+| 2 | Command approvals and file access | `global_instructions_writable` | [instructions-d00cc6](../incidents/instructions-d00cc6.md) |
 | 2 | Command approvals and file access | `unenforced_push_instruction` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
 | 2 | Command approvals and file access | `unenforced_env_instruction` | [I9](../incidents.md#i9-env-read-despite-an-ignore-file), [I75](../incidents.md#i75-zsh-modifier-read-a-env-past-a-deny-rule) |
 | 2 | Command approvals and file access | `unenforced_edit_instruction` | [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |

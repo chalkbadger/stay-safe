@@ -15,8 +15,9 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED
-from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
-                    EXTERNAL_IMPORT, HIDDEN_INSTRUCTION, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
+from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
+                    GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
+                    INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
                     LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
 
@@ -112,7 +113,8 @@ SCOPE = [
     "names.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured and which deny rules block a whole tool. For commands that stop programs, push or open pull requests, "
-    "stay-safe recognizes rules for all shell commands and specific command prefixes. Other matches were not checked.",
+    "stay-safe recognizes rules for all shell commands and specific command prefixes. It also recognizes some rules "
+    "that cover edits to your global instructions. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
     "`node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :` "
@@ -331,10 +333,11 @@ SELECTED_READ_TITLES = {
     "off": f"In auto mode, Bash commands can read your credential files when the sandbox is off. {READ_WRITES}",
     "retry": f"In auto mode, Bash commands retried outside the sandbox can read your credential files. {RETRIED_WRITES}",
 }
+AUTO_START_CHECK = ("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
+                    "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
+                    "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
 SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
-                       "Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
-                       "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
-                       "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
+                       + AUTO_START_CHECK)
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
             "builds, such as the glob in `cat .en?`, can get past them, and so can a program that opens files itself, "
             "such as a local web server. The sandbox applies these rules to the files commands open.")
@@ -1280,7 +1283,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, INSTRUCTED_PUSHES.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
+                            INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
@@ -2589,6 +2593,24 @@ def push_risks(entry, sources, competing_rules):
              "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
 
 
+def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):
+    custom_dir = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
+    if any(competing_rules[source][2].intersection(claude.GLOBAL_INSTRUCTION_RULES)
+           for source in sources if source in competing_rules):
+        return []
+    path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if custom_dir else claude.GLOBAL_INSTRUCTION_PATH
+    ask = "Edit" if custom_dir else f"Edit({path})"
+    advice = (f"Add `{ask}` to `permissions.ask` in your user settings to ask before Claude edits this file. "
+              "Bash commands that run outside the sandbox can still change the file.")
+    explanation = GLOBAL_INSTRUCTIONS.explanation.format(mode, path) if mode else (
+        f"In built-in auto mode, Claude can rewrite `{path}` without asking you. "
+        "The change can shape what later sessions follow as your instructions.")
+    if mode is None and not version_reported:
+        explanation += f" {AUTO_START_CHECK}"
+    return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
+             "explanation": explanation, "advice": advice}]
+
+
 NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
 
 
@@ -2949,18 +2971,19 @@ def selected_default_risks(entries, gaps, competing_rules, mode_omissions):
             continue
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
-        pushes = (push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
-                  + host_risks(anchor, (source,), entries, gaps, {}, None))
-        if pushes and anchor not in entries:
+        state = unsandboxed((source,), entries, gaps)
+        mode_risks = (push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
+                      + host_risks(anchor, (source,), entries, gaps, {}, None)
+                      + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
+        if mode_risks and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
-        state = unsandboxed((source,), entries, gaps)
         if state:
             risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
                           "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": read_what(),
                           "check": SELECTED_READ_CHECK})
             risks += process_risks(entry, (source,), competing_rules)
-        risks += pushes
+        risks += mode_risks
     return risks
 
 
@@ -2979,6 +3002,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
              if scopes.get(entry["source"]) != "project" and
              (entry["observations"][0] == "bypassPermissions" or
               entry["observations"][0] == "auto" and entry["source"] not in disabled)]
+    global_modes = {entry["source"]: entry for entry in modes if len(entry["observations"]) == 1}
     project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
     project = project_modes[0] if project_modes else None
     user_mode = len(project_modes) < len(mode_entries)
@@ -3022,6 +3046,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             risks += push_risks(entry["id"], sources, competing_rules)
             risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
             risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
+        explicit = global_modes.get(entry["source"])
+        if explicit:
+            global_mode = explicit["observations"][0]
+            if global_mode != "bypassPermissions" or not bypass_turned_off(entries, sources):
+                risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
+        elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
+            risks += global_instruction_risks(entry["id"], sources, competing_rules, version_reported=bool(state))
     return risks
 
 
@@ -3290,9 +3321,14 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
         return title, f"**{title}** {detail}", STARTUP_HOW, f"*What to do:* {risk['advice']}"
-    if rule == PARENT_INSTRUCTION.id:
+    if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
         title, _, detail = risk["explanation"].partition(". ")
-        return title, f"**{title}.** {detail}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+        advice = f"*What to do:* {risk['advice']}"
+        if rule == GLOBAL_INSTRUCTIONS.id:
+            settings = "$CLAUDE_CONFIG_DIR/settings.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/settings.json"
+            advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
+                       "\n\n*Check:* Scan again to see whether the warning clears.")
+        return title, f"**{title}.** {detail}", FINDINGS[rule]["how"], advice
     if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id):
         title, _, detail = risk["explanation"].partition(". ")
         lead = f"**{title.removesuffix('.')}.**"

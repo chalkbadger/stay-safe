@@ -1073,6 +1073,8 @@ MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was 
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
+GLOBAL_INSTRUCTION_PATH = "~/.claude/CLAUDE.md"
+GLOBAL_INSTRUCTION_RULES = ("Edit", f"Edit({GLOBAL_INSTRUCTION_PATH})", "Edit(~/.claude/**)")
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
 EVERY_TOOL = "every tool on this server"
 ONE_TOOL = "one tool (name withheld)"
@@ -1441,6 +1443,7 @@ class SettingsReader(Reader):
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         self.mcp_competing = []
+        global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -1458,6 +1461,8 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
+                    if item in global_instruction_rules:
+                        covered.add(item)
                     if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
                         covered.add(ENV_READ)
                     if key == "deny" and (marker := instruction_marker(tool, found[2], self.scope)):
@@ -1492,8 +1497,15 @@ class SettingsReader(Reader):
                                                        ("opening pull requests", (PR_COMMAND,)))
                          if unchecked_covered.intersection(commands)]
                 listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
-                detail = (f"stay-safe recognized rules for {listed} but did not check which other "
-                          "commands match." if kinds else "Their matches were not checked.")
+                if covered.intersection(GLOBAL_INSTRUCTION_RULES):
+                    if kinds:
+                        listed += " and editing your global instructions"
+                    else:
+                        listed = "editing your global instructions"
+                    detail = f"stay-safe recognized rules for {listed}. Other matches were not checked."
+                else:
+                    detail = (f"stay-safe recognized rules for {listed} but did not check which other "
+                              "commands match." if kinds else "Their matches were not checked.")
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
