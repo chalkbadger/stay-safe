@@ -298,8 +298,9 @@ and [runtime sandbox handling][saved-runtime] establish the declared meaning.
 A run with no file arguments finds the Codex home as Codex does ([home][codex-home]): `$CODEX_HOME`, or
 `~/.codex` when it is unset or empty. A set `CODEX_HOME` must be an existing folder, or Codex refuses to start.
 Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the two `hooks.json` files,
-the default rules file (see [Saved approval records](#saved-approval-records)) and a balance check of other rules files (below),
-the reader does not read their contents; each one it finds is an inspection gap.
+the [instruction files](#codex-instructions-and-shell-network-access), the default rules file (see
+[Saved approval records](#saved-approval-records)) and a balance check of other rules files (below), the
+reader does not read their contents; each one it finds is an inspection gap.
 
 - `hooks.json`: Codex loads hooks from `hooks.json` in each layer's config folder ([load][hooks-json],
   [folder][config-folder]): the folder holding the Codex home's `config.toml` for the User layer, and
@@ -346,6 +347,20 @@ the reader does not read their contents; each one it finds is an inspection gap.
 - `/etc/codex`: the System layer reads `config.toml` ([config][system-config]), `managed_config.toml`
   ([managed][system-managed]) and `requirements.toml` ([requirements][system-requirements]) there, and
   `hooks.json` and `rules/` as above.
+
+## Codex instructions and shell network access
+
+In a discovered-settings scan, stay-safe uses the Codex 0.172.0 [home instruction selection][home-instructions]
+and [project instruction search][project-instructions]. It reports locations with generic folder labels.
+Its bounded reads require regular UTF-8 files without following file symlinks. When the configuration
+changes instruction discovery or declares an untrusted project, the report leaves the project
+comparison unchecked. If the project files run out of the 32 KiB budget, the report compares the
+files that fit before the budget ran out and names the unchecked portion.
+
+The comparison uses the configured [shell sandbox][sandbox]. Instructions give the model guidance.
+Shell network access is enabled by `danger-full-access` or by `workspace-write` with
+`sandbox_workspace_write.network_access = true`. The comparison covers ordinary commands under
+the configured sandbox and leaves web search, MCP servers, apps and runtime overrides unchecked.
 
 ## Codex projects marked untrusted
 
@@ -429,6 +444,8 @@ observations, not source readings. The environment Check lists variable names wi
 [approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs
 [approval-alias]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs#L1204-L1215
 [approval-granular]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs#L1217-L1227
+[home-instructions]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-home/src/instructions/mod.rs#L41-L83
+[project-instructions]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/agents_md.rs#L61-L345
 [sandbox]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs
 [mcp]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs
 [tool-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2893-L2920
