@@ -143,9 +143,7 @@ Tell the reader what their settings allow and what they can do about it.
 
 stay-safe's Python code has no comments or docstrings, except a line such as
 `# Why: #12` or `# Why: #12, #40` directly above a function or its decorators in
-`tests/` to cite the test's sources. Each reference can be a local issue number, a full
-GitHub issue URL or an incident record path such as `incidents/instructions-d00cc6.md`.
-The development tests fail on any other comment. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:
+`tests/` to name the issues the test comes from; the development tests fail on any other. The bundled [Tomli 2.3.0](https://github.com/hukkin/tomli/tree/3fccd16450d0f1d87c042473d95a07f60955206e/src/tomli) sources retain upstream comments and their MIT license. Development checks verify the pinned sources and apply the read-only source checks to them. Put what a comment would say here instead:
 
 - A fact about Codex or Claude Code: `harnesses/codex.md` or
   `harnesses/claude-code.md`, with its source at the pinned revision.

@@ -25,7 +25,7 @@ class GlobalInstructions(ConfigCase):
     def findings(self, report):
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
-    # Why: #955, https://github.com/anthropics/claude-code/issues/118336, incidents/instructions-d00cc6.md
+    # Why: #955
     def test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json(self):
         for mode in MODES:
             with self.subTest(mode=mode):
