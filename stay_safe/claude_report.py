@@ -1468,7 +1468,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                 "name": claude.MANAGED_HOOKS, "kind": "setting", "observations": observations})
     if discovered_files is not None:
         discovered_files.update(instruction_files)
-    from .report import INCIDENT_STATUS, cited_links
+    from .report import INCIDENT_STATUS, cited_links, mcp_server_tests
     links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
@@ -1486,6 +1486,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries
                         if entry["kind"] != "sandbox reads"],
+            **mcp_server_tests(entries),
             "_source_scopes": source_scopes,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
@@ -3791,7 +3792,7 @@ def managed_policy_markdown(policy):
 
 
 def markdown(report, files=None):
-    from .report import PLACE, count, made_by, ordered
+    from .report import PLACE, count, made_by, mcp_server_tests_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     sources = report["sources_read"]
@@ -3906,6 +3907,7 @@ def markdown(report, files=None):
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
+    lines.extend(mcp_server_tests_markdown(report))
     if report.get("managed_policy"):
         lines.extend(managed_policy_markdown(report["managed_policy"]))
     revision = report["provenance"]["source_revision"]

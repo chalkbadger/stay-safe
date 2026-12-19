@@ -275,7 +275,8 @@ class ReportRuns:
         groups = {}
         for group in section(run.stdout, "Your setup").split("\n\n"):
             heading, *lines = group.splitlines()
-            groups[heading.split("`")[1]] = [line.removeprefix("- ") for line in lines]
+            if heading.startswith(("**Config file `", "**Rules file `")):
+                groups[heading.split("`")[1]] = [line.removeprefix("- ") for line in lines]
         return cant_see, groups
 
 def _count(number, one, many):

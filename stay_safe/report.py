@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 
+from .claude import BUILT_IN_MCP
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -62,6 +63,23 @@ SCOPE = [
     "Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, "
     "are shown as written and should be reviewed before sharing.",
 ]
+
+
+def mcp_server_tests(entries):
+    if any(entry["kind"] in ("MCP server", BUILT_IN_MCP) and entry["name"] != "features.apps" for entry in entries):
+        return {"mcp_server_tests": {
+            "question": "Has anyone published tests of these MCP servers?",
+            "link_text": "Chalkbadger's tool list",
+            "url": "https://chalkbadger.com/#tools",
+            "note": "A published result covers the release and setup it names.",
+        }}
+    return {}
+
+
+def mcp_server_tests_markdown(report):
+    if notice := report.get("mcp_server_tests"):
+        return [f"**{notice['question']}** Look them up on [{notice['link_text']}]({notice['url']}). {notice['note']}", ""]
+    return []
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
@@ -144,6 +162,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "file_inspection": "incomplete" if gaps else "complete for supported fields",
             "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
+            **mcp_server_tests(entries),
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
@@ -1867,6 +1886,7 @@ def markdown(report, files=None):
         lines += [file_heading(source, files, missing), *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
+    lines.extend(mcp_server_tests_markdown(report))
     lines.pop()
     if instructions := report.get("project_instructions"):
         lines += ["", "## Codex instruction files", "", codex_instructions.SCOPE]
