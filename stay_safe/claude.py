@@ -463,6 +463,8 @@ def managed_drop_in_names(directory):
 
 
 def windows_managed_paths():
+    if os.name != "nt":
+        return None
     return Path(r"C:\Program Files\ClaudeCode"), Path(r"C:\ProgramData\ClaudeCode") / MANAGED_SETTINGS_FILE
 
 

@@ -1197,11 +1197,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                  ] if names else []
     documents, resolution = [], None
     opened = {}
-    windows_policy = sys.platform == "win32"
+    windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
+    windows_policy = windows_paths is not None
     folder = claude.MANAGED_SETTINGS_DIRS.get(sys.platform)
     if discovered and not cloud and (windows_policy or folder is not None):
         if windows_policy:
-            folder, legacy_path = claude.windows_managed_paths()
+            folder, legacy_path = windows_paths
             documents = claude.read_windows_managed_documents(folder)
         else:
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
