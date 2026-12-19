@@ -384,6 +384,15 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 - I see the older Remote Control warning only when scanned settings leave the fallback applicable, alongside the other connections. <!-- test_claude_startup_config.py::test_remote_control_fallback_respects_scanned_settings_and_keeps_other_findings -->
 - I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
 
+### Claude Code auto memory settings
+Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/test_claude_auto_memory.py)
+
+- With no auto memory setting, I see the local-session default and the documented per-project folder in setup and JSON. <!-- test_claude_auto_memory.py::test_local_setup_names_the_documented_default_and_per_project_folder -->
+- With memory switches set in user settings, project settings and the environment, I see their configured values and sources. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources -->
+- I set the directory in my user settings and see its place in setup without a finding. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding -->
+- When my project and user settings set different directories, I see the project directory named as the highest-priority directory read. <!-- test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read -->
+- When I configure unrecognized memory values, I see inspection gaps without the values. <!-- test_claude_auto_memory.py::test_unrecognized_values_leave_a_gap_without_showing_private_values -->
+
 ### Keep local Claude Code settings out of commits
 Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py), [test_claude_local_hook_switch.py](../tests/see_every_connection_and_setting/test_claude_local_hook_switch.py)
 
@@ -974,6 +983,15 @@ Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_aski
 
 - With an exact-folder mark, Bash and MCP allow and broad additional directory findings say in Markdown and JSON that the trust prerequisite is met. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
 - With no exact-folder mark, those findings explain in Markdown and JSON that interactive Claude Code shows a trust dialog and headless sessions skip the grants, even with a parent mark. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
+
+### Project settings that move Claude Code auto memory
+Tests: [test_claude_auto_memory_finding.py](../tests/see_what_claude_code_does_without_asking/test_claude_auto_memory_finding.py)
+
+- When my project settings point auto memory at another project's memory folder, I see the settings filename and the folder's place across Markdown, plain text, HTML, JSON and SARIF, with the private path withheld. <!-- test_claude_auto_memory_finding.py::test_project_memory_finding_names_the_source_and_the_place_in_each_format -->
+- When a scanned Boolean read block is true, the finding says Claude Code loads and saves no memory in the configured folder. <!-- test_claude_auto_memory_finding.py::test_project_memory_block_changes_the_finding_with_a_true_boolean -->
+- When I select this project's local settings, I see where the file moves auto memory, and when I select another folder's local settings I get no finding. <!-- test_claude_auto_memory_finding.py::test_only_the_selected_local_file_in_this_project_gets_a_finding -->
+- When project settings move memory, I see whether the destination is here, above the project, in my home folder, at the filesystem root or elsewhere. <!-- test_claude_auto_memory_finding.py::test_directory_locations_use_public_place_names -->
+- When I select the shared project settings file, I get its memory finding without opening memory, account or credential files. <!-- test_claude_auto_memory_finding.py::test_selected_memory_settings_do_not_open_the_memory_or_account_files -->
 
 ### MCP tools Claude Code can use without asking me
 Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_asking/test_mcp_allow_rules.py)
