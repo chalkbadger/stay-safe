@@ -56,6 +56,10 @@ class ClaudeAdviceTests(ConfigCase):
              "change.\"",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
+            ["*What to do:* Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings to ask before "
+             "Claude edits this file. Bash commands that run outside the sandbox can still change the file.",
+             "*Change it:* Edit `~/.claude/settings.json` and keep your existing rules.",
+             "*Check:* Scan again to see whether the warning clears."],
             ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
              "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
              "other rules for overlapping allowances.",
