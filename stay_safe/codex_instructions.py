@@ -136,7 +136,7 @@ def inspect(home, settings):
         if setting:
             labels = "; ".join(sources)
             risks.append({"rule": INSTRUCTED_NETWORK.id, "entry": f"config-1:{setting}",
-                          "explanation": (f"A network instruction appears in {labels}. Configured "
+                          "explanation": (f"Instructions from {labels} ask Codex to avoid the network. Configured "
                                           f"{reason} allows network access for shell commands. {SCOPE}"),
                           "incidents": list(INSTRUCTED_NETWORK.incidents)})
         elif reason:
