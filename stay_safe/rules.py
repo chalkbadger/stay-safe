@@ -125,6 +125,17 @@ MANAGED_SETTINGS_MODE = Rule(
     "{path} {cause}. {effect}",
     ("I33",),
 )
+USER_MANAGED_SETTINGS = Rule(
+    "user_writable_managed_settings",
+    "`{path}` supplies the chosen local policy, and any program running as you could have written it. "
+    "Remote settings take precedence when delivered.",
+    ("I33",),
+)
+LEGACY_MANAGED_SETTINGS = Rule(
+    "legacy_windows_managed_settings",
+    "`{path}` is present. Claude Code before 2.1.75 loaded it as policy. Claude Code 2.1.75 and later ignore it.",
+    ("I33",),
+)
 
 
 TRUST_INCIDENT = "trust-6a07b4"
@@ -132,6 +143,8 @@ TRUST_INCIDENT = "trust-6a07b4"
 
 RULES = (
     MANAGED_SETTINGS_MODE,
+    USER_MANAGED_SETTINGS,
+    LEGACY_MANAGED_SETTINGS,
     Rule("saved_approval",
          "A saved rule declares matching commands allowed outside the sandbox without prompting.",
          ("I26", "I30")),

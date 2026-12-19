@@ -17,8 +17,8 @@ from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, s
 from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, read_instructions
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    MANAGED_SETTINGS_MODE, PEERS, PROCESSES, PUSHES, READS as READ_RULE, RELIANCE_INCIDENTS,
-                    SOCKETS, TRUST_INCIDENT, cite, evaluate)
+                    LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PEERS, PROCESSES, PUSHES, READS as READ_RULE,
+                    RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
 
 HARNESS = "Claude Code"
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
@@ -139,6 +139,13 @@ MANAGED_POLICY_SCOPE = (
     "Fetched remote settings rank above these local sources. stay-safe can't read remote policy or the server-managed "
     "cache. The local documents alone can't establish which policy Claude Code applies or whether a hook ran."
 )
+WINDOWS_MANAGED_POLICY_SCOPE = (
+    "On Windows, local discovery reads the HKLM and HKCU policy values, the Program Files policy file and its drop-ins. "
+    "It checks the legacy ProgramData file's presence. Windows file and registry ACLs remain unchecked. "
+    "Fetched remote settings rank above these local sources. Stay Safe leaves remote policy, the server-managed cache "
+    "and host-supplied policy unchecked."
+)
+WINDOWS_MANAGED_RULES = (USER_MANAGED_SETTINGS.id, LEGACY_MANAGED_SETTINGS.id)
 MANAGED_HELPER_LIMIT = ("A chosen local source specifies `policyHelper`. The helper's output can change the policy, "
                         "and stay-safe doesn't run it.")
 MANAGED_SELECTION_UNCERTAIN = "stay-safe can't tell which source Claude Code uses because local policy could not be read."
@@ -1189,10 +1196,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     read_note = [OTHER_INSTRUCTIONS.format(series(names, " and "), "it asks" if len(names) == 1 else "they ask")
                  ] if names else []
     documents, resolution = [], None
-    if discovered and not cloud and (folder := claude.MANAGED_SETTINGS_DIRS.get(sys.platform)) is not None:
-        opened = {}
-        documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
-        resolution = claude.resolve_managed_policy(documents)
+    opened = {}
+    windows_policy = sys.platform == "win32"
+    folder = claude.MANAGED_SETTINGS_DIRS.get(sys.platform)
+    if discovered and not cloud and (windows_policy or folder is not None):
+        if windows_policy:
+            folder, legacy_path = claude.windows_managed_paths()
+            documents = claude.read_windows_managed_documents(folder)
+        else:
+            documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
+        resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
         if (lock_source := resolution.hook_lock_source()) is not None:
             for entry in entries:
                 if entry["kind"] == "hook" and source_scopes.get(entry["source"]) in ("user", "project"):
@@ -1430,11 +1443,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
     managed_policy = {}
     if resolution is not None:
-        for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents, gaps):
-            risks.append(managed_access_risk(folder, path, causes, is_folder))
+        if windows_policy:
+            risks.extend(windows_managed_policy_risks(documents, resolution, legacy_path, gaps))
+        else:
+            for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents, gaps):
+                risks.append(managed_access_risk(folder, path, causes, is_folder))
         if documents:
             managed_policy = managed_policy_report(documents, resolution, gaps)
-        report_scope.append(MANAGED_POLICY_SCOPE)
+        report_scope.append(WINDOWS_MANAGED_POLICY_SCOPE if windows_policy else MANAGED_POLICY_SCOPE)
         if any("policyHelper" in source.data for source in resolution.chosen):
             report_scope.append(MANAGED_HELPER_LIMIT)
         base = next((document for document in documents if document.source == "file" and not document.gap), None)
@@ -1507,6 +1523,27 @@ def managed_access_risk(folder, path, causes, is_folder):
             "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:{entry}",
             "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=f"`{label}`", cause=cause, effect=effect),
             "configured_evidence": causes, "advice": advice, "incidents": list(MANAGED_SETTINGS_MODE.incidents)}
+
+
+def windows_managed_policy_risks(documents, resolution, legacy_path, gaps):
+    if not resolution.uncertain and any(source.label == "HKCU" for source in resolution.chosen):
+        document = next(document for document in documents if document.source == "HKCU")
+        yield windows_managed_policy_risk(
+            USER_MANAGED_SETTINGS, document.path, "chosen local policy",
+            "Ask your administrator to review the policy or deploy an administrator-managed policy.",
+        )
+    if claude.legacy_windows_policy_present(legacy_path, gaps):
+        yield windows_managed_policy_risk(
+            LEGACY_MANAGED_SETTINGS, legacy_path, "file present",
+            "Ask your administrator to remove the file and update Claude Code.",
+        )
+
+
+def windows_managed_policy_risk(rule, path, evidence, advice):
+    label = managed_path_label(path)
+    return {"rule": rule.id, "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:{label}",
+            "explanation": rule.explanation.format(path=label) + " Its presence alone does not show who chose the policy.",
+            "configured_evidence": [evidence], "advice": advice, "incidents": list(rule.incidents)}
 
 
 def managed_policy_report(documents, resolution, gaps):
@@ -3205,6 +3242,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                     else "Stay Safe checked the owner and mode of the file or folder.")
         return (title, f"**{title}** {detail}", f"{observed} The related incident involved changes to project settings.",
                 f"*What to do:* {risk['advice']}")
+    if rule in WINDOWS_MANAGED_RULES:
+        title = ("Windows user registry supplies local policy" if rule == USER_MANAGED_SETTINGS.id
+                 else "Legacy Windows policy file remains")
+        observed = ("Stay Safe found policy keys in the user registry and checked the local source order."
+                    if rule == USER_MANAGED_SETTINGS.id else "Stay Safe checked the file's presence by metadata.")
+        return title, risk["explanation"], observed, f"*What to do:* {risk['advice']}"
     if rule == "broad_workspace_trust":
         title = risk["explanation"]
         return (title, f"**{title}**", "Mitiga reported a trust mark recorded for a project before it was cloned.",
@@ -3788,14 +3831,14 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] in ("startup_connection", MANAGED_SETTINGS_MODE.id):
+        if risk["rule"] in ("startup_connection", MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             evidence = f"*Evidence:* {how}"
             if citations:
                 evidence += f" *Related examples:* {citations} ({report['incident_status']})."
         else:
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
-        if risk["rule"] == MANAGED_SETTINGS_MODE.id:
+        if risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead, evidence, step,

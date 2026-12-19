@@ -961,7 +961,30 @@ def exclude_account_files(read_file):
     return checked
 
 
+def windows_path_info(path):
+    info = Path(path).lstat()
+    if stat.S_ISLNK(info.st_mode) or (
+            os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise OSError(errno.ELOOP, "The path is a symbolic link or reparse point.")
+    return info
+
+
 def open_input(path, *, dir_fd=None):
+    if os.name == "nt":
+        if dir_fd is not None:
+            raise OSError(errno.ENOTSUP, "Directory-relative opens are unavailable.")
+        expected = windows_path_info(path)
+        if not stat.S_ISREG(expected.st_mode):
+            raise OSError(errno.EINVAL, "Expected a regular file.")
+        descriptor = os.open(path, os.O_RDONLY | os.O_BINARY)
+        try:
+            actual = os.fstat(descriptor)
+            if not stat.S_ISREG(actual.st_mode) or (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino):
+                raise OSError(errno.EAGAIN, "The file changed while opening it.")
+            return descriptor
+        except BaseException:
+            os.close(descriptor)
+            raise
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 

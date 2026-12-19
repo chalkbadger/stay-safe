@@ -7,8 +7,9 @@ from tests.support import ROOT
 
 MODULES = {"argparse", "bisect", "dataclasses", "errno", "hashlib", "html", "ipaddress", "json", "os", "pathlib", "posixpath", "re",
            "stat", "sys", "tomllib", "unicodedata", "urllib.parse", "zlib"}
-OS_NAMES = {"open", "close", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
-OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
+OS_NAMES = {"open", "close", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "name",
+            "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY", "O_BINARY"}
+OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY", "O_BINARY"}
 BANNED_NAMES = {"exec", "eval", "compile", "__import__", "open", "getattr", "importlib",
                 "__builtins__", "globals", "vars"}
 PATHLIB_ARGPARSE = set(dir(pathlib.Path)) | set(dir(argparse)) | set(dir(argparse.ArgumentParser))
@@ -16,7 +17,9 @@ USED_NAMES = {"Path", "match", "relative_to", "absolute", "is_absolute", "anchor
               "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
 CLAUDE_READER = "stay_safe/claude.py"
 CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
-                         "grp": {"getgrnam"}}
+                         "grp": {"getgrnam"},
+                         "winreg": {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE", "KEY_QUERY_VALUE",
+                                    "OpenKey", "QueryValueEx", "REG_EXPAND_SZ", "REG_SZ"}}
 CLAUDE_METADATA_NAMES = {"stat", "stat_result", "readlink"}
 WRITER = "stay_safe/save.py"
 WRITER_MODULES = {"tempfile"}

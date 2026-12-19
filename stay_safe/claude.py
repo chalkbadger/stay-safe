@@ -12,7 +12,7 @@ from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
+from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, windows_path_info
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
 
@@ -214,6 +214,8 @@ def unread_origin(plugin, origins):
 
 
 def open_folder(name, parent=None):
+    if os.name == "nt":
+        raise OSError(errno.ENOTSUP, "Directory-relative opens are unavailable.")
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
 
 
@@ -264,12 +266,14 @@ MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project an
                     "Check your organization's policy before relying on these hooks.")
 MANAGED_BEHAVIOR = "managedSourcesBehavior"
 MANAGED_CONTROL_KEYS = {MANAGED_BEHAVIOR, "wslInheritsWindowsSettings"}
+WINDOWS_MANAGED_KEY = r"SOFTWARE\Policies\ClaudeCode"
+WINDOWS_MANAGED_VALUE = "Settings"
 
 
 @dataclass
 class ManagedDocument:
     source: str
-    path: Path
+    path: Path | str
     data: dict = None
     gap: str = ""
     metadata: os.stat_result = None
@@ -363,11 +367,13 @@ def managed_link_document(source, path, directory, system):
 
 def read_managed_document(source, path, directory, *, optional=True, system=None):
     try:
-        content, info = managed_settings_content(path.name, directory)
+        content, info = managed_settings_content(path if directory is None else path.name, directory)
     except FileNotFoundError as error:
         return None if optional else managed_gap(source, path, error)
     except (OSError, ValueError) as error:
         if isinstance(error, OSError) and error.errno in (errno.ELOOP, errno.EMLINK):
+            if directory is None:
+                return ManagedDocument(source, path, gap="The file is a symbolic link or reparse point.")
             return managed_link_document(source, path, directory, system)
         return managed_gap(source, path, error)
 
@@ -421,9 +427,8 @@ def read_managed_drop_ins(path, parent, opened):
     try:
         if opened is not None:
             opened[path] = os.fstat(directory)
-        names = sorted(os.listdir(directory))
         return [read_managed_document("drop-ins", path / name, directory, optional=False, system=path.parent)
-                for name in names if name.endswith(".json") and not name.startswith(".")]
+                for name in managed_drop_in_names(directory)]
     except OSError as error:
         return [managed_gap("drop-ins", path, error)]
     finally:
@@ -451,6 +456,91 @@ def read_managed_documents(folder, profile_path=None, *, opened=None):
         return documents + read_managed_drop_ins(folder / MANAGED_DROP_INS, directory, opened)
     finally:
         os.close(directory)
+
+
+def managed_drop_in_names(directory):
+    return [name for name in sorted(os.listdir(directory)) if name.endswith(".json") and not name.startswith(".")]
+
+
+def windows_managed_paths():
+    return Path(r"C:\Program Files\ClaudeCode"), Path(r"C:\ProgramData\ClaudeCode") / MANAGED_SETTINGS_FILE
+
+
+def read_windows_registry_settings(hive):
+    from winreg import HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, OpenKey, QueryValueEx, REG_EXPAND_SZ, REG_SZ
+
+    root = HKEY_LOCAL_MACHINE if hive == "HKLM" else HKEY_CURRENT_USER
+    with OpenKey(root, WINDOWS_MANAGED_KEY, 0, KEY_QUERY_VALUE) as key:
+        content, kind = QueryValueEx(key, WINDOWS_MANAGED_VALUE)
+    if kind not in (REG_SZ, REG_EXPAND_SZ) or not isinstance(content, str):
+        raise ValueError("The registry value must be a JSON string.")
+    return content
+
+
+def read_windows_registry_document(hive):
+    path = f"{hive}\\{WINDOWS_MANAGED_KEY}\\{WINDOWS_MANAGED_VALUE}"
+    try:
+        content = read_windows_registry_settings(hive)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return ManagedDocument(hive, path, gap="The registry value could not be read.")
+    except ValueError as error:
+        return managed_gap(hive, path, error)
+    if len(content) > MAX_BYTES or len(content.encode("utf-8", errors="surrogatepass")) > MAX_BYTES:
+        return ManagedDocument(hive, path, gap="The registry value exceeds the 1 MiB size limit.")
+    try:
+        data = json.loads(content, parse_constant=invalid_json_constant)
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, RecursionError):
+        return ManagedDocument(hive, path, gap="The registry value must contain a valid JSON object.")
+    return ManagedDocument(hive, path, data)
+
+
+def check_windows_managed_folder(folder):
+    for path in (*reversed(folder.parents), folder):
+        if not stat.S_ISDIR(windows_path_info(path).st_mode):
+            raise ValueError("A folder in its path is not a directory.")
+
+
+def read_windows_managed_files(folder):
+    base = folder / MANAGED_SETTINGS_FILE
+    try:
+        check_windows_managed_folder(folder)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as error:
+        return [managed_gap("file", base, error)]
+    file = read_managed_document("file", base, None)
+    documents = [file] if file is not None else []
+    drop_ins = folder / MANAGED_DROP_INS
+    try:
+        check_windows_managed_folder(drop_ins)
+        names = managed_drop_in_names(drop_ins)
+    except FileNotFoundError:
+        return documents
+    except (OSError, ValueError) as error:
+        return [*documents, managed_gap("drop-ins", drop_ins, error)]
+    return documents + [read_managed_document("drop-ins", drop_ins / name, None, optional=False) for name in names]
+
+
+def read_windows_managed_documents(folder):
+    hklm = read_windows_registry_document("HKLM")
+    files = read_windows_managed_files(folder)
+    hkcu = read_windows_registry_document("HKCU")
+    return [document for document in (hklm, *files, hkcu) if document is not None]
+
+
+def legacy_windows_policy_present(path, gaps):
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return False
+    except OSError:
+        gaps.append(f"{path}: Could not check for a legacy policy file.")
+        return False
+    return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
 
 
 def managed_admin_groups():
@@ -495,7 +585,12 @@ def managed_access_findings(folder, opened, documents, gaps):
             yield document.path, causes, False
 
 
-def resolve_managed_policy(documents):
+def has_managed_policy(data, windows):
+    return any(key not in MANAGED_CONTROL_KEYS and (not windows or value is not None)
+               for key, value in data.items())
+
+
+def resolve_managed_policy(documents, *, windows=False):
     groups = {}
     for document in documents:
         if document.source == MANAGED_MCP_SOURCE:
@@ -503,9 +598,17 @@ def resolve_managed_policy(documents):
         source = "file" if document.source == "drop-ins" else document.source
         groups.setdefault(source, []).append(document)
 
-    candidates, gaps = [], []
+    candidates, gaps, skipped = [], [], []
     behavior_source = None
+    admin_present = False
     for rank, group in enumerate(groups.values()):
+        if group[0].source == "HKCU" and admin_present:
+            hkcu = group[0]
+            if not hkcu.gap and has_managed_policy(hkcu.data, windows):
+                skipped.append(ManagedSource(hkcu.source, hkcu.data))
+            continue
+        if windows and group[0].source != "HKCU":
+            admin_present |= any(document.gap or has_managed_policy(document.data, windows) for document in group)
         labels, data = [], {}
         for document in group:
             if document.gap:
@@ -514,7 +617,7 @@ def resolve_managed_policy(documents):
             if document.source not in labels:
                 labels.append(document.source)
             data.update(document.data)
-        has_policy = bool(data.keys() - MANAGED_CONTROL_KEYS)
+        has_policy = has_managed_policy(data, windows)
         if behavior_source is None and (has_policy or MANAGED_BEHAVIOR in data):
             behavior_source = data
         if has_policy:
@@ -523,9 +626,9 @@ def resolve_managed_policy(documents):
     behavior = "merge" if behavior_source is not None and behavior_source.get(MANAGED_BEHAVIOR) == "merge" else "first-wins"
     sources = [source for _, source in candidates]
     if behavior == "merge":
-        return ManagedResolution(behavior, sources, [], bool(gaps))
+        return ManagedResolution(behavior, sources, skipped, bool(gaps))
     uncertain = bool(gaps) and (not candidates or min(gaps) <= candidates[0][0])
-    return ManagedResolution(behavior, sources[:1], sources[1:], uncertain)
+    return ManagedResolution(behavior, sources[:1], sources[1:] + skipped, uncertain)
 
 
 def cached_folder(install_path, home):

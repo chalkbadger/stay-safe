@@ -64,15 +64,15 @@ class WindowsManagedSettingsCase(StartupConfigCase):
     def setUp(self):
         super().setUp()
         self.registry = {}
-        self.system = self.root / "Program Files" / "ClaudeCode"
+        self.system = self.root.resolve() / "Program Files" / "ClaudeCode"
         self.system.mkdir(parents=True)
         self.managed = self.system / FILE
         self.drop_ins = self.system / "managed-settings.d"
-        self.legacy = self.root / "ProgramData" / "ClaudeCode" / FILE
+        self.legacy = self.root.resolve() / "ProgramData" / "ClaudeCode" / FILE
 
     def scan(self, fmt="json"):
         return subprocess.run(
-            [sys.executable, "-B", "-c", SCAN, str(self.root), json.dumps(self.registry), fmt],
+            [sys.executable, "-B", "-c", SCAN, str(self.root.resolve()), json.dumps(self.registry), fmt],
             cwd=self.project,
             env={**os.environ, "HOME": str(self.home), "PYTHONPATH": str(ROOT),
                  "CLAUDE_CONFIG_DIR": str(self.home / ".claude"), "CLAUDE_CODE_REMOTE": "false"},

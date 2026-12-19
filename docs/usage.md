@@ -50,6 +50,12 @@ On Linux, owner or group ID `65534` can represent an unmapped account or group i
 
 A symbolic link is judged by its text. The report keeps the inspection gap and adds a warning when the text points outside the system folder or leaves its destination uncertain. The scan leaves the link target unopened and withholds its text, as well as account and group names. A warning alone leaves the scan complete.
 
+### Managed policy on Windows
+
+Local Claude Code discovery checks the `Settings` value under `SOFTWARE\Policies\ClaudeCode` in HKLM and HKCU, plus `managed-settings.json` and the visible JSON drop-ins under `C:\Program Files\ClaudeCode\`. The report lists the documents in local precedence order and shows which sources would supply policy. HKCU applies only when no administrator document is present. A missing source adds no inspection gap. An unreadable source gives an inspection gap and exit status 2. The scan leaves linked policy files and folders unopened. Private policy values stay out of the report. [Managed settings files and precedence](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#L97-L160)
+
+The report warns when HKCU supplies the local policy or when the legacy `C:\ProgramData\ClaudeCode\managed-settings.json` file remains. Stay-safe checks the legacy file's presence by metadata and leaves its contents unread. Windows file and registry ACLs, remote settings, the server-managed cache and host-supplied policy remain unchecked. [Legacy file advisory](https://github.com/advisories/GHSA-5cwg-9f6j-9jvx)
+
 ## Check which credential names a command receives
 
 From this checkout, run `python3 -m stay_safe --check-env` in an interactive terminal. With an installed version that supports the check, run `stay-safe --check-env`. Use the same launcher that produced the warning, with only `--check-env`. A run in a separate terminal describes the command in that terminal.
