@@ -22,6 +22,8 @@
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
+- [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
+- [Find hidden text in Claude Code instruction files](#see_hidden_claude_instruction_text-i-see-which-claude-code-instruction-files-and-imports-contain-hidden-text)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
@@ -1132,6 +1134,7 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - An instruction not to force-push in `AGENTS.md` gets a finding in all five formats. <!-- test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format -->
 - With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
+- A scan from my home folder still shows the push finding for `.claude/CLAUDE.md`. <!-- test_push_instructions.py::test_a_scan_from_home_keeps_the_existing_push_finding -->
 - An ask or deny rule covering all of Bash or `git push` clears the finding. <!-- test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding -->
 - An allow rule, a narrower push rule or a rewritten push leaves the finding. <!-- test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding -->
 - I add `Bash(git push*)` to ask or deny in auto mode and the finding goes away. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
@@ -1334,6 +1337,34 @@ Tests: [test_parent_instructions.py](../tests/see_instructions_above_my_claude_p
 - When my `.git` entry points to a missing directory, I see the parent file's push finding and a Not checked line about the unknown project boundary, with exit status 2. <!-- test_parent_instructions.py::test_an_unresolved_git_root_names_the_missing_boundary -->
 - When stay-safe can't determine the starting folder's path, I still see its instruction finding and a Not checked line for the skipped parent scan. <!-- test_parent_instructions.py::test_an_unknown_starting_folder_names_the_skipped_parent_scan -->
 - I see a parent file by relative path and its findings in Markdown, plain text, HTML, JSON and SARIF while its instruction text and private folder names stay out. <!-- test_parent_instructions.py::test_parent_findings_show_relative_paths_and_keep_instruction_text_and_private_folders_out -->
+
+## [see_external_claude_instruction_imports] I see which Claude Code instruction files import from outside my working folder.
+Issue: https://github.com/chalkbadger/stay-safe/issues/487
+Tests: [tests/see_external_claude_instruction_imports/](../tests/see_external_claude_instruction_imports/)
+
+### External imports
+Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_imports.py)
+
+- Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
+- From a Git subfolder, the report counts an import from the repository root as external and exits successfully. <!-- test_imports.py::test_git_root_import_is_external_from_a_subfolder -->
+- Code examples, quoted paths, missing files, directory references and imports that stay inside my working folder give no external finding or inspection gap. <!-- test_imports.py::test_code_quotes_missing_files_and_internal_imports_give_no_finding_or_gap -->
+- The report includes external imports up to the fourth hop and finishes when the imports cycle. <!-- test_imports.py::test_four_hops_are_followed_and_cycles_end -->
+- When two import chains reach the same file, the shorter chain can reach further imports before the hop limit. <!-- test_imports.py::test_a_shorter_chain_reopens_an_imports_remaining_hops -->
+- An import of a credential file gives a gap without an external import finding. <!-- test_imports.py::test_credential_paths_are_excluded_from_import_traversal -->
+- Explicit imports of user-scope instruction files stay outside discovery and are listed under Not checked. <!-- test_imports.py::test_explicit_imports_do_not_read_user_scope_instruction_files -->
+- Unreadable imports appear by place and reference under Not checked, with private paths withheld and exit status 2. <!-- test_imports.py::test_unreadable_imports_are_named_under_not_checked_without_names -->
+
+## [see_hidden_claude_instruction_text] I see which Claude Code instruction files and imports contain hidden text.
+Issue: https://github.com/chalkbadger/stay-safe/issues/487
+Tests: [tests/see_hidden_claude_instruction_text/](../tests/see_hidden_claude_instruction_text/)
+
+### Hidden text
+Tests: [test_hidden_text.py](../tests/see_hidden_claude_instruction_text/test_hidden_text.py)
+
+- I see hidden text findings for Unicode format and private-use characters in an instruction file, with a leading byte-order mark excluded. <!-- test_hidden_text.py::test_each_hidden_kind_in_a_direct_file_is_reported_and_leading_bom_is_ignored -->
+- I see one hidden text finding for each affected import, with its source and broad location. Every report format withholds the characters, instruction text and private paths. <!-- test_hidden_text.py::test_each_hidden_import_is_reported_and_every_format_withholds_its_text_and_path -->
+- An instruction file found both by discovery and by import gets one hidden text finding. <!-- test_hidden_text.py::test_an_import_of_a_discovered_file_gets_one_hidden_text_finding -->
+- I see hidden text in an import four hops away. A fifth-hop file gives no finding. <!-- test_hidden_text.py::test_depth_limit_keeps_hidden_text_in_a_fifth_file_out_of_the_report -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

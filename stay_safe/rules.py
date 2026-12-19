@@ -107,6 +107,14 @@ PARENT_INSTRUCTION = Rule("parent_instruction_file",
                           ("injection-72cc18",))
 
 
+EXTERNAL_IMPORT = Rule("external_instruction_import",
+                       "A Claude Code instruction file imports from outside the scanned folder.", ("injection-72cc18",))
+
+
+HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
+                          "A Claude Code instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -165,6 +173,8 @@ RULES = (
     INSTRUCTED_DELETES,
     INSTRUCTED_NETWORK,
     PARENT_INSTRUCTION,
+    EXTERNAL_IMPORT,
+    HIDDEN_INSTRUCTION,
     PEERS,
     HOSTS,
     CREDENTIALS,

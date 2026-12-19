@@ -14,9 +14,9 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED
+from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, FALLBACK, GOAL_INCIDENT, HOSTS,
-                    INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
+                    EXTERNAL_IMPORT, HIDDEN_INSTRUCTION, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
                     LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
 
@@ -99,8 +99,9 @@ SCOPE = [
     "marked paths. It opens no files at those paths for this check. Who set the marks and what Claude Code ran are "
     "outside this scan. "
     "It reads `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/AGENTS.md` in the current "
-    "folder and above it only for " + RECOGNIZED + ". It skips `~/.claude/CLAUDE.md` when scanning above this folder. "
-    "It does not read the rest of `.claude.json`, `.credentials.json` or extension folders. "
+    "folder and above it for " + RECOGNIZED + ". It checks project instruction files and their imports for "
+    "hidden text and follows imports up to four hops. It skips `~/.claude/CLAUDE.md` when scanning above this folder. "
+    "It skips imported account and credential files. It does not check the remaining settings in `.claude.json`. "
     "For other MCP approvals, check `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
     "with --agent claude --config. Startup findings describe configured defaults. Sign-ins, live connections and "
@@ -1175,8 +1176,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     gap_notes = resolve_mcp(entries, computer_use, coverage)
     gap_notes.update(hook_notes(entries, gaps))
     instruction_files, recognized_files = {}, {}
-    classified = (record for record in instructions if record[1] is not None or record[2] is not None)
-    for position, (name, kinds, place) in enumerate(classified, 1):
+    classified = (record for record in instructions if record.kinds is not None or record.place is not None)
+    for position, record in enumerate(classified, 1):
+        name, kinds, place = record.name, record.kinds, record.place
         source = INSTRUCTION_SOURCE.format(position)
         instruction_files[source] = name
         if place is not None:
@@ -1186,6 +1188,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                       "read": kinds is not None}})
         if kinds is None:
             continue
+        if record.external_imports:
+            places = series(sorted(record.external_imports), " and ")
+            entries.append({"id": f"{source}:imports", "source": source, "name": "imports", "kind": "instruction file",
+                            "observations": ["imports from " + places.replace("`", "") + " outside the scanned folder"],
+                            "facts": {EXTERNAL_IMPORT.id: True, "places": places}})
+        for index, label in enumerate(record.hidden, 1):
+            entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
+                            "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
+                            "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
         recognized_files[source] = name
         kind = kinds["push"]
         entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
@@ -1280,6 +1291,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                    f"started in a folder below it when Claude Code loads this file. {checked}")
             risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
                               "directory tree.")
+        elif risk["rule"] == EXTERNAL_IMPORT.id:
+            risk["explanation"] = (f"`{instruction_files[entry['source']]}` imports from {entry['facts']['places']} "
+                                   "outside the scanned folder. Claude Code asks once before loading external imports "
+                                   "and loads them in every session after you approve them, even after they change.")
+            risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
+        elif risk["rule"] == HIDDEN_INSTRUCTION.id:
+            risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
+            risk["advice"] = "Open the file in an editor that can show invisible characters and review them before loading it."
         elif risk["rule"] == "broad_workspace_trust":
             risk["configured_evidence"] = entry["facts"]["broad_locations"]
             locations = series(risk["configured_evidence"], " and ")
@@ -3274,6 +3293,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     if rule == PARENT_INSTRUCTION.id:
         title, _, detail = risk["explanation"].partition(". ")
         return title, f"**{title}.** {detail}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
+    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id):
+        title, _, detail = risk["explanation"].partition(". ")
+        lead = f"**{title.removesuffix('.')}.**"
+        return title, f"{lead} {detail}".rstrip(), FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":
         return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + read_why())
@@ -3589,6 +3612,8 @@ def gap(text, files, entries, gaps):
         lead_step = (f"**Not checked: `{unread[1]}`.** It should be a regular UTF-8 file of at most 1 MiB, opened "
                      "without a symbolic link, so stay-safe didn't read it or check it for " + RECOGNIZED + ".",
                      "Read this instruction file yourself.")
+    if message.startswith(IMPORT_UNREAD.split("{}", 1)[0]):
+        lead_step = (f"**Not checked:** {message}", "Review the import and its target in a text editor.")
     field_gap = FIELD_GAP.fullmatch(message)
     if field_gap:
         field, event, group, hooks, reason = field_gap.groups()
@@ -3711,6 +3736,8 @@ def setup_line(entry, files, cloud=False, report=None):
             return "- Discovered above the project."
         if entry["name"] == "env":
             return f"- `.env` instruction: {ENV_LINES[entry['observations'][0]]}"
+        if entry["name"] in ("imports", "hidden text"):
+            return f"- {entry['name'].capitalize()}: {entry['observations'][0]}"
         label = {"edit": "Folder edit", "delete": "Delete", "network": "Network"}.get(entry["name"], "Push")
         return f"- {label} instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":

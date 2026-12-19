@@ -220,6 +220,12 @@ FINDINGS = {
                "out. A malware campaign ran a coding agent to upload browser cookies."},
     "parent_instruction_file": {
         "how": "Forever Security reported finding an AGENTS.md file with harmful instructions in a customer's Downloads folder."},
+    "external_instruction_import": {
+        "how": "In a related report, Forever Security found an AGENTS.md file with harmful instructions in a "
+               "customer's Downloads folder."},
+    "hidden_instruction_text": {
+        "how": "Researchers reported demonstrations of coding agents following invisible text in rule files and a "
+               "Claude Code skill."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -1597,7 +1603,7 @@ GROUPS = (
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "unenforced_push_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
-      "parent_instruction_file", "auto_mode_peer_messages",
+      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
       "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
       "broad_workspace_trust")),
