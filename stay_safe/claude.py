@@ -273,7 +273,7 @@ WINDOWS_MANAGED_VALUE = "Settings"
 @dataclass
 class ManagedDocument:
     source: str
-    path: Path | str
+    path: Path
     data: dict = None
     gap: str = ""
     metadata: os.stat_result = None
@@ -478,7 +478,7 @@ def read_windows_registry_settings(hive):
 
 
 def read_windows_registry_document(hive):
-    path = f"{hive}\\{WINDOWS_MANAGED_KEY}\\{WINDOWS_MANAGED_VALUE}"
+    path = Path(f"{hive}\\{WINDOWS_MANAGED_KEY}\\{WINDOWS_MANAGED_VALUE}")
     try:
         content = read_windows_registry_settings(hive)
     except FileNotFoundError:
