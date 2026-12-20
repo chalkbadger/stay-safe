@@ -121,6 +121,10 @@ HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
                           "A Claude Code instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
 
 
+PROJECT_MEMORY = Rule("project_auto_memory_directory",
+                      "Project settings configure a Claude Code auto memory directory.", ("memory-67d832",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -182,6 +186,7 @@ RULES = (
     PARENT_INSTRUCTION,
     EXTERNAL_IMPORT,
     HIDDEN_INSTRUCTION,
+    PROJECT_MEMORY,
     PEERS,
     HOSTS,
     CREDENTIALS,

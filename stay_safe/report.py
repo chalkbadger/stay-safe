@@ -229,6 +229,9 @@ FINDINGS = {
     "hidden_instruction_text": {
         "how": "Researchers reported demonstrations of coding agents following invisible text in rule files and a "
                "Claude Code skill."},
+    "project_auto_memory_directory": {
+        "how": "The finding comes from the project's directory setting. In a related report, Claude Code saved auto "
+               "memory despite a project instruction. The report did not show a directory override."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -1606,7 +1609,8 @@ GROUPS = (
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "global_instructions_writable", "unenforced_push_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
-      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "auto_mode_peer_messages",
+      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "project_auto_memory_directory",
+      "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
       "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
       "broad_workspace_trust")),

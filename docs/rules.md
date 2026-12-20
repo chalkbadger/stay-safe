@@ -105,6 +105,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+hidden_instruction_text+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+hidden_instruction_text)
 
+## project_auto_memory_directory
+
+- Settings: [Claude Code auto memory settings](../harnesses/claude-code.md#auto-memory)
+- Incidents: [memory-67d832](../incidents/memory-67d832.md), a related report of an auto memory write
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+project_auto_memory_directory+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+project_auto_memory_directory)
+
 ## auto_mode_peer_messages
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `crossSessionInbound` and `autoMode.classifyAllShell` with Bash and PowerShell allow rules

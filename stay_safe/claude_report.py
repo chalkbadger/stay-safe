@@ -2,6 +2,7 @@ import os
 import re
 import sys
 from pathlib import Path, PurePosixPath
+from posixpath import normpath
 
 from . import claude
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
@@ -14,14 +15,22 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
-from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED
+from .codex import user_home
+from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES, PUSHES, READS as READ_RULE,
+                    LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES, PROJECT_MEMORY, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
 
 HARNESS = "Claude Code"
+MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
+MEMORY_DEFAULT_DIRECTORY = "~/.claude/projects/<project>/memory/"
+MEMORY_LABELS = {
+    claude.MEMORY_ENABLED: "Auto memory switch",
+    f"env.{claude.MEMORY_DISABLE_ENV}": "Auto memory environment switch",
+}
+MEMORY_FILES = (".claude/settings.json", ".claude/settings.local.json")
 PROJECT_LOCAL_GAP = (".claude/settings.local.json is present and was not inspected. "
                      "It can override settings in the user and shared project files.")
 ROOT_LOCAL_GAPS = {place: f".claude/settings.local.json at the {place} was not inspected. "
@@ -1098,9 +1107,82 @@ def goal_loop_hooks(entries):
             entry["incidents"] = [GOAL_INCIDENT]
 
 
+def memory_place(value, start, project, home):
+    if value.startswith("~/"):
+        if home is None:
+            return "a folder relative to your home folder"
+        path = home / value[2:].lstrip("/")
+    else:
+        path = Path(value)
+    folder = Path(path.anchor) / normpath("/" + "/".join(path.parts[1:])).lstrip("/")
+    if home is not None and home / ".claude" / "projects" in folder.parents:
+        return "another project's memory folder"
+    if path_within(folder, project) or path_within(folder, start):
+        return "this project"
+    return outside_place(folder, project, home)
+
+
+def auto_memory(entries, paths, scopes, files, discovered, project):
+    summary = {"default": MEMORY_DEFAULT, "directory": {"place": MEMORY_DEFAULT_DIRECTORY}}
+    setting_sources = {entry["source"] for entry in entries
+                       if entry["name"] in MEMORY_LABELS or entry["name"] == claude.MEMORY_DIRECTORY}
+    if setting_sources:
+        summary["sources"] = {source: (files or {}).get(source, "file selected with --config")
+                              for source in sorted(setting_sources)}
+    directories = [entry for entry in entries if "memory_directory" in entry["facts"]]
+    if not directories:
+        return summary
+    start, home = Path(".").absolute(), user_home()
+    project = project or start
+    current_settings = {start / file for file in MEMORY_FILES}
+    project_files = {f"settings-{index}": f".claude/{path.name}"
+                     for index, (path, scope) in enumerate(zip(paths, scopes), 1)
+                     if scope == "project" or (not discovered and path.absolute() in current_settings)}
+    blocks = {entry["source"]: entry["facts"]["memory_read_block"] for entry in entries
+              if "memory_read_block" in entry["facts"]}
+    for entry in directories:
+        source, facts = entry["source"], entry["facts"]
+        place = memory_place(facts.pop("memory_directory"), start, project, home)
+        entry["observations"] = [place.replace("`", "")]
+        if source in project_files:
+            summary["sources"][source] = project_files[source]
+            facts[PROJECT_MEMORY.id] = True
+            facts["memory_file"] = project_files[source]
+            facts["memory_blocked"] = any(blocks.values()) if discovered else blocks.get(source, False)
+    if discovered or len(paths) == 1:
+        directory = directories[-1]
+        summary["directory"] = {"source": directory["source"], "place": directory["observations"][0]}
+    else:
+        del summary["directory"]
+    return summary
+
+
+def memory_destination(place):
+    return {"this project": "a folder in this project",
+            "~": "a folder at or under `~`",
+            "~/Downloads": "a folder in `~/Downloads`",
+            "/": "`/`"}.get(place, place)
+
+
+def project_memory_finding(facts, place):
+    setting = f"`{claude.MEMORY_DIRECTORY}`"
+    block = f"`permissions.{claude.MEMORY_READ_BLOCK}`"
+    filename = f"`{facts['memory_file']}`"
+    title = f"{filename} points Claude Code auto memory at {memory_destination(place)}."
+    if facts["memory_blocked"]:
+        detail = (f"A checked settings file sets {block} to `true`. While that block applies, "
+                  "Claude Code loads no auto memory from that folder and saves none to it.")
+        advice = f"Remove {setting} from {filename} if you want to clear this choice."
+    else:
+        detail = ("When workspace trust lets this file's settings take effect and auto memory is on, "
+                  "Claude Code can load notes from this folder and save new notes there.")
+        advice = f"Remove {setting} from {filename}, or turn on {block} to block memory access to this folder."
+    return f"{title} {detail}", advice
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            local_hook_state=None):
+            local_hook_state=None, memory_project=None):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -1234,6 +1316,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                     entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
                                            f"(`{lock_source}`), if this policy applies.")
                     entry["facts"]["managed_hook_block"] = True
+    memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
+    if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
+        environment = claude.SettingsReader("environment")
+        environment.auto_memory_environment(os.environ[claude.MEMORY_DISABLE_ENV])
+        entries.extend(environment.entries)
+        gaps.extend(sorted(environment.gaps))
     risks = evaluate(entries)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
@@ -1303,6 +1391,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = "Open the file in an editor that can show invisible characters and review them before loading it."
+        elif risk["rule"] == PROJECT_MEMORY.id:
+            place = entry["observations"][0]
+            risk["explanation"], risk["advice"] = project_memory_finding(entry["facts"], place)
+            risk["configured_evidence"] = [memory_destination(place).replace("`", "")]
         elif risk["rule"] == "broad_workspace_trust":
             risk["configured_evidence"] = entry["facts"]["broad_locations"]
             locations = series(risk["configured_evidence"], " and ")
@@ -1479,6 +1571,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit)
                        for source, explains_auto in mode_omissions.items())
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
+    report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
+                        "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
+                        "are outside that check.")
+    if discovered and local_hook_state is not None:
+        report_scope.append("To check auto memory in this project's `.claude/settings.local.json`, "
+                            "select the file with `--agent claude --config .claude/settings.local.json`.")
     managed_policy = {}
     if resolution is not None:
         if windows_policy:
@@ -1519,6 +1617,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_cloud": cloud,
             "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
+            "auto_memory": memory,
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries
                         if entry["kind"] != "sandbox reads"],
@@ -3329,7 +3428,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
         return title, f"**{title}.** {detail}", FINDINGS[rule]["how"], advice
-    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id):
+    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, PROJECT_MEMORY.id):
         title, _, detail = risk["explanation"].partition(". ")
         lead = f"**{title.removesuffix('.')}.**"
         return title, f"{lead} {detail}".rstrip(), FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
@@ -3739,6 +3838,12 @@ def gap_blocks(gaps, files, entries, notes):
 
 
 def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] == claude.MEMORY_DIRECTORY:
+        place = memory_destination(entry["observations"][0])
+        return f"- Auto memory directory (`{claude.MEMORY_DIRECTORY}`): points to {place}."
+    if entry["name"] in MEMORY_LABELS:
+        name, value = entry["name"].removeprefix("env."), entry["observations"][0]
+        return f"- {MEMORY_LABELS[entry['name']]} (`{name}`): configured as `{value}`."
     if entry["name"] == MODE_OMITTED:
         return "- " + " ".join(entry["observations"])
     if entry["name"] == AUTO_CONTINUE:
@@ -3914,7 +4019,7 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] in ("startup_connection", MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
+        if risk["rule"] in ("startup_connection", PROJECT_MEMORY.id, MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             evidence = f"*Evidence:* {how}"
             if citations:
                 evidence += f" *Related examples:* {citations} ({report['incident_status']})."
@@ -3966,8 +4071,27 @@ def markdown(report, files=None):
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
+    if memory := report.get("auto_memory"):
+        directory = memory.get("directory", {})
+        lines += [memory["default"]]
+        if source := directory.get("source"):
+            label = ("Highest-priority directory in the files checked" if source in files
+                     else "Directory in the selected settings file")
+            file = memory["sources"][source]
+            if file == "file selected with --config":
+                file = source
+            lines += [f"{label}: {memory_destination(directory['place'])} from `{file}`."]
+        elif directory:
+            lines += [f"Default directory for this project: `{directory['place']}`."]
+        for entry in report["catalog"]:
+            if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
+                lines += [f"Environment variable `{entry['name']}` is set to `{entry['observations'][0]}` "
+                          "in the scanner's environment."]
+        lines.append("")
     groups = {}
     for entry in report["catalog"]:
+        if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
+            continue
         if "managed_policy" in report and entry["source"] == claude.MANAGED_SETTINGS_SOURCE:
             continue
         group = groups.setdefault(entry["source"], [])
