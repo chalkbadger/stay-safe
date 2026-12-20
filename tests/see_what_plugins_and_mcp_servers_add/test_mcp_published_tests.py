@@ -14,7 +14,7 @@ BASE_CLAUDE = '{"permissions":{"defaultMode":"default"}}'
 
 
 class McpPublishedTests(ConfigCase):
-    def reports(self, agent, fixture, servers):
+    def reports(self, agent, fixture, servers, *, computer_use=False):
         project = self.root / fixture
         project.mkdir()
         if agent == "codex":
@@ -24,6 +24,10 @@ class McpPublishedTests(ConfigCase):
             home = agent_home(project, codex=config)
         else:
             home = agent_home(project, claude=BASE_CLAUDE)
+            if computer_use:
+                (home / ".claude.json").write_text(json.dumps({
+                    "projects": {str(project.resolve()): {"enabledMcpServers": ["computer-use"]}}
+                }), encoding="utf-8")
             if servers:
                 (project / ".mcp.json").write_text(json.dumps({
                     "mcpServers": {name: {"command": "npx", "args": ["-y", package]}
@@ -37,19 +41,22 @@ class McpPublishedTests(ConfigCase):
     # Why: #455
     def test_both_report_formats_show_one_notice_after_the_server_list(self):
         servers = {"docs": "@sample/docs@1.0.0", "search": "@sample/search@2.0.0"}
-        for agent, heading in HEADINGS.items():
-            for fmt, output in self.reports(agent, f"{agent}-multiple", servers):
-                with self.subTest(agent=agent, format=fmt):
+        cases = [("codex", servers, False), ("claude", servers, False), ("claude", {}, True)]
+        for index, (agent, configured, computer_use) in enumerate(cases):
+            names = ("computer-use",) if computer_use else configured
+            for fmt, output in self.reports(agent, f"{agent}-{index}", configured, computer_use=computer_use):
+                with self.subTest(agent=agent, format=fmt, computer_use=computer_use):
                     if fmt == "markdown":
-                        setup = section(output, heading).splitlines()
-                        for name in servers:
-                            self.assertTrue(any(line.startswith(f"- MCP server `{name}`:") for line in setup))
+                        setup = section(output, HEADINGS[agent]).splitlines()
+                        label = "Built-in MCP server" if computer_use else "MCP server"
+                        for name in names:
+                            self.assertTrue(any(line.startswith(f"- {label} `{name}`:") for line in setup))
                         self.assertEqual(setup[-1], LINE)
                     else:
                         report = json.loads(output)
-                        for name in servers:
-                            key = {"codex": "mcp_servers", "claude": "mcpServers"}[agent] + f".{name}"
-                            self.assertIn(key, [entry["name"] for entry in report["catalog"]])
+                        prefix = "" if computer_use else {"codex": "mcp_servers.", "claude": "mcpServers."}[agent]
+                        for name in names:
+                            self.assertIn(prefix + name, [entry["name"] for entry in report["catalog"]])
                         self.assertEqual(report.get("mcp_server_tests"), JSON_NOTICE)
                         fields = list(report)
                         self.assertEqual(fields[fields.index("catalog") + 1], "mcp_server_tests")
