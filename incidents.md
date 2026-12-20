@@ -410,6 +410,6 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I76. Stopping a test run closed a desktop session
 - Harness: Claude Code in VS Code, Ubuntu Linux, auto mode.
-- What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
+- What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress. In a second report (2.1.353, Arch Linux, auto mode), the GNOME session ended 12 seconds after the user asked Claude to kill a background task; the transcript holds no record of that turn.
 - Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
-- Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
+- Sources: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576) · [Claude Code issue #118866](https://github.com/anthropics/claude-code/issues/118866)
