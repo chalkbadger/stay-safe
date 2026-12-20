@@ -388,6 +388,7 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/test_claude_auto_memory.py)
 
 - With no auto memory setting, I see the local-session default and the documented per-project folder in setup and JSON. <!-- test_claude_auto_memory.py::test_local_setup_names_the_documented_default_and_per_project_folder -->
+- With auto memory unset or configured off, I see in every report format that Claude edits its auto memory files without asking while auto memory is on, with advice to use ask or deny rules. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
 - With memory switches set in user settings, project settings and the environment, I see their configured values and sources. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources -->
 - I set the directory in my user settings and see its place in setup without a finding. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding -->
 - When my project and user settings set different directories, I see the project directory named as the highest-priority directory read. <!-- test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read -->
