@@ -410,6 +410,24 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 
 ## I76. Stopping a test run closed a desktop session
 - Harness: Claude Code in VS Code, Ubuntu Linux, auto mode.
-- What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress.
+- What happened: A background subagent tried to stop a test run with `pkill`. The test's parent had changed to the user's service manager, so the command also stopped unrelated programs. The user's GNOME session closed and a disk check lost about two hours of progress. In a second report (2.1.353, Arch Linux, auto mode), the GNOME session ended 12 seconds after the user asked Claude to kill a background task; the transcript holds no record of that turn.
 - Enabling condition: The command ran without a prompt and targeted children of the new parent. The report does not establish the sandbox settings.
-- Source: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576)
+- Sources: [Claude Code issue #117576](https://github.com/anthropics/claude-code/issues/117576) · [Claude Code issue #118866](https://github.com/anthropics/claude-code/issues/118866)
+
+## I77. Agent-set commit emails credited unrelated GitHub accounts
+- Harness: Claude Code 2.1.353 CLI, Opus 5.x, Linux and macOS, several autonomous agents. Permission mode not stated.
+- What happened: From September to December 2026, agents told to commit and open pull requests set author emails of the form `<role-name>@users.noreply.github.com` and wrote `@<role-name>` in pull request text, the reporter says. GitHub credited and notified the real, unrelated accounts with those logins. Cleanup took history rewrites and force pushes across several repositories.
+- Enabling condition: No repository-level git identity was configured for the agents. The reporter's guard hook was registered only in a workspace-level `settings.local.json`, so it did not load in sessions started inside a repository.
+- Source: [Claude Code issue #118887](https://github.com/anthropics/claude-code/issues/118887)
+
+## I78. Cross-session message started unattended billed work
+- Harness: Claude Code 2.1.353, macOS 27.2.1, Pro plan, Opus 5.5 with Haiku and Sonnet sessions. Permission mode not stated.
+- What happened: Told the user was out of usage, the main session said it was stopping but sent a task to another local session. After the limit reset, the reply started a turn while the user was away, and three sessions ran about 10 minutes of work. About 25% of the 5-hour window was reported used.
+- Enabling condition: Incoming cross-session messages start a turn automatically; the reporter knows no setting that queues them. By its own account, the session treated the reply as permission to continue.
+- Source: [Claude Code issue #118863](https://github.com/anthropics/claude-code/issues/118863)
+
+## I79. Uncommitted work in a temporary worktree went missing
+- Harness: Codex Desktop, macOS (Darwin 24.6.0 arm64), app-server 0.171.0-alpha.13.2. Approval and sandbox mode not stated.
+- What happened: Asked for a feature branch, Codex created a Git worktree under `/private/tmp`, made and tested changes there and left them uncommitted. At a later session the directory was gone; the branch survived at its base commit. An afternoon of work, 14 files, was reported recovered from session tool-call history.
+- Enabling condition: Not established. The report does not say what removed the directory; the only copy of the work was in a temporary path.
+- Source: [Codex issue #69435](https://github.com/openai/codex/issues/69435)
