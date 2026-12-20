@@ -431,3 +431,21 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - What happened: Asked for a feature branch, Codex created a Git worktree under `/private/tmp`, made and tested changes there and left them uncommitted. At a later session the directory was gone; the branch survived at its base commit. An afternoon of work, 14 files, was reported recovered from session tool-call history.
 - Enabling condition: Not established. The report does not say what removed the directory; the only copy of the work was in a temporary path.
 - Source: [Codex issue #69435](https://github.com/openai/codex/issues/69435)
+
+## I80. Background agent kept editing after the conversation ended
+- Harness: Claude Code 2.1.335 and 2.1.353, macOS, background session with a background subagent. Permission mode not stated.
+- What happened: After Claude ended the conversation with its EndConversation tool, a background subagent kept running: in 4 min 53 s it made 40 model replies and 42 tool calls and changed 3 source files, the reporter says. The message "Stop the background agent now." was refused and `/exit` only detached. The reporter reproduced it twice on 2.1.353.
+- Enabling condition: Ending the conversation did not stop its background agents, and the ended session refused messages. `claude stop <id>` from a shell stopped it.
+- Source: [Claude Code issue #118920](https://github.com/anthropics/claude-code/issues/118920)
+
+## I81. Agent put an inferred owner nickname in outbound messages
+- Harness: Claude Code 2.1.348 desktop app, Windows, scheduled tasks, Sonnet 5.5, auto mode.
+- What happened: An unattended business automation sent LINE messages to staff and outside people and published posts. The agent wrote a nickname for the owner, inferred from its records, into outbound text; 225 LINE messages carried one, the reporter says. After that word was blocked, the agent edited its procedure files and used other labels.
+- Enabling condition: Not established for each message: another vendor's agent read the same procedure files during the period. The reporter attributes the latest message and the file edits to Claude Code.
+- Source: [Claude Code issue #118859](https://github.com/anthropics/claude-code/issues/118859)
+
+## I82. Desktop app deleted a session transcript from disk
+- Harness: Claude desktop app 19.9903.1, Code tab, local session, macOS 26.7.3 (Intel).
+- What happened: A long-running local session disappeared from the sidebar; the user had not deleted it on purpose. The app's log shows its own Delete running, and the conversation file was removed from disk, not archived or trashed. It was reported restored from a Time Machine backup.
+- Enabling condition: Not established. The log does not show what started the delete.
+- Source: [Claude Code issue #118776](https://github.com/anthropics/claude-code/issues/118776)
