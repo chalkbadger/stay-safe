@@ -56,7 +56,8 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
                          {"source": "settings-1", "place": "~/Downloads"})
         self.assertNotIn(DIRECTORY, self.findings(report))
         setup = section(self.scan("markdown").stdout, "Claude Code setup")
-        self.assertIn("Auto memory directory (`autoMemoryDirectory`): configured as `~/Downloads`", setup)
+        self.assertIn("Auto memory directory (`autoMemoryDirectory`): points to a folder in `~/Downloads`", setup)
+        self.assertIn("Highest-priority directory in the files checked: a folder in `~/Downloads`", setup)
         self.assertIn("`~/.claude/settings.json`", setup)
 
     # Why: #488
@@ -82,3 +83,25 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
             self.assertTrue(any(key in gap for gap in report["inspection_gaps"]))
         self.assertFalse(report["risks"])
         self.assertNotIn("private-", run.stdout + run.stderr)
+
+    # Why: #488
+    def test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment(self):
+        self.write_settings({"env": {DISABLE: "0"}}, "user")
+        selected = self.home / ".claude" / "settings.json"
+        for value in ("1", "true"):
+            with self.subTest(value=value):
+                run = self.scan("json", "--config", str(selected), **{DISABLE: value})
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                report = json.loads(run.stdout)
+                self.assertEqual([(entry["source"], entry["name"], entry["observations"]) for entry in report["catalog"]
+                                  if entry["name"].endswith(DISABLE)], [("settings-1", f"env.{DISABLE}", ["0"])])
+
+    # Why: #488
+    def test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked(self):
+        hint = "select the file with `--agent claude --config .claude/settings.local.json`"
+        self.assertNotIn(hint, self.scan("markdown").stdout)
+        self.write_settings({ENABLED: False}, "local")
+        self.assertIn(hint, self.scan("markdown").stdout)
+        selected = self.scan("markdown", "--config", ".claude/settings.local.json")
+        self.assertEqual((selected.returncode, selected.stderr), (0, ""))
+        self.assertNotIn(hint, selected.stdout)

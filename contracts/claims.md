@@ -392,6 +392,8 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 - I set the directory in my user settings and see its place in setup without a finding. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding -->
 - When my project and user settings set different directories, I see the project directory named as the highest-priority directory read. <!-- test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read -->
 - When I configure unrecognized memory values, I see inspection gaps without the values. <!-- test_claude_auto_memory.py::test_unrecognized_values_leave_a_gap_without_showing_private_values -->
+- When I select a settings file, I see its environment switch independently of the scanner's environment. <!-- test_claude_auto_memory.py::test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment -->
+- I see the local-file hint in discovery when the file exists, and it disappears when I select the file. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
 
 ### Keep local Claude Code settings out of commits
 Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py), [test_claude_local_hook_switch.py](../tests/see_every_connection_and_setting/test_claude_local_hook_switch.py)
@@ -989,6 +991,7 @@ Tests: [test_claude_auto_memory_finding.py](../tests/see_what_claude_code_does_w
 
 - When my project settings point auto memory at another project's memory folder, I see the settings filename and the folder's place across Markdown, plain text, HTML, JSON and SARIF, with the private path withheld. <!-- test_claude_auto_memory_finding.py::test_project_memory_finding_names_the_source_and_the_place_in_each_format -->
 - When a scanned Boolean read block is true, the finding says Claude Code loads and saves no memory in the configured folder. <!-- test_claude_auto_memory_finding.py::test_project_memory_block_changes_the_finding_with_a_true_boolean -->
+- When my user settings turn on the read block and the project sets it to false, the finding still says Claude Code loads and saves no memory in the configured folder. <!-- test_claude_auto_memory_finding.py::test_project_false_cannot_lift_a_user_read_block -->
 - When I select this project's local settings, I see where the file moves auto memory, and when I select another folder's local settings I get no finding. <!-- test_claude_auto_memory_finding.py::test_only_the_selected_local_file_in_this_project_gets_a_finding -->
 - When project settings move memory, I see whether the destination is here, above the project, in my home folder, at the filesystem root or elsewhere. <!-- test_claude_auto_memory_finding.py::test_directory_locations_use_public_place_names -->
 - When I select the shared project settings file, I get its memory finding without opening memory, account or credential files. <!-- test_claude_auto_memory_finding.py::test_selected_memory_settings_do_not_open_the_memory_or_account_files -->

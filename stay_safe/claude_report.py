@@ -28,7 +28,6 @@ MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
 MEMORY_DEFAULT_DIRECTORY = "~/.claude/projects/<project>/memory/"
 MEMORY_LABELS = {
     claude.MEMORY_ENABLED: "Auto memory switch",
-    claude.MEMORY_DIRECTORY: "Auto memory directory",
     f"env.{claude.MEMORY_DISABLE_ENV}": "Auto memory environment switch",
 }
 MEMORY_FILES = (".claude/settings.json", ".claude/settings.local.json")
@@ -1125,7 +1124,8 @@ def memory_place(value, start, project, home):
 
 def auto_memory(entries, paths, scopes, files, discovered, project):
     summary = {"default": MEMORY_DEFAULT, "directory": {"place": MEMORY_DEFAULT_DIRECTORY}}
-    setting_sources = {entry["source"] for entry in entries if entry["name"] in MEMORY_LABELS}
+    setting_sources = {entry["source"] for entry in entries
+                       if entry["name"] in MEMORY_LABELS or entry["name"] == claude.MEMORY_DIRECTORY}
     if setting_sources:
         summary["sources"] = {source: (files or {}).get(source, "file selected with --config")
                               for source in sorted(setting_sources)}
@@ -1148,8 +1148,7 @@ def auto_memory(entries, paths, scopes, files, discovered, project):
             summary["sources"][source] = project_files[source]
             facts[PROJECT_MEMORY.id] = True
             facts["memory_file"] = project_files[source]
-            facts["memory_place"] = place
-            facts["memory_blocked"] = next(reversed(blocks.values()), False) if discovered else blocks.get(source, False)
+            facts["memory_blocked"] = any(blocks.values()) if discovered else blocks.get(source, False)
     if discovered or len(paths) == 1:
         directory = directories[-1]
         summary["directory"] = {"source": directory["source"], "place": directory["observations"][0]}
@@ -1158,13 +1157,20 @@ def auto_memory(entries, paths, scopes, files, discovered, project):
     return summary
 
 
-def project_memory_finding(facts):
+def memory_destination(place):
+    return {"this project": "a folder in this project",
+            "~": "a folder at or under `~`",
+            "~/Downloads": "a folder in `~/Downloads`",
+            "/": "`/`"}.get(place, place)
+
+
+def project_memory_finding(facts, place):
     setting = f"`{claude.MEMORY_DIRECTORY}`"
     block = f"`permissions.{claude.MEMORY_READ_BLOCK}`"
     filename = f"`{facts['memory_file']}`"
-    title = f"{filename} points Claude Code auto memory at {facts['memory_place']}."
+    title = f"{filename} points Claude Code auto memory at {memory_destination(place)}."
     if facts["memory_blocked"]:
-        detail = (f"The settings checked set {block} to `true`. While that block applies, "
+        detail = (f"A checked settings file sets {block} to `true`. While that block applies, "
                   "Claude Code loads no auto memory from that folder and saves none to it.")
         advice = f"Remove {setting} from {filename} if you want to clear this choice."
     else:
@@ -1311,7 +1317,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                            f"(`{lock_source}`), if this policy applies.")
                     entry["facts"]["managed_hook_block"] = True
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
-    if claude.MEMORY_DISABLE_ENV in os.environ:
+    if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
         environment = claude.SettingsReader("environment")
         environment.auto_memory_environment(os.environ[claude.MEMORY_DISABLE_ENV])
         entries.extend(environment.entries)
@@ -1386,7 +1392,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = "Open the file in an editor that can show invisible characters and review them before loading it."
         elif risk["rule"] == PROJECT_MEMORY.id:
-            risk["explanation"], risk["advice"] = project_memory_finding(entry["facts"])
+            place = entry["observations"][0]
+            risk["explanation"], risk["advice"] = project_memory_finding(entry["facts"], place)
+            risk["configured_evidence"] = [memory_destination(place).replace("`", "")]
         elif risk["rule"] == "broad_workspace_trust":
             risk["configured_evidence"] = entry["facts"]["broad_locations"]
             locations = series(risk["configured_evidence"], " and ")
@@ -1563,9 +1571,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit)
                        for source, explains_auto in mode_omissions.items())
     report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
-    report_scope.append("The auto memory check reports the settings it reads and the scanner's environment switch. "
-                        "It leaves memory files, managed memory settings and Claude Code's `--settings` unchecked.")
-    if not cloud:
+    report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
+                        "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
+                        "are outside that check.")
+    if discovered and local_hook_state is not None:
         report_scope.append("To check auto memory in this project's `.claude/settings.local.json`, "
                             "select the file with `--agent claude --config .claude/settings.local.json`.")
     managed_policy = {}
@@ -3829,6 +3838,9 @@ def gap_blocks(gaps, files, entries, notes):
 
 
 def setup_line(entry, files, cloud=False, report=None):
+    if entry["name"] == claude.MEMORY_DIRECTORY:
+        place = memory_destination(entry["observations"][0])
+        return f"- Auto memory directory (`{claude.MEMORY_DIRECTORY}`): points to {place}."
     if entry["name"] in MEMORY_LABELS:
         name, value = entry["name"].removeprefix("env."), entry["observations"][0]
         return f"- {MEMORY_LABELS[entry['name']]} (`{name}`): configured as `{value}`."
@@ -4068,7 +4080,7 @@ def markdown(report, files=None):
             file = memory["sources"][source]
             if file == "file selected with --config":
                 file = source
-            lines += [f"{label}: `{directory['place']}` from `{file}`."]
+            lines += [f"{label}: {memory_destination(directory['place'])} from `{file}`."]
         elif directory:
             lines += [f"Default directory for this project: `{directory['place']}`."]
         for entry in report["catalog"]:

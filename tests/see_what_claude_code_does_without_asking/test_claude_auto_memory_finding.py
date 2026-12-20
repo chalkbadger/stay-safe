@@ -64,6 +64,20 @@ class ClaudeAutoMemoryFindingTests(StartupConfigCase):
                     self.assertNotIn("fallback", risk["explanation"].lower())
 
     # Why: #488
+    def test_project_false_cannot_lift_a_user_read_block(self):
+        hint = "While that block applies"
+        for user, project, blocked in ((True, False, True), (False, True, True), (False, False, False)):
+            with self.subTest(user=user, project=project):
+                self.write_settings({"permissions": {"defaultMode": "default", BLOCK: user}}, "user")
+                self.write_settings({DIRECTORY: "~/Downloads/private-memory-488",
+                                     "permissions": {BLOCK: project}}, "project")
+                explanation = self.memory_finding(json.loads(self.scan().stdout))["explanation"]
+                self.assertEqual(hint in explanation, blocked)
+                self.assertEqual(NO_MEMORY in explanation, blocked)
+                self.assertIn("at a folder in `~/Downloads`", explanation)
+                self.assertNotIn("private-memory-488", explanation)
+
+    # Why: #488
     def test_only_the_selected_local_file_in_this_project_gets_a_finding(self):
         self.write_settings({DIRECTORY: "~/Downloads/private-local-memory-488"}, "local")
         local = self.project / LOCAL_SOURCE

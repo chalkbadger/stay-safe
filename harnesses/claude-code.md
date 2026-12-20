@@ -129,14 +129,15 @@ Claude Code.
 A shared project file or explicitly selected current project's
 `.claude/settings.local.json` can set [`autoMemoryDirectory`][Memory directory].
 The finding describes the configured location with private folder names withheld.
-When the checked files set `permissions.blockReadsOutsideWorkingDirectories`
-to true, it describes the effect for auto memory while the block applies.
-[Settings precedence] determines which setting takes priority among the files
-read together. Managed memory settings and Claude Code's `--settings` are outside
-the check. stay-safe does not open memory files or the directories they name.
+When a checked file sets the [outside-reads block] to true, the finding describes
+the effect for auto memory while that block applies. [Settings precedence]
+determines which directory takes priority among the files read together. Managed
+memory settings and Claude Code's `--settings` are outside the check. stay-safe
+does not open memory files or the directories they name.
 
 [Memory]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/memory.md#L491-L564
 [Memory directory]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L2357-L2372
+[Outside-reads block]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1060
 [Settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L236
 
 ## What changed
