@@ -30,6 +30,10 @@ words, links to the rules and meanings sources, and what the report can't see, w
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
 
+When setup lists an MCP server, it ends with a link to [Chalkbadger's tool list](https://chalkbadger.com/#tools).
+JSON gives the notice as `mcp_server_tests` after `catalog`, with `question`,
+`link_text`, `url`, and `note`. See [the checks for this notice](../contracts/claims.md#finding-published-tests-for-listed-mcp-servers).
+
 In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
 
 - `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.

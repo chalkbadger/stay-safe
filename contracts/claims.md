@@ -2015,6 +2015,13 @@ Tests: [test_claude_hook_field_table.py](../tests/see_what_my_hooks_can_do/test_
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_plugins_and_mcp_servers_add/](../tests/see_what_plugins_and_mcp_servers_add/)
 
+### Finding published tests for listed MCP servers
+Tests: [test_mcp_published_tests.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_published_tests.py)
+
+- When my Codex or Claude Code setup lists MCP servers, I see one notice after the list in Markdown and JSON pointing to Chalkbadger's tool list and explaining the scope of a published result. <!-- test_mcp_published_tests.py::test_both_report_formats_show_one_notice_after_the_server_list -->
+- When my Codex or Claude Code setup lists no MCP server, I see no notice in Markdown or JSON. <!-- test_mcp_published_tests.py::test_a_report_with_no_listed_server_omits_the_notice -->
+- When I change the server name and package in my Codex or Claude Code setup, I see the same link in Markdown and JSON. <!-- test_mcp_published_tests.py::test_different_server_names_and_packages_have_the_same_link -->
+
 ### Workspace trust for Claude Code project MCP servers
 Tests: [test_workspace_trust.py](../tests/see_what_plugins_and_mcp_servers_add/test_workspace_trust.py)
 
