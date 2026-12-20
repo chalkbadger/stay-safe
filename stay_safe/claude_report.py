@@ -27,7 +27,8 @@ HARNESS = "Claude Code"
 MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
 MEMORY_DEFAULT_DIRECTORY = "~/.claude/projects/<project>/memory/"
 MEMORY_EDIT_ADVICE = ("While auto memory is on, Claude edits its auto memory files without asking, "
-                      "so put rules that must hold, such as `Bash(git commit *)`, in `permissions.ask` or `permissions.deny`.")
+                      "so to control a command, use a `permissions.ask` or `permissions.deny` rule that matches "
+                      "the command as written, such as `Bash(git commit *)`, rather than a rule kept in memory.")
 MEMORY_LABELS = {
     claude.MEMORY_ENABLED: "Auto memory switch",
     f"env.{claude.MEMORY_DISABLE_ENV}": "Auto memory environment switch",

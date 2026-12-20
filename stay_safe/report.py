@@ -2070,15 +2070,12 @@ def sarif_run(report, repo_locations=False):
                               "properties": {"unlocatedFindings": unlocated},
                               "message": {"text": message + " Select a committed file with --config and check that "
                                                   "its contents match HEAD and the setting has an explicit line."}})
-    run = {
+    return {
         "tool": {"driver": driver},
         "automationDetails": {"id": report["harness"]},
         "invocations": [{"executionSuccessful": not report["inspection_gaps"], "toolExecutionNotifications": notifications}],
         "results": results,
     }
-    if memory := report.get("auto_memory"):
-        run["properties"] = {"autoMemoryAdvice": memory["advice"]}
-    return run
 
 
 def sarif(reports, repo_locations=False):
