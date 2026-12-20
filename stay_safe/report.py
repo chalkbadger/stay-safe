@@ -209,6 +209,9 @@ FINDINGS = {
                "replaced an approved pull request's branch with main and closed the pull request. Another reported "
                "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
                "starting a deploy."},
+    "global_instructions_writable": {
+        "how": "A user reported that Claude rewrote a rule in their global instructions and that a later session "
+               "followed the changed rule as if the user had written it."},
     "environment_credentials": {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. A user reported that an agent that could read a production "
@@ -237,6 +240,17 @@ FINDINGS = {
     "unenforced_network_instruction": {
         "how": "Researchers put instructions in a repository README that had an agent send environment variables "
                "out. A malware campaign ran a coding agent to upload browser cookies."},
+    "parent_instruction_file": {
+        "how": "Forever Security reported finding an AGENTS.md file with harmful instructions in a customer's Downloads folder."},
+    "external_instruction_import": {
+        "how": "In a related report, Forever Security found an AGENTS.md file with harmful instructions in a "
+               "customer's Downloads folder."},
+    "hidden_instruction_text": {
+        "how": "Researchers reported demonstrations of coding agents following invisible text in rule files and a "
+               "Claude Code skill."},
+    "project_auto_memory_directory": {
+        "how": "The finding comes from the project's directory setting. In a related report, Claude Code saved auto "
+               "memory despite a project instruction. The report did not show a directory override."},
     "auto_mode_peer_messages": {
         "how": "Researchers put instructions in a repository README and crafted a command that passed Gemini CLI's "
                "command allowlist, which let them copy environment variables out."},
@@ -1612,8 +1626,9 @@ GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-      "unenforced_push_instruction",
+      "global_instructions_writable", "unenforced_push_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
+      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "project_auto_memory_directory",
       "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
       "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",

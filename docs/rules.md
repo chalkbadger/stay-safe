@@ -39,6 +39,16 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 
+## global_instructions_writable
+
+The warning covers `auto` and `bypassPermissions`, including when eligible sessions start in built-in auto mode from Claude Code 2.1.283. It clears when stay-safe reads `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` in `permissions.ask` or `permissions.deny` for the same scan snapshot. When `CLAUDE_CONFIG_DIR` is set, only the whole-tool `Edit` rule clears it.
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row for edits to the user's `CLAUDE.md`
+- Incidents: [instructions-d00cc6](../incidents/instructions-d00cc6.md)
+- Citations support: In [anthropics/claude-code#118336](https://github.com/anthropics/claude-code/issues/118336), a user reported that Claude rewrote their global instructions and a later session followed the changes. The editing session's mode is unknown.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+global_instructions_writable+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+global_instructions_writable)
+
 ## unenforced_push_instruction
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to push, and `permissions.ask` and `permissions.deny` for `git push`
@@ -73,6 +83,34 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Incidents: [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I63](../incidents.md#i63-malware-campaign-ran-opencode-to-upload-browser-cookies)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_network_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_network_instruction)
+
+## parent_instruction_file
+
+- Settings: [Claude Code instruction file discovery](../harnesses/claude-code.md) row `CLAUDE.md` and `AGENTS.md` instructions not to push
+- Incidents: [injection-72cc18](../incidents/injection-72cc18.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+parent_instruction_file+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+parent_instruction_file)
+
+## external_instruction_import
+
+- Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text)
+- Incidents: [injection-72cc18](../incidents/injection-72cc18.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+external_instruction_import+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+external_instruction_import)
+
+## hidden_instruction_text
+
+- Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text)
+- Incidents: [injection-e4c3b9](../incidents/injection-e4c3b9.md), [injection-65b4d8](../incidents/injection-65b4d8.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+hidden_instruction_text+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+hidden_instruction_text)
+
+## project_auto_memory_directory
+
+- Settings: [Claude Code auto memory settings](../harnesses/claude-code.md#auto-memory)
+- Incidents: [memory-67d832](../incidents/memory-67d832.md), a related report of an auto memory write
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+project_auto_memory_directory+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+project_auto_memory_directory)
 
 ## auto_mode_peer_messages
 

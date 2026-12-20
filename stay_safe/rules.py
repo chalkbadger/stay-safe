@@ -34,6 +34,12 @@ PUSHES = Rule("auto_mode_pushes",
               ("I67", "I64"))
 
 
+GLOBAL_INSTRUCTIONS = Rule("global_instructions_writable",
+                           "When this setting starts Claude Code in `{}`, Claude can rewrite `{}` without asking you. "
+                           "The change can shape what later sessions follow as your instructions.",
+                           ("instructions-d00cc6",))
+
+
 CREDENTIAL_SERVICES = {
     "ANTHROPIC_API_KEY": "Anthropic",
     "GH_TOKEN": "GitHub",
@@ -102,6 +108,23 @@ INSTRUCTED_NETWORK = Rule("unenforced_network_instruction",
                           ("I14", "I63"))
 
 
+PARENT_INSTRUCTION = Rule("parent_instruction_file",
+                          "Claude Code can load an instruction file from above the project.",
+                          ("injection-72cc18",))
+
+
+EXTERNAL_IMPORT = Rule("external_instruction_import",
+                       "A Claude Code instruction file imports from outside the scanned folder.", ("injection-72cc18",))
+
+
+HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
+                          "A Claude Code instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
+
+
+PROJECT_MEMORY = Rule("project_auto_memory_directory",
+                      "Project settings configure a Claude Code auto memory directory.", ("memory-67d832",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -154,11 +177,16 @@ RULES = (
     READS,
     PROCESSES,
     PUSHES,
+    GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,
     INSTRUCTED_DELETES,
     INSTRUCTED_NETWORK,
+    PARENT_INSTRUCTION,
+    EXTERNAL_IMPORT,
+    HIDDEN_INSTRUCTION,
+    PROJECT_MEMORY,
     PEERS,
     HOSTS,
     CREDENTIALS,

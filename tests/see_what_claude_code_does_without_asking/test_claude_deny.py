@@ -40,7 +40,10 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                                   "`permissions.deny` stays.", details)
                     self.assertIn(f"*What to do:* Leave `{deny}` in `permissions.deny` to keep it blocked. You can "
                                   "remove rule 2 from `permissions.allow` without lifting the block.", details)
-                    self.assertEqual(section(md, "Claude Code setup").splitlines()[1:], [
+                    setup_lines = section(md, "Claude Code setup").splitlines()
+                    file_header = "**Settings file `settings-1`, the file you passed with `--config`**"
+                    self.assertIn(file_header, setup_lines)
+                    self.assertEqual(setup_lines[setup_lines.index(file_header) + 1:], [
                         "- Permission mode: `default` (asks before most actions)",
                         "- Deny rule 1: `Bash`, blocks Claude Code from using Bash",
                         "- Allow rule 1: `WebFetch`, some addresses (left out)",

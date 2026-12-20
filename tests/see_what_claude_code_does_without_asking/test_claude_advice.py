@@ -14,7 +14,8 @@ class ClaudeAdviceTests(ConfigCase):
                                      {"enabled": True, "autoAllowBashIfSandboxed": False},
                                      {"enabled": True}, {"enabled": False, "autoAllowBashIfSandboxed": True},
                                      {"enabled": True, "autoAllowBashIfSandboxed": "bad"})):
-            path = self.config(json.dumps({"permissions": {"defaultMode": "bypassPermissions"}, "sandbox": sandbox}),
+            permissions = {"defaultMode": "bypassPermissions", "ask": ["Edit"]}
+            path = self.config(json.dumps({"permissions": permissions, "sandbox": sandbox}),
                                f"selected-{i}.json")
             args.extend(("--config", str(path)))
             paths.append(path)
@@ -71,7 +72,8 @@ class ClaudeAdviceTests(ConfigCase):
         settings.write_text(json.dumps({"sandbox": sandbox}))
         data, run = report()
         self.assertEqual((run.returncode, run.stderr, data["inspection_gaps"]), (0, "", []))
-        risk, = without_read_risks(data["risks"])
+        risk, instructions = without_read_risks(data["risks"])
+        self.assertEqual(instructions["rule"], "global_instructions_writable")
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         for phrase in ("sandbox.autoAllowBashIfSandboxed", "in .claude/settings.json", "without a prompt",
                        "regular permission checks"):
@@ -171,7 +173,8 @@ class ClaudeAdviceTests(ConfigCase):
                 data = json.loads(run.stdout)
                 self.assertEqual(data["inspection_gaps"], [gap] if gap else [])
                 self.assertEqual(run.returncode, 2 if gap else 0, run.stderr)
-                risk, = without_read_risks(data["risks"])
+                risk, instructions = without_read_risks(data["risks"])
+                self.assertEqual(instructions["rule"], "global_instructions_writable")
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertEqual(risk["explanation"],
                                  "This file selects bypassPermissions, which can skip permission prompts. From "
@@ -193,7 +196,11 @@ class ClaudeAdviceTests(ConfigCase):
         data = json.loads(selected.stdout)
         self.assertEqual(selected.returncode, 2, selected.stderr)
         self.assertIn("settings-2: sandbox must be a table.", data["inspection_gaps"])
-        risk, push = without_read_risks(data["risks"])
+        risk, instructions, push, snapshot_instructions = without_read_risks(data["risks"])
+        self.assertEqual((instructions["rule"], instructions["entry"]),
+                         ("global_instructions_writable", "settings-1:permissions.defaultMode"))
+        self.assertEqual((snapshot_instructions["rule"], snapshot_instructions["entry"]),
+                         ("global_instructions_writable", "settings-2:permissions.defaultMode"))
         self.assertEqual((push["rule"], push["entry"]), ("auto_mode_pushes", "settings-2:permissions.defaultMode"))
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         self.assertNotIn("can't read", risk["explanation"])
@@ -202,7 +209,8 @@ class ClaudeAdviceTests(ConfigCase):
         user.write_text(json.dumps({**mode, "sandbox": {"enabled": "wrong"}}))
         alone = run_home(home, "--agent", "claude", "--format", "json", "--config", str(user), cwd=project)
         self.assertEqual(alone.returncode, 2, alone.stderr)
-        risk, = json.loads(alone.stdout)["risks"]
+        risk, instructions = json.loads(alone.stdout)["risks"]
+        self.assertEqual(instructions["rule"], "global_instructions_writable")
         self.assertTrue(risk["explanation"].endswith(
             unread("sandbox.enabled", "this file") + " Check where this snapshot applies in settings precedence."))
 
@@ -391,7 +399,8 @@ class ClaudeAdviceTests(ConfigCase):
         user.write_text(config)
         data, markdown = reports()
         risks = without_read_risks(data["risks"])
-        self.assertEqual(len(risks), 2)
+        self.assertEqual([risk["rule"] for risk in risks],
+                         ["commands_without_prompts", "commands_without_prompts", "global_instructions_writable"])
         self.assertIn("eligible sandboxed Bash commands", risks[0]["explanation"])
         self.assertNotIn("set that sandbox option", risks[1]["explanation"])
         self.assertIn("Edit `~/.claude/settings.json`", markdown)

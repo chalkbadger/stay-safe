@@ -24,6 +24,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             ("saved_approval", "settings-1:permissions.allow.2", ["I26", "I30"], ["tool: Bash", "program: git"]),
             ("network_access", "settings-1:permissions.allow.3", ["I15", "I21"], ["tool: WebFetch", "every address"]),
             ("unsandboxed_reads", "settings-1:permissions.defaultMode", ["I34", "I35", "I55", "I57", "I59"], ["bypassPermissions"]),
+            ("global_instructions_writable", "settings-1:permissions.defaultMode", ["instructions-d00cc6"],
+             ["bypassPermissions"]),
         ])
         self.assertTrue(all(risk["interpretation_source"] is None or
                             risk["interpretation_source"].endswith("/harnesses/claude-code.md") for risk in report["risks"]))
@@ -39,11 +41,14 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             "off, so these commands and the programs they start can read any file your account can, including "
             "`~/.ssh`, `~/.aws` and `.env` files. These commands can also delete or change any file your account can, "
             "including your home directory.**",
+            "**When this setting starts Claude Code in `bypassPermissions`, Claude can rewrite "
+            "`~/.claude/CLAUDE.md` without asking you.**",
             "**This file has an allow rule for every Bash command.**",
             "**This file has an allow rule for matching Bash commands.**",
             "**This file has a WebFetch allow rule for every web address.**",
         ])
         for rule, setting in (("commands_without_prompts", "settings-1:permissions.defaultMode"),
+                              ("global_instructions_writable", "settings-1:permissions.defaultMode"),
                               ("saved_approval", "settings-1:permissions.allow.2"),
                               ("network_access", "settings-1:permissions.allow.3")):
             self.assertIn(f"*Rule `{rule}` · setting `{setting}`", text)

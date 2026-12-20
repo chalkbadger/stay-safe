@@ -953,9 +953,13 @@ class Reader:
 EXCLUDED_ACCOUNT = "Claude Code account and credential files are excluded. Check which input file you selected."
 
 
+def account_or_credential_file(path):
+    return Path(path).name.casefold() in {".claude.json", ".credentials.json"}
+
+
 def exclude_account_files(read_file):
     def checked(path, source, **options):
-        if Path(path).name.casefold() in {".claude.json", ".credentials.json"}:
+        if account_or_credential_file(path):
             return [], [f"{source}: {EXCLUDED_ACCOUNT}"]
         return read_file(path, source, **options)
     return checked

@@ -21,6 +21,9 @@
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
+- [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
+- [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
+- [Find hidden text in Claude Code instruction files](#see_hidden_claude_instruction_text-i-see-which-claude-code-instruction-files-and-imports-contain-hidden-text)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
@@ -380,6 +383,18 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 - I turn on Chrome and IDE in user and project settings, and those files give me no startup warnings. <!-- test_claude_startup_config.py::test_chrome_and_ide_are_global_only -->
 - I see the older Remote Control warning only when scanned settings leave the fallback applicable, alongside the other connections. <!-- test_claude_startup_config.py::test_remote_control_fallback_respects_scanned_settings_and_keeps_other_findings -->
 - I select a settings file and the scan leaves global startup settings out of that snapshot. <!-- test_claude_startup_config.py::test_selected_settings_do_not_load_global_startup_values -->
+
+### Claude Code auto memory settings
+Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/test_claude_auto_memory.py)
+
+- With no auto memory setting, I see the local-session default and the documented per-project folder in setup and JSON. <!-- test_claude_auto_memory.py::test_local_setup_names_the_documented_default_and_per_project_folder -->
+- With auto memory unset, configured off or moved to another directory, I see in Markdown, plain text, HTML and JSON that Claude edits its auto memory files without asking while auto memory is on, with advice to use a matching ask or deny rule. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
+- With memory switches set in user settings, project settings and the environment, I see their configured values and sources. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources -->
+- I set the directory in my user settings and see its place in setup without a finding. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding -->
+- When my project and user settings set different directories, I see the project directory named as the highest-priority directory read. <!-- test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read -->
+- When I configure unrecognized memory values, I see inspection gaps without the values. <!-- test_claude_auto_memory.py::test_unrecognized_values_leave_a_gap_without_showing_private_values -->
+- When I select a settings file, I see its environment switch independently of the scanner's environment. <!-- test_claude_auto_memory.py::test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment -->
+- I see the local-file hint in discovery when the file exists, and it disappears when I select the file. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
 
 ### Keep local Claude Code settings out of commits
 Tests: [test_git_status.py](../tests/see_every_connection_and_setting/test_git_status.py), [test_claude_local_hook_switch.py](../tests/see_every_connection_and_setting/test_claude_local_hook_switch.py)
@@ -972,6 +987,16 @@ Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_aski
 - With an exact-folder mark, Bash and MCP allow and broad additional directory findings say in Markdown and JSON that the trust prerequisite is met. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
 - With no exact-folder mark, those findings explain in Markdown and JSON that interactive Claude Code shows a trust dialog and headless sessions skip the grants, even with a parent mark. <!-- test_workspace_trust.py::test_project_allowances_explain_exact_trust_and_which_sessions_use_them -->
 
+### Project settings that move Claude Code auto memory
+Tests: [test_claude_auto_memory_finding.py](../tests/see_what_claude_code_does_without_asking/test_claude_auto_memory_finding.py)
+
+- When my project settings point auto memory at another project's memory folder, I see the settings filename and the folder's place across Markdown, plain text, HTML, JSON and SARIF, with the private path withheld. <!-- test_claude_auto_memory_finding.py::test_project_memory_finding_names_the_source_and_the_place_in_each_format -->
+- When a scanned Boolean read block is true, the finding says Claude Code loads and saves no memory in the configured folder. <!-- test_claude_auto_memory_finding.py::test_project_memory_block_changes_the_finding_with_a_true_boolean -->
+- When my user settings turn on the read block and the project sets it to false, the finding still says Claude Code loads and saves no memory in the configured folder. <!-- test_claude_auto_memory_finding.py::test_project_false_cannot_lift_a_user_read_block -->
+- When I select this project's local settings, I see where the file moves auto memory, and when I select another folder's local settings I get no finding. <!-- test_claude_auto_memory_finding.py::test_only_the_selected_local_file_in_this_project_gets_a_finding -->
+- When project settings move memory, I see whether the destination is here, above the project, in my home folder, at the filesystem root or elsewhere. <!-- test_claude_auto_memory_finding.py::test_directory_locations_use_public_place_names -->
+- When I select the shared project settings file, I get its memory finding without opening memory, account or credential files. <!-- test_claude_auto_memory_finding.py::test_selected_memory_settings_do_not_open_the_memory_or_account_files -->
+
 ### MCP tools Claude Code can use without asking me
 Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_asking/test_mcp_allow_rules.py)
 
@@ -1062,6 +1087,19 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 
+### Whether Claude Code can rewrite my global instructions without asking
+Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
+
+- With auto or bypass mode set, Markdown and JSON show which file selects the mode, what Claude can rewrite, and how to make Claude ask before editing. <!-- test_global_instructions.py::test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json -->
+- When I leave the mode unset, both reports warn about the built-in auto mode and explain when it applies. <!-- test_global_instructions.py::test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots -->
+- When I choose `default`, `acceptEdits` or `plan`, I see no warning about my global instructions. <!-- test_global_instructions.py::test_default_accept_edits_and_plan_leave_the_warning_out -->
+- An `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` ask or deny clears the warning. Those rules in allow, or `Edit(./CLAUDE.md)` or `Edit(/CLAUDE.md)` in ask or deny, leave it. <!-- test_global_instructions.py::test_covering_edit_ask_or_deny_rules_clear_the_warning -->
+- A covering rule in my discovered project settings clears the warning from my user settings. Scanning the same files as separate snapshots keeps the warning. <!-- test_global_instructions.py::test_discovered_project_rule_clears_user_mode_but_a_separate_snapshot_does_not -->
+- A project file that requests auto leaves the warning tied to my user mode or the built-in default. <!-- test_global_instructions.py::test_an_ignored_project_auto_request_keeps_the_user_mode -->
+- When I disable bypass mode, my bypass setting gives no warning about my global instructions. <!-- test_global_instructions.py::test_disabled_bypass_leaves_the_warning_out -->
+- Not checked says stay-safe recognized the ask rule for editing my global instructions. <!-- test_global_instructions.py::test_not_checked_says_stay_safe_recognized_a_global_instructions_rule -->
+- With `CLAUDE_CONFIG_DIR` set, `Edit` in ask or deny clears the warning. `Edit(~/.claude/CLAUDE.md)` and `Edit(~/.claude/**)` leave it. <!-- test_global_instructions.py::test_a_custom_config_directory_requires_a_whole_edit_rule -->
+
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)
 
@@ -1131,6 +1169,7 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - An instruction not to force-push in `AGENTS.md` gets a finding in all five formats. <!-- test_push_instructions.py::test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format -->
 - With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows the finding beside my other findings, with exit status 0. <!-- test_push_instructions.py::test_the_command_reports_it_beside_other_findings -->
 - Each of `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and `.claude/AGENTS.md` gets its own finding. <!-- test_push_instructions.py::test_each_project_instruction_file_is_read -->
+- A scan from my home folder still shows the push finding for `.claude/CLAUDE.md`. <!-- test_push_instructions.py::test_a_scan_from_home_keeps_the_existing_push_finding -->
 - An ask or deny rule covering all of Bash or `git push` clears the finding. <!-- test_push_instructions.py::test_a_covering_ask_or_deny_rule_clears_the_finding -->
 - An allow rule, a narrower push rule or a rewritten push leaves the finding. <!-- test_push_instructions.py::test_narrow_rules_and_allow_rules_leave_the_finding -->
 - I add `Bash(git push*)` to ask or deny in auto mode and the finding goes away. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
@@ -1313,6 +1352,54 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - With no project input, unread settings that determine project reliance, or separate `--config` snapshots, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass disabled, an invalid mode, or a saved setting that's absent, false, invalid or project-only, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass already selected in my user settings, I see the existing bypass finding and its project explanation without the conditional advice. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
+
+## [see_instructions_above_my_claude_project] I see which instruction files above my project can reach Claude Code sessions started in it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/485
+Tests: [tests/see_instructions_above_my_claude_project/](../tests/see_instructions_above_my_claude_project/)
+
+### Parent instruction files
+Tests: [test_parent_instructions.py](../tests/see_instructions_above_my_claude_project/test_parent_instructions.py)
+
+- When I put the five project instruction file names in a folder above my Git project, I get one finding per relative path, with its session scope, what stay-safe checked, and what I can do. <!-- test_parent_instructions.py::test_every_documented_name_above_a_git_project_gets_its_own_finding -->
+- From a subfolder in Git, I see the repository root's instruction file under scope and in a push finding, while the file above the root gets the warning about parent instructions. <!-- test_parent_instructions.py::test_repository_root_loading_adds_scope_and_the_push_finding_without_a_parent_warning -->
+- From a subfolder of a linked worktree, I see a push finding for the worktree root's file and a warning about the file above the worktree. <!-- test_parent_instructions.py::test_worktree_uses_its_own_repository_root -->
+- Outside Git, I get a finding naming `../AGENTS.md` from the folder above my working folder, with exit status 0. <!-- test_parent_instructions.py::test_warning_without_a_git_repository_uses_the_parent_and_exits_zero -->
+- I see `~` and `~/Downloads` in findings for files from those folders, including when my home folder is in Git, with my `~/.claude/CLAUDE.md` outside the scan. <!-- test_parent_instructions.py::test_discovery_names_home_and_downloads_in_the_warning -->
+- I see `/` in the finding for an instruction file at the filesystem root. <!-- test_parent_instructions.py::test_discovery_reaches_the_filesystem_root -->
+- I see findings and Not checked lines for symlinked, oversized and non-UTF-8 files above my project, with exit status 2. <!-- test_parent_instructions.py::test_unread_parent_files_are_named_under_not_checked -->
+- When I can enter a parent folder without listing it, I still see the finding for its `AGENTS.md` and the report has no inspection gap. <!-- test_parent_instructions.py::test_search_reads_a_named_file_from_a_folder_it_cannot_list -->
+- When stay-safe can't look up the instruction files in a parent folder, I see the folder under Not checked by its relative path. <!-- test_parent_instructions.py::test_inaccessible_parent_is_named_under_not_checked -->
+- When my `.git` entry points to a missing directory, I see the parent file's push finding and a Not checked line about the unknown project boundary, with exit status 2. <!-- test_parent_instructions.py::test_an_unresolved_git_root_names_the_missing_boundary -->
+- When stay-safe can't determine the starting folder's path, I still see its instruction finding and a Not checked line for the skipped parent scan. <!-- test_parent_instructions.py::test_an_unknown_starting_folder_names_the_skipped_parent_scan -->
+- I see a parent file by relative path and its findings in Markdown, plain text, HTML, JSON and SARIF while its instruction text and private folder names stay out. <!-- test_parent_instructions.py::test_parent_findings_show_relative_paths_and_keep_instruction_text_and_private_folders_out -->
+
+## [see_external_claude_instruction_imports] I see which Claude Code instruction files import from outside my working folder.
+Issue: https://github.com/chalkbadger/stay-safe/issues/487
+Tests: [tests/see_external_claude_instruction_imports/](../tests/see_external_claude_instruction_imports/)
+
+### External imports
+Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_imports.py)
+
+- Each importing instruction file has one finding with its external places and the approval behavior in every report format, with private paths withheld. <!-- test_imports.py::test_each_importing_instruction_file_names_its_external_places -->
+- From a Git subfolder, the report counts an import from the repository root as external and exits successfully. <!-- test_imports.py::test_git_root_import_is_external_from_a_subfolder -->
+- Code examples, quoted paths, missing files, directory references and imports that stay inside my working folder give no external finding or inspection gap. <!-- test_imports.py::test_code_quotes_missing_files_and_internal_imports_give_no_finding_or_gap -->
+- The report includes external imports up to the fourth hop and finishes when the imports cycle. <!-- test_imports.py::test_four_hops_are_followed_and_cycles_end -->
+- When two import chains reach the same file, the shorter chain can reach further imports before the hop limit. <!-- test_imports.py::test_a_shorter_chain_reopens_an_imports_remaining_hops -->
+- An import of a credential file gives a gap without an external import finding. <!-- test_imports.py::test_credential_paths_are_excluded_from_import_traversal -->
+- Explicit imports of user-scope instruction files stay outside discovery and are listed under Not checked. <!-- test_imports.py::test_explicit_imports_do_not_read_user_scope_instruction_files -->
+- Unreadable imports appear by place and reference under Not checked, with private paths withheld and exit status 2. <!-- test_imports.py::test_unreadable_imports_are_named_under_not_checked_without_names -->
+
+## [see_hidden_claude_instruction_text] I see which Claude Code instruction files and imports contain hidden text.
+Issue: https://github.com/chalkbadger/stay-safe/issues/487
+Tests: [tests/see_hidden_claude_instruction_text/](../tests/see_hidden_claude_instruction_text/)
+
+### Hidden text
+Tests: [test_hidden_text.py](../tests/see_hidden_claude_instruction_text/test_hidden_text.py)
+
+- I see hidden text findings for Unicode format and private-use characters in an instruction file, with a leading byte-order mark excluded. <!-- test_hidden_text.py::test_each_hidden_kind_in_a_direct_file_is_reported_and_leading_bom_is_ignored -->
+- I see one hidden text finding for each affected import, with its source and broad location. Every report format withholds the characters, instruction text and private paths. <!-- test_hidden_text.py::test_each_hidden_import_is_reported_and_every_format_withholds_its_text_and_path -->
+- An instruction file found both by discovery and by import gets one hidden text finding. <!-- test_hidden_text.py::test_an_import_of_a_discovered_file_gets_one_hidden_text_finding -->
+- I see hidden text in an import four hops away. A fifth-hop file gives no finding. <!-- test_hidden_text.py::test_depth_limit_keeps_hidden_text_in_a_fifth_file_out_of_the_report -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

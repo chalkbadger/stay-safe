@@ -65,7 +65,8 @@ raise SystemExit(main(["--format", "json"]))
                       {(risk["entry"], risk["rule"]) for risk in codex["risks"]})
         self.assertEqual([(risk["entry"], risk["rule"]) for risk in claude["risks"]],
                          [("settings-1:permissions.defaultMode", "commands_without_prompts"),
-                          ("settings-1:permissions.defaultMode", "unsandboxed_reads")])
+                          ("settings-1:permissions.defaultMode", "unsandboxed_reads"),
+                          ("settings-1:permissions.defaultMode", "global_instructions_writable")])
         self.assertEqual(claude["inspection_gaps"], [])
 
         run = run_home(home)

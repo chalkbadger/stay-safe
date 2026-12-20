@@ -22,7 +22,13 @@ else:
     getgrnam = None
 
 MODES = {"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
-PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode"}
+MEMORY_ENABLED = "autoMemoryEnabled"
+MEMORY_DIRECTORY = "autoMemoryDirectory"
+MEMORY_DISABLE_ENV = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
+MEMORY_READ_BLOCK = "blockReadsOutsideWorkingDirectories"
+MEMORY_ENV_GAP = f"{MEMORY_DISABLE_ENV} has an unrecognized value. stay-safe withheld it."
+PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode",
+               MEMORY_READ_BLOCK}
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
@@ -1073,6 +1079,8 @@ MCP_INVALID_GAP = "hooks contains MCP tool hooks. The configured MCP server was 
 UNKNOWN_EVENT = ("hooks contains an event Claude Code doesn't document; its name was withheld and its hooks were not "
                  "evaluated.")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
+GLOBAL_INSTRUCTION_PATH = "~/.claude/CLAUDE.md"
+GLOBAL_INSTRUCTION_RULES = ("Edit", f"Edit({GLOBAL_INSTRUCTION_PATH})", "Edit(~/.claude/**)")
 UNCERTAIN_BASH = "Bash pattern scope unchecked"
 EVERY_TOOL = "every tool on this server"
 ONE_TOOL = "one tool (name withheld)"
@@ -1311,6 +1319,7 @@ class SettingsReader(Reader):
         self.mcp_approvals(data)
         self.peer_messages(data)
         self.auto_continue(data)
+        self.auto_memory(data)
         env_read = self.environment(data)
         skip_read = self.scope == "user" and "skipDangerousModePermissionPrompt" in data
         if skip_read:
@@ -1321,7 +1330,7 @@ class SettingsReader(Reader):
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS - ({"env"} if env_read else set())
+                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY} - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
@@ -1351,19 +1360,39 @@ class SettingsReader(Reader):
         notes = [AUTO_CONTINUE_PROJECT] if self.scope == "project" else []
         self.add([AUTO_CONTINUE], "setting", [str(value).lower(), *notes], {})
 
+    def auto_memory(self, data):
+        if MEMORY_ENABLED in data:
+            value = self.boolean(data, MEMORY_ENABLED, None, MEMORY_ENABLED)
+            if value is not None:
+                self.add([MEMORY_ENABLED], "setting", [str(value).lower()])
+        if MEMORY_DIRECTORY in data:
+            value = data[MEMORY_DIRECTORY]
+            if isinstance(value, str) and "\x00" not in value and (value.startswith("~/") or Path(value).is_absolute()):
+                self.add([MEMORY_DIRECTORY], "setting", [], {"memory_directory": value})
+            else:
+                self.gap(f"{MEMORY_DIRECTORY} needs an absolute path or a path starting with ~/. stay-safe withheld it.")
+
     def environment(self, data):
         table = data.get("env")
         if not isinstance(table, dict):
             return False
+        if MEMORY_DISABLE_ENV in table:
+            self.auto_memory_environment(table[MEMORY_DISABLE_ENV], ("env",))
         scrub = table.get(ENV_SCRUB) == "1"
         names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
                        and not (scrub and name in SCRUB_REMOVES))
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        if any(name != ENV_SCRUB and name.upper() not in ENV_CREDENTIALS for name in table):
+        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV) and name.upper() not in ENV_CREDENTIALS for name in table):
             self.gap(ENV_OTHER_NAMES)
         return True
+
+    def auto_memory_environment(self, value, prefix=()):
+        if value in ("0", "1"):
+            self.add([*prefix, MEMORY_DISABLE_ENV], "setting", [value])
+        else:
+            self.gap(MEMORY_ENV_GAP)
 
     def peer_messages(self, data):
         if "crossSessionInbound" in data:
@@ -1419,6 +1448,8 @@ class SettingsReader(Reader):
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.unknown(table, PERMISSIONS, "permissions")
+        if MEMORY_READ_BLOCK in table:
+            self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
         self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
         mode = table.get("defaultMode")
         if "defaultMode" in table and (not isinstance(mode, str) or mode not in MODES):
@@ -1441,6 +1472,7 @@ class SettingsReader(Reader):
         self.whole_denies, self.scoped_denies = {}, {}
         self.uncertain_bash_deny = False
         self.mcp_competing = []
+        global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -1458,6 +1490,8 @@ class SettingsReader(Reader):
                 else:
                     has_rule = True
                     tool = found[1]
+                    if item in global_instruction_rules:
+                        covered.add(item)
                     if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
                         covered.add(ENV_READ)
                     if key == "deny" and (marker := instruction_marker(tool, found[2], self.scope)):
@@ -1492,8 +1526,15 @@ class SettingsReader(Reader):
                                                        ("opening pull requests", (PR_COMMAND,)))
                          if unchecked_covered.intersection(commands)]
                 listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
-                detail = (f"stay-safe recognized rules for {listed} but did not check which other "
-                          "commands match." if kinds else "Their matches were not checked.")
+                if covered.intersection(GLOBAL_INSTRUCTION_RULES):
+                    if kinds:
+                        listed += " and editing your global instructions"
+                    else:
+                        listed = "editing your global instructions"
+                    detail = f"stay-safe recognized rules for {listed}. Other matches were not checked."
+                else:
+                    detail = (f"stay-safe recognized rules for {listed} but did not check which other "
+                              "commands match." if kinds else "Their matches were not checked.")
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
@@ -1911,14 +1952,17 @@ class SettingsReader(Reader):
                  "credentials": "credentials" in table,
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),
-                 "block_reads": permissions.get("blockReadsOutsideWorkingDirectories", False) is not False,
+                 "block_reads": permissions.get(MEMORY_READ_BLOCK, False) is not False,
                  "deny_write": [path for item in read_list(filesystem.get("denyWrite"))
                                 if self.scope == "project" and (path := project_path(item)) is not None],
                  "allow_write": any(isinstance(item, str) for item in read_list(allow_write)),
                  "invalid_allow_write": "allowWrite" in filesystem and not text_list(allow_write),
                  "domains": isinstance(table.get("network"), dict) and any(
                      isinstance(item, str) for item in read_list(table["network"].get("allowedDomains")))}
-        if "filesystem" in table or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains")):
+        if MEMORY_READ_BLOCK in permissions:
+            facts["memory_read_block"] = permissions[MEMORY_READ_BLOCK] is True
+        if ("filesystem" in table or MEMORY_READ_BLOCK in permissions
+                or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains"))):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
 
 

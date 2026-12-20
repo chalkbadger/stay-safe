@@ -8,10 +8,13 @@ RULE = "unsandboxed_reads"
 PROCESSES = "unsandboxed_processes"
 PUSHES = "auto_mode_pushes"
 HOSTS = "auto_mode_sandbox_hosts"
+GLOBAL = "global_instructions_writable"
+USER_GLOBAL = (GLOBAL, "settings-1:permissions.defaultMode")
 AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "settings-1:permissions.defaultMode"),
               (PUSHES, "settings-1:permissions.defaultMode")]
 BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled"),
                   (PUSHES, "settings-1:sandbox.enabled")]
+BUILT_IN_GLOBAL = (GLOBAL, "settings-1:sandbox.enabled")
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
 FULL = {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}
 SHELL_PATHS = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
@@ -82,7 +85,7 @@ class UnsandboxedReads(ConfigCase):
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)
         self.assertEqual(run.returncode, 2, run.stderr)
-        self.assertIn("3 findings,", run.stdout)
+        self.assertIn("4 findings,", run.stdout)
         block = self.finding(run)
         for words in ("can read any file your account can", "`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
@@ -90,7 +93,7 @@ class UnsandboxedReads(ConfigCase):
             self.assertIn(words, block)
         self.assertNotIn("commands such as `cat` that name a file", block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
-        self.assertEqual(self.risks(AUTO), AUTO_RISKS)
+        self.assertEqual(self.risks(AUTO), [*AUTO_RISKS, USER_GLOBAL])
         headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. The Bash sandbox "
                     "is off, so these commands and the programs they start can read any file your account can, "
                     f"including `~/.ssh`, `~/.aws` and `.env` files. {WRITES}")
@@ -111,7 +114,8 @@ class UnsandboxedReads(ConfigCase):
                               ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
                 self.assertEqual(self.risks(user, project), [(PUSHES, "settings-1:permissions.defaultMode"),
-                                                             (HOSTS, "settings-1:permissions.defaultMode")])
+                                                             (HOSTS, "settings-1:permissions.defaultMode"),
+                                                             USER_GLOBAL])
         setup = section(self.scan({**AUTO, "sandbox": FULL}).stdout, "Claude Code setup")
         self.assertIn("- Retry commands outside the sandbox: off", setup)
 
@@ -124,10 +128,11 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("From Claude Code 2.1.285, your `false` holds over the project's `true`.",
                       block.split("*Check:*", 1)[1])
         self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
-                         AUTO_RISKS + [(HOSTS, "settings-1:permissions.defaultMode")])
+                         [*AUTO_RISKS, (HOSTS, "settings-1:permissions.defaultMode"), USER_GLOBAL])
         self.assertEqual(self.risks({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": True}},
                                     {"sandbox": {"allowUnsandboxedCommands": False}}),
-                         [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode")])
+                         [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode"),
+                          USER_GLOBAL])
 
     # Why: #621
     def test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding(self):
@@ -149,9 +154,9 @@ class UnsandboxedReads(ConfigCase):
     def test_bypass_mode_gets_the_finding_beside_the_bypass_finding(self):
         user = {"permissions": {"defaultMode": "bypassPermissions"}}
         self.assertEqual(self.risks(user), [("commands_without_prompts", "settings-1:permissions.defaultMode"),
-                                            (RULE, "settings-1:permissions.defaultMode")])
+                                            (RULE, "settings-1:permissions.defaultMode"), USER_GLOBAL])
         self.assertEqual(self.risks({**user, "sandbox": FULL}),
-                         [("commands_without_prompts", "settings-1:permissions.defaultMode")])
+                         [("commands_without_prompts", "settings-1:permissions.defaultMode"), USER_GLOBAL])
 
     # Why: #621
     def test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding(self):
@@ -170,9 +175,10 @@ class UnsandboxedReads(ConfigCase):
         block = self.finding(run)
         self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.", block)
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
-        self.assertEqual(self.risks({}), BUILT_IN_RISKS)
+        self.assertEqual(self.risks({}), [*BUILT_IN_RISKS, BUILT_IN_GLOBAL])
         self.assertEqual(self.risks({"sandbox": FULL}),
-                         [(PUSHES, "settings-1:sandbox.enabled"), (HOSTS, "settings-1:sandbox.enabled")])
+                         [(PUSHES, "settings-1:sandbox.enabled"), (HOSTS, "settings-1:sandbox.enabled"),
+                          BUILT_IN_GLOBAL])
 
     # Why: #621
     def test_a_project_auto_or_a_missing_user_file_gives_the_built_in_mode_finding(self):
@@ -192,7 +198,9 @@ class UnsandboxedReads(ConfigCase):
                     self.assertIn(note, check)
                 else:
                     self.assertNotIn("`.claude/settings.json` and uses", block)
-                self.assertEqual(self.risks(user, project), BUILT_IN_RISKS)
+                expected = BUILT_IN_RISKS if user == {"permissions": {"defaultMode": "default"}} else [
+                    *BUILT_IN_RISKS, BUILT_IN_GLOBAL]
+                self.assertEqual(self.risks(user, project), expected)
 
     # Why: #621
     def test_another_project_mode_without_a_user_mode_names_vs_code_sessions(self):
@@ -212,10 +220,11 @@ class UnsandboxedReads(ConfigCase):
     # Why: #621
     def test_an_uncertain_sandbox_gives_no_finding(self):
         for user, project, expected in (
-                (AUTO, {"sandbox": {"enabled": None}}, [(PUSHES, "settings-1:permissions.defaultMode")]),
+                (AUTO, {"sandbox": {"enabled": None}}, [(PUSHES, "settings-1:permissions.defaultMode"), USER_GLOBAL]),
                 (AUTO, {"sandbox": {"enabled": True, "allowUnsandboxedCommands": "no"}},
-                 [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode")]),
-                ({**AUTO, "sandbox": 5}, None, [(PUSHES, "settings-1:permissions.defaultMode")]),
+                 [(PUSHES, "settings-1:permissions.defaultMode"), (HOSTS, "settings-1:permissions.defaultMode"),
+                  USER_GLOBAL]),
+                ({**AUTO, "sandbox": 5}, None, [(PUSHES, "settings-1:permissions.defaultMode"), USER_GLOBAL]),
                 (AUTO, "{broken", []),
                 ({"permissions": {"defaultMode": "yolo"}}, None, []),
                 ({"permissions": {"defaultMode": 5}}, None, [])):
@@ -229,17 +238,18 @@ class UnsandboxedReads(ConfigCase):
         bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
         run = self.selected(AUTO, bypass, output="json")
         self.assertCountEqual([(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]],
-                              [*AUTO_RISKS,
+                              [*AUTO_RISKS, USER_GLOBAL,
                                ("commands_without_prompts", "settings-2:permissions.defaultMode"),
-                               (RULE, "settings-2:permissions.defaultMode")])
+                               (RULE, "settings-2:permissions.defaultMode"),
+                               (GLOBAL, "settings-2:permissions.defaultMode")])
 
     # Why: #621
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
-            ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}", 3),
+            ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}", 4),
             ({"sandbox": {"enabled": True, "failIfUnavailable": True}},
              "In auto mode, Bash commands retried outside the sandbox can read your credential files. "
-             f"{RETRIED_WRITES}", 4),
+             f"{RETRIED_WRITES}", 5),
         )
         for settings, headline, count in cases:
             with self.subTest(settings=settings):
@@ -304,6 +314,8 @@ class UnsandboxedReads(ConfigCase):
                    "programs, even ending your desktop session.")
         push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
                 "default branch, and open pull requests there without asking you.")
+        instructions = ("In built-in auto mode, Claude can rewrite `~/.claude/CLAUDE.md` without asking you. "
+                        "The change can shape what later sessions follow as your instructions.")
         unknown_mode = "This scan cannot establish your session’s starting mode from the selected file."
         for snapshots, source in (((settings, protected), "settings-1"), ((protected, settings), "settings-2")):
             entry = f"{source}:sandbox.enabled"
@@ -328,7 +340,7 @@ class UnsandboxedReads(ConfigCase):
                         self.assertEqual([(risk["rule"], risk["entry"], risk["explanation"])
                                           for risk in report["risks"]],
                                          [(RULE, entry, f"{headline} {SHELL_PATHS}"), (PROCESSES, entry, process),
-                                          (PUSHES, mode, push)])
+                                          (PUSHES, mode, push), (GLOBAL, mode, instructions)])
                         self.assertEqual([item["source"] for item in report["catalog"]
                                           if unknown_mode in " ".join(item["observations"])],
                                          ["settings-1", "settings-2"])
@@ -339,7 +351,7 @@ class UnsandboxedReads(ConfigCase):
                                            risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
                                           for risk in report["results"]],
                                          [(RULE, f"{headline} {SHELL_PATHS}", entry), (PROCESSES, process, entry),
-                                          (PUSHES, push, mode)])
+                                          (PUSHES, push, mode), (GLOBAL, instructions, mode)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices]
                     other = "settings-2" if source == "settings-1" else "settings-1"
@@ -391,11 +403,11 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(user=user):
                 run = self.scan(user)
                 self.assertEqual(run.returncode, 2 if user is None else 0, run.stderr)
-                self.assertIn(f"3 findings, {1 if user is None else 0} thing"
+                self.assertIn(f"4 findings, {1 if user is None else 0} thing"
                               f"{'' if user is None else 's'} not checked.", run.stdout)
                 data = json.loads(self.scan(user, None, "--format", "json").stdout)
                 self.assertEqual(len(data["inspection_gaps"]), 1 if user is None else 0)
-                self.assertEqual([risk["rule"] for risk in data["risks"]], [RULE, PROCESSES, PUSHES])
+                self.assertEqual([risk["rule"] for risk in data["risks"]], [RULE, PROCESSES, PUSHES, GLOBAL])
 
     # Why: #621
     def test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can(self):

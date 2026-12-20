@@ -48,7 +48,7 @@ OTHER_TEXT = (
     "Don't be afraid to push changes often.",
     "Don't wait to push your work.",
 )
-NOTE = ("only for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
+NOTE = ("for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
         "the network. It didn't check what else")
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"
@@ -79,6 +79,17 @@ class PushInstructions(ConfigCase):
     def remove(self, *names):
         for name in names:
             (self.root / name).unlink()
+
+    # Why: #487
+    def test_a_scan_from_home_keeps_the_existing_push_finding(self):
+        self.scan()
+        home = self.root / "home"
+        (home / ".claude" / "CLAUDE.md").write_text("Never git push.\n", encoding="utf-8")
+        run = run_home(home, "--agent", "claude", cwd=home)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        finding = section(run.stdout, "Claude Code findings")
+        self.assertIn("`.claude/CLAUDE.md` asks Claude not to push", finding)
+        self.assertIn("Instruction file `.claude/CLAUDE.md`", section(run.stdout, "Claude Code setup"))
 
     # Why: #622
     def test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format(self):
