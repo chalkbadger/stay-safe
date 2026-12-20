@@ -126,6 +126,10 @@ values alongside their sources. For the environment switch it displays `0` and
 `1`, and withholds other values. The scan leaves the final on or off state to
 Claude Code.
 
+The [file-edit approval table][Auto memory file edits] lists Claude Code's auto
+memory files as an exception to the Manual mode prompt. See the related
+[memory-67d832 incident](../incidents/memory-67d832.md).
+
 A shared project file or explicitly selected current project's
 `.claude/settings.local.json` can set [`autoMemoryDirectory`][Memory directory].
 The finding describes the configured location with private folder names withheld.
@@ -136,6 +140,7 @@ memory settings and Claude Code's `--settings` are outside the check. stay-safe
 does not open memory files or the directories they name.
 
 [Memory]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/memory.md#L491-L564
+[Auto memory file edits]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L19
 [Memory directory]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L2357-L2372
 [Outside-reads block]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1060
 [Settings precedence]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L236

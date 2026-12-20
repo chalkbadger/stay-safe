@@ -26,6 +26,9 @@ from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMAND
 HARNESS = "Claude Code"
 MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
 MEMORY_DEFAULT_DIRECTORY = "~/.claude/projects/<project>/memory/"
+MEMORY_EDIT_ADVICE = ("While auto memory is on, Claude edits its auto memory files without asking, "
+                      "so to control a command, use a `permissions.ask` or `permissions.deny` rule that matches "
+                      "the command as written, such as `Bash(git commit *)`, rather than a rule kept in memory.")
 MEMORY_LABELS = {
     claude.MEMORY_ENABLED: "Auto memory switch",
     f"env.{claude.MEMORY_DISABLE_ENV}": "Auto memory environment switch",
@@ -1123,7 +1126,8 @@ def memory_place(value, start, project, home):
 
 
 def auto_memory(entries, paths, scopes, files, discovered, project):
-    summary = {"default": MEMORY_DEFAULT, "directory": {"place": MEMORY_DEFAULT_DIRECTORY}}
+    summary = {"default": MEMORY_DEFAULT, "directory": {"place": MEMORY_DEFAULT_DIRECTORY},
+               "advice": MEMORY_EDIT_ADVICE}
     setting_sources = {entry["source"] for entry in entries
                        if entry["name"] in MEMORY_LABELS or entry["name"] == claude.MEMORY_DIRECTORY}
     if setting_sources:
@@ -4083,6 +4087,7 @@ def markdown(report, files=None):
             lines += [f"{label}: {memory_destination(directory['place'])} from `{file}`."]
         elif directory:
             lines += [f"Default directory for this project: `{directory['place']}`."]
+        lines.append(memory["advice"])
         for entry in report["catalog"]:
             if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
                 lines += [f"Environment variable `{entry['name']}` is set to `{entry['observations'][0]}` "
