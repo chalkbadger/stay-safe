@@ -310,7 +310,10 @@ class ClaudeHookFieldTests(ConfigCase):
                 self.assertIn("Claude Code documents no matcher for this event", markdown)
                 self.assertIn("Remove `matcher`, because Claude Code documents none for this event.", markdown)
                 self.assertNotIn("tool calls", markdown)
-                self.assertNotIn("Bash", markdown.split("## Claude Code findings", 1)[1])
+                details = markdown.split("## Claude Code findings", 1)[1]
+                findings_and_gaps, _, setup = details.partition("\n## Claude Code setup\n")
+                self.assertNotIn("Bash", findings_and_gaps)
+                self.assertNotIn("Bash", setup.replace("`Bash(git commit *)`", "", 1))
                 run, report = self.run_hooks(f"none-json-{event}", hooks)
                 self.assertEqual(len(self.gaps(report)), 1)
                 self.assertTrue(any(INVALID_MATCH in note for note in self.notes(report)))

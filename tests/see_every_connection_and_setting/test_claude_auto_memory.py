@@ -18,7 +18,7 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
     # Why: #1018
     def test_setup_explains_unprompted_memory_edits_even_when_configured_off(self):
         advice = ("While auto memory is on, Claude edits its auto memory files without asking, "
-                  "so put rules you rely on, such as Bash(git commit *), in permissions.ask or permissions.deny.")
+                  "so put rules that must hold, such as Bash(git commit *), in permissions.ask or permissions.deny.")
         for settings in ({}, {ENABLED: False}):
             self.write_settings(settings, "project")
             with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
