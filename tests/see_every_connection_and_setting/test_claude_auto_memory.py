@@ -1,7 +1,12 @@
 import json
+import os
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from stay_safe.cli import discover_runs
+from stay_safe.report import render
 from tests.startup_config import StartupConfigCase
-from tests.support import section
+from tests.support import chdir, section
 
 
 DISABLE = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
@@ -10,6 +15,29 @@ ENABLED = "autoMemoryEnabled"
 
 
 class ClaudeAutoMemorySettingsTests(StartupConfigCase):
+    # Why: #1018
+    def test_setup_explains_unprompted_memory_edits_even_when_configured_off(self):
+        advice = ("While auto memory is on, Claude edits its auto memory files without asking, "
+                  "so put rules you rely on, such as Bash(git commit *), in permissions.ask or permissions.deny.")
+        for settings in ({}, {ENABLED: False}):
+            self.write_settings(settings, "project")
+            with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
+                (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
+            self.assertEqual(report["risks"], [])
+            self.assertEqual(report["inspection_gaps"], [])
+            for fmt in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(settings=settings, format=fmt):
+                    output = render(report, fmt, files)
+                    if fmt == "markdown":
+                        output = section(output, "Claude Code setup")
+                    if fmt == "json":
+                        output = json.dumps(json.loads(output)["auto_memory"])
+                    if fmt == "sarif":
+                        run, = json.loads(output)["runs"]
+                        self.assertEqual(run["results"], [])
+                        output = json.dumps(run.get("properties", {}))
+                    self.assertIn(advice, output.replace("`", "").replace("<code>", "").replace("</code>", ""))
+
     # Why: #488
     def test_local_setup_names_the_documented_default_and_per_project_folder(self):
         plain = self.scan("markdown")
