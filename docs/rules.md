@@ -250,14 +250,14 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## kubernetes_mcp_kubeconfig
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `Kubernetes MCP Server`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `Kubernetes MCP Server` and [Codex MCP package findings](../harnesses/codex.md#mcp-package-findings)
 - Incidents: [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token) (a separate case of an agent using a credential with wider access)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+kubernetes_mcp_kubeconfig+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+kubernetes_mcp_kubeconfig)
 
 ## mcp_read_only_warning
 
-- Settings: [Claude Code package launches](../harnesses/claude-code.md) and the [MCP read-only catalog](../stay_safe/mcp_read_only.json)
+- Settings: [Claude Code package launches](../harnesses/claude-code.md), [Codex MCP package findings](../harnesses/codex.md#mcp-package-findings) and the [MCP read-only catalog](../stay_safe/mcp_read_only.json)
 - Incidents: [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) (related example of an agent making database changes)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+mcp_read_only_warning+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+mcp_read_only_warning)
