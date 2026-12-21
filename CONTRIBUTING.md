@@ -154,8 +154,9 @@ an undocumented default. Use `case_insensitive` when the server compares values
 without regard to case. In `ignored`, pair the `setting` that loses effect with
 the flag that overrides it in `when_flag`.
 
-Give each warning a short `summary` of the observed effect and use `==`, `<` or
-`<=` with a sourced version. Use `null` for the fixed version when a fix has
+Give each warning a short `summary` of the observed effect. For `affected`, use
+`==`, `<` or `<=` followed by a sourced numeric release such as `1.0.12`.
+For `fixed`, use a sourced numeric release or `null` when a fix has
 yet to ship. Add `version_source` for separate evidence of an affected version,
 `fix_source` for a separate fix record, and `release_source` for release history.
 

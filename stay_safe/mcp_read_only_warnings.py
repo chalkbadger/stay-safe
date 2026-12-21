@@ -1,6 +1,7 @@
 import json
 import re
 
+from .mcp_warning_versions import parse_boundary
 from .provenance import resource
 from .rules import MCP_READ_ONLY_WARNING
 
@@ -17,10 +18,8 @@ def read_catalog():
     return {catalog_key(*identity.split(":", 1)): entry for identity, entry in catalog.items()}
 
 
-RELEASE = re.compile(r"[0-9]+(?:\.[0-9]+)*\Z")
 PYPI_RELEASE = re.compile(r"v?(?:([0-9]+)!)?([0-9]+(?:\.[0-9]+)*)(.*)\Z", re.I)
 PYPI_POST = re.compile(r"[-_.]?(?:post|rev|r)(?![a-z])", re.I)
-AFFECTED = re.compile(r"(==|<=|<)([0-9]+(?:\.[0-9]+)*)\Z")
 
 
 def numeric_key(digits):
@@ -47,7 +46,7 @@ def compare_with_release(ecosystem, version, release):
     else:
         components, prerelease, _ = public_version.removeprefix("=").removeprefix("v").partition("-")
         stage = -1 if prerelease else 0
-    if RELEASE.fullmatch(components) is None or RELEASE.fullmatch(release) is None:
+    if parse_boundary(components) is None or parse_boundary(release) is None:
         return None
     actual = (numeric_key(epoch), release_key(components), stage)
     boundary = (numeric_key("0"), release_key(release), 0)
@@ -57,7 +56,7 @@ def compare_with_release(ecosystem, version, release):
 def applies(tool, warning):
     if tool["pin"] != "exact":
         return True
-    affected = AFFECTED.fullmatch(warning["affected"])
+    affected = parse_boundary(warning["affected"], affected=True)
     if affected is None:
         return False
     op, release = affected.groups()
