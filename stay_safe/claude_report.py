@@ -1366,6 +1366,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                     entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
                                            f"(`{lock_source}`), if this policy applies{version}.")
                     entry["facts"]["managed_hook_block"] = True
+        if (lock_source := resolution.lock_source(claude.MANAGED_PERMISSION_RULES)) is not None:
+            note = (f"Blocked by `{claude.MANAGED_PERMISSION_RULES}` in managed settings "
+                    f"(`{lock_source}`), if this policy applies.")
+            for entry in entries:
+                if (source_scopes.get(entry["source"]) in ("user", "project")
+                        and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
+                    entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
         environment = claude.SettingsReader("environment")
@@ -1655,8 +1662,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             sources_read.append(managed_source)
             if discovered_files is not None:
                 discovered_files[managed_source] = str(base.path)
-            value = base.data.get(claude.MANAGED_HOOKS)
-            if isinstance(value, bool):
+            value = claude.managed_boolean(base.data.get(claude.MANAGED_HOOKS))
+            if value is not None:
                 observations = ["true", claude.MANAGED_HOOKS_ON] if value else ["false"]
                 entries.append({"id": f"{managed_source}:{claude.MANAGED_HOOKS}", "source": managed_source,
                                 "name": claude.MANAGED_HOOKS, "kind": "setting", "observations": observations})
@@ -1746,6 +1753,7 @@ def windows_managed_policy_risk(rule, path, evidence, advice):
 
 def managed_policy_report(documents, resolution, gaps):
     shown = []
+    chosen_types = {kind for source in resolution.chosen for kind in source.label.split(" + ")}
     for document in documents:
         path = managed_path_label(document.path)
         if document.gap:
@@ -1753,20 +1761,48 @@ def managed_policy_report(documents, resolution, gaps):
         if document.source == claude.MANAGED_MCP_SOURCE:
             continue
         record = {"source": document.source, "path": path, "status": document.status}
-        if not document.gap and claude.MANAGED_HOOKS in document.data:
-            value = document.data[claude.MANAGED_HOOKS]
-            if isinstance(value, bool):
-                record[claude.MANAGED_HOOKS] = value
-            else:
+        if not document.gap:
+            locks = document.data
+            hooks = claude.managed_boolean(locks.get(claude.MANAGED_HOOKS))
+            if hooks is not None:
+                record[claude.MANAGED_HOOKS] = hooks
+            elif claude.MANAGED_HOOKS in locks:
                 gaps.append(f"{path}: {claude.MANAGED_HOOKS} must be true or false.")
+            if document.source in chosen_types:
+                permission_lock = locks.get(claude.MANAGED_PERMISSION_RULES)
+                if permission_lock is not None and claude.managed_boolean(permission_lock) is None:
+                    gaps.append(f"{path}: {claude.MANAGED_PERMISSION_RULES} must be true or false.")
+                permissions = document.data.get("permissions")
+                if isinstance(permissions, dict):
+                    gaps.extend(f"{path}: {message}" for message in managed_permission_gaps(permissions))
         shown.append(record)
     if not shown:
         return {}
+    permission_rules = []
+    for source in resolution.chosen:
+        permissions = source.data.get("permissions")
+        if not isinstance(permissions, dict):
+            continue
+        rules = {key: claude.managed_rule_inventory(permissions, key) for key in claude.MANAGED_RESTRICTIVE_LISTS}
+        if any(rules.values()):
+            permission_rules.append({"source": source.label, **rules})
     return {"documents": shown, "behavior": resolution.behavior,
             "chosen_sources": [source.label for source in resolution.chosen],
             "skipped_sources": [source.label for source in resolution.skipped],
             "uncertain": resolution.uncertain,
+            **({"permission_rules": permission_rules} if permission_rules else {}),
             **({"note": MANAGED_SELECTION_UNCERTAIN} if resolution.uncertain else {})}
+
+
+def managed_permission_gaps(permissions):
+    for key in claude.MANAGED_RESTRICTIVE_LISTS:
+        rules = permissions.get(key, [])
+        if not isinstance(rules, list):
+            yield f"permissions.{key} must be a list of rule strings."
+            continue
+        for number, rule in enumerate(rules, 1):
+            if not isinstance(rule, str):
+                yield f"Rule {number} in permissions.{key} must be written as text."
 
 
 def heading_id(heading):
@@ -4056,6 +4092,13 @@ def managed_policy_markdown(policy):
         lines.append(line + ".")
     if any(document.get(claude.MANAGED_HOOKS) for document in policy["documents"]):
         lines += ["", claude.MANAGED_HOOKS_ON]
+    if policy.get("permission_rules"):
+        lines += ["", "Managed permission rules (patterns withheld)", ""]
+        for source in policy["permission_rules"]:
+            for key in claude.MANAGED_RESTRICTIVE_LISTS:
+                for rule in source[key]:
+                    tool = f"`{rule['tool']}`" if rule["tool"] is not None else "tool name withheld"
+                    lines.append(f"- `{source['source']}` {key} rule {rule['number']}: {tool}")
     return [*lines, ""]
 
 
