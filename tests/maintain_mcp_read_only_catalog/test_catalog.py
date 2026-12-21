@@ -107,3 +107,26 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f'{DOCUMENTDB}: {expected}', result.stdout + result.stderr)
                 self.assertEqual(list((source / 'dist').glob('*.whl')), [])
+
+    # Why: #1040
+    def test_unsupported_warning_versions_fail_the_build_and_name_the_field(self):
+        cases = (
+            ('affected', {'affected': '>=1.0.0,<1.0.12'}),
+            ('affected', {'affected': None}),
+            ('fixed', {'fixed': '1.0.12rc1'}),
+            ('fixed', {'fixed': False}),
+            ('fixed', {}),
+        )
+        for field, replacement in cases:
+            with self.subTest(field=field, replacement=replacement), tempfile.TemporaryDirectory() as temp:
+                source = self.copy_source(Path(temp))
+                path = source / CATALOG
+                catalog = json.loads(path.read_text(encoding='utf-8'))
+                warning = catalog[DOCUMENTDB]['warnings'][0]
+                del warning[field]
+                warning.update(replacement)
+                path.write_text(json.dumps(catalog), encoding='utf-8')
+                result = self.build(source)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'{DOCUMENTDB} warning 1: invalid {field}', result.stdout + result.stderr)
+                self.assertEqual(list((source / 'dist').glob('*.whl')), [])

@@ -158,8 +158,9 @@ taking precedence over environment variables, record the source and checked date
 in `flag_over_env`. Use `string_options` to record the names and source of options
 that take a string when they can make a nearby read-only flag ambiguous.
 
-Give each warning a short `summary` of the observed effect and use `==`, `<` or
-`<=` with a sourced version. Use `null` for the fixed version when a fix has
+Give each warning a short `summary` of the observed effect. For `affected`, use
+`==`, `<` or `<=` followed by a sourced numeric release such as `1.0.12`.
+For `fixed`, use a sourced numeric release or `null` when a fix has
 yet to ship. Add `version_source` for separate evidence of an affected version,
 `fix_source` for a separate fix record, and `release_source` for release history.
 

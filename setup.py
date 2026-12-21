@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 
 from setuptools import setup
@@ -37,6 +38,7 @@ def check_catalog_citation(subject, fact):
 
 def check_mcp_catalog():
     catalog = json.loads((ROOT / 'stay_safe/mcp_read_only.json').read_text(encoding='utf-8'))
+    parse_boundary = runpy.run_path(str(ROOT / 'stay_safe/mcp_warning_versions.py'))['parse_boundary']
     entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings', 'flag_over_env', 'string_options'}
     for package, entry in catalog.items():
         for field in sorted(entry.keys() - entry_fields):
@@ -50,7 +52,13 @@ def check_mcp_catalog():
         if not isinstance(warnings, list) or not all(isinstance(warning, dict) for warning in warnings):
             raise SetupError(f'{package}: warnings must be a list of objects')
         for number, warning in enumerate(warnings, start=1):
-            check_catalog_citation(f'{package} warning {number}', warning)
+            subject = f'{package} warning {number}'
+            check_catalog_citation(subject, warning)
+            if parse_boundary(warning.get('affected'), affected=True) is None:
+                raise SetupError(f'{subject}: invalid affected field, expected ==, < or <= followed by a numeric release')
+            fixed = warning.get('fixed')
+            if 'fixed' not in warning or (fixed is not None and parse_boundary(fixed) is None):
+                raise SetupError(f'{subject}: invalid fixed field, expected a numeric release or null')
 
 
 class Package(build_py):

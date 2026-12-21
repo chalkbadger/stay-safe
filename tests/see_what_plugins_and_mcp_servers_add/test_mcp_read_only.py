@@ -115,7 +115,9 @@ class McpReadOnlyTests(McpPackageCase):
             with self.subTest(server=name):
                 entry = self.entry(report, name)
                 self.assertEqual(entry.get("read_only"), {"status": status, "message": message, "source": source})
-                self.assertIn(f"{message} [Source]({source}).", self.explanation(report, name))
+                finding, = [risk for risk in report["risks"]
+                            if risk["entry"] == entry["id"] and risk["rule"] == "configured_program"]
+                self.assertIn(f"{message} [Source]({source}).", finding["explanation"])
                 server_line = next(line for line in markdown.stdout.splitlines() if line.startswith(f"- MCP server `{name}`:"))
                 self.assertIn(f"{message} [Source]({source}).", server_line)
 
