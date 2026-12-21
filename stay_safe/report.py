@@ -1654,8 +1654,7 @@ NOT_CHECKED = ("stay-safe reads only settings whose meaning it has checked again
                "can't read or check rather than guess. Each item says what to do.")
 WITHHELD_NOTE = ("stay-safe doesn't show commands, addresses, credentials, hook contents, tool names that look "
                  "private or the words of saved approvals, because they can hold private paths or tokens. You'll find them in the file named in "
-                 "each list's heading, for example a server's command under `[mcp_servers.<name>]`. "
-                 "The report can show an MCP server's host when it matches the bundled catalog.")
+                 "each list's heading, for example a server's command under `[mcp_servers.<name>]`.")
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
 FILE_USE = {"config": "Codex reads its settings from this file.",
             "rules": "Codex saves \"don't ask again\" approvals to this file and loads them from it."}
@@ -1992,7 +1991,10 @@ def markdown(report, files=None):
         groups.setdefault(entry["source"], []).append(line)
     if any("left out" in line for entries in groups.values() for line in entries) \
             or any(entry["kind"] == "saved approval" for entry in report["catalog"]):
-        lines += [WITHHELD_NOTE, ""]
+        withheld_note = WITHHELD_NOTE
+        if any((entry.get("tool") or {}).get("ecosystem") == "remote" for entry in report["catalog"]):
+            withheld_note += " The report can show an MCP server's host when it matches the bundled catalog."
+        lines += [withheld_note, ""]
     missing = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
     for source, entries in groups.items():
         lines += [file_heading(source, files, missing), *entries, ""]
