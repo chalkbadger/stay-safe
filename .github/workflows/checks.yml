@@ -152,6 +152,7 @@ jobs:
         shell: bash
         env:
           STAY_SAFE_PLATFORM_REPORTS: ${{ runner.temp }}/fixture-windows
+          PYTHONUTF8: "1"
         run: |
           python -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-windows-latest-3.11.xml" \
             tests/check_every_installed_agent/test_native_readers.py \

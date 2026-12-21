@@ -969,6 +969,10 @@ def exclude_account_files(read_file):
 
 
 def open_input(path, *, dir_fd=None):
+    if os.name == "nt":
+        from .windows_readers import open_input as open_windows_input
+
+        return open_windows_input(path if dir_fd is None else dir_fd / path)
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
