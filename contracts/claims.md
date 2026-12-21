@@ -417,6 +417,7 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 - With memory switches set in user settings, project settings and the environment, I see their configured values and sources. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources -->
 - I set the directory in my user settings and see its place in setup without a finding. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding -->
 - When my project and user settings set different directories, I see the project directory named as the highest-priority directory read. <!-- test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read -->
+- When I enter my project through a symlink and configure a memory directory through that path, I see it listed in this project. <!-- test_claude_auto_memory.py::test_setup_places_a_memory_directory_reached_through_a_symlink_in_this_project -->
 - When I configure unrecognized memory values, I see inspection gaps without the values. <!-- test_claude_auto_memory.py::test_unrecognized_values_leave_a_gap_without_showing_private_values -->
 - When I select a settings file, I see its environment switch independently of the scanner's environment. <!-- test_claude_auto_memory.py::test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment -->
 - I see the local-file hint in discovery when the file exists, and it disappears when I select the file. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
@@ -529,6 +530,11 @@ Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 
 - Codex sandbox, approval, MCP server, app, hook, `notify`, environment, network and saved-approval findings tell me what to do and which setting to change. <!-- test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it -->
 - A report with findings adds one note saying it doesn't test which calls Codex allows. <!-- test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy -->
+
+### Codex administrator advice
+Tests: [test_codex_requirement_advice.py](../tests/findings_say_what_to_do/test_codex_requirement_advice.py)
+
+- When my `never` and `danger-full-access` findings appear, Markdown and JSON name the list an administrator can set for each and cite the sandbox incident. <!-- test_codex_requirement_advice.py::test_remaining_findings_name_the_admin_keys_and_cite_the_incident -->
 
 ### Advice on saved Codex approvals
 Tests: [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py), [test_plain_findings.py](../tests/findings_say_what_to_do/test_plain_findings.py)
@@ -733,6 +739,19 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 - When I select a config snapshot, I still see that managed policies are outside the scan. <!-- test_codex_requirements.py::test_selected_snapshot_still_says_managed_policies_are_unchecked -->
 - When other Codex configuration sits beside the requirements file, I see the system folder gap. <!-- test_codex_requirements.py::test_requirements_stop_triggering_the_system_folder_gap_but_other_config_keeps_it -->
 
+### What the Codex system requirements rule out
+Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/test_codex_requirement_blocks.py)
+
+- With a restricted sandbox, when the system approval list leaves out my `never` policy, Markdown and JSON move it to Ruled out, name the list and its file, and explain the fallback when a higher source leaves the list in force. <!-- test_codex_requirement_blocks.py::test_a_system_approval_list_blocks_never -->
+- If I set `on-request` or the approval list excludes my `never` policy, Markdown and JSON rule out a `danger-full-access` mode that the sandbox list blocks and leave out the approval notes that depended on full access. <!-- test_codex_requirement_blocks.py::test_a_system_sandbox_list_blocks_full_access_and_its_approval_notes -->
+- When a system list blocks `never` while my sandbox still allows full access, Markdown and JSON keep the warning about commands running without asking. <!-- test_codex_requirement_blocks.py::test_the_approval_list_keeps_the_commands_warning_when_full_access_stays -->
+- When a system list blocks my configured full-access sandbox while `never` remains allowed, Markdown and JSON keep the warnings about the configured pair. <!-- test_codex_requirement_blocks.py::test_the_sandbox_list_keeps_the_warnings_when_never_stays -->
+- When an unchecked setting or profile file adds a gap, I still see both blocks in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_system_lists_still_block_configured_values_with_other_gaps -->
+- When `/etc/codex/managed_config.toml` sits beside the system lists, I keep both warnings in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_legacy_managed_config_keeps_both_warnings -->
+- When my Ruled out section shows both a file check and a system requirements limit, its Markdown introduction describes both. <!-- test_codex_requirement_blocks.py::test_ruled_out_intro_explains_config_checks_and_system_requirements -->
+- When the requirements file also sets permission profiles or host sandbox entries, I keep the full-access warning in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_a_sandbox_list_with_profiles_or_host_entries_keeps_the_warning -->
+- When a list is empty, lacks a required fallback, or contains an unsupported choice, I keep the warning in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_lists_without_a_valid_fallback_keep_the_warning -->
+
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
 
@@ -745,7 +764,7 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
-- A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes every ruled-out statement for that file. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
+- A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes the ruled-out statements that rest on that file alone. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - With `{}` in my Codex home's `hooks.json`, I see no gap for that file. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - Even with `{}` in `hooks.json`, I see no ruled-out statements for the neighboring `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
@@ -1028,9 +1047,11 @@ Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_aski
 Tests: [test_claude_auto_memory_finding.py](../tests/see_what_claude_code_does_without_asking/test_claude_auto_memory_finding.py)
 
 - When my project settings point auto memory at another project's memory folder, I see the settings filename and the folder's place across Markdown, plain text, HTML, JSON and SARIF, with the private path withheld. <!-- test_claude_auto_memory_finding.py::test_project_memory_finding_names_the_source_and_the_place_in_each_format -->
+- When my `~/.claude` folder is a symlink and my project settings point auto memory at another project's memory folder, I see that place in the finding. <!-- test_claude_auto_memory_finding.py::test_a_symlinked_claude_home_still_names_another_projects_memory_folder -->
 - When a scanned Boolean read block is true, the finding says Claude Code loads and saves no memory in the configured folder. <!-- test_claude_auto_memory_finding.py::test_project_memory_block_changes_the_finding_with_a_true_boolean -->
 - When my user settings turn on the read block and the project sets it to false, the finding still says Claude Code loads and saves no memory in the configured folder. <!-- test_claude_auto_memory_finding.py::test_project_false_cannot_lift_a_user_read_block -->
 - When I select this project's local settings, I see where the file moves auto memory, and when I select another folder's local settings I get no finding. <!-- test_claude_auto_memory_finding.py::test_only_the_selected_local_file_in_this_project_gets_a_finding -->
+- When I select my project's local settings through a symlinked project path, I see the finding name the local file and say it moves auto memory to a folder in this project. <!-- test_claude_auto_memory_finding.py::test_selected_local_settings_reached_through_a_symlink_get_a_finding -->
 - When project settings move memory, I see whether the destination is here, above the project, in my home folder, at the filesystem root or elsewhere. <!-- test_claude_auto_memory_finding.py::test_directory_locations_use_public_place_names -->
 - When I select the shared project settings file, I get its memory finding without opening memory, account or credential files. <!-- test_claude_auto_memory_finding.py::test_selected_memory_settings_do_not_open_the_memory_or_account_files -->
 

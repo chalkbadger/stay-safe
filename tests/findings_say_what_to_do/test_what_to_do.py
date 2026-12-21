@@ -101,13 +101,17 @@ class WhatToDoTests(WhatToDoCase):
                                                           "definitions-only.toml")))
         self.assertEqual(found[("commands_without_prompts", "config-1:approval_policy")], commands())
 
-    def test_every_setting_an_option_names_rests_on_a_confirmed_meanings_row(self):
+    def test_every_setting_an_option_names_rests_on_a_confirmed_meaning(self):
         text = (ROOT / "harnesses/codex.md").read_text(encoding="utf-8")
         rows = {}
         for line in text.splitlines():
             if line.startswith("| `"):
                 setting, value, _, _, status = [part.strip() for part in line.strip("|").split("|")]
                 rows[(setting.strip("`"), value.strip("`"))] = status
+        self.assertRegex(text, r"(?m)^\[requirement-constraints\]: https://github\.com/openai/codex/blob/"
+                               r"rust-v0\.179\.0/codex-rs/config/src/config_requirements\.rs#L2492-L2588$")
+        for setting in re.findall(r"\[`(allowed_[a-z_]+)`\]\[requirement-constraints\]", text):
+            rows[(setting, "configured list")] = "documented in source"
         found = dict(self.findings(*self.explicit()))
         variants = [('approval_policy = "never"\napprovals_reviewer = "auto_review"\nsandbox_mode = "danger-full-access"\n',),
                     ('approval_policy = "never"\nsandbox_mode = "read-only"\n',),
