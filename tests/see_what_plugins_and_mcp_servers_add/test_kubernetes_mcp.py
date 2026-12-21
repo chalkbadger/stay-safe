@@ -50,7 +50,7 @@ class KubernetesMcpTests(ConfigCase):
         self.assertEqual(len(findings), 1, "Expected a configuration_view finding for the command server")
         return findings[0]
 
-    # Why: #1039, https://github.com/containers/kubernetes-mcp-server/issues/1415
+    # Why: #1039
     def test_command_server_reports_the_credential_risk_and_fixes_in_both_formats(self):
         for server, rules in ((NPM, {"deny": ["mcp__other__configuration_view", "mcp__team_cluster__targets_list"],
                                      "ask": [DENY], "allow": [DENY]}), (PYPI, {})):
