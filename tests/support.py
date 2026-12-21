@@ -375,3 +375,24 @@ def cached_installs(home, plugins):
                 folder.mkdir(parents=True, exist_ok=True)
                 record["installPath"] = str(folder)
     return plugins
+
+
+def remote_mcp_configs(root, servers):
+    """Write the same remote server fixtures for Claude Code and Codex."""
+    project = root / "project"
+    project.mkdir()
+    (project / ".mcp.json").write_text(json.dumps({"mcpServers": {
+        name: {"type": transport, "url": url, **({"headers": headers} if headers else {})}
+        for name, (url, headers, transport) in servers.items()
+    }}), encoding="utf-8")
+    codex = root / "config.toml"
+    tables = []
+    for name, (url, headers, _) in servers.items():
+        table = f"[mcp_servers.{name}]\nurl = {json.dumps(url)}\n"
+        if headers:
+            fields = ", ".join(f"{json.dumps(key)} = {json.dumps(value)}" for key, value in headers.items())
+            table += f"http_headers = {{ {fields} }}\n"
+        tables.append(table)
+    codex.write_text("\n".join(tables), encoding="utf-8")
+    env = {"HOME": str(agent_home(root, claude="{}")), "STAY_SAFE_TEST_NO_NETWORK": "1"}
+    return project, {"claude": ("--agent", "claude"), "codex": ("--config", str(codex))}, env
