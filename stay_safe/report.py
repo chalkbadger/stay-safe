@@ -72,8 +72,8 @@ SCOPE = [
     "Connection reachability, authentication, active tools and effective permissions are not tested.",
     "Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.",
     "The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments "
-    "are withheld, with exceptions for recognized MCP package IDs and the first word of saved approvals on stay-safe's "
-    "program list. Account, endpoint and environment values are withheld.",
+    "are withheld, with exceptions for recognized MCP package IDs, catalog-listed read-only setting names and status, "
+    "and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld.",
     "Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, "
     "are shown as written and should be reviewed before sharing.",
 ]
@@ -99,16 +99,14 @@ def mcp_server_tests_markdown(report):
 def kubernetes_mcp_messages(entry):
     tool = mcp_read_only.KUBECONFIG_TOOL
     table = entry["name"]
-    evidence = (f"[Upstream issue #1415]({mcp_read_only.KUBECONFIG_INCIDENT}) reports that an agent used credentials "
-                f"from this tool to change the cluster outside MCP. The [server docs]({mcp_read_only.KUBECONFIG_DOCS}) "
-                "explain which settings register it.")
+    evidence = mcp_read_only.KUBECONFIG_EVIDENCE
     if protection := entry["facts"]["kubeconfig_protection"]:
         return (f"In `[{table}]`, `{protection}` covers `{tool}`. {evidence}",
                 f"Keep `{protection}` in `[{table}]` to keep this tool unavailable in this config.")
     return (f"The `{tool}` tool on `[{table}]` can expose kubeconfig credentials even in read-only mode "
             f"when the server's `config` toolset enables it. {evidence}",
             f"Set `disabled_tools = [\"{tool}\"]` under `[{table}]`, or add `{tool}` to the existing list. "
-            "Give the server a kubeconfig for an identity with read-only cluster permissions.")
+            "Also turn off the `config` toolset and give the server a kubeconfig for an identity with read-only cluster permissions.")
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,

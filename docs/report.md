@@ -270,7 +270,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
-- The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments are withheld, with exceptions for recognized MCP package IDs and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld.
+- The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments are withheld, with exceptions for recognized MCP package IDs, catalog-listed read-only setting names and status, and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld.
 - stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.

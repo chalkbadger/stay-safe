@@ -142,6 +142,7 @@ class CodexMcpPackageTests(ConfigCase):
             "literal": mongo + reference + 'env={MDB_MCP_READ_ONLY="false",SECRET="private_fixture_value"}\n',
             "unexpected": mongo + 'env={MDB_MCP_READ_ONLY="another_private_fixture"}\n',
         }, exit_status=2)
+        self.assertTrue(any("catalog-listed read-only setting names and status" in line for line in report["scope"]))
         for name, status, message, source in (
             ("flag", "on", "turns on read-only mode with `--read-only`", SUPABASE),
             ("unset", "not_turned_on", "this config doesn't turn it on", SUPABASE),
@@ -185,6 +186,8 @@ class CodexMcpPackageTests(ConfigCase):
                     self.assertIn("can expose kubeconfig credentials", output)
                 self.assertIn('disabled_tools = ["configuration_view"]', advice)
                 self.assertIn('disabled_tools = ["configuration_view"]', block)
+                self.assertIn("turn off the `config` toolset", advice)
+                self.assertIn("turn off the `config` toolset", block)
         self.assertNotIn("tool", self.entry(report, "remote"))
         self.assertNotIn("read_only", self.entry(report, "remote"))
         self.assertFalse(any(risk["entry"].endswith(":mcp_servers.remote") and risk["rule"] == rule
