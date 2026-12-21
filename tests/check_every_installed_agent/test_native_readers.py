@@ -71,3 +71,4 @@ class NativeReaderTests(ConfigCase):
                 gap, = report["inspection_gaps"]
                 self.assertIn("symlink", gap)
                 self.assertIn("Not checked: the settings file", markdown.stdout)
+                self.assertIn("stay-safe found no settings to list.", markdown.stdout)
