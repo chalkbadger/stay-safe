@@ -277,6 +277,14 @@ WINDOWS_MANAGED_KEY = r"SOFTWARE\Policies\ClaudeCode"
 WINDOWS_MANAGED_VALUE = "Settings"
 
 
+def managed_boolean(value):
+    if value is True or value == "true":
+        return True
+    if value is False or value == "false":
+        return False
+    return None
+
+
 @dataclass
 class ManagedDocument:
     source: str
@@ -310,7 +318,7 @@ class ManagedResolution:
     def lock_source(self, key):
         if self.uncertain:
             return None
-        return next((source.label for source in self.chosen if source.data.get(key) is True), None)
+        return next((source.label for source in self.chosen if managed_boolean(source.data.get(key)) is True), None)
 
     def force_enabled_plugins(self):
         enabled = next((value for source in self.chosen

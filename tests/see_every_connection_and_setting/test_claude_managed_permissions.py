@@ -28,6 +28,47 @@ class ManagedPermissionTests(ManagedSettingsCase):
         (self.drop_ins / "10-switch.json").unlink()
         self.assert_permission_mark(None)
 
+    # Why: #981
+    def test_quoted_permission_locks_are_read_and_invalid_values_leave_a_gap(self):
+        self.write_settings({"permissions": {"defaultMode": "default", "allow": ["Bash"]}}, "user")
+        for value, marked, invalid in (("true", True, False), ("false", False, False),
+                                       ("private-invalid-lock", False, True), (1, False, True), (None, False, False)):
+            with self.subTest(value=value):
+                self.write_managed({LOCK: value, "permissions": {"deny": ["Bash(echo sample)"]}})
+                run, markdown = self.scan(), self.scan("markdown")
+                self.assertEqual((run.returncode, markdown.returncode), (2, 2) if invalid else (0, 0))
+                report = json.loads(run.stdout)
+                entry = next(entry for entry in report["catalog"] if entry["id"] == "settings-1:permissions.allow.1")
+                mark = f"Blocked by `{LOCK}` in managed settings (`file`), if this policy applies."
+                self.assertEqual(entry.get("state_note"), mark if marked else None)
+                self.assertEqual(mark in markdown.stdout, marked)
+                gap = f"{LOCK} must be true or false."
+                self.assertEqual(any(item.endswith(gap) for item in report["inspection_gaps"]), invalid)
+                self.assertEqual(gap in markdown.stdout, invalid)
+                self.assertNotIn("private-invalid-lock", run.stdout + run.stderr + markdown.stdout + markdown.stderr)
+
+    # Why: #981
+    def test_unreadable_managed_lists_and_entries_leave_gaps_without_values(self):
+        self.write_managed({"permissions": {"ask": "Bash(echo private-list)",
+                                            "deny": ["Bash(echo private-deny)", {"private-entry": 7}, "WebFetch"]}})
+        run, markdown = self.scan(), self.scan("markdown")
+        self.assertEqual((run.returncode, markdown.returncode), (2, 2))
+        report = json.loads(run.stdout)
+        for gap in ("permissions.ask must be a list of rule strings.", "Rule 2 in permissions.deny must be written as text."):
+            self.assertTrue(any(item.endswith(gap) for item in report["inspection_gaps"]))
+        gaps = section(markdown.stdout, "Claude Code not checked")
+        self.assertIn("permissions.ask must be a list of rule strings.", gaps)
+        self.assertIn("**Not checked: invalid rules in `permissions.deny`.**\n\n- Rule 2 must be written as text.", gaps)
+        self.assertEqual(report["managed_policy"]["permission_rules"], [
+            {"source": "file", "ask": [], "deny": [{"number": 1, "tool": "Bash"}, {"number": 3, "tool": "WebFetch"}]},
+        ])
+        self.assertNotIn("private-", run.stdout + run.stderr + markdown.stdout + markdown.stderr)
+        self.write_managed({"permissions": {"deny": ["Bash(echo sample)", "WebFetch"]}})
+        control = self.scan()
+        self.assertEqual(control.returncode, 0)
+        self.assertEqual(json.loads(control.stdout)["managed_policy"]["permission_rules"][0]["deny"],
+                         [{"number": 1, "tool": "Bash"}, {"number": 2, "tool": "WebFetch"}])
+
     def assert_permission_mark(self, source):
         run, markdown = self.scan(), self.scan("markdown")
         for result in (run, markdown):

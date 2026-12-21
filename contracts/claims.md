@@ -401,7 +401,9 @@ Tests: [test_claude_managed_permissions.py](../tests/see_every_connection_and_se
 
 - When the chosen policy turns on `allowManagedPermissionRulesOnly`, I still see my user and project permission entries and allow-rule findings, marked with the conditional block and its source in Markdown and JSON. <!-- test_claude_managed_permissions.py::test_permission_lock_marks_the_catalog_and_findings_from_chosen_sources -->
 - When the lock is off, skipped by first-wins, or absent, I see no block mark on those rules. <!-- test_claude_managed_permissions.py::test_permission_lock_marks_the_catalog_and_findings_from_chosen_sources -->
+- A quoted permission lock gets the same mark as its Boolean value, while an unreadable value gets an inspection gap in Markdown and JSON. <!-- test_claude_managed_permissions.py::test_quoted_permission_locks_are_read_and_invalid_values_leave_a_gap -->
 - I see chosen managed ask and deny rules by number and tool in Markdown and JSON. <!-- test_claude_managed_permissions.py::test_managed_ask_and_deny_list_the_chosen_sources_rules_by_number_and_tool -->
+- A managed ask list written as text and a deny entry written as an object get inspection gaps by setting or rule number, without their values. <!-- test_claude_managed_permissions.py::test_unreadable_managed_lists_and_entries_leave_gaps_without_values -->
 
 ### Ranked Claude Code policy on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_windows_managed_settings.py)
