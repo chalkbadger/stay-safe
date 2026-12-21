@@ -5,7 +5,7 @@ import sys
 from unittest.mock import patch
 
 from tests.codex_requirements import APPROVAL, FEATURE_REQUIREMENTS, LISTS, PLUGINS, PROFILES, SANDBOX, SOURCE
-from tests.codex_requirements import RequirementsCase
+from tests.codex_requirements import MCP, MCP_MATCHING, MCP_POLICY, RequirementsCase, SETTINGS
 from tests.support import ROOT, closing_line, section
 
 MANAGED_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration"
@@ -14,6 +14,58 @@ FOLDER_GAP = "System config folder: /etc/codex holds Codex configuration that wa
 
 
 class CodexRequirementsLimitsTests(RequirementsCase):
+    # Why: #1068
+    def test_mcp_regex_leaves_configured_servers_as_they_were_and_names_the_gap(self):
+        self.settings.write_text(
+            SETTINGS + '[mcp_servers.remote]\nurl = "https://server.invalid/mcp"\n'
+            '[mcp_servers.local]\ncommand = "test-program"\nargs = ["test-arg"]\nenabled = false\n', encoding="utf-8")
+        baseline = json.loads(self.scan("json"))
+        before = section(self.scan("markdown"), "Your setup")
+        pattern = '{ match = "regex", expression = "private-pattern.*" }'
+        self.requirements.write_text(
+            f'[mcp_servers.remote]\nidentity = {{ url = {pattern} }}\n'
+            f'[mcp_servers.local]\nidentity = {{ command = {{ executable = "test-program", args = [{pattern}] }} }}\n'
+            f'[mcp_servers.unconfigured]\nidentity = {{ url = {pattern} }}\n', encoding="utf-8")
+        with self.subTest(sources=(MCP_MATCHING, MCP_POLICY)):
+            data = self.scan("json", expected_status=2)
+            markdown = self.scan("markdown", expected_status=2)
+            report = json.loads(data)
+            self.assertEqual(report["catalog"], baseline["catalog"])
+            self.assertEqual(report["risks"], baseline["risks"])
+            setup = section(markdown, "Your setup")
+            for name in ("remote", "local"):
+                original, = [line for line in before.splitlines() if f"MCP server `{name}`:" in line]
+                self.assertIn(original, setup)
+            gaps = report["inspection_gaps"]
+            self.assertEqual(len(gaps), 2)
+            for gap in (*gaps, section(markdown, "Not checked")):
+                for word in (SOURCE, "regex", "did not check"):
+                    self.assertIn(word, gap)
+                self.assertNotIn("unconfigured", gap)
+            for name in ("remote", "local"):
+                self.assertEqual(sum(name in gap for gap in gaps), 1)
+            for output in (data, markdown):
+                self.assertNotIn("private-pattern", output)
+
+    # Why: #1068
+    def test_invalid_mcp_allowlist_gives_a_file_gap_and_withholds_choices(self):
+        for invalid in (
+            'mcp_servers = ["private-value"]',
+            'mcp_servers.private_server = "private-value"',
+            'mcp_servers.private_server = { command = "private-value" }',
+            'mcp_servers.private_server.identity = { command = 1 }',
+            'mcp_servers.private_server.identity.command = { executable = "private-value" }',
+            'mcp_servers.private_server.identity.command = { executable = "private-value", args = ["private-value"] }',
+            'mcp_servers.private_server.identity.command = { executable = "private-value", args = [], extra = true }',
+            'mcp_servers.private_server.identity.url = { match = "prefix", value = 1 }',
+            'mcp_servers.private_server.identity.url = { match = "exact", value = "private-value", extra = true }',
+            'mcp_servers.private_server.identity.url = { match = "regex", value = "private-value" }',
+            'mcp_servers.private_server.identity.url = { match = "unknown", value = "private-value" }',
+        ):
+            with self.subTest(invalid=invalid, source=MCP_POLICY):
+                self.requirements.write_text(LISTS + invalid + '\n[features]\nplugins = false\n', encoding="utf-8")
+                self.assert_unreadable(MCP)
+
     # Why: #1063
     def test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices(self):
         for entry, reason in (('features = ["private-value"]\n', "`features` must be a table"),
@@ -49,7 +101,7 @@ class CodexRequirementsLimitsTests(RequirementsCase):
     # Why: #1061
     def test_unread_settings_keep_one_file_gap_without_printing_names_or_values(self):
         for unread in ('[hooks]\nmanaged_dir = "/private-host.example"\n',
-                       '[mcp_servers]\nprivate-server = "private-command"\n',
+                       '[plugins.private-plugin.mcp_servers.private-server]\nidentity = { command = "private-command" }\n',
                        'unknown_private_key = "private-secret"\n'):
             with self.subTest(unread=unread, source=REFERENCE):
                 self.requirements.write_text(LISTS + unread, encoding="utf-8")
@@ -172,9 +224,9 @@ class CodexRequirementsLimitsTests(RequirementsCase):
         report = json.loads(data)
         gap, = report["inspection_gaps"]
         self.assertEqual(report["file_inspection"], "incomplete")
-        self.assertNotIn("configured_allowed", data)
+        self.assertNotIn("system_requirements", report)
         setup = section(markdown, "Your setup")
-        for key in (SANDBOX, PROFILES, APPROVAL):
+        for key in (SANDBOX, PROFILES, APPROVAL, "Plugins", "MCP server allowlist"):
             self.assertNotIn(key, setup)
         for diagnostic in (gap, section(markdown, "Not checked")):
             self.assertIn(SOURCE, diagnostic)
