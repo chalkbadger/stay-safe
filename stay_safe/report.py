@@ -96,7 +96,7 @@ def mcp_server_tests_markdown(report):
 
 
 def mcp_server_withholding(entries, revision):
-    if not any(entry["facts"].get("mcp_catalog_candidate") for entry in entries):
+    if not any(entry.get("facts", {}).get("mcp_catalog_candidate") for entry in entries):
         return {}
     path = "docs/known-mcp-servers.md"
     return {"mcp_server_withholding": {
