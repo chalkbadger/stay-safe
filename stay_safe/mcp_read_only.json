@@ -109,7 +109,7 @@
     ]
   },
   "npm:mongodb-mcp-server": {
-    "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#using-npx",
+    "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#L110-L125",
     "checked": "2026-12-20",
     "default": {
       "read_only": false,
@@ -216,8 +216,7 @@
         "source": "https://github.com/awslabs/mcp/pull/5331",
         "checked": "2026-12-20",
         "version_source": "https://github.com/awslabs/mcp/blob/e0d09dd88e9f3f632acdb80c7166a455d5dd7f2a/src/mysql-mcp-server/pyproject.toml#L3",
-        "release_source": "https://pypi.org/project/awslabs.mysql-mcp-server/#history",
-        "fix_source": "https://github.com/awslabs/mcp/pull/5331"
+        "release_source": "https://pypi.org/project/awslabs.mysql-mcp-server/#history"
       }
     ]
   },
