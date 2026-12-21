@@ -21,7 +21,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from . import codex_instructions
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, SANDBOX_OFF_EXPLANATION, check_citations, cite, evaluate, ruled_out
+from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
+                    check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
 from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
@@ -1638,7 +1639,7 @@ GROUPS = (
       "are about network access, credentials, or connected tools"),
      ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
       "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "startup_connection",
-      "inline_bearer_token", KUBERNETES_MCP.id)),
+      "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id)),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
      ("configured_program",)),

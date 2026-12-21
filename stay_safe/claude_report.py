@@ -4,7 +4,7 @@ import sys
 from pathlib import Path, PurePosixPath
 from posixpath import normpath
 
-from . import claude
+from . import claude, mcp_read_only_warnings
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
@@ -20,7 +20,8 @@ from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD,
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES,
+                    KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
+                    PARENT_INSTRUCTION, PEERS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
 
@@ -1360,7 +1361,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             if tool["ecosystem"] == "pypi":
                 package = re.sub(r"[-_.]+", "-", package).lower()
             facts[KUBERNETES_MCP.id] = tool["ecosystem"] in ("npm", "pypi") and package == KUBERNETES_MCP_PACKAGE
-    risks = evaluate(entries)
+    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -1407,6 +1408,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+        if risk["rule"] == MCP_READ_ONLY_WARNING.id:
+            risk["interpretation_source"] = source_link(revision, mcp_read_only_warnings.CATALOG_PATH)
+            continue
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
@@ -3465,6 +3469,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     if rule == KUBERNETES_MCP.id:
         title, _, detail = risk["explanation"].partition(". ")
         return title, f"**{title}.**", detail, f"*What to do:* {risk['advice']}"
+    if rule == MCP_READ_ONLY_WARNING.id:
+        title, _, detail = risk["explanation"].partition(". ")
+        return title, f"**{title}.** Configured in {path}.", detail, f"*What to do:* {risk['advice']}"
     if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
         title, _, detail = risk["explanation"].partition(". ")
         advice = f"*What to do:* {risk['advice']}"
@@ -4064,7 +4071,7 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] in ("startup_connection", KUBERNETES_MCP.id, PROJECT_MEMORY.id,
+        if risk["rule"] in ("startup_connection", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
                             MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             evidence = f"*Evidence:* {how}"
             if citations:
@@ -4092,7 +4099,7 @@ def markdown(report, files=None):
             if group == 1 and writable_policy:
                 label = "Command permissions and file access"
             if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection",
-                                                   KUBERNETES_MCP.id) for other in risks):
+                                                   KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id) for other in risks):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")
             lines += [f"**{label}**", ""]

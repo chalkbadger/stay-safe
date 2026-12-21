@@ -2240,6 +2240,14 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - When I configure a credential for a server with a lookalike package, its warning asks me to check before running. <!-- test_mcp_lookalike_scopes.py::test_only_configured_credentials_raise_the_warning_urgency -->
 - I still see the usual package finding for an exact pin or a scope outside the lookalike list. <!-- test_mcp_lookalike_scopes.py::test_exact_pins_and_other_scopes_keep_the_usual_finding -->
 
+### Public read-only warnings for Claude Code MCP packages
+Tests: [test_mcp_read_only_warnings.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_read_only_warnings.py)
+
+- When I pin an affected server version, Markdown and JSON show the reported effect, the source and checked date, and whether I can pin a fixed version. <!-- test_mcp_read_only_warnings.py::test_affected_exact_pins_show_the_report_and_fix_status_in_both_formats -->
+- When I use a range, a tag or no pin, Markdown and JSON show affected versions and say the runner picks the version at start. <!-- test_mcp_read_only_warnings.py::test_nonexact_pins_show_affected_versions_and_runner_selection_in_both_formats -->
+- When I pin a fixed or later version or use an unrelated package, I still see the package and pin without a catalog warning in Markdown and JSON. <!-- test_mcp_read_only_warnings.py::test_fixed_later_and_unrelated_packages_keep_their_usual_report -->
+- When I turn off project and user servers pinned to an affected version, Markdown and JSON still list them as turned off without a finding. <!-- test_mcp_read_only_warnings.py::test_turned_off_project_and_user_servers_stay_listed_without_findings -->
+
 ### Kubernetes MCP Server's read-only configuration tool
 Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_kubernetes_mcp.py)
 
@@ -2327,6 +2335,7 @@ Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py
 - When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
 - When I build a wheel with a missing source link or checked date on a server entry or warning, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
 - When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
+- When I build a wheel with an unsupported affected or fixed version in a catalog warning, the build fails and names the warning and field. <!-- test_catalog.py::test_unsupported_warning_versions_fail_the_build_and_name_the_field -->
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
