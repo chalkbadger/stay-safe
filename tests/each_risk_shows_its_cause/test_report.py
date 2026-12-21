@@ -13,6 +13,7 @@ from stay_safe.provenance import identify
 
 
 CITATION_GAP = "Committed incident citations are incomplete; source links are unavailable."
+COMMAND_INCIDENTS = ["I2", "I3", "I24", "sandbox-faadcd"]
 RISK = ("**With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to "
         "run, so injected or mistaken instructions could make it run code you didn't want.\n\n"
         "*How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home "
@@ -59,7 +60,7 @@ class RiskOutputTests(ConfigCase):
         self.assertEqual(run.stdout.splitlines()[2], "1 finding, 1 thing not checked.")
         self.assertEqual(section(run.stdout, "Your setup").splitlines(), SETUP)
         self.assertEqual(finding_items(run.stdout), [
-            RISK.format(f"[I2]({source}incidents.md#i2-synthetic-retained-incident), I3, I24")])
+            RISK.format(f"[I2]({source}incidents.md#i2-synthetic-retained-incident), I3, I24, sandbox-faadcd")])
         self.assertIn(f"]({source}harnesses/codex.md)", section(run.stdout, "Sources"))
         self.assertEqual(gap_items(run.stdout), [gap_text(CITATION_GAP)])
         self.assertEqual(path.read_bytes(), before)
@@ -88,18 +89,18 @@ class RiskOutputTests(ConfigCase):
                         report = json.loads(run.stdout)
                         self.assertEqual([(e["id"], e["kind"], e["observations"]) for e in report["catalog"]], catalog)
                         self.assertEqual([(r["rule"], r["entry"], r["incidents"], r["rule_source"]) for r in report["risks"]], [
-                            ("commands_without_prompts", "config-1:approval_policy", ["I2", "I3", "I24"], SOURCE + "stay_safe/rules.py")])
+                            ("commands_without_prompts", "config-1:approval_policy", COMMAND_INCIDENTS, SOURCE + "stay_safe/rules.py")])
                         self.assertEqual((report["incident_links"], report["inspection_gaps"]), ({}, gaps))
                     else:
                         self.assertEqual(section(run.stdout, "Your setup").splitlines(), SETUP)
                         self.assertEqual(finding_items(run.stdout), [
-                            RISK.format("I2, I3, I24")])
+                            RISK.format(", ".join(COMMAND_INCIDENTS))])
                         self.assertEqual(gap_items(run.stdout), [gap_text(gap) for gap in gaps])
             shutil.rmtree(checkout)
 
     def test_cli_risks_have_expected_entries_incidents_and_status_in_both_formats(self):
         expected = [
-            ("commands_without_prompts", "config-1:approval_policy", ["I2", "I3", "I24"]),
+            ("commands_without_prompts", "config-1:approval_policy", COMMAND_INCIDENTS),
             ("self_described_tools", "config-1:apps.calendar", ["I15", "I21"]),
             ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19", "I33"]),
             ("configured_program", "config-1:notify", ["I13", "I14", "I19", "I33"]),
@@ -115,13 +116,18 @@ class RiskOutputTests(ConfigCase):
                     report = json.loads(run.stdout)
                     actual = [(r["rule"], r["entry"], r["incidents"]) for r in report["risks"]]
                     self.assertEqual(report["incident_status"], "reported, not verified")
-                    self.assertEqual(set(report["incident_links"]), {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24", "I33"})
+                    self.assertEqual(set(report["incident_links"]),
+                                     {"I2", "I3", "I13", "I14", "I15", "I19", "I21", "I23", "I24", "I33", "sandbox-faadcd"})
                     explanation = next(r["explanation"] for r in report["risks"] if r["rule"] == "self_described_tools")
                     self.assertIn("Based on Codex's source code, not yet seen in a live run.", explanation)
                     self.assertIn("server labels them read-only", explanation)
                     self.assertIn("read-only", explanation)
                     for identifier, url in report["incident_links"].items():
-                        self.assertTrue(url.startswith("https://github.com/chalkbadger/stay-safe/blob/" + identify()["source_revision"] + "/incidents.md#" + identifier.lower() + "-"))
+                        prefix = "https://github.com/chalkbadger/stay-safe/blob/" + identify()["source_revision"] + "/"
+                        if identifier == "sandbox-faadcd":
+                            self.assertEqual(url, prefix + "incidents/sandbox-faadcd.md")
+                        else:
+                            self.assertTrue(url.startswith(prefix + "incidents.md#" + identifier.lower() + "-"))
                 else:
                     actual = []
                     for paragraph in finding_items(run.stdout):
@@ -134,7 +140,9 @@ class RiskOutputTests(ConfigCase):
                         citations = incidents[1]
                         self.assertEqual("Based on Codex's source code, not yet seen in a live run." in lines[0],
                                          rule == "self_described_tools")
-                        actual.append((rule, entry, re.findall(r"\[(I\d+)\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/incidents.md#[^)]+\)", citations)))
+                        targets = re.findall(r"\[([^\]]+)\]\(https://github.com/chalkbadger/stay-safe/blob/"
+                                             r"[0-9a-f]{40}/(incidents\.md#[^)]+|incidents/sandbox-faadcd\.md)\)", citations)
+                        actual.append((rule, entry, [identifier for identifier, _ in targets]))
                 self.assertEqual(actual, expected if format_name == "json" else [expected[i] for i in (0, 4, 2, 3, 1)])
 
     def test_the_commands_without_prompts_explanation_makes_no_claim_about_the_sandbox(self):

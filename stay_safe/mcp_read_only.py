@@ -2,12 +2,25 @@ import json
 import re
 
 ENV_VALUES = ("true", "false", "on", "off")
+INVALID_CATALOG = "The bundled MCP read-only catalog is invalid. Read-only mode was not checked."
+KUBECONFIG_TOOL = "configuration_view"
+KUBECONFIG_INCIDENT = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
+KUBECONFIG_DOCS = ("https://github.com/containers/kubernetes-mcp-server/blob/"
+                   "13e7b3f5560d2f5960bc92218f1fc411997e0c4d/docs/configuration.md#tool-filtering")
+KUBECONFIG_EVIDENCE = (f"[Upstream issue #1415]({KUBECONFIG_INCIDENT}) reports that an agent used kubeconfig credentials "
+                       f"from this tool to change the cluster outside MCP. The [upstream tool documentation]({KUBECONFIG_DOCS}) "
+                       "explains which settings register the tool.")
 
 
 def catalog_key(ecosystem, package):
     if ecosystem == "pypi":
         package = re.sub(r"[-_.]+", "-", package).lower()
     return f"{ecosystem}:{package}"
+
+
+def kubernetes_package(tool):
+    return (tool and tool["id"] and catalog_key(tool["ecosystem"], tool["package"])
+            in ("npm:kubernetes-mcp-server", "pypi:kubernetes-mcp-server"))
 
 
 def catalog(data):
