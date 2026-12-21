@@ -87,3 +87,23 @@ class CatalogTests(unittest.TestCase):
                     subject = DOCUMENTDB if location == 'entry' else f'{DOCUMENTDB} warning 1'
                     self.assertIn(f'{subject}: missing {field}', result.stdout + result.stderr)
                     self.assertEqual(list((source / 'dist').glob('*.whl')), [])
+
+    # Why: #1037
+    def test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry(self):
+        for field, value, expected in (
+            ('warning', [{}], 'unknown entry field: warning'),
+            ('warnings', {'GHSA-j694': {}}, 'warnings must be a list of objects'),
+            ('warnings', ['GHSA-j694'], 'warnings must be a list of objects'),
+        ):
+            with self.subTest(field=field, value=value), tempfile.TemporaryDirectory() as temp:
+                source = self.copy_source(Path(temp))
+                entry = {
+                    'source': 'https://github.com/awslabs/mcp/tree/main/src/documentdb-mcp-server',
+                    'checked': '2026-12-20',
+                    field: value,
+                }
+                (source / CATALOG).write_text(json.dumps({DOCUMENTDB: entry}), encoding='utf-8')
+                result = self.build(source)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'{DOCUMENTDB}: {expected}', result.stdout + result.stderr)
+                self.assertEqual(list((source / 'dist').glob('*.whl')), [])

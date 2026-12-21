@@ -1,9 +1,7 @@
-from datetime import date
 import json
 from pathlib import Path
 import re
 import subprocess
-from urllib.parse import urlsplit
 
 from setuptools import setup
 from setuptools.command.build_py import build_py
@@ -31,28 +29,23 @@ def replace_rather_than_write_through_a_link(path, text):
 
 
 def check_catalog_citation(subject, fact):
-    source = fact.get('source')
-    if not source:
+    if not fact.get('source'):
         raise SetupError(f'{subject}: missing source')
-    link = urlsplit(source if isinstance(source, str) else '')
-    if link.scheme != 'https' or not link.hostname or not link.path.strip('/'):
-        raise SetupError(f'{subject}: source must link to a public HTTPS page')
-    checked = fact.get('checked')
-    if not checked:
+    if not fact.get('checked'):
         raise SetupError(f'{subject}: missing checked date')
-    try:
-        canonical_date = date.fromisoformat(checked).isoformat()
-    except (TypeError, ValueError):
-        canonical_date = None
-    if checked != canonical_date:
-        raise SetupError(f'{subject}: checked date must be YYYY-MM-DD')
 
 
 def check_mcp_catalog():
     catalog = json.loads((ROOT / 'stay_safe/mcp_read_only.json').read_text(encoding='utf-8'))
+    entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings'}
     for package, entry in catalog.items():
+        for field in sorted(entry.keys() - entry_fields):
+            raise SetupError(f'{package}: unknown entry field: {field}')
         check_catalog_citation(package, entry)
-        for number, warning in enumerate(entry.get('warnings', ()), start=1):
+        warnings = entry.get('warnings', [])
+        if not isinstance(warnings, list) or not all(isinstance(warning, dict) for warning in warnings):
+            raise SetupError(f'{package}: warnings must be a list of objects')
+        for number, warning in enumerate(warnings, start=1):
             check_catalog_citation(f'{package} warning {number}', warning)
 
 

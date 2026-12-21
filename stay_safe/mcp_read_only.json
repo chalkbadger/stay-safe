@@ -65,11 +65,12 @@
         "checked": "2026-12-20"
       },
       {
-        "affected": "<=2.0.8",
+        "affected": "<=2.0.9",
         "fixed": null,
         "summary": "The write-operation checks can miss some state-changing queries.",
         "source": "https://github.com/benborla/mcp-server-mysql/issues/134",
-        "checked": "2026-12-20"
+        "checked": "2026-12-20",
+        "version_source": "https://github.com/benborla/mcp-server-mysql/blob/f6780fd8b720d3399681f534c4c5fe65a72d47f9/src/db/index.ts#L336-L341"
       }
     ]
   },

@@ -150,9 +150,14 @@ check the catalog.
 Flag entries describe what happens when the named flag is present. Environment
 entries map documented strings to read-only states. A setting with a scope
 changes that part of the safeguard, such as transaction enforcement. Leave out
-an undocumented default. For warnings, use `==`, `<` or `<=` with a version
-supported by the cited report. Use `null` for the fixed version when a fix has
-yet to ship.
+an undocumented default. Use `case_insensitive` when the server compares values
+without regard to case. In `ignored`, pair the `setting` that loses effect with
+the flag that overrides it in `when_flag`.
+
+Give each warning a short `summary` of the observed effect and use `==`, `<` or
+`<=` with a sourced version. Use `null` for the fixed version when a fix has
+yet to ship. Add `version_source` for separate evidence of an affected version,
+`fix_source` for a separate fix record, and `release_source` for release history.
 
 ### Comments
 
