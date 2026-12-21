@@ -317,6 +317,11 @@ class ManagedResolution:
             return None
         return next((source.label for source in self.chosen if source.data.get(MANAGED_HOOKS) is True), None)
 
+    def force_enabled_plugins(self):
+        enabled = next((value for source in self.chosen
+                        if isinstance(value := source.data.get("enabledPlugins"), dict)), {})
+        return {plugin for plugin, value in enabled.items() if value is True}
+
 
 def open_managed_folder(name, parent=None):
     try:
@@ -642,7 +647,10 @@ def resolve_managed_policy(documents, *, windows=False):
                 continue
             if document.source not in labels:
                 labels.append(document.source)
+            earlier_plugins = data.get("enabledPlugins")
             data.update(document.data)
+            if isinstance(earlier_plugins, dict) and isinstance(plugins := document.data.get("enabledPlugins"), dict):
+                data["enabledPlugins"] = {**earlier_plugins, **plugins}
         has_policy = has_managed_policy(data, windows)
         if behavior_source is None and (has_policy or MANAGED_BEHAVIOR in data):
             behavior_source = data
