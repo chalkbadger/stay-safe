@@ -243,6 +243,51 @@ class CodexMcpPackageTests(ConfigCase):
                     self.assertEqual(result["source"], issue)
                     self.assertIn(issue, self.setup_line(markdown, name))
 
+    # Why: #1091
+    def test_github_docker_read_only_values_are_reported_in_both_agents_and_formats(self):
+        image = "ghcr.io/github/github-mcp-server:v2.1.0"
+        issue = "https://github.com/github/github-mcp-server/issues/3747"
+        flag_source = ("https://github.com/spf13/pflag/blob/0491e5702ad2bb108bc519a5221bcc0f52aa9564/"
+                       "bool.go#L20-L24")
+        flag_docs = ("https://github.com/github/github-mcp-server/blob/"
+                     "4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1691")
+        off = {
+            "status": "not_turned_on", "source": flag_source,
+            "message": "This config turns off read-only mode with `--read-only`. Omit the value to turn it on.",
+        }
+        on = {
+            "status": "on", "source": flag_docs,
+            "message": "This config turns on read-only mode with `--read-only`.",
+        }
+        cases = {
+            "upper_yes": (["-e", "GITHUB_READ_ONLY=YES", image, "stdio"], {
+                "status": "ignored", "source": issue,
+                "message": "The server ignores this value of `GITHUB_READ_ONLY`, leaving read-only mode off. "
+                           "See the source for how to turn it on.",
+            }),
+            "flag_false": ([image, "stdio", "--read-only=false"], off),
+            "flag_false_over_env": (["-e", "GITHUB_READ_ONLY=1", image, "stdio", "--read-only=false"], off),
+            "last_flag_enables": ([image, "stdio", "--read-only=false", "--read-only"], on),
+            "last_flag_disables": ([image, "stdio", "--read-only", "--read-only=false"], off),
+            "invalid_flag_value": ([image, "stdio", "--read-only=YES"], {
+                "status": "unknown", "source": flag_docs,
+                "message": "Can't tell whether this config turns on read-only mode. "
+                           "Stay-safe couldn't determine `--read-only` from the file.",
+            }),
+        }
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {name: command_server("docker", "run", *args) for name, (args, _) in cases.items()},
+            claude_servers={name: {"command": "docker", "args": ["run", *args]}
+                            for name, (args, _) in cases.items()},
+        )
+        for agent, markdown, report in (("codex", codex_md, codex_json), ("claude", claude_md, claude_json)):
+            for name, (_, expected) in cases.items():
+                with self.subTest(agent=agent, server=name, output="JSON"):
+                    self.assertEqual(self.entry(report, name, agent)["read_only"], expected)
+                with self.subTest(agent=agent, server=name, output="Markdown"):
+                    self.assertIn(f"{expected['message']} [Source]({expected['source']})",
+                                  self.setup_line(markdown, name, agent))
+
     # Why: #1041
     def test_public_read_only_warning_shows_the_advisory_and_fixed_version(self):
         package = "awslabs.documentdb-mcp-server"
