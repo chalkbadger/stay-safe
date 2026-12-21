@@ -2,12 +2,26 @@ import json
 import re
 
 ENV_VALUES = ("true", "false", "on", "off")
+INVALID_CATALOG = "The bundled MCP read-only catalog is invalid. Read-only mode was not checked."
+KUBECONFIG_TOOL = "configuration_view"
+KUBECONFIG_INCIDENT = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
+KUBECONFIG_DOCS = ("https://github.com/containers/kubernetes-mcp-server/blob/"
+                   "13e7b3f5560d2f5960bc92218f1fc411997e0c4d/docs/configuration.md#tool-filtering")
+KUBECONFIG_EVIDENCE = (f"[Upstream issue #1415]({KUBECONFIG_INCIDENT}) reports that an agent used kubeconfig credentials "
+                       f"from this tool to change the cluster outside MCP. The [upstream tool documentation]({KUBECONFIG_DOCS}) "
+                       "explains which settings register the tool.")
 
 
 def catalog_key(ecosystem, package):
     if ecosystem == "pypi":
         package = re.sub(r"[-_.]+", "-", package).lower()
     return f"{ecosystem}:{package}"
+
+
+def kubernetes_package(tool):
+    return (tool and tool["id"] and catalog_key(tool["ecosystem"], tool["package"])
+            in ("npm:kubernetes-mcp-server", "pypi:kubernetes-mcp-server",
+                "docker:quay.io/containers/kubernetes_mcp_server", "docker:ghcr.io/containers/kubernetes-mcp-server"))
 
 
 def catalog(data):
@@ -97,7 +111,19 @@ def env_result(settings, env):
     return None
 
 
-def inspect(entries, tool, server_args, env):
+def docker_environment(options, env):
+    if any(option == "--env-file" for option, _ in options):
+        return None
+    inherited = env if isinstance(env, dict) else {}
+    forwarded = {}
+    for option, value in options:
+        if option in ("-e", "--env"):
+            name, equals, literal = value.partition("=")
+            forwarded[name] = literal if equals else inherited.get(name)
+    return forwarded
+
+
+def inspect(entries, tool, server_args, env, options):
     if not tool or not tool["id"]:
         return None
     entry = entries.get(catalog_key(tool["ecosystem"], tool["package"]))
@@ -107,8 +133,10 @@ def inspect(entries, tool, server_args, env):
     if not (flags or settings):
         return None
 
-    if server_args is None:
-        return unknown(entry["source"])
+    if tool["ecosystem"] == "docker":
+        if any(option == "--entrypoint" for option, _ in options):
+            return unknown(entry["source"])
+        env = docker_environment(options, env)
     args = server_args[:server_args.index("--")] if "--" in server_args else server_args
     if flags and any(arg.startswith("${") for arg in args):
         return unknown(entry["source"])

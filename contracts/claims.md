@@ -2336,6 +2336,17 @@ Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/te
 - When I configure an HTTP URL, a different npm package, or a rejected Kubernetes command server, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_server_without_an_applicable_kubeconfig_warning_is_still_listed -->
 - When a Kubernetes server's name contains `__` or ends in `_`, Markdown and JSON suggest a server-wide deny and acknowledge it once I configure it. <!-- test_kubernetes_mcp.py::test_server_name_with_double_or_trailing_underscore_gets_a_recognized_wildcard_deny -->
 
+### Packages and read-only settings for Codex MCP servers
+Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)
+
+- When I configure a package with npx, bunx, uvx, pipx or Docker, I see the same tool ID and pin in my Codex and Claude Code reports, in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_runner_packages_have_the_same_id_and_pin_in_both_agents_and_formats -->
+- When I use a private registry image, a token-like package name or a local archive, my Codex and Claude Code reports withhold the same details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_private_package_names_and_nonregistry_sources_follow_claude_code_withholding -->
+- When I scan my Codex settings, Markdown and JSON show what the file says about read-only mode and say when a referenced value leaves it unknown, with a source and with values withheld. <!-- test_codex_mcp_packages.py::test_read_only_status_uses_configured_flags_and_env_without_showing_values -->
+- When I configure Kubernetes MCP Server with a command in Codex, Markdown and JSON explain the kubeconfig risk or identify the setting that covers the tool. <!-- test_codex_mcp_packages.py::test_kubernetes_warning_uses_codex_tool_filters_and_server_enablement -->
+- When I configure the catalog's Kubernetes MCP Server images in Codex, Markdown and JSON show the tool ID and kubeconfig warning. <!-- test_codex_mcp_packages.py::test_catalog_kubernetes_images_show_the_tool_id_and_kubeconfig_warning_in_codex -->
+- When my Codex Docker command forwards `GITHUB_READ_ONLY=yes` to GitHub MCP Server, Markdown and JSON say the value is ignored and link the upstream issue. <!-- test_codex_mcp_packages.py::test_codex_docker_read_only_status_uses_the_environment_passed_to_the_container -->
+- When I pin an affected DocumentDB server in Codex, Markdown and JSON show the advisory and fixed version, while a fixed pin or a server I turn off gets no advisory. <!-- test_codex_mcp_packages.py::test_public_read_only_warning_shows_the_advisory_and_fixed_version -->
+
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)
 
@@ -2416,6 +2427,13 @@ Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py
 - When I build a wheel with a missing source link or checked date on a server entry, warning, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
 - When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
 - When I build a wheel with an unsupported affected or fixed version in a catalog warning, the build fails and names the warning and field. <!-- test_catalog.py::test_unsupported_warning_versions_fail_the_build_and_name_the_field -->
+- When I build a wheel with an unsourced flag, environment setting, default, or ignored rule, the build fails and names the package and record. <!-- test_catalog.py::test_an_unsourced_setting_fails_the_wheel_build_and_identifies_the_record -->
+- When I build a wheel with a list or number as a catalog entry, or an object as its flags list, the build fails and names the package. <!-- test_catalog.py::test_malformed_entries_or_flags_fail_the_wheel_build_and_name_the_package -->
+
+### Building a source distribution with the catalog
+Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
+
+- When I build only a source distribution with malformed catalog warnings, the build fails and names the package. <!-- test_catalog.py::test_an_sdist_only_build_checks_the_catalog -->
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

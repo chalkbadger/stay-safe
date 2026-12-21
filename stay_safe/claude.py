@@ -2595,18 +2595,6 @@ def package_arguments(runner, args):
     return None
 
 
-def docker_environment(options, env):
-    if any(option == "--env-file" for option, _ in options):
-        return None
-    inherited = env if isinstance(env, dict) else {}
-    forwarded = {}
-    for option, value in options:
-        if option in ("-e", "--env"):
-            name, equals, literal = value.partition("=")
-            forwarded[name] = literal if equals else inherited.get(name)
-    return forwarded
-
-
 def token_like(value):
     return value.lower().startswith(TOKEN_PREFIXES)
 
@@ -2766,12 +2754,8 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             if arguments:
                 package, server_args, options = arguments
                 tool = package_tool(command, package, hide, coverage.read_only_catalog)
-                env = server.get("env", {})
-                if command == "docker":
-                    env = docker_environment(options, env)
-                    if any(option == "--entrypoint" for option, _ in options):
-                        server_args = None
-                read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args, env)
+                read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args,
+                                                 server.get("env", {}), options)
             word = command if command in PROGRAMS or tool else None
             observations.append(f"program: {word}" if word else COMMAND)
             if tool:
