@@ -27,6 +27,7 @@
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
+- [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
 - [See when Codex won't load your settings](#see_when_codex_skips_my_settings-i-see-when-codex-wont-load-my-settings)
 
 ### Share and verify a report
@@ -2315,6 +2316,17 @@ Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - With `CLAUDE_CODE_PLUGIN_CACHE_DIR` set, stay-safe gives one gap, opens no file by a path under that folder, and doesn't show the folder. <!-- test_install_record.py::test_a_plugin_cache_folder_gives_one_gap_and_nothing_under_it_is_opened -->
 - A `--config` file that turns a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap -->
 - A cloud run with a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_a_cloud_run_with_a_plugin_on_gives_one_skipped_discovery_gap -->
+
+## [maintain_mcp_read_only_catalog] I can ship a sourced catalog of MCP read-only settings and warnings.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1037
+Tests: [tests/maintain_mcp_read_only_catalog/](../tests/maintain_mcp_read_only_catalog/)
+
+### Building a wheel with the catalog
+Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
+
+- When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
+- When I build a wheel with a missing source link or checked date on a server entry or warning, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
+- When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

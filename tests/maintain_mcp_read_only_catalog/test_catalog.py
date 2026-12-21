@@ -1,0 +1,109 @@
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from tests.support import ROOT
+
+
+CATALOG = Path('stay_safe/mcp_read_only.json')
+SUPABASE = 'npm:@supabase/mcp-server-supabase'
+DOCUMENTDB = 'pypi:awslabs.documentdb-mcp-server'
+EXECUTE_AUTOMATION = 'npm:@executeautomation/database-server'
+DOCUMENTDB_ADVISORY = 'https://github.com/awslabs/mcp/security/advisories/GHSA-j694-4m5j-w8hc'
+EXECUTE_AUTOMATION_ADVISORY = 'https://github.com/advisories/GHSA-65hm-pwj5-73pw'
+STARTER_SERVERS = {
+    SUPABASE,
+    'npm:@benborla29/mcp-server-mysql',
+    'npm:mongodb-mcp-server',
+    'pypi:mcp-clickhouse',
+    'pypi:awslabs.mysql-mcp-server',
+    'pypi:awslabs.mssql-mcp-server',
+    'pypi:awslabs.oracle-mcp-server',
+    DOCUMENTDB,
+    EXECUTE_AUTOMATION,
+}
+
+
+class CatalogTests(unittest.TestCase):
+    def copy_source(self, directory):
+        source = directory / 'source'
+        shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns(
+            '.git', '.claude', '__pycache__', 'build', 'dist', '*.egg-info',
+        ))
+        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, timeout=10)
+        (source / 'stay_safe/release.txt').write_text(revision, encoding='utf-8')
+        return source
+
+    def build(self, source):
+        return subprocess.run(
+            [sys.executable, '-m', 'build', '--wheel', '--no-isolation'],
+            cwd=source, capture_output=True, text=True, timeout=60,
+        )
+
+    # Why: #1037
+    def test_wheel_contains_the_catalog_for_the_agreed_servers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = self.copy_source(Path(temp))
+            result = self.build(source)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            with ZipFile(next((source / 'dist').glob('*.whl'))) as wheel:
+                self.assertIn(CATALOG.as_posix(), wheel.namelist())
+                catalog = json.loads(wheel.read(CATALOG.as_posix()))
+        self.assertFalse(STARTER_SERVERS - catalog.keys())
+        for key, advisory, affected, fixed in (
+            (DOCUMENTDB, DOCUMENTDB_ADVISORY, '<1.0.12', '1.0.12'),
+            (EXECUTE_AUTOMATION, EXECUTE_AUTOMATION_ADVISORY, '<=1.1.0', None),
+        ):
+            with self.subTest(key=key):
+                warning = next(warning for warning in catalog[key]['warnings'] if warning['source'] == advisory)
+                self.assertEqual((warning['affected'], warning['fixed']), (affected, fixed), advisory)
+
+    # Why: #1037
+    def test_missing_source_or_date_fails_the_build_and_names_the_entry(self):
+        for location in ('entry', 'warning'):
+            for field in ('source', 'checked'):
+                with self.subTest(location=location, field=field), tempfile.TemporaryDirectory() as temp:
+                    source = self.copy_source(Path(temp))
+                    warning = {
+                        'source': DOCUMENTDB_ADVISORY,
+                        'checked': '2026-12-20',
+                        'affected': '<1.0.12',
+                        'fixed': '1.0.12',
+                    }
+                    entry = {
+                        'source': 'https://github.com/awslabs/mcp/tree/main/src/documentdb-mcp-server',
+                        'checked': '2026-12-20',
+                        'warnings': [warning],
+                    }
+                    del (entry if location == 'entry' else warning)[field]
+                    (source / CATALOG).write_text(json.dumps({DOCUMENTDB: entry}), encoding='utf-8')
+                    result = self.build(source)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    subject = DOCUMENTDB if location == 'entry' else f'{DOCUMENTDB} warning 1'
+                    self.assertIn(f'{subject}: missing {field}', result.stdout + result.stderr)
+                    self.assertEqual(list((source / 'dist').glob('*.whl')), [])
+
+    # Why: #1037
+    def test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry(self):
+        for field, value, expected in (
+            ('warning', [{}], 'unknown entry field: warning'),
+            ('warnings', {'GHSA-j694': {}}, 'warnings must be a list of objects'),
+            ('warnings', ['GHSA-j694'], 'warnings must be a list of objects'),
+        ):
+            with self.subTest(field=field, value=value), tempfile.TemporaryDirectory() as temp:
+                source = self.copy_source(Path(temp))
+                entry = {
+                    'source': 'https://github.com/awslabs/mcp/tree/main/src/documentdb-mcp-server',
+                    'checked': '2026-12-20',
+                    field: value,
+                }
+                (source / CATALOG).write_text(json.dumps({DOCUMENTDB: entry}), encoding='utf-8')
+                result = self.build(source)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'{DOCUMENTDB}: {expected}', result.stdout + result.stderr)
+                self.assertEqual(list((source / 'dist').glob('*.whl')), [])

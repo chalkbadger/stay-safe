@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -5,6 +6,7 @@ import subprocess
 from setuptools import setup
 from setuptools.command.build_py import build_py
 from setuptools.command.sdist import sdist
+from setuptools.errors import SetupError
 
 ROOT = Path(__file__).resolve().parent
 
@@ -26,9 +28,31 @@ def replace_rather_than_write_through_a_link(path, text):
     path.write_text(text)
 
 
+def check_catalog_citation(subject, fact):
+    if not fact.get('source'):
+        raise SetupError(f'{subject}: missing source')
+    if not fact.get('checked'):
+        raise SetupError(f'{subject}: missing checked date')
+
+
+def check_mcp_catalog():
+    catalog = json.loads((ROOT / 'stay_safe/mcp_read_only.json').read_text(encoding='utf-8'))
+    entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings'}
+    for package, entry in catalog.items():
+        for field in sorted(entry.keys() - entry_fields):
+            raise SetupError(f'{package}: unknown entry field: {field}')
+        check_catalog_citation(package, entry)
+        warnings = entry.get('warnings', [])
+        if not isinstance(warnings, list) or not all(isinstance(warning, dict) for warning in warnings):
+            raise SetupError(f'{package}: warnings must be a list of objects')
+        for number, warning in enumerate(warnings, start=1):
+            check_catalog_citation(f'{package} warning {number}', warning)
+
+
 class Package(build_py):
     def run(self):
         commit = revision()
+        check_mcp_catalog()
         super().run()
         target = Path(self.build_lib) / 'stay_safe'
         for staged in (target / 'data' / 'incidents').glob('*.md'):

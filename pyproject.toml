@@ -22,4 +22,5 @@ stay-safe = "stay_safe.cli:main"
 packages = ["stay_safe", "stay_safe._tomli"]
 
 [tool.setuptools.package-data]
+"stay_safe" = ["mcp_read_only.json"]
 "stay_safe._tomli" = ["LICENSE"]

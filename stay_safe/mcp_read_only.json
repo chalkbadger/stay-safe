@@ -1,0 +1,269 @@
+{
+  "npm:@benborla29/mcp-server-mysql": {
+    "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/README.md#L39-L68",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/README.md#L68-L83"
+    },
+    "env": [
+      {
+        "name": "ALLOW_INSERT_OPERATION",
+        "values": {
+          "true": false,
+          "false": true
+        },
+        "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
+      },
+      {
+        "name": "ALLOW_UPDATE_OPERATION",
+        "values": {
+          "true": false,
+          "false": true
+        },
+        "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
+      },
+      {
+        "name": "ALLOW_DELETE_OPERATION",
+        "values": {
+          "true": false,
+          "false": true
+        },
+        "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
+      },
+      {
+        "name": "ALLOW_DDL_OPERATION",
+        "values": {
+          "true": false,
+          "false": true
+        },
+        "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
+      },
+      {
+        "name": "MYSQL_DISABLE_READ_ONLY_TRANSACTIONS",
+        "values": {
+          "true": false,
+          "false": true
+        },
+        "scope": "transactions",
+        "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
+      }
+    ],
+    "warnings": [
+      {
+        "affected": "==2.0.9",
+        "fixed": null,
+        "summary": "The read-only query path can allow server state changes.",
+        "source": "https://github.com/benborla/mcp-server-mysql/issues/168",
+        "checked": "2026-12-20"
+      },
+      {
+        "affected": "==2.0.9",
+        "fixed": null,
+        "summary": "A read-only query can write to the database host filesystem.",
+        "source": "https://github.com/benborla/mcp-server-mysql/issues/166",
+        "checked": "2026-12-20"
+      },
+      {
+        "affected": "<=2.0.9",
+        "fixed": null,
+        "summary": "The write-operation checks can miss some state-changing queries.",
+        "source": "https://github.com/benborla/mcp-server-mysql/issues/134",
+        "checked": "2026-12-20",
+        "version_source": "https://github.com/benborla/mcp-server-mysql/blob/f6780fd8b720d3399681f534c4c5fe65a72d47f9/src/db/index.ts#L336-L341"
+      }
+    ]
+  },
+  "npm:@executeautomation/database-server": {
+    "source": "https://github.com/executeautomation/mcp-database-server/blob/d6afa4be08eb05343195635fa9462746a6be3a59/readme.md#direct-usage-with-npm-package",
+    "checked": "2026-12-20",
+    "warnings": [
+      {
+        "affected": "<=1.1.0",
+        "fixed": null,
+        "summary": "A tool intended for read-only queries can allow database changes.",
+        "source": "https://github.com/advisories/GHSA-65hm-pwj5-73pw",
+        "checked": "2026-12-20"
+      }
+    ]
+  },
+  "npm:@supabase/mcp-server-supabase": {
+    "source": "https://github.com/supabase/mcp/blob/33e00c9091d9bb9228b8769f13f3742f874ecd43/packages/mcp-server-supabase/server.json",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": false,
+      "source": "https://github.com/supabase/mcp/blob/33e00c9091d9bb9228b8769f13f3742f874ecd43/packages/mcp-server-supabase/src/cli.ts#L40-L43"
+    },
+    "flags": [
+      {
+        "name": "--read-only",
+        "read_only": true,
+        "source": "https://github.com/supabase/mcp/blob/33e00c9091d9bb9228b8769f13f3742f874ecd43/packages/mcp-server-supabase/src/cli.ts#L40-L43"
+      }
+    ],
+    "ignored": [
+      {
+        "setting": "--read-only",
+        "when_flag": "--http",
+        "source": "https://github.com/supabase/mcp/issues/718"
+      }
+    ]
+  },
+  "npm:mongodb-mcp-server": {
+    "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#L110-L125",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": false,
+      "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#L473"
+    },
+    "flags": [
+      {
+        "name": "--readOnly",
+        "read_only": true,
+        "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#read-only-mode"
+      }
+    ],
+    "env": [
+      {
+        "name": "MDB_MCP_READ_ONLY",
+        "values": {
+          "true": true,
+          "false": false
+        },
+        "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#read-only-mode"
+      }
+    ],
+    "warnings": [
+      {
+        "affected": "==3.6.0",
+        "fixed": null,
+        "summary": "Read-only mode can allow a persistent change to an Atlas IP access list.",
+        "source": "https://github.com/mongodb-js/mongodb-mcp-server/issues/1779",
+        "checked": "2026-12-20",
+        "fix_source": "https://github.com/mongodb-js/mongodb-mcp-server/pull/1781",
+        "release_source": "https://github.com/mongodb-js/mongodb-mcp-server/releases"
+      }
+    ]
+  },
+  "pypi:awslabs.documentdb-mcp-server": {
+    "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/documentdb-mcp-server/README.md#L149-L160",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/documentdb-mcp-server/README.md#read-only-mode"
+    },
+    "flags": [
+      {
+        "name": "--allow-write",
+        "read_only": false,
+        "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/documentdb-mcp-server/README.md#L82"
+      }
+    ],
+    "warnings": [
+      {
+        "affected": "<1.0.12",
+        "fixed": "1.0.12",
+        "summary": "An aggregation operation can allow database changes in read-only mode.",
+        "source": "https://github.com/awslabs/mcp/security/advisories/GHSA-j694-4m5j-w8hc",
+        "checked": "2026-12-20"
+      }
+    ]
+  },
+  "pypi:awslabs.mssql-mcp-server": {
+    "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/mssql-mcp-server/README.md",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/mssql-mcp-server/README.md#read-only-mode"
+    },
+    "flags": [
+      {
+        "name": "--allow_write_query",
+        "read_only": false,
+        "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/mssql-mcp-server/README.md#read-only-mode"
+      }
+    ],
+    "warnings": [
+      {
+        "affected": "==0.2.4",
+        "fixed": null,
+        "summary": "Read-only mode can miss some state-changing queries.",
+        "source": "https://github.com/awslabs/mcp/pull/5213",
+        "checked": "2026-12-20",
+        "version_source": "https://github.com/awslabs/mcp/blob/6138d154f27e3a4f5a8665427cee864de14ef3d1/src/mssql-mcp-server/pyproject.toml#L3",
+        "release_source": "https://pypi.org/project/awslabs.mssql-mcp-server/#history"
+      }
+    ]
+  },
+  "pypi:awslabs.mysql-mcp-server": {
+    "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/mysql-mcp-server/README.md",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/mysql-mcp-server/README.md#L160-L168"
+    },
+    "flags": [
+      {
+        "name": "--allow_write_query",
+        "read_only": false,
+        "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/mysql-mcp-server/README.md#L160-L168"
+      }
+    ],
+    "warnings": [
+      {
+        "affected": "==1.1.7",
+        "fixed": null,
+        "summary": "Read-only mode can miss some state-changing queries.",
+        "source": "https://github.com/awslabs/mcp/pull/5331",
+        "checked": "2026-12-20",
+        "version_source": "https://github.com/awslabs/mcp/blob/e0d09dd88e9f3f632acdb80c7166a455d5dd7f2a/src/mysql-mcp-server/pyproject.toml#L3",
+        "release_source": "https://pypi.org/project/awslabs.mysql-mcp-server/#history"
+      }
+    ]
+  },
+  "pypi:awslabs.oracle-mcp-server": {
+    "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/oracle-mcp-server/README.md",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/oracle-mcp-server/README.md#read-only-mode"
+    },
+    "flags": [
+      {
+        "name": "--allow_write_query",
+        "read_only": false,
+        "source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/oracle-mcp-server/README.md#read-only-mode"
+      }
+    ],
+    "warnings": [
+      {
+        "affected": "==0.2.4",
+        "fixed": null,
+        "summary": "Read-only mode can miss some state-changing queries.",
+        "source": "https://github.com/awslabs/mcp/pull/5344",
+        "checked": "2026-12-20",
+        "version_source": "https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/src/oracle-mcp-server/pyproject.toml#L3",
+        "release_source": "https://pypi.org/project/awslabs.oracle-mcp-server/#history"
+      }
+    ]
+  },
+  "pypi:mcp-clickhouse": {
+    "source": "https://github.com/ClickHouse/mcp-clickhouse/blob/df7da491cf31f276824e3920f886c3352278ce69/README.md#running-without-uv-using-system-python",
+    "checked": "2026-12-20",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/ClickHouse/mcp-clickhouse/blob/df7da491cf31f276824e3920f886c3352278ce69/README.md#L564-L574"
+    },
+    "env": [
+      {
+        "name": "CLICKHOUSE_ALLOW_WRITE_ACCESS",
+        "values": {
+          "true": false,
+          "false": true
+        },
+        "case_insensitive": true,
+        "source": "https://github.com/ClickHouse/mcp-clickhouse/blob/df7da491cf31f276824e3920f886c3352278ce69/mcp_clickhouse/mcp_env.py#L186-L188"
+      }
+    ]
+  }
+}
