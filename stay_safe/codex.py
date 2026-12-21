@@ -1053,12 +1053,8 @@ def read_system_requirements(path):
     if "plugins" in features:
         requirements[PLUGINS_REQUIREMENT] = {"source": REQUIREMENTS_FILE, "locked": True,
                                              "configured_enabled": features["plugins"], "overrides_user_setting": False}
-    uninspected_features = features.keys() - {"plugins", "runtime_auth_mode"}
-    runtime = features.get("runtime_agent_instances")
-    if isinstance(runtime, dict) and runtime.keys() == {"mode"}:
-        uninspected_features.discard("runtime_agent_instances")
     if (data.keys() - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT, "features"}
-            or uninspected_features or ("features" in data and not features)):
+            or features.keys() - {"plugins"} or ("features" in data and not features)):
         gaps.append("The file holds other settings stay-safe leaves unchecked.")
     return requirements, " ".join(gaps) or None
 

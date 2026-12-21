@@ -272,7 +272,6 @@ Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/te
 
 - When the system file pins plugins, I see the lock, its value and its source in Markdown and JSON, with an override when my setting differs. <!-- test_codex_requirements.py::test_plugins_pin_shows_the_lock_and_any_override_in_both_reports -->
 - Without a plugins pin, my own plugins setting stays outside coverage in Markdown and JSON. <!-- test_codex_requirements.py::test_without_a_plugins_pin_the_user_setting_stays_outside_coverage -->
-- A runtime auth mode in the system file adds no inspection gap in Markdown or JSON. <!-- test_codex_requirements.py::test_runtime_auth_mode_does_not_make_the_file_unreadable -->
 
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
