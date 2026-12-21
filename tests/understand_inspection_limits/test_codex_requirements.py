@@ -5,7 +5,7 @@ import sys
 from unittest.mock import patch
 
 from tests.codex_requirements import APPROVAL, FEATURE_REQUIREMENTS, LISTS, PLUGINS, PROFILES, SANDBOX, SOURCE
-from tests.codex_requirements import MCP, MCP_MATCHING, MCP_POLICY, RequirementsCase, SETTINGS
+from tests.codex_requirements import CODEX_SOURCE, MCP, MCP_FILTER_TESTS, MCP_MATCHING, MCP_POLICY, RequirementsCase, SETTINGS
 from tests.support import ROOT, closing_line, section
 
 MANAGED_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration"
@@ -15,20 +15,37 @@ FOLDER_GAP = "System config folder: /etc/codex holds Codex configuration that wa
 
 class CodexRequirementsLimitsTests(RequirementsCase):
     # Why: #1068
-    def test_legacy_system_file_keeps_configured_mcp_warnings(self):
-        self.settings.write_text(SETTINGS + '[mcp_servers.docs]\ncommand = "test-program"\n', encoding="utf-8")
+    def test_legacy_system_file_skips_mcp_identity_matching_but_checks_names(self):
+        self.settings.write_text(SETTINGS + '[mcp_servers.docs]\ncommand = "test-program"\n'
+                                 '[mcp_servers.scratch]\ncommand = "scratch-program"\n', encoding="utf-8")
         baseline = json.loads(self.scan("json"))
-        self.requirements.write_text("mcp_servers = {}\n", encoding="utf-8")
-        (self.system / "managed_config.toml").touch()
-        with self.subTest(source=MANAGED_DOCS):
-            report = json.loads(self.scan("json", expected_status=2))
-            markdown = self.scan("markdown", expected_status=2)
-            self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": [], "source": SOURCE})
-            self.assertEqual(report["inspection_gaps"], [FOLDER_GAP])
-            self.assertEqual(report["catalog"], baseline["catalog"])
-            self.assertEqual(report["risks"], baseline["risks"])
-            self.assertIn("MCP server `docs`: on", section(markdown, "Your setup"))
-            self.assertIn("Codex's system folder", section(markdown, "Not checked"))
+        self.requirements.write_text('[mcp_servers.docs]\nidentity = { command = "different-program" }\n', encoding="utf-8")
+        legacy = self.system / "managed_config.toml"
+        for present in (True, False):
+            with self.subTest(present=present, sources=(CODEX_SOURCE + "config/src/loader/mod.rs#L497-L523",
+                                                       CODEX_SOURCE + "config/src/loader/mod.rs#L1036-L1041",
+                                                       MCP_FILTER_TESTS)):
+                if present:
+                    legacy.touch()
+                else:
+                    legacy.unlink()
+                status = 2 if present else 0
+                report = json.loads(self.scan("json", expected_status=status))
+                markdown = self.scan("markdown", expected_status=status)
+                self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": ["docs"], "source": SOURCE})
+                self.assertEqual(report["inspection_gaps"], [FOLDER_GAP] if present else [])
+                expected_risks = [risk for risk in baseline["risks"] if risk["entry"] == "config-1:mcp_servers.docs"]
+                self.assertEqual(report["risks"], expected_risks if present else [])
+                setup = section(markdown, "Your setup")
+                for name in ("docs", "scratch"):
+                    entry, = [entry for entry in report["catalog"] if entry["name"] == f"mcp_servers.{name}"]
+                    if present and name == "docs":
+                        self.assertIn("configured enabled", entry["observations"])
+                        self.assertIn("MCP server `docs`: on", setup)
+                    else:
+                        self.assertTrue(any("disabled" in item and SOURCE in item for item in entry["observations"]))
+                        self.assertIn(f"MCP server `{name}`: off because `{SOURCE}`", setup)
+                self.assertEqual("Codex's system folder" in section(markdown, "Not checked"), present)
 
     # Why: #1068
     def test_mcp_regex_leaves_configured_servers_as_they_were_and_names_the_gap(self):

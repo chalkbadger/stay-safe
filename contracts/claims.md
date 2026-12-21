@@ -287,6 +287,7 @@ Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/te
 - When the allowlist is empty, I see that the file allows no MCP servers, and my configured MCP server shows as off in Markdown and JSON. <!-- test_codex_requirements.py::test_empty_mcp_allowlist_shows_no_servers_allowed_and_keeps_codex_apps -->
 - When my MCP server is absent from the list or fails the command or URL match, Markdown and JSON show it as off, name the system file and drop its warnings. <!-- test_codex_requirements.py::test_mcp_requirements_filter_by_name_and_identity_in_both_reports -->
 - When my MCP server matches its entry, Markdown and JSON keep its configured state and warnings. <!-- test_codex_requirements.py::test_mcp_requirements_filter_by_name_and_identity_in_both_reports -->
+- When the system file is absent or has no MCP allowlist, Markdown and JSON keep my MCP servers' configured state and warnings. <!-- test_codex_requirements.py::test_empty_mcp_allowlist_shows_no_servers_allowed_and_keeps_codex_apps -->
 
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
@@ -758,7 +759,7 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 - When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the system MCP allowlist has an invalid shape, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_mcp_allowlist_gives_a_file_gap_and_withholds_choices -->
 - When my MCP server's allowlist entry uses a regex matcher, Markdown and JSON report that the pattern went unchecked, keep the server as configured and exit with status 2. <!-- test_codex_requirements.py::test_mcp_regex_leaves_configured_servers_as_they_were_and_names_the_gap -->
-- When the legacy system file is present, I see the system folder gap and my configured MCP server stays on even if the allowlist excludes it. <!-- test_codex_requirements.py::test_legacy_system_file_keeps_configured_mcp_warnings -->
+- When the legacy system file is present, Markdown and JSON show the system folder gap, turn off an MCP server absent from the allowlist and keep a listed server as configured. <!-- test_codex_requirements.py::test_legacy_system_file_skips_mcp_identity_matching_but_checks_names -->
 - When the path names a FIFO, I see a file gap and exit status 2 without waiting for a writer. <!-- test_codex_requirements.py::test_fifo_returns_a_file_gap_without_waiting_for_a_writer -->
 - When the file contains other settings, I still see a file gap and exit status 2. <!-- test_codex_requirements.py::test_unread_settings_keep_one_file_gap_without_printing_names_or_values -->
 - When the file has host sandbox entries, I get a file gap and exit status 2, and I see the configured approval choices without sandbox choices from that file. <!-- test_codex_requirements.py::test_host_overrides_leave_sandbox_values_out_and_keep_approval -->

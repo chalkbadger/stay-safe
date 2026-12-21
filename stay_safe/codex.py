@@ -323,12 +323,13 @@ def mcp_package(entry, server, catalog):
 
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
-                 managed_hooks=False, blocked_settings=None, mcp_allowlist=None, read_only_catalog=None):
+                 managed_hooks=False, blocked_settings=None, mcp_allowlist=None, legacy_config=False, read_only_catalog=None):
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
         self.blocked_settings = blocked_settings or set()
         self.mcp_allowlist = mcp_allowlist
+        self.legacy_config = legacy_config
         self.read_only_catalog = {} if read_only_catalog is None else read_only_catalog
         self.source = source
         self.workspace = workspace
@@ -632,7 +633,8 @@ class Reader:
             stdio = isinstance(command, str) and url is None
             http = isinstance(url, str) and command is None
             blocked = False
-            if self.mcp_allowlist is not None and not reserved:
+            if (self.mcp_allowlist is not None and not reserved
+                    and not (self.legacy_config and name in self.mcp_allowlist)):
                 transport = "command" if stdio else "url" if http else None
                 allowed = mcp_requirement_matches(self.mcp_allowlist.get(name), transport, server)
                 if allowed is None:
@@ -1240,12 +1242,13 @@ def reject_json_constant(value):
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
-              blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, read_only_catalog=None):
+              blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
                     suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
-                    blocked_settings=blocked_settings, mcp_allowlist=mcp_allowlist, read_only_catalog=read_only_catalog)
+                    blocked_settings=blocked_settings, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
+                    read_only_catalog=read_only_catalog)
     try:
         try:
             fd = open_input(path)

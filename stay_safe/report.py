@@ -149,7 +149,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    blocked_settings=blocked_settings,
                                    discovery_settings=discovery_settings if home_config else None,
                                    plugins_pinned=home_config and plugins is not None,
-                                   mcp_allowlist=mcp_allowlist if home_config and not legacy_config else None,
+                                   mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
                                    read_only_catalog=read_only_catalog)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)

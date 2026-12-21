@@ -105,6 +105,8 @@ class CodexRequirementsTests(RequirementsCase):
             ("url-exact-mismatch", f'url = "{endpoint}/more"', f'url = {{ match = "exact", value = "{endpoint}" }}', False),
             ("url-prefix-match", f'url = "{endpoint}/more"', f'url = {{ match = "prefix", value = "{endpoint}" }}', True),
             ("url-prefix-mismatch", url, f'url = {{ match = "prefix", value = "{endpoint}/more" }}', False),
+            ("url-prefix-inside", f'url = "https://other.invalid/?u={endpoint}"',
+             f'url = {{ match = "prefix", value = "{endpoint}" }}', False),
         )
         settings, requirements = [SETTINGS], []
         for name, server, identity, _ in fixtures:
