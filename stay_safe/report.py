@@ -225,6 +225,8 @@ FINDINGS = {
     "sandbox_docker_socket": {
         "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
                "and Gemini CLI escape their sandboxes."},
+    "sandbox_unix_socket": {
+        "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
     "unenforced_push_instruction": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
@@ -1576,6 +1578,18 @@ def setup_line(entry):
     return f"- {label}: {text}" if text else f"- {label}"
 
 
+def network_scope_by_source(entries):
+    servers = {}
+    for entry in entries:
+        if entry["kind"] != "MCP server" or entry["observations"][0] == "disabled":
+            continue
+        keys = parts(entry["name"])
+        if len(keys) == 2 and keys[0] == "mcp_servers" and keys[1] != "codex_apps":
+            servers.setdefault(entry["source"], []).append(f"`{keys[1]}`")
+    return {source: ". This setting covers commands only. MCP servers outside that limit include "
+                    + ", ".join(names) + "." for source, names in servers.items()}
+
+
 def top_level_counts(settings, unchecked):
     counts = {"interpreted": 0, "not_checked": 0, "not_recognized": 0}
     for recognized, named_by in settings.values():
@@ -1631,7 +1645,7 @@ GROUPS = (
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "project_auto_memory_directory",
       "auto_mode_peer_messages",
-      "sandbox_docker_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
+      "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
       "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
       "broad_workspace_trust")),
     ("Network access, credentials, and connected tools",
@@ -1893,8 +1907,13 @@ def markdown(report, files=None):
                   "What this report can't see, below, still applies.", ""]
     lines += ["## Your setup", ""]
     groups = {}
+    network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
-        groups.setdefault(entry["source"], []).append(setup_line(entry))
+        line = setup_line(entry)
+        if (entry["name"] == "sandbox_workspace_write.network_access"
+                and entry["observations"] == ["false", "workspace-write option"]):
+            line += network_scope.get(entry["source"], "")
+        groups.setdefault(entry["source"], []).append(line)
     if any("left out" in line for entries in groups.values() for line in entries) \
             or any(entry["kind"] == "saved approval" for entry in report["catalog"]):
         lines += [WITHHELD_NOTE, ""]
