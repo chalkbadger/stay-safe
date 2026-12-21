@@ -2668,6 +2668,9 @@ def package_arguments(runner, args):
     options = []
     while words and words[0].startswith("-"):
         word = words.pop(0)
+        if runner == "uvx" and word.startswith("-p"):
+            python_value = word[2:]
+            word = "--python" + ("=" + python_value.removeprefix("=") if python_value else "")
         option, equals, value = word.partition("=")
         if word in flags:
             continue

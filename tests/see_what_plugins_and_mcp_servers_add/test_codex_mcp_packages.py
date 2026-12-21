@@ -192,6 +192,9 @@ class CodexMcpPackageTests(ConfigCase):
 
     # Why: #1095
     def test_uvx_from_and_python_show_the_package_pin_and_read_only_setting(self):
+        uv = "https://github.com/astral-sh/uv/blob/ee4f0036283a350681a618176484df6bcde27507/crates/"
+        uv_from = uv + "uv/src/commands/tool/mod.rs#L37-L62"
+        uv_python = uv + "uv-cli/src/lib.rs#L5333-L5347"
         azure = ("https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/"
                  "core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47")
         atlassian = ("https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/"
@@ -208,6 +211,12 @@ class CodexMcpPackageTests(ConfigCase):
                           "pypi:mcp-atlassian", "none", "on", enabled, atlassian),
             "atlassian_pinned": (["--quiet", "--python", "3.12", "mcp-atlassian==0.14.0", "--read-only"],
                                  "pypi:mcp-atlassian@0.14.0", "exact", "on", enabled, atlassian),
+            "atlassian_short": (["-p", "3.12", "mcp-atlassian", "--read-only"],
+                                "pypi:mcp-atlassian", "none", "on", enabled, atlassian),
+            "atlassian_attached": (["-p3.12", "mcp-atlassian", "--read-only"],
+                                   "pypi:mcp-atlassian", "none", "on", enabled, atlassian),
+            "azure_python": (["--python", "3.12", "--from", "msmcp-azure", "azmcp", "server", "start"],
+                             "pypi:msmcp-azure", "none", "not_turned_on", unset, azure),
         }
         markdown, report, claude_markdown, claude_report = self.reports(
             {name: command_server("uvx", *args) for name, (args, *_) in cases.items()},
@@ -218,7 +227,8 @@ class CodexMcpPackageTests(ConfigCase):
                 with self.subTest(agent=agent, server=name):
                     entry = self.entry(data, name, agent)
                     tool = entry.get("tool", {})
-                    self.assertEqual((tool.get("id"), tool.get("pin")), (tool_id, pin))
+                    self.assertEqual((tool.get("id"), tool.get("pin")), (tool_id, pin),
+                                     f"uv package selection: {uv_from}; interpreter option: {uv_python}")
                     self.assertEqual(entry.get("read_only"), {"status": status, "message": message, "source": source})
                     line = self.setup_line(output, name, agent)
                     self.assertIn(f"tool ID `{tool_id}`, pin `{pin}`", line)
