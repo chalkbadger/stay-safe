@@ -193,6 +193,56 @@ class CodexMcpPackageTests(ConfigCase):
         self.assertFalse(any(risk["entry"].endswith(":mcp_servers.remote") and risk["rule"] == rule
                              for risk in report["risks"]))
 
+    # Why: #1042
+    def test_catalog_kubernetes_images_show_the_tool_id_and_kubeconfig_warning_in_codex(self):
+        images = {
+            "ghcr": "ghcr.io/containers/kubernetes-mcp-server",
+            "quay": "quay.io/containers/kubernetes_mcp_server",
+            "unlisted": "ghcr.io/containers/kubernetes-mcp-server-private",
+        }
+        markdown, report = self.reports({
+            name: command_server("docker", "run", f"{image}:latest") for name, image in images.items()
+        })
+        rule = "kubernetes_mcp_kubeconfig"
+        for name in ("ghcr", "quay"):
+            with self.subTest(server=name):
+                tool_id = f"docker:{images[name]}@latest"
+                tool = self.entry(report, name)["tool"]
+                self.assertEqual((tool["id"], tool["pin"]), (tool_id, "range or tag"))
+                self.assertIn(f"tool ID `{tool_id}`, pin `range or tag`", self.setup_line(markdown, name))
+                block, explanation, _ = self.finding(markdown, report, name, rule, KUBERNETES)
+                for output in (block, explanation):
+                    self.assertIn("can expose kubeconfig credentials", output)
+        self.assertIsNone(self.entry(report, "unlisted")["tool"]["id"])
+        self.assertIn("Docker package withheld", self.setup_line(markdown, "unlisted"))
+        self.assertNotIn(images["unlisted"], markdown + json.dumps(report))
+        self.assertFalse(any(risk["entry"].endswith(":mcp_servers.unlisted") and risk["rule"] == rule
+                             for risk in report["risks"]))
+
+    # Why: #1042
+    def test_codex_docker_read_only_status_uses_the_environment_passed_to_the_container(self):
+        image = "ghcr.io/github/github-mcp-server:v2.1.0"
+        env = 'env={GITHUB_READ_ONLY="yes"}\n'
+        markdown, report = self.reports({
+            "forwarded": command_server("docker", "run", "-e", "GITHUB_READ_ONLY", image) + env,
+            "not_forwarded": command_server("docker", "run", image) + env,
+            "entrypoint": command_server("docker", "run", "-e", "GITHUB_READ_ONLY=1", "--entrypoint", "/bin/sh", image),
+        }, exit_status=2)
+        issue = "https://github.com/github/github-mcp-server/issues/3747"
+        for name, status, message in (
+            ("forwarded", "ignored", "leaving read-only mode off"),
+            ("not_forwarded", "not_turned_on", "doesn't turn it on"),
+            ("entrypoint", "unknown", "Can't tell whether this config turns on read-only mode"),
+        ):
+            with self.subTest(server=name):
+                result = self.entry(report, name).get("read_only", {})
+                self.assertEqual(result.get("status"), status)
+                self.assertIn(message, result["message"])
+                self.assertIn(message, self.setup_line(markdown, name))
+                if name == "forwarded":
+                    self.assertEqual(result["source"], issue)
+                    self.assertIn(issue, self.setup_line(markdown, name))
+
     # Why: #1041
     def test_public_read_only_warning_shows_the_advisory_and_fixed_version(self):
         package = "awslabs.documentdb-mcp-server"

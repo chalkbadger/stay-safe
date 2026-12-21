@@ -1,4 +1,52 @@
 {
+  "docker:ghcr.io/github/github-mcp-server": {
+    "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L190-L201",
+    "checked": "2026-12-21",
+    "default": {
+      "read_only": false,
+      "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/cmd/github-mcp-server/main.go#L243-L249"
+    },
+    "flag_over_env": {
+      "source": "https://github.com/spf13/viper/blob/394040caccbdf5821fa6839386a35f0fb1b1ee9e/README.md#L78-L86",
+      "checked": "2026-12-21"
+    },
+    "string_options": {
+      "names": [
+        "--toolsets", "--tools", "--exclude-tools", "--features", "--log-file", "--gh-host", "--repo-access-cache-ttl",
+        "--oauth-client-id", "--oauth-client-secret", "--oauth-scopes", "--app-id", "--app-installation-id",
+        "--app-private-key-path", "--listen-host", "--base-url", "--base-path", "--authorization-server"
+      ],
+      "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/cmd/github-mcp-server/main.go#L242-L275",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--read-only",
+        "read_only": true,
+        "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1691"
+      }
+    ],
+    "env": [
+      {
+        "name": "GITHUB_READ_ONLY",
+        "values": {
+          "1": true, "t": true, "T": true, "TRUE": true, "true": true, "True": true,
+          "0": false, "f": false, "F": false, "FALSE": false, "false": false, "False": false
+        },
+        "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1700",
+        "ignored_values": ["yes", "on"],
+        "ignored_source": "https://github.com/github/github-mcp-server/issues/3747"
+      }
+    ]
+  },
+  "docker:quay.io/containers/kubernetes_mcp_server": {
+    "source": "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/.github/workflows/release-image.yml#L10-L13",
+    "checked": "2026-12-21"
+  },
+  "docker:ghcr.io/containers/kubernetes-mcp-server": {
+    "source": "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/.github/workflows/release-image.yml#L10-L13",
+    "checked": "2026-12-21"
+  },
   "npm:@benborla29/mcp-server-mysql": {
     "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/README.md#L39-L68",
     "checked": "2026-12-20",

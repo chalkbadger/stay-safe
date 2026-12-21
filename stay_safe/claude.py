@@ -221,7 +221,17 @@ def unread_origin(plugin, origins):
 
 
 def open_folder(name, parent=None):
+    if os.name == "nt":
+        from .windows_readers import checked_directory
+
+        with checked_directory(name if parent is None else parent / name) as folder:
+            return folder
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
+
+
+def close_folder(folder):
+    if os.name != "nt":
+        os.close(folder)
 
 
 def read_local_hook_switch():
@@ -231,7 +241,7 @@ def read_local_hook_switch():
         try:
             descriptor = open_input(name, dir_fd=folder)
         finally:
-            os.close(folder)
+            close_folder(folder)
         with os.fdopen(descriptor, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_BYTES:
@@ -524,6 +534,9 @@ def read_windows_registry_document(hive):
 
 
 def check_windows_managed_folder(folder):
+    if os.name == "nt":
+        open_managed_folder(folder)
+        return
     for path in (*reversed(folder.parents), folder):
         if not stat.S_ISDIR(path.lstat().st_mode):
             raise ValueError("A folder in its path is a symbolic link or is not a directory.")
@@ -542,7 +555,13 @@ def read_windows_managed_files(folder):
     drop_ins = folder / MANAGED_DROP_INS
     try:
         check_windows_managed_folder(drop_ins)
-        names = managed_drop_in_names(drop_ins)
+        if os.name == "nt":
+            from .windows_readers import checked_directory
+
+            with checked_directory(drop_ins) as checked:
+                names = managed_drop_in_names(checked)
+        else:
+            names = managed_drop_in_names(drop_ins)
     except FileNotFoundError:
         return documents
     except (OSError, ValueError) as error:
@@ -683,10 +702,10 @@ def cached_folder(install_path, home):
         try:
             for part in ("cache", *parts):
                 child = open_folder(part, descriptor)
-                os.close(descriptor)
+                close_folder(descriptor)
                 descriptor = child
         finally:
-            os.close(descriptor)
+            close_folder(descriptor)
     except (OSError, ValueError):
         return None
     return current / "cache" / Path(*parts)
@@ -718,7 +737,7 @@ def plugin_json(folder, directory, name, shape=dict):
         return None, True
     finally:
         for descriptor in held:
-            os.close(descriptor)
+            close_folder(descriptor)
     return (data, False) if isinstance(data, shape) else (None, True)
 
 
@@ -818,7 +837,13 @@ def list_plugin_bin(folder, source, plugin):
     try:
         held.append(open_folder(folder))
         held.append(open_folder("bin", held[0]))
-        names = os.listdir(held[1])
+        if os.name == "nt":
+            from .windows_readers import checked_directory
+
+            with checked_directory(held[1]) as folder:
+                names = os.listdir(folder)
+        else:
+            names = os.listdir(held[1])
     except FileNotFoundError:
         return [], []
     except OSError:
@@ -826,7 +851,7 @@ def list_plugin_bin(folder, source, plugin):
         return [], sorted(reader.gaps)
     finally:
         for descriptor in held:
-            os.close(descriptor)
+            close_folder(descriptor)
     visible = plugin_label(plugin) != PLUGIN_WITHHELD
     shown = sorted(name for name in names if visible and PROGRAM_NAME.fullmatch(name))
     hidden = len(names) - len(shown)
@@ -2104,8 +2129,10 @@ def loader_state(folder):
     except OSError as error:
         return "not regular" if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK) else "unreadable"
     finally:
-        for descriptor in held:
-            os.close(descriptor)
+        if len(held) == 2:
+            os.close(held.pop())
+        if held:
+            close_folder(held[0])
     if len(content) > MAX_BYTES:
         return "too large"
     return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
@@ -2485,11 +2512,11 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader.folder = path.parent
     try:
         if cloud:
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            directory = open_folder(path.parent)
             try:
                 fd = open_input(path.name, dir_fd=directory)
             finally:
-                os.close(directory)
+                close_folder(directory)
         else:
             fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
@@ -2632,16 +2659,18 @@ def package_arguments(runner, args):
     if verb is not None:
         if not words or words.pop(0) != verb:
             return None
+    options = []
     while words and words[0].startswith("-"):
         word = words.pop(0)
-        if word in flags or word.partition("=")[0] in valued and "=" in word:
+        option, equals, value = word.partition("=")
+        if word in flags:
             continue
-        if word in valued and words:
-            words.pop(0)
+        if option in valued and (equals or words):
+            options.append((option, value if equals else words.pop(0)))
             continue
         return None
     if words and words[0]:
-        return words[0], words[1:]
+        return words[0], words[1:], options
     return None
 
 
@@ -2683,7 +2712,7 @@ def pypi_package(argument):
     return name, version, pin, fits and bool(PYPI_NAME.match(name))
 
 
-def docker_package(argument):
+def docker_package(argument, catalog):
     found = None if argument.startswith(SOURCE_START) else DOCKER_REFERENCE.match(argument)
     if not found:
         return None
@@ -2691,17 +2720,19 @@ def docker_package(argument):
     pin = "exact" if digest else "range or tag" if tag else "none"
     first, slash, _ = name.partition("/")
     host = slash and ("." in first or ":" in first or first == "localhost")
-    fits = bool(not host and DOCKER_HUB.match(name) and len(name) <= 255 and (tag is None or DOCKER_TAG.match(tag)))
+    recognized = mcp_read_only.catalog_key("docker", name) in catalog if host else DOCKER_HUB.match(name)
+    fits = bool(recognized and len(name) <= 255 and (tag is None or DOCKER_TAG.match(tag)))
     return name, digest or tag, pin, fits
 
 
-def package_tool(command, argument, hide):
+def package_tool(command, argument, hide, catalog):
     if command == "uvx":
         trimmed = argument.strip()
         if trimmed.endswith(UVX_ARCHIVES) and not UVX_REQUIREMENT.match(trimmed):
             return None
     ecosystem = RUNNERS[command][0]
-    found = {"npm": npm_package, "pypi": pypi_package, "docker": docker_package}[ecosystem](argument)
+    found = (docker_package(argument, catalog) if ecosystem == "docker"
+             else {"npm": npm_package, "pypi": pypi_package}[ecosystem](argument))
     if found is None:
         return None
     package, version, pin, fits = found
@@ -2800,9 +2831,10 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                 continue
             arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
             if arguments:
-                package, server_args = arguments
-                tool = package_tool(command, package, hide)
-                read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args, server.get("env", {}))
+                package, server_args, options = arguments
+                tool = package_tool(command, package, hide, coverage.read_only_catalog)
+                read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args,
+                                                 server.get("env", {}), options)
             word = command if command in PROGRAMS or tool else None
             observations.append(f"program: {word}" if word else COMMAND)
             if tool:

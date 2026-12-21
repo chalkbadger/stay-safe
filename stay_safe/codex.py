@@ -297,8 +297,8 @@ def mcp_package(entry, server, catalog):
     arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
     if not arguments:
         return
-    package, server_args = arguments
-    tool = package_tool(command, package, hide=False)
+    package, server_args, options = arguments
+    tool = package_tool(command, package, hide=False, catalog=catalog)
     if not tool:
         return
     entry["tool"] = tool
@@ -316,7 +316,7 @@ def mcp_package(entry, server, catalog):
         env.update(server.get("env", {}))
     else:
         env = None
-    if read_only := mcp_read_only.inspect(catalog, tool, server_args, env):
+    if read_only := mcp_read_only.inspect(catalog, tool, server_args, env, options):
         entry["read_only"] = read_only
 
 
@@ -1032,6 +1032,10 @@ def exclude_account_files(read_file):
 
 
 def open_input(path, *, dir_fd=None):
+    if os.name == "nt":
+        from .windows_readers import open_input as open_windows_input
+
+        return open_windows_input(path if dir_fd is None else dir_fd / path)
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 

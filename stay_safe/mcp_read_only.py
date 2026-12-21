@@ -20,7 +20,8 @@ def catalog_key(ecosystem, package):
 
 def kubernetes_package(tool):
     return (tool and tool["id"] and catalog_key(tool["ecosystem"], tool["package"])
-            in ("npm:kubernetes-mcp-server", "pypi:kubernetes-mcp-server"))
+            in ("npm:kubernetes-mcp-server", "pypi:kubernetes-mcp-server",
+                "docker:quay.io/containers/kubernetes_mcp_server", "docker:ghcr.io/containers/kubernetes-mcp-server"))
 
 
 def catalog(data):
@@ -83,7 +84,10 @@ def env_result(settings, env):
         if isinstance(value, str) and setting.get("case_insensitive"):
             value = value.lower()
         values = setting["values"]
-        if value not in ENV_VALUES or value not in values:
+        if isinstance(value, str) and value in setting.get("ignored_values", ()):
+            return result("ignored", f"The server ignores this value of `{name}`, leaving read-only mode off. "
+                          "See the source for how to turn it on.", setting["ignored_source"])
+        if not isinstance(value, str) or value not in values:
             return unknown(setting["source"], name)
         if values[value]:
             enabled.append(setting)
@@ -107,7 +111,19 @@ def env_result(settings, env):
     return None
 
 
-def inspect(entries, tool, server_args, env):
+def docker_environment(options, env):
+    if any(option == "--env-file" for option, _ in options):
+        return None
+    inherited = env if isinstance(env, dict) else {}
+    forwarded = {}
+    for option, value in options:
+        if option in ("-e", "--env"):
+            name, equals, literal = value.partition("=")
+            forwarded[name] = literal if equals else inherited.get(name)
+    return forwarded
+
+
+def inspect(entries, tool, server_args, env, options):
     if not tool or not tool["id"]:
         return None
     entry = entries.get(catalog_key(tool["ecosystem"], tool["package"]))
@@ -117,6 +133,10 @@ def inspect(entries, tool, server_args, env):
     if not (flags or settings):
         return None
 
+    if tool["ecosystem"] == "docker":
+        if any(option == "--entrypoint" for option, _ in options):
+            return unknown(entry["source"])
+        env = docker_environment(options, env)
     args = server_args[:server_args.index("--")] if "--" in server_args else server_args
     if flags and any(arg.startswith("${") for arg in args):
         return unknown(entry["source"])
@@ -152,7 +172,7 @@ def inspect(entries, tool, server_args, env):
         return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                       f"Turn it on with `{enabling_flag['name']}`.", enabling_flag["source"])
     for setting in settings:
-        if any(setting["values"].get(value) for value in ENV_VALUES):
+        if any(setting["values"].values()):
             return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                           f"See the source for how to turn it on with `{setting['name']}`.", setting["source"])
     return unknown(entry["source"])
