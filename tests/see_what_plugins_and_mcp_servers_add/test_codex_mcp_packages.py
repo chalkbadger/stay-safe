@@ -5,7 +5,6 @@ import sys
 from tests.support import ConfigCase, agent_home, closing_line, fixture_pythonpath, section
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST
 
-# Sources for command/args, named env references and literal overrides, tool filters, and enablement.
 CODEX = "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/"
 STDIO = CODEX + "rmcp-client/src/stdio_server_launcher.rs#L451-L475"
 ENV = CODEX + "rmcp-client/src/utils.rs#L16-L58"
@@ -84,7 +83,6 @@ class CodexMcpPackageTests(ConfigCase):
 
     # Why: #1041
     def test_runner_packages_have_the_same_id_and_pin_in_both_agents_and_formats(self):
-        # Runner references are in test_mcp_packages.SOURCES. The #1041 decision defines parity.
         cases = (
             ("node", "npx", ("-y", "@scope/server@1.2.0"), "npm:@scope/server@1.2.0", "exact"),
             ("bun", "bunx", ("server@latest",), "npm:server@latest", "range or tag"),

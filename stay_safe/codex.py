@@ -291,7 +291,6 @@ def mcp_tool_filter(server, name):
 
 
 def mcp_package(entry, server, catalog):
-    # Claude Code's reader also uses this module, so import the shared parser here.
     from .claude import RUNNERS, package_arguments, package_tool, tool_observations
 
     command = server["command"]
