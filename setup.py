@@ -46,13 +46,35 @@ def catalog_objects(package, entry, field):
 def check_mcp_catalog():
     catalog = json.loads((ROOT / 'stay_safe/mcp_read_only.json').read_text(encoding='utf-8'))
     parse_boundary = runpy.run_path(str(ROOT / 'stay_safe/mcp_warning_versions.py'))['parse_boundary']
-    entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings', 'flag_over_env', 'string_options'}
+    entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings', 'flag_over_env',
+                    'string_options', 'remote'}
     for package, entry in catalog.items():
         if not isinstance(entry, dict):
             raise SetupError(f'{package}: entry must be an object')
         for field in sorted(entry.keys() - entry_fields):
             raise SetupError(f'{package}: unknown entry field: {field}')
         check_catalog_citation(package, entry)
+        if 'remote' in entry:
+            remote = entry['remote']
+            if (not re.fullmatch(r'remote:[a-z0-9-]+(?:\.[a-z0-9-]+)+', package)
+                    or not isinstance(remote, dict) or not remote or remote.keys() - {'query', 'path', 'header'}):
+                raise SetupError(f'{package}: invalid hosted read-only settings')
+            for kind, setting in remote.items():
+                subject = f'{package} {kind} setting'
+                check_catalog_citation(subject, setting)
+                if 'other' in setting and (kind != 'header' or type(setting['other']) is not bool):
+                    raise SetupError(f'{subject}: other is a boolean fallback for unlisted header values')
+                if not isinstance(setting.get('name'), str) or not setting['name']:
+                    raise SetupError(f'{subject}: missing name')
+                if kind == 'path':
+                    try:
+                        re.compile(setting.get('pattern'))
+                    except (TypeError, re.error) as error:
+                        raise SetupError(f'{subject}: invalid path pattern') from error
+                else:
+                    values = setting.get('values')
+                    if not isinstance(values, dict) or not values or any(type(value) is not bool for value in values.values()):
+                        raise SetupError(f'{subject}: values must map strings to booleans')
         for field in ('flags', 'env'):
             for number, setting in enumerate(catalog_objects(package, entry, field), start=1):
                 if not setting.get('source'):

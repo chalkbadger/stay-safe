@@ -147,6 +147,12 @@ source for the package, each setting and each warning. From a clean committed
 checkout, run `python3 -m build --no-isolation` to build a source distribution
 and a wheel. Both builds check the catalog.
 
+For a hosted server, use `remote:<host>` and cite the vendor's documentation for
+the hosted address and each setting. Under `remote`, name the `query`, `header`
+or `path` setting. Map documented query and header values to read-only states. Use `other` on a
+header setting when the vendor documents one state for every other value.
+For a path setting, give the pattern that matches the documented read-only URL paths.
+
 Flag entries describe what happens when the named flag is present. Environment
 entries map documented strings to read-only states. A setting with a scope
 changes that part of the safeguard, such as transaction enforcement. Leave out

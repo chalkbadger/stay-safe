@@ -345,11 +345,11 @@ class Reader:
     def top_level(self, data, known=TOP_LEVEL):
         return {key: (key in known, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
 
-    def add(self, parts, kind, observations, facts=None):
+    def add(self, parts, kind, observations, facts=None, **details):
         name = config_name(parts)
         self.entries.append({"id": f"{self.source}:{name}", "source": self.source,
                              "name": name, "kind": kind, "observations": observations,
-                             "facts": facts or {}})
+                             "facts": facts or {}, **details})
 
     def table(self, value, label):
         if not isinstance(value, dict):
@@ -683,7 +683,17 @@ class Reader:
             if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
                 obs.append("program host not checked")
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
-            self.add(parts, "MCP server", obs + policy, facts)
+            listing = {}
+            if http and valid and not reserved:
+                tool, read_only = mcp_read_only.inspect_remote(
+                    self.read_only_catalog, url, values, headers_from_runtime=helper is not None,
+                    header_names_from_runtime=server.get("env_http_headers"))
+                if tool:
+                    listing["tool"] = tool
+                    obs.append(f"tool ID: {tool['id']}")
+                if read_only:
+                    listing["read_only"] = read_only
+            self.add(parts, "MCP server", obs + policy, facts, **listing)
             if stdio and valid and policy_valid and type(enabled) is bool and not reserved:
                 mcp_package(self.entries[-1], server, self.read_only_catalog)
         return apps_server_off

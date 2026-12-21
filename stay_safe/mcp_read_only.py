@@ -1,5 +1,8 @@
 import json
 import re
+from urllib.parse import unquote_plus, urlsplit
+
+from .provenance import MCP_READ_ONLY_CATALOG, source_bytes
 
 ENV_VALUES = ("true", "false", "on", "off")
 INVALID_CATALOG = "The bundled MCP read-only catalog is invalid. Read-only mode was not checked."
@@ -29,6 +32,16 @@ def catalog(data):
     return {catalog_key(*key.split(":", 1)): value for key, value in entries.items()}
 
 
+def load_catalog(gaps):
+    data = source_bytes(MCP_READ_ONLY_CATALOG)
+    if data is not None:
+        try:
+            return data, catalog(data)
+        except (AttributeError, ValueError):
+            gaps.append(INVALID_CATALOG)
+    return data, {}
+
+
 def result(status, message, source):
     return {"status": status, "message": message, "source": source}
 
@@ -42,6 +55,76 @@ def unknown(source, name=None):
     if name:
         message += f" Stay-safe couldn't determine `{name}` from the file."
     return result("unknown", message, source)
+
+
+def remote_result(setting, values):
+    name, source = setting["name"], setting["source"]
+    if values:
+        value = values[0] if len(values) == 1 else None
+        enabled = setting["values"].get(value, setting.get("other")) if isinstance(value, str) else None
+        if enabled is None:
+            return unknown(source, name)
+        if enabled:
+            return result("on", f"This config turns on read-only mode with `{name}`.", source)
+    return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
+                  f"See the source for how to turn it on with `{name}`.", source)
+
+
+def remote_header_result(header, headers, headers_from_runtime, header_names_from_runtime, expands_variables):
+    name = header["name"].lower()
+    if (headers_from_runtime or not isinstance(headers, dict) or not isinstance(header_names_from_runtime, dict)
+            or any(key.lower() == name for key in header_names_from_runtime)):
+        return unknown(header["source"], header["name"])
+    values = [value.strip().lower() if isinstance(value, str) and not (expands_variables and "${" in value) else None
+              for key, value in headers.items() if key.lower() == name]
+    return remote_result(header, values) if values else None
+
+
+def remote_status(settings, endpoint, headers, headers_from_runtime, header_names_from_runtime, expands_variables):
+    if query := settings.get("query"):
+        values = []
+        for field in endpoint.query.split("&"):
+            name, _, value = field.partition("=")
+            if unquote_plus(name) == query["name"]:
+                values.append(unquote_plus(value))
+        return remote_result(query, values)
+
+    header = settings.get("header")
+    configured = (remote_header_result(header, headers, headers_from_runtime, header_names_from_runtime,
+                                       expands_variables) if header else None)
+    path = settings.get("path")
+    if path:
+        name, source = path["name"], path["source"]
+        if re.fullmatch(path["pattern"], endpoint.path):
+            if configured and configured["status"] != "on":
+                return unknown(source, name)
+            return result("on", f"This config turns on read-only mode with `{name}`.", source)
+        if re.fullmatch(path["pattern"], endpoint.path.rstrip("/")):
+            return unknown(source, name)
+    if header:
+        return configured or remote_result(header, [])
+    return unknown(path["source"]) if path else None
+
+
+def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_names_from_runtime=None,
+                   expands_variables=False):
+    if not entries or not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\]", url):
+        return None, None
+    try:
+        endpoint = urlsplit(url)
+        if endpoint.scheme not in ("http", "https") or not endpoint.hostname or endpoint.port == 0:
+            return None, None
+    except ValueError:
+        return None, None
+
+    key = catalog_key("remote", endpoint.hostname)
+    settings = entries.get(key, {}).get("remote")
+    if not settings:
+        return None, None
+    tool = {"id": key, "ecosystem": "remote", "package": None, "version": None, "pin": None}
+    return tool, remote_status(settings, endpoint, headers, headers_from_runtime,
+                               {} if header_names_from_runtime is None else header_names_from_runtime,
+                               expands_variables)
 
 
 def option_state(args, name):

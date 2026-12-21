@@ -2371,6 +2371,13 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When my Codex Docker command forwards `GITHUB_READ_ONLY=yes` to GitHub MCP Server, Markdown and JSON say the value is ignored and link the upstream issue. <!-- test_codex_mcp_packages.py::test_codex_docker_read_only_status_uses_the_environment_passed_to_the_container -->
 - When I pin an affected DocumentDB server in Codex, Markdown and JSON show the advisory and fixed version, while a fixed pin or a server I turn off gets no advisory. <!-- test_codex_mcp_packages.py::test_public_read_only_warning_shows_the_advisory_and_fixed_version -->
 
+### Hosted MCP servers in Claude Code and Codex
+Tests: [test_remote_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_remote_mcp.py)
+
+- When I configure a server at a catalog host, Markdown and JSON show its `remote:<host>` tool ID. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
+- When I scan a catalog host, Markdown and JSON show what the file says about its read-only setting and link the vendor's documentation. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
+- When my file leaves the read-only header to a helper or environment variable, Markdown and JSON say stay-safe can't determine its value. <!-- test_remote_mcp.py::test_the_read_only_header_may_come_from_the_runtime -->
+
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)
 
@@ -2539,6 +2546,12 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+### Hosted MCP server addresses
+Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test_remote_mcp_privacy.py)
+
+- When I scan a URL-based MCP server in Claude Code or Codex, hosts outside the bundled catalog stay withheld in Markdown, JSON, SARIF and the saved page. <!-- test_remote_mcp_privacy.py::test_only_catalog_hosts_and_setting_names_can_appear_in_reports -->
+- When I scan a catalog host, Markdown, JSON, SARIF and the saved page withhold the rest of the URL and the header values. <!-- test_remote_mcp_privacy.py::test_only_catalog_hosts_and_setting_names_can_appear_in_reports -->
 
 ### Private account values beside Claude Code trust explanations
 Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py)

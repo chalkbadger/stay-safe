@@ -14,7 +14,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      DENY_WRITE_LIST, EXCLUDED_COMMANDS_FIELD, EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
-from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_bytes, source_link
+from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .codex import user_home
 from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
@@ -133,7 +133,8 @@ SCOPE = [
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
     "`node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :` "
     "or `; exit 0`, and an MCP server's package runner (`npx`, `bunx`, `uvx`, `pipx run` or `docker run`) with "
-    "the package name and version it runs when they match the registry's own form.",
+    "the package name and version it runs when they match the registry's own form. The host of a URL-based MCP "
+    "server can appear when it matches the bundled catalog.",
     "Plugin IDs and MCP server package names that stay-safe shows are written as they appear in your files. "
     "Plugin and marketplace names and package names can identify a project, a person or an employer, so review "
     "them before you share the report.",
@@ -781,6 +782,8 @@ PIN_MEANS = {"exact": "", "range or tag": ", so a session may fetch a newer vers
 def package_sentence(tool):
     if tool is None:
         return ""
+    if tool["ecosystem"] == "remote":
+        return f" Its tool ID is `{tool['id']}`."
     pin = f"pin `{tool['pin']}`{PIN_MEANS[tool['pin']]}."
     if tool["id"]:
         return f" Its tool ID is `{tool['id']}`, {pin}"
@@ -1228,14 +1231,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
     catalog = read_catalog()
-    read_only_bytes = source_bytes(MCP_READ_ONLY_CATALOG)
+    read_only_bytes, read_only_catalog = mcp_read_only.load_catalog(gaps)
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
-    read_only_catalog = {}
-    if read_only_bytes is not None:
-        try:
-            read_only_catalog = mcp_read_only.catalog(read_only_bytes)
-        except (AttributeError, ValueError):
-            gaps.append(mcp_read_only.INVALID_CATALOG)
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}

@@ -11,3 +11,11 @@ def no_system_policy(event, arguments):
 
 
 sys.addaudithook(no_system_policy)
+
+
+if os.environ.get("STAY_SAFE_TEST_NO_NETWORK") == "1":
+    def no_network(event, arguments):
+        if event.startswith("socket."):
+            raise AssertionError("A configuration scan tried to access the network")
+
+    sys.addaudithook(no_network)

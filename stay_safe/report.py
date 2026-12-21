@@ -27,8 +27,7 @@ from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_REA
                     SANDBOX_REQUIREMENTS_INCIDENT,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
-from .provenance import (GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, resource,
-                         source_bytes, source_link)
+from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
 INCIDENTS = resource("incidents.md")
 ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
@@ -115,14 +114,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
-    read_only_bytes = source_bytes(MCP_READ_ONLY_CATALOG)
+    read_only_bytes, read_only_catalog = mcp_read_only.load_catalog(gaps)
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
-    read_only_catalog = {}
-    if read_only_bytes is not None:
-        try:
-            read_only_catalog = mcp_read_only.catalog(read_only_bytes)
-        except (AttributeError, ValueError):
-            gaps.append(mcp_read_only.INVALID_CATALOG)
     provenance = identify(hashes=hashes)
     repo_locations, discovery_settings = {}, {}
     blocked_settings = set() if legacy_config else blocked_system_settings(system_requirements)
@@ -2021,7 +2014,10 @@ def markdown(report, files=None):
         groups.setdefault(entry["source"], []).append(line)
     if any("left out" in line for entries in groups.values() for line in entries) \
             or any(entry["kind"] == "saved approval" for entry in report["catalog"]):
-        lines += [WITHHELD_NOTE, ""]
+        withheld_note = WITHHELD_NOTE
+        if any((entry.get("tool") or {}).get("ecosystem") == "remote" for entry in report["catalog"]):
+            withheld_note += " The report can show an MCP server's host when it matches the bundled catalog."
+        lines += [withheld_note, ""]
     missing = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
     for source, entries in groups.items():
         lines += [file_heading(source, files, missing), *entries, ""]
