@@ -1,0 +1,145 @@
+import json
+import re
+
+ENV_VALUES = ("true", "false", "on", "off")
+
+
+def catalog_key(ecosystem, package):
+    if ecosystem == "pypi":
+        package = re.sub(r"[-_.]+", "-", package).lower()
+    return f"{ecosystem}:{package}"
+
+
+def catalog(data):
+    entries = json.loads(data)
+    return {catalog_key(*key.split(":", 1)): value for key, value in entries.items()}
+
+
+def result(status, message, source):
+    return {"status": status, "message": message, "source": source}
+
+
+def markdown(read_only):
+    return f"{read_only['message']} [Source]({read_only['source']})."
+
+
+def unknown(source, name=None):
+    message = "Can't tell whether this config turns on read-only mode."
+    if name:
+        message += f" Stay-safe couldn't determine `{name}` from the file."
+    return result("unknown", message, source)
+
+
+def option_state(args, name):
+    present = False
+    for index, arg in enumerate(args):
+        option, equals, _ = arg.partition("=")
+        if option == "--no-" + name[2:]:
+            return None
+        if option == name:
+            following = args[index + 1] if index + 1 < len(args) else ""
+            if equals or following.lower() in ENV_VALUES:
+                return None
+            present = True
+    return present
+
+
+def flag_result(flags, args):
+    for flag in flags:
+        name, source = flag["name"], flag["source"]
+        present = option_state(args, name)
+        if present is None:
+            return unknown(source, name)
+        if present:
+            if flag["read_only"]:
+                return result("on", f"This config turns on read-only mode with `{name}`.", source)
+            return result("not_turned_on", f"This config turns off read-only mode with `{name}`. "
+                          f"Remove `{name}` to use the read-only default.", source)
+    return None
+
+
+def env_result(settings, env):
+    if settings and not isinstance(env, dict):
+        return unknown(settings[0]["source"])
+    enabled, disabled = [], []
+    for setting in settings:
+        name = setting["name"]
+        if name not in env:
+            continue
+        value = env[name]
+        if isinstance(value, str) and setting.get("case_insensitive"):
+            value = value.lower()
+        values = setting["values"]
+        if value not in ENV_VALUES or value not in values:
+            return unknown(setting["source"], name)
+        if values[value]:
+            enabled.append(setting)
+        else:
+            disabled.append(setting)
+    if disabled:
+        setting = disabled[0]
+        shown = f"`{setting['name']}`"
+        if len(disabled) > 1:
+            used = ", ".join(f"`{item['name']}`" for item in disabled)
+            return result("not_turned_on", f"This config weakens read-only protection with {used}. "
+                          "See the source to restore it.", setting["source"])
+        if setting.get("scope") == "transactions":
+            return result("not_turned_on", f"This config turns off read-only transaction enforcement with {shown}. "
+                          "See the source to restore it.", setting["source"])
+        return result("not_turned_on", f"This config turns off read-only mode with {shown}. "
+                      "See the source for the read-only setting.", setting["source"])
+    for setting in enabled:
+        if not setting.get("scope"):
+            return result("on", f"This config turns on read-only mode with `{setting['name']}`.", setting["source"])
+    return None
+
+
+def inspect(entries, tool, server_args, env):
+    if not tool or not tool["id"]:
+        return None
+    entry = entries.get(catalog_key(tool["ecosystem"], tool["package"]))
+    if not entry:
+        return None
+    flags, settings = entry.get("flags", []), entry.get("env", [])
+    if not (flags or settings):
+        return None
+
+    args = server_args[:server_args.index("--")] if "--" in server_args else server_args
+    if flags and any(arg.startswith("${") for arg in args):
+        return unknown(entry["source"])
+    if string_options := entry.get("string_options"):
+        observed = {flag["name"] for flag in flags} | {rule["when_flag"] for rule in entry.get("ignored", [])}
+        if any(option in string_options["names"] and following.partition("=")[0] in observed
+               for option, following in zip(args, args[1:])):
+            return unknown(string_options["source"])
+    for rule in entry.get("ignored", []):
+        name, when, source = rule["setting"], rule["when_flag"], rule["source"]
+        setting, condition = option_state(args, name), option_state(args, when)
+        if condition is None and setting:
+            return unknown(source, when)
+        if condition and setting:
+            return result("ignored", f"`{name}` doesn't take effect when `{when}` is set.", source)
+        if condition and setting is False:
+            return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
+                          f"Remove `{when}` and add `{name}` to turn it on.", source)
+    flag = flag_result(flags, args)
+    if flag and (entry.get("flag_over_env") or not settings):
+        return flag
+    if configured := env_result(settings, env):
+        return configured
+    if flag:
+        return flag
+
+    default = entry.get("default")
+    if not default:
+        return unknown(entry["source"])
+    if default["read_only"]:
+        return result("on", "Read-only mode is on by default.", default["source"])
+    if enabling_flag := next((flag for flag in flags if flag["read_only"]), None):
+        return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
+                      f"Turn it on with `{enabling_flag['name']}`.", enabling_flag["source"])
+    for setting in settings:
+        if any(setting["values"].get(value) for value in ENV_VALUES):
+            return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
+                          f"See the source for how to turn it on with `{setting['name']}`.", setting["source"])
+    return unknown(entry["source"])

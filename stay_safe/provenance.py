@@ -9,12 +9,14 @@ from .incidents import Catalog
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLED = (ROOT / "stay_safe/package.txt").is_file()
 REPOSITORY = "https://github.com/chalkbadger/stay-safe"
+MCP_READ_ONLY_CATALOG = "stay_safe/mcp_read_only.json"
 SOURCE_FILES = (
     "stay_safe/__init__.py", "stay_safe/__main__.py", "stay_safe/claude.py", "stay_safe/claude_report.py",
     "stay_safe/cli.py", "stay_safe/codex.py", "stay_safe/codex_instructions.py",
     "stay_safe/codex_rules.py", "stay_safe/incidents.py", "stay_safe/instructions.py", "stay_safe/provenance.py", "stay_safe/report.py", "stay_safe/rules.py",
     "stay_safe/git_local_status.py", "stay_safe/git_objects.py", "stay_safe/repo_locations.py", "stay_safe/save.py", "stay_safe/toml.py",
-    "stay_safe/mcp_read_only_warnings.py", "stay_safe/mcp_warning_versions.py",
+    "stay_safe/mcp_read_only.py", "stay_safe/mcp_read_only_warnings.py", "stay_safe/mcp_warning_versions.py",
+    MCP_READ_ONLY_CATALOG,
     "stay_safe/_tomli/__init__.py", "stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py",
     "harnesses/codex.md", "harnesses/claude-code.md",
 )
@@ -93,14 +95,20 @@ def read_catalog(root=ROOT):
     return Catalog(resource("incidents.md", root))
 
 
-def fingerprints(root=ROOT, catalog=None):
+def source_bytes(name, root=ROOT):
+    try:
+        return resource(name, root).read_bytes()
+    except OSError:
+        return None
+
+
+def fingerprints(root=ROOT, catalog=None, *, snapshots=None):
     files = (read_catalog(root) if catalog is None else catalog).files()
     hashes = {}
+    snapshots = snapshots or {}
     for name in SOURCE_FILES:
-        try:
-            hashes[name] = hashlib.sha256(resource(name, root).read_bytes()).hexdigest()
-        except OSError:
-            hashes[name] = None
+        data = snapshots[name] if name in snapshots else source_bytes(name, root)
+        hashes[name] = hashlib.sha256(data).hexdigest() if data is not None else None
     for name, data in files.items():
         hashes[name] = hashlib.sha256(data).hexdigest() if data is not None else None
     return hashes

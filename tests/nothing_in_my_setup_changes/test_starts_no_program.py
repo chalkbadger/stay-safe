@@ -66,6 +66,18 @@ class StartsNoProgramTests(ConfigCase):
         self.assertEqual(record, {"started": [], "status": 0}, run.stderr)
         self.assertIn("npm:@anthropic/mcp-github", run.stdout)
 
+    # Why: #1038
+    def test_catalog_read_only_check_starts_no_program_and_makes_no_network_lookup(self):
+        self.require_no_system_folder()
+        home, project, _, checkout = setup_with_programs(self.root)
+        servers = {"db": {"command": "npx", "args": ["@supabase/mcp-server-supabase", "--read-only"]}}
+        (project / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        run, record = trapped_run(checkout, home, project, self.root / "read-only-record.json",
+                                  "--agent", "claude", forbid_network=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertEqual(record, {"started": [], "status": 0})
+        self.assertIn("This config turns on read-only mode with `--read-only`.", run.stdout)
+
     # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
         self.require_no_system_folder()
