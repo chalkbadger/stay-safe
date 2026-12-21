@@ -111,6 +111,18 @@ class ClaudeAutoMemoryFindingTests(StartupConfigCase):
                 risk = self.memory_finding(json.loads(self.scan().stdout))
                 self.assertIn(place, risk["explanation"])
 
+    # Why: #1073
+    def test_selected_local_settings_reached_through_a_symlink_get_a_finding(self):
+        alias = self.root / "linked-work"
+        alias.symlink_to(self.project, target_is_directory=True)
+        self.project = alias
+        self.write_settings({DIRECTORY: str(alias / "memory")}, "local")
+
+        report = json.loads(self.scan("json", "--config", str(alias / LOCAL_SOURCE)).stdout)
+        risk = self.memory_finding(report)
+        self.assertIn(f"`{LOCAL_SOURCE}` points Claude Code auto memory at a folder in this project.",
+                      risk["explanation"])
+
     # Why: #488
     def test_selected_memory_settings_do_not_open_the_memory_or_account_files(self):
         self.write_settings({DIRECTORY: "~/private-memory-488"}, "project")
