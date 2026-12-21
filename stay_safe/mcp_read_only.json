@@ -38,7 +38,7 @@
           "0": false, "f": false, "F": false, "FALSE": false, "false": false, "False": false
         },
         "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1700",
-        "ignored_values": ["yes", "on", "YES"],
+        "ignore_unrecognized": true,
         "ignored_source": "https://github.com/github/github-mcp-server/issues/3747"
       }
     ]

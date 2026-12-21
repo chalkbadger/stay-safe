@@ -259,13 +259,31 @@ class CodexMcpPackageTests(ConfigCase):
             "status": "on", "source": flag_docs,
             "message": "This config turns on read-only mode with `--read-only`.",
         }
+        ignored = {
+            "status": "ignored", "source": issue,
+            "message": "The server ignores this value of `GITHUB_READ_ONLY`, leaving read-only mode off. "
+                       "See the source for how to turn it on.",
+        }
+        env_docs = flag_docs.replace("#L1685-L1691", "#L1685-L1700")
+        env_unknown = {
+            "status": "unknown", "source": env_docs,
+            "message": "Can't tell whether this config turns on read-only mode. "
+                       "Stay-safe couldn't determine `GITHUB_READ_ONLY` from the file.",
+        }
         cases = {
-            "upper_yes": (["-e", "GITHUB_READ_ONLY=YES", image, "stdio"], {
-                "status": "ignored", "source": issue,
-                "message": "The server ignores this value of `GITHUB_READ_ONLY`, leaving read-only mode off. "
-                           "See the source for how to turn it on.",
+            "upper_yes": (["-e", "GITHUB_READ_ONLY=YES", image, "stdio"], ignored),
+            "mixed_yes": (["-e", "GITHUB_READ_ONLY=Yes", image, "stdio"], ignored),
+            "upper_on": (["-e", "GITHUB_READ_ONLY=ON", image, "stdio"], ignored),
+            "enabled": (["-e", "GITHUB_READ_ONLY=enabled", image, "stdio"], ignored),
+            "mixed_true": (["-e", "GITHUB_READ_ONLY=tRUE", image, "stdio"], ignored),
+            "upper_true": (["-e", "GITHUB_READ_ONLY=TRUE", image, "stdio"], {
+                "status": "on", "source": env_docs,
+                "message": "This config turns on read-only mode with `GITHUB_READ_ONLY`.",
             }),
+            "forwarded_runtime_value": (["-e", "GITHUB_READ_ONLY", image, "stdio"], env_unknown),
+            "interpolated_value": (["-e", "GITHUB_READ_ONLY=${READ_ONLY_VALUE}", image, "stdio"], env_unknown),
             "flag_false": ([image, "stdio", "--read-only=false"], off),
+            "flag_false_as_two_words": ([image, "stdio", "--read-only", "false"], on),
             "flag_false_over_env": (["-e", "GITHUB_READ_ONLY=1", image, "stdio", "--read-only=false"], off),
             "last_flag_enables": ([image, "stdio", "--read-only=false", "--read-only"], on),
             "last_flag_disables": ([image, "stdio", "--read-only", "--read-only=false"], off),

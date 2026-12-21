@@ -153,12 +153,17 @@ or `path` setting. Map documented query and header values to read-only states. U
 header setting when the vendor documents one state for every other value.
 For a path setting, give the pattern that matches the documented read-only URL paths.
 
-Flag entries describe what happens when the named flag is present. Environment
-entries map documented strings to read-only states. A setting with a scope
-changes that part of the safeguard, such as transaction enforcement. Leave out
-an undocumented default. An empty `values` map records a setting whose value the
-scan leaves uninterpreted, such as per-schema permissions. Use `case_insensitive` when the server compares values
-without regard to case. In `ignored`, pair the `setting` that loses effect with
+Flag entries describe what happens when the named flag is present. Put a
+sourced inline value that turns read-only mode off in `off`, with its `value`
+and `source`. Environment entries map documented strings to read-only states.
+A setting with a scope changes that part of the safeguard, such as transaction
+enforcement. Leave out an undocumented default. An empty `values` map records a
+setting whose value the scan leaves uninterpreted, such as per-schema permissions.
+Use `case_insensitive` when the server compares values without regard to case.
+Use `ignore_unrecognized` with an `ignored_source` when the server leaves
+read-only mode off for unrecognized literal values.
+
+In `ignored`, pair the `setting` that loses effect with
 the flag that overrides it in `when_flag`. When upstream documents CLI options
 taking precedence over environment variables, record the source and checked date
 in `flag_over_env`. Use `string_options` to record the names and source of options

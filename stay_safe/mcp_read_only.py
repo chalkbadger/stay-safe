@@ -138,7 +138,7 @@ def option_state(args, name, off_value=None):
                 state = "off"
                 continue
             following = args[index + 1] if index + 1 < len(args) else ""
-            if equals or following.lower() in ENV_VALUES:
+            if equals or (following.lower() in ENV_VALUES and following != off_value):
                 return "unknown"
             state = "present"
     return state
@@ -174,10 +174,10 @@ def env_result(settings, env):
         if isinstance(value, str) and setting.get("case_insensitive"):
             value = value.lower()
         values = setting["values"]
-        if isinstance(value, str) and value in setting.get("ignored_values", ()):
-            return result("ignored", f"The server ignores this value of `{name}`, leaving read-only mode off. "
-                          "See the source for how to turn it on.", setting["ignored_source"])
         if not isinstance(value, str) or value not in values:
+            if setting.get("ignore_unrecognized") and isinstance(value, str) and value and "${" not in value:
+                return result("ignored", f"The server ignores this value of `{name}`, leaving read-only mode off. "
+                              "See the source for how to turn it on.", setting["ignored_source"])
             return unknown(setting["source"], name)
         if values[value]:
             enabled.append(setting)
