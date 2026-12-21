@@ -21,7 +21,7 @@ import os
 from pathlib import Path
 import sys
 
-plan = json.loads(sys.argv[1])
+plan = json.loads(sys.stdin.read())
 watched = {os.path.realpath(p): p for p in plan["watch"]}
 state = {"active": False, "inject": None, "events": [], "points": 0, "injected": False, "last": None}
 
@@ -132,7 +132,8 @@ class CatalogCase(GitCase):
         env = {"HOME": str(self.root / "home"), "PATH": os.environ.get("PATH", "")}
         if pythonpath:
             env["PYTHONPATH"] = str(pythonpath)
-        run = subprocess.run([sys.executable, "-B", "-c", DRIVER, json.dumps(plan)], cwd=cwd, env=env,
+        # The plan goes on stdin: it grows with the catalog, and Linux limits one argument to 128 KiB.
+        run = subprocess.run([sys.executable, "-B", "-c", DRIVER], input=json.dumps(plan), cwd=cwd, env=env,
                              text=True, capture_output=True, timeout=600)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         return json.loads(run.stdout)
