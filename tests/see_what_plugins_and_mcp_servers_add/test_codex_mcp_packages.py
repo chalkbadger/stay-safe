@@ -81,6 +81,65 @@ class CodexMcpPackageTests(ConfigCase):
         self.assertIn(source, risk["explanation"])
         return block, risk["explanation"], risk["advice"]
 
+    # Why: #1077
+    def test_new_command_servers_show_their_tool_ids_and_read_only_settings(self):
+        azure = ("https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/"
+                 "core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47")
+        atlassian = "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/"
+        atlassian_flag = atlassian + "src/mcp_atlassian/__init__.py#L321-L325"
+        pagerduty = ("https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/"
+                     "docs/configuration/write-tools.md")
+        azure_image = "mcr.microsoft.com/azure-sdk/azure-mcp:latest"
+        atlassian_image = "ghcr.io/sooperset/mcp-atlassian:latest"
+        pagerduty_image = "ghcr.io/pagerduty/pagerduty-mcp:latest"
+        enabled = "This config turns on read-only mode with `--read-only`."
+        unset = ("This server has a read-only mode, and this config doesn't turn it on. "
+                 "Turn it on with `--read-only`.")
+        unknown = "Can't tell whether this config turns on read-only mode."
+        default = "Read-only mode is on by default."
+        disabled = ("This config turns off read-only mode with `--enable-write-tools`. "
+                    "Remove `--enable-write-tools` to use the read-only default.")
+        cases = {
+            "azure_package": ("npx", ["-y", "@azure/mcp@latest", "server", "start", "--read-only"],
+                              "npm:@azure/mcp@latest", "on", enabled, azure),
+            "azure_package_unset": ("npx", ["-y", "@azure/mcp@latest", "server", "start"],
+                                    "npm:@azure/mcp@latest", "not_turned_on", unset, azure),
+            "azure_image": ("docker", ["run", "-i", "--rm", "--env-file", "fixture.env", azure_image, "--read-only"],
+                            "docker:mcr.microsoft.com/azure-sdk/azure-mcp@latest", "on", enabled, azure),
+            "azure_image_unset": ("docker", ["run", "-i", "--rm", "--read-only", azure_image],
+                                  "docker:mcr.microsoft.com/azure-sdk/azure-mcp@latest", "not_turned_on", unset, azure),
+            "atlassian_package": ("uvx", ["mcp-atlassian", "--read-only"],
+                                  "pypi:mcp-atlassian", "on", enabled, atlassian_flag),
+            "atlassian_package_env_file": ("uvx", ["mcp-atlassian", "--env-file", "--read-only"],
+                                           "pypi:mcp-atlassian", "unknown", unknown,
+                                           atlassian + "src/mcp_atlassian/__init__.py#L232-L376"),
+            "atlassian_image": ("docker", ["run", "--rm", "-i", atlassian_image, "--read-only"],
+                                "docker:ghcr.io/sooperset/mcp-atlassian@latest", "on", enabled, atlassian_flag),
+            "atlassian_image_unset": ("docker", ["run", "--rm", "-i", atlassian_image],
+                                      "docker:ghcr.io/sooperset/mcp-atlassian@latest", "unknown", unknown,
+                                      atlassian + "docs/installation.mdx#L90-L104"),
+            "pagerduty_package": ("uvx", ["pagerduty-mcp"], "pypi:pagerduty-mcp", "on", default, pagerduty),
+            "pagerduty_package_write": ("uvx", ["pagerduty-mcp", "--enable-write-tools"],
+                                        "pypi:pagerduty-mcp", "not_turned_on", disabled, pagerduty),
+            "pagerduty_image": ("docker", ["run", "--rm", "-i", pagerduty_image],
+                                "docker:ghcr.io/pagerduty/pagerduty-mcp@latest", "on", default, pagerduty),
+            "pagerduty_image_write": ("docker", ["run", "--rm", "-i", pagerduty_image, "--enable-write-tools"],
+                                      "docker:ghcr.io/pagerduty/pagerduty-mcp@latest", "not_turned_on", disabled, pagerduty),
+        }
+        markdown, report, claude_markdown, claude_report = self.reports(
+            {name: command_server(command, *args) for name, (command, args, *_) in cases.items()},
+            claude_servers={name: {"command": command, "args": args} for name, (command, args, *_) in cases.items()},
+        )
+        for agent, output, data in (("codex", markdown, report), ("claude", claude_markdown, claude_report)):
+            for name, (_, _, tool_id, status, message, source) in cases.items():
+                with self.subTest(agent=agent, server=name):
+                    entry = self.entry(data, name, agent)
+                    self.assertEqual(entry.get("tool", {}).get("id"), tool_id)
+                    self.assertEqual(entry.get("read_only"), {"status": status, "message": message, "source": source})
+                    line = self.setup_line(output, name, agent)
+                    self.assertIn(f"tool ID `{tool_id}`", line)
+                    self.assertIn(f"{message} [Source]({source}).", line)
+
     # Why: #1041
     def test_runner_packages_have_the_same_id_and_pin_in_both_agents_and_formats(self):
         cases = (

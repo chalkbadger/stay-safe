@@ -11,6 +11,47 @@ AIVEN = ("https://github.com/Aiven-Open/mcp-aiven/blob/368fa25de3f985f22f7b9e20a
 
 
 class RemoteMcpTests(ConfigCase):
+    # Why: #1077
+    def test_pagerduty_regions_show_their_tool_ids_and_configured_read_only_mode(self):
+        source = ("https://web.archive.org/web/20261207075319id_/"
+                  "https://docs.pagerduty.com/ai-automation/advance/pagerduty-mcp-server#tool-groups")
+        cases = {
+            "us_read_only": ("mcp.pagerduty.com", "?tool_groups=read-only-tools", "on"),
+            "eu_read_only": ("mcp.eu.pagerduty.com", "?tool_groups=read_only_tools", "on"),
+            "us_default": ("mcp.pagerduty.com", "", "not_turned_on"),
+            "eu_full": ("mcp.eu.pagerduty.com", "?tool_groups=full-tools", "not_turned_on"),
+            "us_unlisted_combination": ("mcp.pagerduty.com", "?tool_groups=read-only-tools,ai-agents", "unknown"),
+        }
+        messages = {
+            "on": "This config turns on read-only mode with `tool_groups`.",
+            "not_turned_on": "This server has a read-only mode, and this config doesn't turn it on. "
+                             "See the source for how to turn it on with `tool_groups`.",
+            "unknown": "Can't tell whether this config turns on read-only mode. "
+                       "Stay-safe couldn't determine `tool_groups` from the file.",
+        }
+        project, agents, env = remote_mcp_configs(
+            self.root,
+            {name: (f"https://{host}/mcp{query}", {}, "http") for name, (host, query, _) in cases.items()},
+        )
+        for agent, args in agents.items():
+            markdown = run_checkout(ROOT, *args, "--format", "markdown", cwd=project, env=env)
+            exported = run_checkout(ROOT, *args, "--format", "json", cwd=project, env=env)
+            for run in (markdown, exported):
+                expected = 0 if agent == "claude" else 2
+                self.assertEqual((run.returncode, run.stderr), (expected, closing_line(run.stdout) if expected else ""))
+            entries = {entry["name"].split(".")[-1]: entry for entry in json.loads(exported.stdout)["catalog"]
+                       if entry["kind"] == "MCP server"}
+            for name, (host, _, status) in cases.items():
+                with self.subTest(agent=agent, server=name):
+                    tool_id = f"remote:{host}"
+                    entry = entries[name]
+                    self.assertEqual((entry.get("tool") or {}).get("id"), tool_id)
+                    message = messages[status]
+                    self.assertEqual(entry.get("read_only"), {"status": status, "message": message, "source": source})
+                    line, = [line for line in markdown.stdout.splitlines() if line.startswith(f"- MCP server `{name}`:")]
+                    self.assertIn(f"tool ID `{tool_id}`", line)
+                    self.assertIn(f"{message} [Source]({source}).", line)
+
     # Why: #875
     def test_catalog_hosts_show_their_id_and_configured_read_only_mode(self):
         cases = {
