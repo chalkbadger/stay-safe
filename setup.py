@@ -36,22 +36,33 @@ def check_catalog_citation(subject, fact):
         raise SetupError(f'{subject}: missing checked date')
 
 
+def catalog_objects(package, entry, field):
+    records = entry.get(field, [])
+    if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
+        raise SetupError(f'{package}: {field} must be a list of objects')
+    return records
+
+
 def check_mcp_catalog():
     catalog = json.loads((ROOT / 'stay_safe/mcp_read_only.json').read_text(encoding='utf-8'))
     parse_boundary = runpy.run_path(str(ROOT / 'stay_safe/mcp_warning_versions.py'))['parse_boundary']
     entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings', 'flag_over_env', 'string_options'}
     for package, entry in catalog.items():
+        if not isinstance(entry, dict):
+            raise SetupError(f'{package}: entry must be an object')
         for field in sorted(entry.keys() - entry_fields):
             raise SetupError(f'{package}: unknown entry field: {field}')
         check_catalog_citation(package, entry)
+        for field in ('flags', 'env'):
+            for number, setting in enumerate(catalog_objects(package, entry, field), start=1):
+                if not setting.get('source'):
+                    name = setting.get('name') or f'{field} setting {number}'
+                    raise SetupError(f'{package} {name}: missing source')
         if 'flag_over_env' in entry:
             check_catalog_citation(f'{package} flag precedence', entry['flag_over_env'])
         if 'string_options' in entry:
             check_catalog_citation(f'{package} options that take a string', entry['string_options'])
-        warnings = entry.get('warnings', [])
-        if not isinstance(warnings, list) or not all(isinstance(warning, dict) for warning in warnings):
-            raise SetupError(f'{package}: warnings must be a list of objects')
-        for number, warning in enumerate(warnings, start=1):
+        for number, warning in enumerate(catalog_objects(package, entry, 'warnings'), start=1):
             subject = f'{package} warning {number}'
             check_catalog_citation(subject, warning)
             if parse_boundary(warning.get('affected'), affected=True) is None:
@@ -80,6 +91,7 @@ class Package(build_py):
 class Source(sdist):
     def make_release_tree(self, base_dir, files):
         commit = revision()
+        check_mcp_catalog()
         super().make_release_tree(base_dir, files)
         replace_rather_than_write_through_a_link(Path(base_dir) / 'stay_safe/release.txt', commit + '\n')
 
