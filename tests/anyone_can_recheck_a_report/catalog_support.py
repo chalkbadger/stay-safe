@@ -132,7 +132,6 @@ class CatalogCase(GitCase):
         env = {"HOME": str(self.root / "home"), "PATH": os.environ.get("PATH", "")}
         if pythonpath:
             env["PYTHONPATH"] = str(pythonpath)
-        # The plan goes on stdin: it grows with the catalog, and Linux limits one argument to 128 KiB.
         run = subprocess.run([sys.executable, "-B", "-c", DRIVER], input=json.dumps(plan), cwd=cwd, env=env,
                              text=True, capture_output=True, timeout=600)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
