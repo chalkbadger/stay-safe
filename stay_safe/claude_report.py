@@ -1363,8 +1363,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 plugin = entry["facts"].get("plugin_id")
                 if ((plugin is not None and plugin not in exempt_plugins)
                         or (entry["kind"] == "hook" and source_scopes.get(entry["source"]) in ("user", "project"))):
+                    version = " on Claude Code v2.1.310 or later" if entry["kind"] == "monitor" else ""
                     entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
-                                           f"(`{lock_source}`), if this policy applies.")
+                                           f"(`{lock_source}`), if this policy applies{version}.")
                     entry["facts"]["managed_hook_block"] = True
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if discovered and claude.MEMORY_DISABLE_ENV in os.environ:

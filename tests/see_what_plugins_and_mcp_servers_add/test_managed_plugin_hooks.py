@@ -92,7 +92,8 @@ class ManagedPluginHookTests(LOCAL_POLICY):
             with self.subTest(entry=entry_id):
                 plugin = next(plugin for plugin in (REVIEW, PERSONAL) if plugin in finding["explanation"])
                 source = blocked.get(plugin)
-                mark = (f"Blocked by `{KEY}` in managed settings (`{source}`), if this policy applies."
+                version = " on Claude Code v2.1.310 or later" if entry["kind"] == "monitor" else ""
+                mark = (f"Blocked by `{KEY}` in managed settings (`{source}`), if this policy applies{version}."
                         if source else None)
                 self.assertEqual(entry.get("state_note"), mark)
                 self.assertEqual(finding.get("state_note"), mark)
