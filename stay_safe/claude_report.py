@@ -23,7 +23,7 @@ from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMAND
                     KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
                     PARENT_INSTRUCTION, PEERS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
-                    RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
+                    RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, USER_MANAGED_SETTINGS, cite, evaluate)
 
 HARNESS = "Claude Code"
 MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
@@ -297,6 +297,7 @@ WHY = {
                     "its output.",
     SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses: access to the Docker "
                 "socket effectively grants access to the host system.",
+    UNIX_SOCKET.id: "The listening program's own access determines what it can do with a request.",
     EXCLUDED_COMMANDS.id: "The sandbox's file and network limits no longer constrain a matching command that runs.",
     BROAD_WRITES.id: "A mistaken or injected command could change or delete files beyond the project.",
     FALLBACK.id: "The sandbox's limits on which files and addresses commands can reach don't apply there, so a "
@@ -1425,7 +1426,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
                             INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
-                            SOCKETS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
+                            SOCKETS.id, UNIX_SOCKET.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
             continue
         if risk["rule"] == PARENT_INSTRUCTION.id:
             checked = ("stay-safe didn't check what else it asks Claude to do." if entry["facts"]["read"] else
@@ -2635,6 +2636,8 @@ SOCKET_SETTINGS = {
         "Remove the Docker socket's path from `sandbox.network.allowUnixSockets` and keep the entries for other "
         "sockets you use. Sandboxed commands that need Docker will then stop working inside the sandbox."),
 }
+UNIX_SOCKET_ADVICE = ("Remove entries you don't need from `sandbox.network.allowUnixSockets`. "
+                      "Keep only sockets for programs you trust to accept requests from sandboxed commands.")
 
 
 def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
@@ -2643,26 +2646,36 @@ def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
         if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
             continue
         every, origin = sandbox_setting("network.allowAllUnixSockets", sources, entries, gaps)
-        listed = [source for source in sources
-                  if entries.get(f"{source}:sandbox.network.allowUnixSockets", {}).get("facts", {}).get("docker_socket")]
-        key, source = ("allowAllUnixSockets", origin) if every == "true" else ("allowUnixSockets", next(iter(listed), None))
-        if source is not None:
-            explanation, advice = SOCKET_SETTINGS[key]
-            repository = (discovered_files or {}).get(source) in (".claude/settings.json", ".claude/settings.local.json")
-            explanation = explanation.format(access="can let" if repository else "lets")
-            if repository:
-                ignored = "the grant of all sockets" if key == "allowAllUnixSockets" else "the listed sockets"
-                explanation += (f" Claude Code v2.1.285 or later ignores {ignored} from this file "
-                                "when the sandbox is admin-required.")
-                users = [candidate for candidate in sources if scopes.get(candidate) == "user"]
-                if sandbox_setting("network.allowAllUnixSockets", users, entries, gaps)[0] == "true":
-                    explanation += (" Your user settings still allow every Unix socket, including Docker's, through "
-                                    "`sandbox.network.allowAllUnixSockets`.")
-                elif any(candidate in listed for candidate in users):
-                    explanation += (" On macOS, your user settings still allow a Docker socket through "
-                                    "`sandbox.network.allowUnixSockets`.")
-            risks.append({"rule": SOCKETS.id, "entry": f"{source}:sandbox.network.{key}",
-                          "incidents": list(SOCKETS.incidents), "explanation": explanation, "advice": advice})
+        lists = [entry for source in sources if (entry := entries.get(f"{source}:sandbox.network.allowUnixSockets"))
+                 and entry["observations"][0] != "no paths"]
+        docker = [entry["source"] for entry in lists if entry["facts"]["docker_socket"]]
+        rule = SOCKETS
+        if every == "true":
+            key, source = "allowAllUnixSockets", origin
+        elif docker:
+            key, source = "allowUnixSockets", docker[0]
+        elif lists:
+            rule = UNIX_SOCKET
+            key, source = "allowUnixSockets", lists[0]["source"]
+        else:
+            continue
+        explanation, advice = (SOCKET_SETTINGS[key] if rule == SOCKETS else
+                               (UNIX_SOCKET.explanation, UNIX_SOCKET_ADVICE))
+        repository = (discovered_files or {}).get(source) in (".claude/settings.json", ".claude/settings.local.json")
+        explanation = explanation.format(access="can let" if repository else "lets")
+        if repository:
+            ignored = "the grant of all sockets" if key == "allowAllUnixSockets" else "the listed sockets"
+            explanation += (f" Claude Code v2.1.285 or later ignores {ignored} from this file "
+                            "when the sandbox is admin-required.")
+            users = [candidate for candidate in sources if scopes.get(candidate) == "user"]
+            if sandbox_setting("network.allowAllUnixSockets", users, entries, gaps)[0] == "true":
+                explanation += (" Your user settings still allow every Unix socket, including Docker's, through "
+                                "`sandbox.network.allowAllUnixSockets`.")
+            elif any(candidate in docker for candidate in users):
+                explanation += (" On macOS, your user settings still allow a Docker socket through "
+                                "`sandbox.network.allowUnixSockets`.")
+        risks.append({"rule": rule.id, "entry": f"{source}:sandbox.network.{key}",
+                      "incidents": list(rule.incidents), "explanation": explanation, "advice": advice})
     return risks
 
 
@@ -3669,7 +3682,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = f"*Change it:* Edit `env` in {path}. Keep the entries you still need."
         check = (f"*Check:* Look at the names under `env` in {path}. Other settings files, managed settings and your "
                  "shell can also set variables; this finding covers only this file.")
-    elif rule == SOCKETS.id:
+    elif rule in (SOCKETS.id, UNIX_SOCKET.id):
         change = f"*Change it:* Edit `sandbox.network` in {path}. Keep any other entries."
         check = (f"*Check:* Look at `allowUnixSockets` and `allowAllUnixSockets` under `sandbox.network` in {path}, "
                  "then scan again. Other settings files, `--settings` and managed settings can add sockets too.")
@@ -4040,6 +4053,25 @@ def managed_policy_markdown(policy):
     return [*lines, ""]
 
 
+def sandbox_mcp_scope(catalog):
+    names = []
+    excluded_states = (claude.MCP_OFF, claude.MCP_REJECTED_NOTE, claude.MCP_RESERVED_NOTE, claude.OTHER_RESERVED_MCP_NOTE)
+    for entry in catalog:
+        if entry["kind"] == BUILT_IN_MCP:
+            if any(note.startswith("enabled for this project by ") for note in entry["observations"]):
+                names.append(entry["name"])
+        elif entry["kind"] == "MCP server" and entry.get("state_note") not in excluded_states:
+            name = entry["name"].partition(".")[2]
+            if name and not name.startswith("#"):
+                names.append(name)
+    if not names:
+        return ""
+    names = list(dict.fromkeys(names))
+    listed = series([f"`{name}`" for name in names], " and ")
+    label = "server" if len(names) == 1 else "servers"
+    return f". The sandbox covers shell commands only. Its limits don't apply to the configured MCP {label} {listed}."
+
+
 def markdown(report, files=None):
     from .report import PLACE, count, made_by, mcp_server_tests_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
@@ -4156,14 +4188,17 @@ def markdown(report, files=None):
                           "in the scanner's environment."]
         lines.append("")
     groups = {}
+    mcp_scope = sandbox_mcp_scope(report["catalog"])
     for entry in report["catalog"]:
         if entry["source"] == "environment" and entry["name"] == claude.MEMORY_DISABLE_ENV:
             continue
         if "managed_policy" in report and entry["source"] == claude.MANAGED_SETTINGS_SOURCE:
             continue
         group = groups.setdefault(entry["source"], [])
-        group.append(setup_line(entry, files, cloud, report))
-        if entry["name"] == "sandbox.enabled" and "true" in entry["observations"]:
+        line = setup_line(entry, files, cloud, report)
+        sandbox_on = entry["name"] == "sandbox.enabled" and entry["observations"][0] == "true"
+        group.append(line + mcp_scope if sandbox_on else line)
+        if sandbox_on:
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
         if "state_note" in entry:

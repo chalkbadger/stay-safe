@@ -231,6 +231,14 @@ Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py
 - An MCP server name with a period stays whole, quoted in its JSON entry ID. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example prints the tool-description flag for `team.api` beside its `approve` policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
 
+### Codex network access for commands
+Tests: [test_mcp_network_scope.py](../tests/see_every_connection_and_setting/test_mcp_network_scope.py)
+
+- With workspace-write network access off, the network line in that snapshot says the setting covers commands and names my stdio and HTTP MCP servers, including one with unknown enablement. <!-- test_mcp_network_scope.py::test_network_off_names_stdio_http_and_unknown_servers_in_its_snapshot -->
+- With workspace-write network access off, the network line leaves out my disabled server and the reserved ChatGPT Apps server. <!-- test_mcp_network_scope.py::test_network_off_names_stdio_http_and_unknown_servers_in_its_snapshot -->
+- With no applicable server or workspace-write network limit, the network line stays unchanged. <!-- test_mcp_network_scope.py::test_network_line_with_no_applicable_servers_or_network_limit_stays_unchanged -->
+- My MCP command, host and endpoint stay out of Markdown, plain text, HTML, JSON and SARIF. <!-- test_mcp_network_scope.py::test_server_commands_hosts_and_urls_stay_out_of_report_formats -->
+
 ### Codex inheritance left unset in a project file
 Tests: [test_codex_project_inheritance.py](../tests/see_every_connection_and_setting/test_codex_project_inheritance.py)
 
@@ -250,6 +258,15 @@ Tests: [test_system_folder.py](../tests/see_every_connection_and_setting/test_sy
 - With `PreToolUse` in my Codex home and system hooks files and no `config.toml` in either folder, I can match each finding to its own file label. <!-- test_system_folder.py::test_system_and_home_hooks_have_distinct_sources_when_both_config_files_are_missing -->
 - With a system hooks file and no home config, I still see the command environment and ChatGPT Apps defaults. <!-- test_system_folder.py::test_defaults_are_still_identified_with_a_system_hooks_file_and_no_home_config -->
 - With `--config`, `--rules` or both, I get the same report with or without a system hooks file. <!-- test_system_folder.py::test_runs_with_file_arguments_keep_their_selected_scope -->
+
+### Codex system sandbox and approval requirements
+Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/test_codex_requirements.py)
+
+- For configured sandbox and approval limits, I see the allowed values and their system file in Markdown and JSON. <!-- test_codex_requirements.py::test_system_file_shows_configured_choices_and_source_in_both_reports -->
+- When neither `allowed_sandbox_modes` nor `allowed_permission_profiles` sets a sandbox limit, Markdown and JSON say I can change my sandbox and name both keys where an administrator can set the limit. <!-- test_codex_requirements.py::test_sandbox_and_approval_show_where_admins_can_set_missing_limits -->
+- When the system file sets no approval limit, Markdown and JSON say I can change my approval policy and name the key where an administrator can limit it. <!-- test_codex_requirements.py::test_sandbox_and_approval_show_where_admins_can_set_missing_limits -->
+- When I select a config snapshot or scan only Claude Code, the system requirements file stays unopened. <!-- test_codex_requirements.py::test_selected_snapshots_and_claude_only_leave_the_system_file_unopened -->
+- A Windows scan leaves the Unix system requirements file unopened. <!-- test_codex_requirements.py::test_windows_leaves_system_requirements_unopened -->
 
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
@@ -697,6 +714,17 @@ Tests: [test_system_hooks.py](../tests/understand_inspection_limits/test_system_
 - With invalid system hooks alongside unchecked system settings and rules, I see the system folder gap beside the hooks file error. <!-- test_system_hooks.py::test_other_system_configuration_still_gives_the_folder_gap_beside_invalid_hooks -->
 - With `{}` in the system hooks file, I see no inspection gap for it. <!-- test_system_hooks.py::test_empty_system_hooks_add_no_gap_and_suppress_ruled_out_statements -->
 - With `{}` in the system hooks file, I see no ruled-out statements for my Codex settings. <!-- test_system_hooks.py::test_empty_system_hooks_add_no_gap_and_suppress_ruled_out_statements -->
+
+### Limits on checking Codex system requirements
+Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_codex_requirements.py)
+
+- I see which higher requirements are outside the scan in Markdown and JSON, with exit status 0 when the scan is otherwise complete. <!-- test_codex_requirements.py::test_higher_requirements_are_unchecked_without_an_inspection_error -->
+- When the system file or a supported requirement cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
+- When the path names a FIFO, I see a file gap and exit status 2 without waiting for a writer. <!-- test_codex_requirements.py::test_fifo_returns_a_file_gap_without_waiting_for_a_writer -->
+- When the file contains other settings, I still see a file gap and exit status 2. <!-- test_codex_requirements.py::test_unread_settings_keep_one_file_gap_without_printing_names_or_values -->
+- When the file has host sandbox entries, I get a file gap and exit status 2, and I see the configured approval choices without sandbox choices from that file. <!-- test_codex_requirements.py::test_host_overrides_leave_sandbox_values_out_and_keep_approval -->
+- When I select a config snapshot, I still see that managed policies are outside the scan. <!-- test_codex_requirements.py::test_selected_snapshot_still_says_managed_policies_are_unchecked -->
+- When other Codex configuration sits beside the requirements file, I see the system folder gap. <!-- test_codex_requirements.py::test_requirements_stop_triggering_the_system_folder_gap_but_other_config_keeps_it -->
 
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
@@ -1459,7 +1487,7 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - Socket paths, even under my home folder, stay out of every output format. <!-- test_sockets.py::test_socket_paths_stay_out_of_every_format -->
 - Setting `sandbox.network.allowAllUnixSockets` to `true` gives the finding, on that setting. <!-- test_sockets.py::test_every_unix_socket_gives_the_finding -->
 - When both settings open the Docker socket, I get one finding, on `allowAllUnixSockets`. <!-- test_sockets.py::test_both_settings_give_one_finding_on_the_broader_setting -->
-- Listing only other sockets, even one ending in `docker.sock`, gives no finding. <!-- test_sockets.py::test_another_socket_gives_no_finding_but_names_the_exception -->
+- Listing only other sockets, even one ending in `docker.sock`, gives no Docker socket finding. <!-- test_sockets.py::test_another_socket_gives_no_finding_but_names_the_exception -->
 - With an empty list or `allowAllUnixSockets: false`, the sandbox line says just "on". <!-- test_sockets.py::test_closed_sockets_leave_the_sandbox_line_plain -->
 - With the sandbox off, unset or invalid, there's no socket finding. <!-- test_sockets.py::test_sandbox_off_or_absent_gives_no_finding -->
 - Removing the Docker socket entry clears the finding. <!-- test_sockets.py::test_removing_the_entry_clears_the_finding -->
@@ -1475,6 +1503,19 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - A user-file finding or a separately selected snapshot keeps the warning without the repository caveat. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
 - The project warning tells me when my user settings still allow the Docker socket under an admin-required sandbox. <!-- test_sockets.py::test_the_project_warning_explains_what_the_user_socket_grant_still_allows -->
 - Trailing slashes on other names or glob spellings give no Docker socket warning. <!-- test_sockets.py::test_trailing_slashes_do_not_match_other_names_or_glob_spellings -->
+
+### Claude Code sandbox access to other programs
+Tests: [test_claude_network_scope.py](../tests/see_what_the_sandbox_stops/test_claude_network_scope.py)
+
+- With the sandbox on, the Sandbox line says it covers shell commands and names my configured stdio and HTTP MCP servers, including one with unknown state. <!-- test_claude_network_scope.py::test_sandbox_on_names_configured_and_unknown_servers_and_omits_off_servers -->
+- With the sandbox on and a project MCP server disabled, the Sandbox line leaves out that server. <!-- test_claude_network_scope.py::test_sandbox_on_names_configured_and_unknown_servers_and_omits_off_servers -->
+- With the sandbox on, the Sandbox line names my plugin's MCP server until I disable it for the project. <!-- test_claude_network_scope.py::test_sandbox_line_names_a_plugin_server_until_it_is_disabled -->
+- With the sandbox off or no applicable servers, the Sandbox line stays unchanged. <!-- test_claude_network_scope.py::test_sandbox_line_is_unchanged_when_off_or_no_servers_apply -->
+- With the sandbox on and a non-Docker socket listed, the finding says that commands on macOS can reach the listening program outside the sandbox. <!-- test_claude_network_scope.py::test_non_docker_socket_warns_about_the_listening_program_on_macos -->
+- The Unix socket finding cites sandbox-faadcd. <!-- test_claude_network_scope.py::test_non_docker_socket_warns_about_the_listening_program_on_macos -->
+- The Unix socket finding tells me how to remove the grant. <!-- test_claude_network_scope.py::test_non_docker_socket_warns_about_the_listening_program_on_macos -->
+- The non-Docker socket finding stays out when the sandbox is off, when a Docker socket warning applies or when the list is empty. <!-- test_claude_network_scope.py::test_socket_warning_stays_out_when_sandbox_is_off_or_docker_warning_applies -->
+- My MCP command, host, endpoint and socket path stay out of Markdown, plain text, HTML, JSON and SARIF. <!-- test_claude_network_scope.py::test_server_values_and_socket_paths_stay_out_of_report_formats -->
 
 ### Credential locations in my home folder that the Claude Code sandbox blocks
 Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
