@@ -1124,7 +1124,6 @@ def valid_mcp_value_matcher(value):
 
 
 def mcp_identity(entry):
-    # Match Codex's untagged identity order: string command, string URL, then structured forms.
     identity = entry.get("identity") if isinstance(entry, dict) else None
     if isinstance(identity, dict):
         for field in ("command", "url"):
