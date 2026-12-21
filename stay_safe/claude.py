@@ -2715,31 +2715,37 @@ def pypi_package(argument):
 def docker_package(argument, catalog):
     found = None if argument.startswith(SOURCE_START) else DOCKER_REFERENCE.match(argument)
     if not found:
-        return None
+        return None, False
     name, tag, digest = found.groups()
     pin = "exact" if digest else "range or tag" if tag else "none"
     first, slash, _ = name.partition("/")
     host = slash and ("." in first or ":" in first or first == "localhost")
     recognized = mcp_read_only.catalog_key("docker", name) in catalog if host else DOCKER_HUB.match(name)
-    fits = bool(recognized and len(name) <= 255 and (tag is None or DOCKER_TAG.match(tag)))
-    return name, digest or tag, pin, fits
+    valid = len(name) <= 255 and (tag is None or DOCKER_TAG.fullmatch(tag))
+    unlisted = bool(catalog and host and valid and not recognized)
+    return (name, digest or tag, pin, bool(recognized and valid)), unlisted
 
 
 def package_tool(command, argument, hide, catalog):
     if command == "uvx":
         trimmed = argument.strip()
         if trimmed.endswith(UVX_ARCHIVES) and not UVX_REQUIREMENT.match(trimmed):
-            return None
+            return None, False
     ecosystem = RUNNERS[command][0]
-    found = (docker_package(argument, catalog) if ecosystem == "docker"
-             else {"npm": npm_package, "pypi": pypi_package}[ecosystem](argument))
+    if ecosystem == "docker":
+        found, unlisted = docker_package(argument, catalog)
+    else:
+        found = {"npm": npm_package, "pypi": pypi_package}[ecosystem](argument)
+        unlisted = False
     if found is None:
-        return None
+        return None, False
     package, version, pin, fits = found
-    if hide or not fits or token_like(package) or version and token_like(version):
-        return {"id": None, "ecosystem": ecosystem, "package": None, "version": None, "pin": pin}
+    private = hide or token_like(package) or bool(version and token_like(version))
+    if private or not fits:
+        return ({"id": None, "ecosystem": ecosystem, "package": None, "version": None, "pin": pin},
+                not private and unlisted)
     shown = f"{ecosystem}:{package}" + (f"@{version}" if version else "")
-    return {"id": shown, "ecosystem": ecosystem, "package": package, "version": version, "pin": pin}
+    return {"id": shown, "ecosystem": ecosystem, "package": package, "version": version, "pin": pin}, False
 
 
 ECOSYSTEM_NAMES = {"npm": "npm", "pypi": "PyPI", "docker": "Docker"}
@@ -2822,6 +2828,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
         observations = [f"transport: {transport}"]
         program, word, tool, helper = False, None, None, False
         read_only = None
+        catalog_candidate = False
         helper_gap = None
         if transport == "stdio":
             command = server.get("command")
@@ -2832,7 +2839,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
             if arguments:
                 package, server_args, options = arguments
-                tool = package_tool(command, package, hide, coverage.read_only_catalog)
+                tool, catalog_candidate = package_tool(command, package, hide, coverage.read_only_catalog)
                 read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args,
                                                  server.get("env", {}), options)
             word = command if command in PROGRAMS or tool else None
@@ -2845,7 +2852,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             if private_host(server.get("url")):
                 observations.append(PRIVATE_ADDRESS)
             if transport in ("http", "sse"):
-                tool, read_only = mcp_read_only.inspect_remote(
+                tool, read_only, catalog_candidate = mcp_read_only.inspect_remote(
                     coverage.read_only_catalog, server.get("url"), server.get("headers", {}),
                     headers_from_runtime="headersHelper" in server, expands_variables=True)
                 if tool:
@@ -2872,6 +2879,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
+                                         "mcp_catalog_candidate": catalog_candidate,
                                          "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),
                                          **plugin}})
 

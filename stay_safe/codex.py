@@ -54,7 +54,6 @@ MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its progra
                           "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
-MCP_ENDPOINT_WITHHELD = "HTTP; endpoint withheld"
 MCP_OTHER_TRANSPORT = {
     "env": {"http_headers_helper", *MCP_HTTP_AUTH_FIELDS, "bearer_token"},
     "http_headers": {"args", "env", "env_vars", "cwd", "bearer_token"},
@@ -299,13 +298,14 @@ def mcp_package(entry, server, catalog):
     if not arguments:
         return
     package, server_args, options = arguments
-    tool = package_tool(command, package, hide=False, catalog=catalog)
+    tool, catalog_candidate = package_tool(command, package, hide=False, catalog=catalog)
     if not tool:
         return
     entry["tool"] = tool
     entry["observations"].extend(tool_observations(tool))
     facts = entry["facts"]
     facts["mcp_tool"] = tool
+    facts["mcp_catalog_candidate"] = catalog_candidate
     if mcp_read_only.kubernetes_package(tool):
         facts[KUBERNETES_MCP.id] = True
         facts["kubeconfig_protection"] = ("enabled = false" if server.get("enabled") is False
@@ -655,7 +655,7 @@ class Reader:
                     if http and valid_helper:
                         obs.append("configured HTTP header helper withheld")
                 else:
-                    obs.append("stdio; command withheld" if stdio else MCP_ENDPOINT_WITHHELD)
+                    obs.append("stdio; command withheld" if stdio else "HTTP; endpoint withheld")
             else:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")
@@ -686,7 +686,7 @@ class Reader:
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             listing = {}
             if http and valid and not reserved:
-                tool, read_only = mcp_read_only.inspect_remote(
+                tool, read_only, facts["mcp_catalog_candidate"] = mcp_read_only.inspect_remote(
                     self.read_only_catalog, url, values, headers_from_runtime=helper is not None,
                     header_names_from_runtime=server.get("env_http_headers"))
                 if tool:

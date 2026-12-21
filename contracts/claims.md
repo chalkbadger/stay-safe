@@ -2113,6 +2113,9 @@ Tests: [test_known_server_notice.py](../tests/see_what_plugins_and_mcp_servers_a
 
 - When my Claude Code or Codex report withholds an unlisted MCP image or host, I see one explanation with links to the revision's list and the public request form in Markdown and JSON. <!-- test_known_server_notice.py::test_withheld_images_and_hosts_link_the_list_and_form_once_in_markdown_and_json -->
 - When I configure a catalog image and catalog host in Claude Code or Codex, Markdown and JSON omit the withholding notice. <!-- test_known_server_notice.py::test_catalog_images_and_hosts_alone_do_not_get_the_notice -->
+- When I configure Claude Code WebSocket servers, Markdown and JSON withhold the addresses without offering a catalog request. <!-- test_known_server_notice.py::test_websocket_hosts_stay_withheld_without_a_catalog_request -->
+- When Claude Code withholds my plugin ID and its images, Markdown and JSON withhold those images without offering a catalog request. <!-- test_known_server_notice.py::test_images_withheld_with_the_plugin_id_do_not_get_a_catalog_request -->
+- When my image is listed but its tag looks private, Markdown and JSON withhold the image without offering a catalog request. <!-- test_known_server_notice.py::test_a_catalog_image_with_a_private_tag_does_not_get_the_notice -->
 
 ### Workspace trust for Claude Code project MCP servers
 Tests: [test_workspace_trust.py](../tests/see_what_plugins_and_mcp_servers_add/test_workspace_trust.py)
