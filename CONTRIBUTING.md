@@ -139,6 +139,21 @@ require a CI job that fails if the case skips, as in [#411](https://github.com/c
 
 Tell the reader what their settings allow and what they can do about it.
 
+### Updating the MCP read-only catalog
+
+Edit [the catalog](stay_safe/mcp_read_only.json) under the versionless tool ID
+for the upstream package. Update the checked date and cite the public upstream
+source for the package, each setting and each warning. Build a wheel with
+`python3 -m build --wheel --no-isolation` from a clean committed checkout to
+check the catalog.
+
+Flag entries describe what happens when the named flag is present. Environment
+entries map documented strings to read-only states. A setting with a scope
+changes that part of the safeguard, such as transaction enforcement. Leave out
+an undocumented default. For warnings, use `==`, `<` or `<=` with a version
+supported by the cited report. Use `null` for the fixed version when a fix has
+yet to ship.
+
 ### Comments
 
 stay-safe's Python code has no comments or docstrings, except a line such as

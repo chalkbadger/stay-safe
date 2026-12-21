@@ -46,6 +46,10 @@
 
 - [Add independent incident reports](#independent_incidents-i-can-add-an-incident-and-cite-it-without-renumbering-when-another-incident-merges-first)
 
+### For maintainers: catalog MCP servers
+
+- [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
+
 ## [runs_without_a_coding_agent] I can run stay-safe without an agent and get guidance if my Python is too old.
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
 Tests: [tests/runs_without_a_coding_agent/](../tests/runs_without_a_coding_agent/)
@@ -2599,3 +2603,10 @@ Tests: [test_incidents.py](../tests/independent_incidents/test_incidents.py)
 - Editing a separate incident in either copy changes the report fingerprint. <!-- test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence -->
 - Removing the separate incident gives a citation gap. <!-- test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence -->
 - A wheel rebuilt after switching revisions has the same fingerprint as the checkout. <!-- test_incidents.py::test_rebuilt_wheel_matches_the_current_checkout -->
+
+## [maintain_mcp_read_only_catalog] I can ship a sourced catalog of MCP read-only settings and warnings.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1037
+Tests: [tests/maintain_mcp_read_only_catalog/](../tests/maintain_mcp_read_only_catalog/)
+
+- When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
+- When I build a wheel with a missing source link or checked date on a server entry or warning, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->

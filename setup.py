@@ -1,10 +1,14 @@
+from datetime import date
+import json
 from pathlib import Path
 import re
 import subprocess
+from urllib.parse import urlsplit
 
 from setuptools import setup
 from setuptools.command.build_py import build_py
 from setuptools.command.sdist import sdist
+from setuptools.errors import SetupError
 
 ROOT = Path(__file__).resolve().parent
 
@@ -26,9 +30,36 @@ def replace_rather_than_write_through_a_link(path, text):
     path.write_text(text)
 
 
+def check_catalog_citation(subject, fact):
+    source = fact.get('source')
+    if not source:
+        raise SetupError(f'{subject}: missing source')
+    link = urlsplit(source if isinstance(source, str) else '')
+    if link.scheme != 'https' or not link.hostname or not link.path.strip('/'):
+        raise SetupError(f'{subject}: source must link to a public HTTPS page')
+    checked = fact.get('checked')
+    if not checked:
+        raise SetupError(f'{subject}: missing checked date')
+    try:
+        canonical_date = date.fromisoformat(checked).isoformat()
+    except (TypeError, ValueError):
+        canonical_date = None
+    if checked != canonical_date:
+        raise SetupError(f'{subject}: checked date must be YYYY-MM-DD')
+
+
+def check_mcp_catalog():
+    catalog = json.loads((ROOT / 'stay_safe/mcp_read_only.json').read_text(encoding='utf-8'))
+    for package, entry in catalog.items():
+        check_catalog_citation(package, entry)
+        for number, warning in enumerate(entry.get('warnings', ()), start=1):
+            check_catalog_citation(f'{package} warning {number}', warning)
+
+
 class Package(build_py):
     def run(self):
         commit = revision()
+        check_mcp_catalog()
         super().run()
         target = Path(self.build_lib) / 'stay_safe'
         for staged in (target / 'data' / 'incidents').glob('*.md'):
