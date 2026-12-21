@@ -17,8 +17,11 @@ class RemoteMcpTests(ConfigCase):
                   "https://docs.pagerduty.com/ai-automation/advance/pagerduty-mcp-server#tool-groups")
         cases = {
             "us_read_only": ("mcp.pagerduty.com", "?tool_groups=read-only-tools", "on"),
+            "us_underscore": ("mcp.pagerduty.com", "?tool_groups=read_only_tools", "on"),
+            "eu_hyphen": ("mcp.eu.pagerduty.com", "?tool_groups=read-only-tools", "on"),
             "eu_read_only": ("mcp.eu.pagerduty.com", "?tool_groups=read_only_tools", "on"),
             "us_default": ("mcp.pagerduty.com", "", "not_turned_on"),
+            "us_full": ("mcp.pagerduty.com", "?tool_groups=full-tools", "not_turned_on"),
             "eu_full": ("mcp.eu.pagerduty.com", "?tool_groups=full-tools", "not_turned_on"),
             "us_unlisted_combination": ("mcp.pagerduty.com", "?tool_groups=read-only-tools,ai-agents", "unknown"),
         }
