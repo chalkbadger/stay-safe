@@ -34,8 +34,10 @@ def server(command, package):
 
 class McpReadOnlyWarningTests(McpPackageCase):
     def reports(self, servers):
+        return self.scan_formats(*self.project(servers))
+
+    def scan_formats(self, home, folder):
         self.require_no_system_folder()
-        home, folder = self.project(servers)
         outputs = []
         for report_format in ("markdown", "json"):
             run = subprocess.run([sys.executable, "-B", "-c", OFFLINE_SCAN, report_format], cwd=folder,
@@ -59,7 +61,8 @@ class McpReadOnlyWarningTests(McpPackageCase):
     def test_affected_exact_pins_show_the_report_and_fix_status_in_both_formats(self):
         markdown, report = self.reports({"documents": server("uvx", "AWSLabs_DocumentDB_MCP_Server==1.0.9"),
                                          "database": server("npx", DATABASE + "@1.1.0"),
-                                         "mysql": server("npx", MYSQL + "@2.0.9")})
+                                         "mysql": server("npx", MYSQL + "@2.0.9"),
+                                         "mysql-older": server("npx", MYSQL + "@2.0.8")})
         block, explanation, advice = self.warning(markdown, report, "documents", DOCUMENTDB_SOURCE)
         for text in (block, explanation):
             self.assertIn("`1.0.9`", text)
@@ -87,6 +90,14 @@ class McpReadOnlyWarningTests(McpPackageCase):
                     self.assertIn(effect, text)
                     self.assertIn("No fixed release yet.", text)
                     self.assertIn(CHECKED, text)
+        block, explanation, _ = self.warning(markdown, report, "mysql-older", MYSQL_SOURCE + "134")
+        self.assertIn("`2.0.8`", block)
+        self.assertIn("`2.0.8`", explanation)
+        older_blocks = [part for part in markdown.split("\n\n---\n\n") if ":mcpServers.mysql-older`" in part]
+        older_risks = [risk for risk in report["risks"] if risk["entry"].endswith(":mcpServers.mysql-older")]
+        for output in ("\n".join(older_blocks), json.dumps(older_risks)):
+            for issue in ("166", "168"):
+                self.assertNotIn(MYSQL_SOURCE + issue, output)
 
     # Why: #1040
     def test_nonexact_pins_show_affected_versions_and_runner_selection_in_both_formats(self):
@@ -120,6 +131,7 @@ class McpReadOnlyWarningTests(McpPackageCase):
     def test_fixed_later_and_unrelated_packages_keep_their_usual_report(self):
         cases = {"fixed": ("uvx", DOCUMENTDB + "==1.0.12", "pypi:" + DOCUMENTDB + "@1.0.12"),
                  "later": ("uvx", DOCUMENTDB + "==1.0.13", "pypi:" + DOCUMENTDB + "@1.0.13"),
+                 "post": ("uvx", DOCUMENTDB + "==1.0.12.post1", "pypi:" + DOCUMENTDB + "@1.0.12.post1"),
                  "fixed-normalized": ("uvx", DOCUMENTDB + "==1.0.12.0", "pypi:" + DOCUMENTDB + "@1.0.12.0"),
                  "newer-database": ("npx", DATABASE + "@1.10.0", "npm:" + DATABASE + "@1.10.0"),
                  "same-name-other-ecosystem": ("npx", DOCUMENTDB + "@1.0.9", "npm:" + DOCUMENTDB + "@1.0.9"),
@@ -136,3 +148,24 @@ class McpReadOnlyWarningTests(McpPackageCase):
         for output in (markdown, json.dumps(report)):
             for source in (DOCUMENTDB_SOURCE, DATABASE_SOURCE, MYSQL_SOURCE):
                 self.assertNotIn(source, output)
+
+    # Why: #1040
+    def test_turned_off_project_and_user_servers_stay_listed_without_findings(self):
+        configured = server("uvx", DOCUMENTDB + "==1.0.9")
+        home, folder = self.project({"documents-project": configured})
+        (home / ".claude" / "settings.json").write_text(json.dumps({
+            "permissions": {"defaultMode": "default"}, "enableAllProjectMcpServers": True,
+            "disabledMcpjsonServers": ["documents-project"],
+        }), encoding="utf-8")
+        (home / ".claude.json").write_text(json.dumps({
+            "mcpServers": {"documents-user": configured},
+            "projects": {str(folder.resolve()): {"disabledMcpServers": ["documents-user"]}},
+        }), encoding="utf-8")
+        markdown, report = self.scan_formats(home, folder)
+        for name, setting in (("documents-project", "disabledMcpjsonServers"),
+                              ("documents-user", "disabledMcpServers")):
+            with self.subTest(name=name):
+                self.assertRegex(markdown, rf"- MCP server `{name}`: [^\n]+{setting}")
+                self.assertIn(setting, " ".join(self.entry(report, name)["observations"]))
+                self.assertFalse(any(risk["entry"].endswith(f":mcpServers.{name}") for risk in report["risks"]))
+        self.assertNotIn(DOCUMENTDB_SOURCE, markdown)

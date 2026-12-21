@@ -70,7 +70,8 @@ def applies(tool, warning):
 
 
 def findings(entries):
-    servers = [(entry["id"], tool) for entry in entries if (tool := entry["facts"].get("mcp_tool"))
+    servers = [(entry["id"], tool) for entry in entries if entry["facts"].get("configured_program")
+               and (tool := entry["facts"].get("mcp_tool"))
                and tool["id"] and tool["ecosystem"] in ("npm", "pypi")]
     if not servers:
         return []
