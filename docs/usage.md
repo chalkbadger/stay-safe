@@ -42,9 +42,9 @@ During local Claude Code discovery, stay-safe reads `managed-settings.json` and 
 
 The report follows the documented local source order, with the profile first and the system file and alphabetically ordered drop-ins forming one source. It shows the behavior and sources that would contribute based on the readable documents. If a gap could change that choice, the report says that stay-safe can't determine which source Claude Code uses. Fetched remote settings rank above the local sources. Stay-safe leaves remote policy, the server-managed cache and per-user profiles unread. It reports when a chosen source specifies `policyHelper` and leaves its output unchecked. Managed policy values stay private except for the reported switch and behavior.
 
-When the resolved local policy sets `allowManagedHooksOnly: true`, the report marks discovered user and project hooks and their findings as blocked if that policy applies. Check with your administrator before relying on a marked hook. [What the switch controls](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3631-L3640)
+When the resolved local policy sets `allowManagedHooksOnly: true`, the report marks discovered user and project hooks and their findings as blocked if that policy applies. It also marks discovered plugin hooks and, for Claude Code 2.1.310 or later, plugin monitors, except when that policy force-enables the plugin's exact `plugin@marketplace` ID. Check with your administrator before relying on a marked hook or monitor. [What the switch controls](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3631-L3640)
 
-For contributors using `resolve_managed_policy`, the combined file-source data is exact for top-level single values such as `allowManagedHooksOnly`. It replaces earlier values with later ones. Claude Code's list and nested-setting merges require separate handling before using those values to decide findings.
+For contributors using `resolve_managed_policy`, the combined file-source data is exact for top-level single values such as `allowManagedHooksOnly`. It replaces earlier values with later ones. The `enabledPlugins` map merges by plugin ID. Other lists and nested settings require separate handling before using their values to decide findings.
 
 A missing source or switch gives no gap. A linked, unreadable or malformed source, a file over 1 MiB or a switch value other than a Boolean gives an inspection gap and exit status 2. A selected `--config` snapshot or Codex-only scan leaves these managed sources unopened.
 
@@ -55,8 +55,6 @@ On Linux, owner or group ID `65534` can represent an unmapped account or group i
 A symbolic link is judged by its text. The report keeps the inspection gap and adds a warning when the text points outside the system folder or leaves its destination uncertain. The scan leaves the link target unopened and withholds its text, as well as account and group names. A warning alone leaves the scan complete.
 
 ### Managed policy on Windows
-
-Stay-safe doesn't run on native Windows yet. The tests use simulated Windows sources. [Native Windows support (#989)](https://github.com/chalkbadger/stay-safe/issues/989)
 
 Local Claude Code discovery checks the `Settings` value under `SOFTWARE\Policies\ClaudeCode` in HKLM and HKCU, plus `managed-settings.json` and the visible JSON drop-ins under `C:\Program Files\ClaudeCode\`. The report lists the documents in local precedence order and shows which sources would supply policy. HKCU applies only when no administrator document is present. A missing source adds no inspection gap. An unreadable source gives an inspection gap and exit status 2. The scan leaves linked policy files and folders unopened. Private policy values stay out of the report. [Managed settings files and precedence](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#L97-L160)
 
@@ -358,15 +356,23 @@ with `--format json` or `--format sarif`.
 
 ## Symlinks
 
-A symlinked configuration or rules file is refused and reported as an inspection gap. stay-safe opens each file
-with `O_NOFOLLOW`, which [fails when the last part of the path is a link](https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html).
+A symlinked configuration or rules file is refused and reported as an inspection gap.
+On Unix, stay-safe opens configuration and rules files with `O_NOFOLLOW`, which
+[fails when the last part of the path is a link](https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html).
+On native Windows, a symbolic link, junction or other reparse point in the input
+path gives an inspection gap.
 
 ## Platforms
 
-stay-safe runs only on Unix. CI runs the test suite with Python 3.9, 3.10, 3.11,
-and the latest stable 3.x: on Linux for every pull request, and on macOS after each
-merge to `main`, nightly and when run by hand. A release is published only from a commit
-whose macOS run passed. Windows is untested.
+Stay-safe runs on Linux, macOS and native Windows. CI runs the full suite with
+Python 3.9, 3.10, 3.11 and the latest stable 3.x on Linux for every pull request,
+and on macOS after each merge to `main`, nightly and when run by hand. A release
+is published only from a commit whose macOS run passed.
+
+On GitHub-hosted Windows, CI uses Python 3.11 to check the file readers and
+Claude Code managed policy. It compares the fixture home's Markdown and JSON
+reports with the same scan on Linux, allowing for platform-specific policy
+and sandbox guidance.
 
 ## Exit status
 

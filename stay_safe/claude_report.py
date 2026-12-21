@@ -806,10 +806,11 @@ def mcp_headline(facts):
 
 STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is already running; it stops when that session "
                    "ends, so exit any Claude Code session that is running.")
-MONITOR_RUNS = ("Claude Code runs its command in the background with your user permissions and outside the sandbox "
-                "until the session ends, and what it prints reaches Claude. It doesn't start in `claude -p` runs. "
-                "Managed settings can stop monitors from plugins they don't force-enable. "
-                "Stay-safe leaves managed plugin enablement unchecked.")
+MONITOR_EXECUTION = ("Claude Code runs its command in the background with your user permissions and outside the "
+                     "sandbox until the session ends, and what it prints reaches Claude. It doesn't start in "
+                     "`claude -p` runs.")
+MONITOR_RUNS = f"{MONITOR_EXECUTION} Managed settings can stop monitors from plugins they don't force-enable."
+MONITOR_IF_ALLOWED = f"When policy allows it, {MONITOR_EXECUTION}"
 
 
 def monitor_headline(facts):
@@ -818,7 +819,10 @@ def monitor_headline(facts):
     skill = facts["monitor_skill"]
     when = ("at session start" if not facts["monitor_on_skill"] else
             f"the first time the `{skill}` skill runs" if skill else "the first time a skill runs")
-    return f"The cached monitors file of {facts['from_plugin']} starts {who} {when}.", MONITOR_RUNS
+    subject = f"The cached monitors file of {facts['from_plugin']}"
+    if facts.get("managed_hook_block"):
+        return f"{subject} configures {who} to start {when}.", MONITOR_IF_ALLOWED
+    return f"{subject} starts {who} {when}.", MONITOR_RUNS
 
 
 PLUGIN_MCP_STARTS = ("Claude Code starts it automatically while the plugin is on, even when `disableAllHooks` is "
@@ -1046,6 +1050,8 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage):
         monitors, skipped = read_plugin_monitors(entry["facts"]["install_folder"], f"{source}-monitors", plugin)
         for monitor in monitors:
             monitor["facts"]["plugin_advice"] = f"{advice} {STARTED_MONITOR}"
+        for trigger in hooks + monitors:
+            trigger["facts"]["plugin_id"] = plugin
         programs, unlisted = list_plugin_bin(entry["facts"]["install_folder"], f"{source}-bin", plugin)
         found.extend(hooks + servers + monitors + programs)
         gaps.extend(missing + unread + skipped + unlisted)
@@ -1354,10 +1360,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
         if (lock_source := resolution.hook_lock_source()) is not None:
+            exempt_plugins = resolution.force_enabled_plugins()
             for entry in entries:
-                if entry["kind"] == "hook" and source_scopes.get(entry["source"]) in ("user", "project"):
+                plugin = entry["facts"].get("plugin_id")
+                if ((plugin is not None and plugin not in exempt_plugins)
+                        or (entry["kind"] == "hook" and source_scopes.get(entry["source"]) in ("user", "project"))):
+                    version = " on Claude Code v2.1.310 or later" if entry["kind"] == "monitor" else ""
                     entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
-                                           f"(`{lock_source}`), if this policy applies.")
+                                           f"(`{lock_source}`), if this policy applies{version}.")
                     entry["facts"]["managed_hook_block"] = True
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
@@ -3519,8 +3529,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
                 "with access you control.")
     if risk["entry"].startswith("plugin-") and ":monitors." in risk["entry"]:
-        title = risk["explanation"].removesuffix(" " + MONITOR_RUNS)
-        return (title, f"**{title}** {MONITOR_RUNS} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        reach = MONITOR_IF_ALLOWED if "state_note" in risk else MONITOR_RUNS
+        title = risk["explanation"].removesuffix(" " + reach)
+        return (title, f"**{title}** {reach} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `monitors/monitors.json`, this monitor's `command` is what it runs."]))
     if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:

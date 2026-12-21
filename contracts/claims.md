@@ -94,6 +94,12 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 - With no agent folders or project settings, adding `--agent codex` gives the same report. <!-- test_agents.py::test_neither_home_keeps_codex_defaults_and_any_explicit_claude_gap -->
 - `--workspace` without `--agent` still gives a Codex report saying no Codex config file was found. <!-- test_project_agent_selection.py::test_workspace_keeps_the_codex_report_beside_claude_code_settings -->
 
+### Windows and Unix fixture scans
+Tests: [test_native_readers.py](../tests/check_every_installed_agent/test_native_readers.py)
+
+- A fixture home with both agents' settings shows findings for both agents in Markdown and JSON. <!-- test_native_readers.py::test_fixture_home_reports_both_agents_in_markdown_and_json -->
+- Selecting a symlinked Claude Code settings file, or a file reached through a Windows junction, gives an inspection gap and no settings. <!-- test_native_readers.py::test_linked_settings_are_reported_as_unread_in_both_formats -->
+
 ### Choosing one agent or file on the command line
 Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [test_select_claude_settings.py](../tests/check_every_installed_agent/test_select_claude_settings.py)
 
@@ -2167,6 +2173,15 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 - A `.mcp.json` that is too large, invalid or has no server object gives one gap. <!-- test_plugin_mcp_servers.py::test_an_unusable_mcp_json_gives_one_gap -->
 - A malformed server, or one that sets `headersHelper`, gets a gap naming that server. <!-- test_plugin_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server -->
 - With a withheld plugin ID, findings show neither the ID nor the server names. <!-- test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names -->
+
+### Managed policy for Claude Code plugin hooks and monitors
+Tests: [test_managed_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_managed_plugin_hooks.py)
+
+- Under `allowManagedHooksOnly`, I see the block and its managed source in Markdown and JSON for plugin hook and monitor findings, with monitors qualified by Claude Code v2.1.310 or later and exemptions for plugins the chosen policy force-enables by their full IDs. <!-- test_managed_plugin_hooks.py::test_managed_hook_lock_marks_both_plugin_findings_except_for_the_exact_force_enabled_id -->
+- When the managed lock is off or absent, my plugin hook and monitor findings have no managed block mark in either report. <!-- test_managed_plugin_hooks.py::test_plugin_findings_have_no_managed_block_when_the_lock_is_off_or_absent -->
+- When only a skipped source force-enables a plugin, both of its findings still show the lock and its source in both reports. <!-- test_managed_plugin_hooks.py::test_force_enablement_in_a_skipped_managed_source_does_not_exempt_plugins -->
+- A managed drop-in leaves force-enable entries for other plugin IDs in effect, as shown by the block marks in both reports. <!-- test_managed_plugin_hooks.py::test_managed_drop_ins_override_the_plugin_ids_they_set -->
+- Under merge mode, both reports reflect the force-enable map from the highest-ranked source that sets it. <!-- test_managed_plugin_hooks.py::test_merged_policy_uses_the_highest_ranked_source_that_sets_enabled_plugins -->
 
 ### Monitors a Claude Code plugin starts
 Tests: [test_plugin_monitors.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_monitors.py)
