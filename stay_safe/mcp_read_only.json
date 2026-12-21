@@ -47,6 +47,139 @@
     "source": "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/.github/workflows/release-image.yml#L10-L13",
     "checked": "2026-12-21"
   },
+  "docker:ghcr.io/pagerduty/pagerduty-mcp": {
+    "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/docs/installation/docker.md#run-with-docker",
+    "checked": "2026-12-21",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/docs/configuration/write-tools.md",
+      "checked": "2026-12-21"
+    },
+    "string_options": {
+      "names": [
+        "--transport",
+        "--host",
+        "--port"
+      ],
+      "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/pagerduty_mcp/server.py#L67-L85",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--enable-write-tools",
+        "read_only": false,
+        "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/docs/configuration/write-tools.md",
+        "checked": "2026-12-21"
+      }
+    ]
+  },
+  "docker:ghcr.io/sooperset/mcp-atlassian": {
+    "source": "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/docs/installation.mdx#L90-L104",
+    "checked": "2026-12-21",
+    "string_options": {
+      "names": [
+        "--env-file",
+        "--transport",
+        "--port",
+        "--host",
+        "--path",
+        "--confluence-url",
+        "--confluence-username",
+        "--confluence-token",
+        "--confluence-personal-token",
+        "--confluence-spaces-filter",
+        "--jira-url",
+        "--jira-username",
+        "--jira-token",
+        "--jira-personal-token",
+        "--jira-projects-filter",
+        "--enabled-tools",
+        "--toolsets",
+        "--oauth-client-id",
+        "--oauth-client-secret",
+        "--oauth-redirect-uri",
+        "--oauth-scope",
+        "--oauth-cloud-id",
+        "--oauth-access-token",
+        "--ssl-certfile",
+        "--ssl-keyfile"
+      ],
+      "source": "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/src/mcp_atlassian/__init__.py#L232-L376",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--read-only",
+        "read_only": true,
+        "source": "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/src/mcp_atlassian/__init__.py#L321-L325",
+        "checked": "2026-12-21"
+      }
+    ]
+  },
+  "docker:mcr.microsoft.com/azure-sdk/azure-mcp": {
+    "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/servers/Azure.Mcp.Server/README.md#L813-L849",
+    "checked": "2026-12-21",
+    "default": {
+      "read_only": false,
+      "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47",
+      "checked": "2026-12-21"
+    },
+    "string_options": {
+      "names": [
+        "--transport",
+        "--namespace",
+        "--mode",
+        "--tool",
+        "--dangerously-disable-ssrf-protections-by-namespace",
+        "--outgoing-auth-strategy",
+        "--dangerously-write-support-logs-to-dir",
+        "--cloud",
+        "--structured-output-mode"
+      ],
+      "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L14-L132",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--read-only",
+        "read_only": true,
+        "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47",
+        "checked": "2026-12-21"
+      }
+    ]
+  },
+  "npm:@azure/mcp": {
+    "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/servers/Azure.Mcp.Server/README.md#L716-L742",
+    "checked": "2026-12-21",
+    "default": {
+      "read_only": false,
+      "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47",
+      "checked": "2026-12-21"
+    },
+    "string_options": {
+      "names": [
+        "--transport",
+        "--namespace",
+        "--mode",
+        "--tool",
+        "--dangerously-disable-ssrf-protections-by-namespace",
+        "--outgoing-auth-strategy",
+        "--dangerously-write-support-logs-to-dir",
+        "--cloud",
+        "--structured-output-mode"
+      ],
+      "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L14-L132",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--read-only",
+        "read_only": true,
+        "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47",
+        "checked": "2026-12-21"
+      }
+    ]
+  },
   "npm:@benborla29/mcp-server-mysql": {
     "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/README.md#L39-L68",
     "checked": "2026-12-20",
@@ -355,6 +488,75 @@
       }
     ]
   },
+  "pypi:mcp-atlassian": {
+    "source": "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/docs/installation.mdx#L8-L18",
+    "checked": "2026-12-21",
+    "string_options": {
+      "names": [
+        "--env-file",
+        "--transport",
+        "--port",
+        "--host",
+        "--path",
+        "--confluence-url",
+        "--confluence-username",
+        "--confluence-token",
+        "--confluence-personal-token",
+        "--confluence-spaces-filter",
+        "--jira-url",
+        "--jira-username",
+        "--jira-token",
+        "--jira-personal-token",
+        "--jira-projects-filter",
+        "--enabled-tools",
+        "--toolsets",
+        "--oauth-client-id",
+        "--oauth-client-secret",
+        "--oauth-redirect-uri",
+        "--oauth-scope",
+        "--oauth-cloud-id",
+        "--oauth-access-token",
+        "--ssl-certfile",
+        "--ssl-keyfile"
+      ],
+      "source": "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/src/mcp_atlassian/__init__.py#L232-L376",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--read-only",
+        "read_only": true,
+        "source": "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/src/mcp_atlassian/__init__.py#L321-L325",
+        "checked": "2026-12-21"
+      }
+    ]
+  },
+  "pypi:pagerduty-mcp": {
+    "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/README.md#L13-L24",
+    "checked": "2026-12-21",
+    "default": {
+      "read_only": true,
+      "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/docs/configuration/write-tools.md",
+      "checked": "2026-12-21"
+    },
+    "string_options": {
+      "names": [
+        "--transport",
+        "--host",
+        "--port"
+      ],
+      "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/pagerduty_mcp/server.py#L67-L85",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--enable-write-tools",
+        "read_only": false,
+        "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/docs/configuration/write-tools.md",
+        "checked": "2026-12-21"
+      }
+    ]
+  },
   "remote:api.githubcopilot.com": {
     "source": "https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/docs/remote-server.md#remote-mcp-toolsets",
     "checked": "2026-12-21",
@@ -408,6 +610,38 @@
           "true": true
         },
         "source": "https://neon.com/docs/ai/neon-mcp-server#read-only-mode",
+        "checked": "2026-12-21"
+      }
+    }
+  },
+  "remote:mcp.pagerduty.com": {
+    "source": "https://web.archive.org/web/20261207075319id_/https://docs.pagerduty.com/ai-automation/advance/pagerduty-mcp-server#regional-endpoints",
+    "checked": "2026-12-21",
+    "remote": {
+      "query": {
+        "name": "tool_groups",
+        "values": {
+          "read-only-tools": true,
+          "read_only_tools": true,
+          "full-tools": false
+        },
+        "source": "https://web.archive.org/web/20261207075319id_/https://docs.pagerduty.com/ai-automation/advance/pagerduty-mcp-server#tool-groups",
+        "checked": "2026-12-21"
+      }
+    }
+  },
+  "remote:mcp.eu.pagerduty.com": {
+    "source": "https://web.archive.org/web/20261207075319id_/https://docs.pagerduty.com/ai-automation/advance/pagerduty-mcp-server#regional-endpoints",
+    "checked": "2026-12-21",
+    "remote": {
+      "query": {
+        "name": "tool_groups",
+        "values": {
+          "read-only-tools": true,
+          "read_only_tools": true,
+          "full-tools": false
+        },
+        "source": "https://web.archive.org/web/20261207075319id_/https://docs.pagerduty.com/ai-automation/advance/pagerduty-mcp-server#tool-groups",
         "checked": "2026-12-21"
       }
     }
