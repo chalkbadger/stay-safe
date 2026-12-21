@@ -20,7 +20,7 @@ def result(status, message, source):
 
 
 def markdown(read_only):
-    return f"{read_only['message']} [Source]({read_only['source']})"
+    return f"{read_only['message']} [Source]({read_only['source']})."
 
 
 def unknown(source, name=None):
@@ -72,28 +72,25 @@ def env_result(settings, env):
         values = setting["values"]
         if value not in ENV_VALUES or value not in values:
             return unknown(setting["source"], name)
-        shown = f"`{name}={value}`"
         if values[value]:
-            enabled.append((setting, shown))
+            enabled.append(setting)
         else:
-            restore = next((f"`{name}={choice}`" for choice in ENV_VALUES if values.get(choice)),
-                           f"the documented default for `{name}`")
-            disabled.append((setting, shown, restore))
+            disabled.append(setting)
     if disabled:
-        setting, shown, restore = disabled[0]
+        setting = disabled[0]
+        shown = f"`{setting['name']}`"
         if len(disabled) > 1:
-            used = ", ".join(shown for _, shown, _ in disabled)
-            repairs = ", ".join(restore for _, _, restore in disabled)
+            used = ", ".join(f"`{item['name']}`" for item in disabled)
             return result("not_turned_on", f"This config weakens read-only protection with {used}. "
-                          f"Use {repairs} to restore it.", setting["source"])
+                          "See the source to restore it.", setting["source"])
         if setting.get("scope") == "transactions":
             return result("not_turned_on", f"This config turns off read-only transaction enforcement with {shown}. "
-                          f"Restore it with {restore}.", setting["source"])
+                          "See the source to restore it.", setting["source"])
         return result("not_turned_on", f"This config turns off read-only mode with {shown}. "
-                      f"Turn it on with {restore}.", setting["source"])
-    for setting, shown in enabled:
+                      "See the source for the read-only setting.", setting["source"])
+    for setting in enabled:
         if not setting.get("scope"):
-            return result("on", f"This config turns on read-only mode with {shown}.", setting["source"])
+            return result("on", f"This config turns on read-only mode with `{setting['name']}`.", setting["source"])
     return None
 
 
@@ -137,8 +134,7 @@ def inspect(entries, tool, server_args, env):
         return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                       f"Turn it on with `{enabling_flag['name']}`.", enabling_flag["source"])
     for setting in settings:
-        for value in ENV_VALUES:
-            if setting["values"].get(value):
-                return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
-                              f"Turn it on with `{setting['name']}={value}`.", setting["source"])
+        if any(setting["values"].get(value) for value in ENV_VALUES):
+            return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
+                          f"See the source for how to turn it on with `{setting['name']}`.", setting["source"])
     return unknown(entry["source"])

@@ -38,10 +38,10 @@ JSON gives the notice as `mcp_server_tests` after `catalog`, with `question`,
 
 For a Claude Code MCP server with a known read-only setting, the list explains
 what the file configures and links to the source. In JSON, its `catalog` entry
-has a `read_only` object with `status`, `message`, and `source`. The check uses
+has a `read_only` object with `status` (`on`, `not_turned_on`, `ignored`, or `unknown`), `message`, and `source`. The check uses
 the [bundled catalog](../stay_safe/mcp_read_only.json), including documented
-defaults. It can show catalog-listed flags, environment names, and their listed
-`true`, `false`, `on`, or `off` values. Runtime environment and actual server
+defaults. It shows catalog-listed flag and environment names with their effect
+on read-only mode. Environment values stay withheld. Runtime environment and actual server
 permissions remain outside the check.
 
 In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
@@ -237,7 +237,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 
 - [Running without a coding agent](../contracts/claims.md#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Reading the report](../contracts/claims.md#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details)
-- [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-private-environment-values-names-need-checking-before-sharing)
+- [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
 - [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
 - [Reproducing a report](../contracts/claims.md#anyone_can_recheck_a_report-i-can-identify-the-code-that-made-a-report-and-reproduce-it-from-the-same-files)
 - [Feedback and challenges](../contracts/claims.md#find_feedback-i-can-report-a-problem-suggest-an-idea-or-challenge-a-finding-without-sharing-private-files)

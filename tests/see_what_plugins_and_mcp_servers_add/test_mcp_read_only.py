@@ -1,6 +1,7 @@
 import json
 
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import McpPackageCase
+from tests.support import copy_checkout, run_checkout
 
 SUPABASE = "@supabase/mcp-server-supabase"
 CLICKHOUSE = "mcp-clickhouse"
@@ -15,6 +16,11 @@ CLICKHOUSE_SETTING = ("https://github.com/ClickHouse/mcp-clickhouse/blob/"
                       "df7da491cf31f276824e3920f886c3352278ce69/mcp_clickhouse/mcp_env.py#L186-L188")
 MYSQL_SETTING = ("https://github.com/benborla/mcp-server-mysql/blob/"
                  "b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41")
+MYSQL_SCHEMA = MYSQL_SETTING.replace("#L37-L41", "#L49-L58")
+MYSQL_DEFAULT = ("https://github.com/benborla/mcp-server-mysql/blob/"
+                 "b9c714e182422b9f18437242b80cf003adf1c7ea/README.md#L68-L83")
+AWS_MYSQL = ("https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/"
+             "src/mysql-mcp-server/README.md")
 MONGO_SETTING = ("https://github.com/mongodb-js/mongodb-mcp-server/blob/"
                  "28dccf50a8accf03b88e0947693c5231ce96e120/README.md#read-only-mode")
 DOCUMENTDB_SETTING = ("https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/"
@@ -35,33 +41,63 @@ class McpReadOnlyTests(McpPackageCase):
             "http-unset": ({"command": "npx", "args": [SUPABASE, "--http"]},
                            "not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                            "Remove `--http` and add `--read-only` to turn it on.", SUPABASE_HTTP),
+            "http-unlisted-form": ({"command": "npx", "args": [SUPABASE, "--http=true", "--read-only"]},
+                                   "unknown", "Can't tell whether this config turns on read-only mode. "
+                                   "Stay-safe couldn't determine `--http` from the file.", SUPABASE_HTTP),
             "default": ({"command": "uvx", "args": ["mcp_clickhouse==0.1.0"]},
                         "on", "Read-only mode is on by default.", CLICKHOUSE_DEFAULT),
             "writes": ({"command": "uvx", "args": [CLICKHOUSE], "env": {"CLICKHOUSE_ALLOW_WRITE_ACCESS": "TRUE"}},
-                       "not_turned_on", "This config turns off read-only mode with `CLICKHOUSE_ALLOW_WRITE_ACCESS=true`. "
-                       "Turn it on with `CLICKHOUSE_ALLOW_WRITE_ACCESS=false`.", CLICKHOUSE_SETTING),
+                       "not_turned_on", "This config turns off read-only mode with `CLICKHOUSE_ALLOW_WRITE_ACCESS`. "
+                       "See the source for the read-only setting.", CLICKHOUSE_SETTING),
             "unknown": ({"command": "uvx", "args": [CLICKHOUSE],
                          "env": {"CLICKHOUSE_ALLOW_WRITE_ACCESS": "${PRIVATE_CHOICE}"}},
                         "unknown", "Can't tell whether this config turns on read-only mode. "
                         "Stay-safe couldn't determine `CLICKHOUSE_ALLOW_WRITE_ACCESS` from the file.", CLICKHOUSE_SETTING),
             "transactions": ({"command": "npx", "args": [MYSQL], "env": {"MYSQL_DISABLE_READ_ONLY_TRANSACTIONS": "true"}},
                              "not_turned_on", "This config turns off read-only transaction enforcement with "
-                             "`MYSQL_DISABLE_READ_ONLY_TRANSACTIONS=true`. Restore it with "
-                             "`MYSQL_DISABLE_READ_ONLY_TRANSACTIONS=false`.", MYSQL_SETTING),
+                             "`MYSQL_DISABLE_READ_ONLY_TRANSACTIONS`. See the source to restore it.", MYSQL_SETTING),
+            "transaction-default": ({"command": "npx", "args": [MYSQL],
+                                     "env": {"MYSQL_DISABLE_READ_ONLY_TRANSACTIONS": "false"}},
+                                    "on", "Read-only mode is on by default.", MYSQL_DEFAULT),
+            "mysql-writes": ({"command": "npx", "args": [MYSQL],
+                              "env": {"ALLOW_INSERT_OPERATION": "true", "ALLOW_UPDATE_OPERATION": "true"}},
+                             "not_turned_on", "This config weakens read-only protection with "
+                             "`ALLOW_INSERT_OPERATION`, `ALLOW_UPDATE_OPERATION`. See the source to restore it.",
+                             MYSQL_SETTING),
+            "mysql-schema": ({"command": "npx", "args": [MYSQL],
+                              "env": {"SCHEMA_INSERT_PERMISSIONS": "seed-schema:true",
+                                      "SCHEMA_DELETE_PERMISSIONS": "seed-schema:true"}},
+                             "unknown", "Can't tell whether this config turns on read-only mode. "
+                             "Stay-safe couldn't determine `SCHEMA_INSERT_PERMISSIONS` from the file.", MYSQL_SCHEMA),
+            "args-from-env": ({"command": "uvx", "args": ["awslabs.mysql-mcp-server", "${EXTRA_FLAGS}"]},
+                              "unknown", "Can't tell whether this config turns on read-only mode.", AWS_MYSQL),
             "documentdb-writes": ({"command": "uvx", "args": ["awslabs.documentdb-mcp-server", "--allow-write"]},
                                   "not_turned_on", "This config turns off read-only mode with `--allow-write`. "
                                   "Remove `--allow-write` to use the read-only default.", DOCUMENTDB_SETTING),
             "mongo-env": ({"command": "npx", "args": [MONGO], "env": {"MDB_MCP_READ_ONLY": "true"}},
-                          "on", "This config turns on read-only mode with `MDB_MCP_READ_ONLY=true`.", MONGO_SETTING),
+                          "on", "This config turns on read-only mode with `MDB_MCP_READ_ONLY`.", MONGO_SETTING),
             "mongo-flag": ({"command": "npx", "args": [MONGO, "--readOnly"], "env": {"MDB_MCP_READ_ONLY": "false"}},
                            "on", "This config turns on read-only mode with `--readOnly`.", MONGO_SETTING),
-            "mongo-unsupported-flag-value": ({"command": "npx", "args": [MONGO, "--readOnly", "false"]},
+            "mongo-unsupported-flag-value": ({"command": "npx", "args": [MONGO, "--readOnly", "False"]},
                                              "unknown", "Can't tell whether this config turns on read-only mode. "
                                              "Stay-safe couldn't determine `--readOnly` from the file.", MONGO_SETTING),
+            "mongo-inline-flag-value": ({"command": "npx", "args": [MONGO, "--readOnly=false"]},
+                                        "unknown", "Can't tell whether this config turns on read-only mode. "
+                                        "Stay-safe couldn't determine `--readOnly` from the file.", MONGO_SETTING),
+            "mongo-negated-flag": ({"command": "npx", "args": [MONGO, "--no-readOnly"],
+                                   "env": {"MDB_MCP_READ_ONLY": "true"}},
+                                  "unknown", "Can't tell whether this config turns on read-only mode. "
+                                  "Stay-safe couldn't determine `--readOnly` from the file.", MONGO_SETTING),
             "mongo-past-delimiter": ({"command": "npx", "args": [MONGO, "--", "--readOnly"]},
                                      "not_turned_on", "This server has a read-only mode, and this config doesn't turn "
                                      "it on. Turn it on with `--readOnly`.", MONGO_SETTING),
         }
+        for operation in ("INSERT", "UPDATE", "DELETE", "DDL"):
+            name = f"SCHEMA_{operation}_PERMISSIONS"
+            cases[operation.lower() + "-schema"] = (
+                {"command": "npx", "args": [MYSQL], "env": {name: "seed-schema:true"}},
+                "unknown", "Can't tell whether this config turns on read-only mode. "
+                f"Stay-safe couldn't determine `{name}` from the file.", MYSQL_SCHEMA)
         home, folder = self.project({name: server for name, (server, *_) in cases.items()})
         markdown = self.scan(home, folder, "--format", "markdown")
         exported = self.scan(home, folder, "--format", "json")
@@ -72,9 +108,22 @@ class McpReadOnlyTests(McpPackageCase):
             with self.subTest(server=name):
                 entry = self.entry(report, name)
                 self.assertEqual(entry.get("read_only"), {"status": status, "message": message, "source": source})
-                self.assertIn(f"{message} [Source]({source})", self.explanation(report, name))
+                self.assertIn(f"{message} [Source]({source}).", self.explanation(report, name))
                 server_line = next(line for line in markdown.stdout.splitlines() if line.startswith(f"- MCP server `{name}`:"))
-                self.assertIn(f"{message} [Source]({source})", server_line)
+                self.assertIn(f"{message} [Source]({source}).", server_line)
+
+    # Why: #1038
+    def test_an_invalid_bundled_catalog_reports_an_inspection_gap(self):
+        home, folder = self.project({"db": {"command": "npx", "args": [SUPABASE, "--read-only"]}})
+        checkout = copy_checkout(self.root / "checkout")
+        (checkout / "stay_safe/mcp_read_only.json").write_text("{not json", encoding="utf-8")
+        run = run_checkout(checkout, "--agent", "claude", "--format", "json", cwd=folder, env={"HOME": str(home)})
+        self.assertEqual((run.returncode, run.stderr),
+                         (2, "1 thing not checked. See inspection_gaps in the report.\n"))
+        report = json.loads(run.stdout)
+        self.assertIn("The bundled MCP read-only catalog is invalid. Read-only mode was not checked.",
+                      report["inspection_gaps"])
+        self.assertNotIn("read_only", self.entry(report, "db"))
 
     # Why: #1038
     def test_servers_without_catalog_settings_keep_their_existing_listing(self):
