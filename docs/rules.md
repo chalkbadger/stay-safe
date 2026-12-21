@@ -12,10 +12,11 @@
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `approval_policy`
 - Incidents: [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures)
-- Related incident for Codex `approval_policy = "never"`: [sandbox-faadcd](../incidents/sandbox-faadcd.md), where a user-authorized override let an agent's commands run past the sandbox.
 - Citations support: the incidents show harm from commands that ran without review, not Codex's behavior. [I2](../incidents.md#i2-home-directory-added-to-a-delete-command) and [I3](../incidents.md#i3-windows-drive-wiped) describe forced deletes that ran without approval in Cursor. In the pinned Codex version, with `on-request` and full access, the default check asks before recognized forced deletes when no execution rule matches ([#141](https://github.com/chalkbadger/stay-safe/issues/141); Codex [exec_policy.rs](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/exec_policy.rs#L897-L925), [is_dangerous_command.rs](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/shell-command/src/command_safety/is_dangerous_command.rs)).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+commands_without_prompts+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+commands_without_prompts)
+
+For Codex `approval_policy = "never"`, the finding also links to [sandbox-faadcd](../incidents/sandbox-faadcd.md), where a user-authorized override let an agent's commands run past the sandbox.
 
 ## unsandboxed_reads
 
@@ -174,10 +175,11 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_mode`, `default_permissions`, `permissions`
 - Incidents: [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals) (GitHub Copilot edited its own approval settings), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) (intruders edited Claude Code project settings)
-- Related incident for Codex `sandbox_mode = "danger-full-access"`: [sandbox-faadcd](../incidents/sandbox-faadcd.md).
 - Citations support: Codex turns its sandbox off for `sandbox_mode = "danger-full-access"` and for the built-in profile a top-level `default_permissions = ":danger-full-access"` selects ([built-in names](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/models.rs#L415-L422), [`:danger-full-access` → disabled sandbox](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/permissions.rs#L94-L121)). I1, I3 and I32 above show what a command can do without that sandbox. The Not checked item that a permission profile's read limits may not hold on the elevated Windows sandbox (`[windows] sandbox = "elevated"`, or the older `[features] elevated_windows_sandbox = true` when `[windows] sandbox` is unset) rests on [openai/codex#61669](https://github.com/openai/codex/issues/61669) (reported, not verified), with [our reply there](https://github.com/openai/codex/issues/61669#issuecomment-7776971549). It is a Not checked item, not a finding of this rule. See the `permissions` row for that sandbox in the [Codex meanings](../harnesses/codex.md).
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unrestricted_filesystem+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unrestricted_filesystem)
+
+For Codex `sandbox_mode = "danger-full-access"`, the finding also links to [sandbox-faadcd](../incidents/sandbox-faadcd.md).
 
 ## writable_project_settings
 
