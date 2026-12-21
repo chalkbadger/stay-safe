@@ -92,6 +92,17 @@ jobs:
           name: junit-${{ matrix.os }}-${{ matrix.python }}
           path: ${{ runner.temp }}/junit-${{ matrix.os }}-${{ matrix.python }}.xml
           if-no-files-found: error
+      - name: Record the Linux fixture reports
+        if: runner.os == 'Linux' && matrix.python == '3.11'
+        env:
+          STAY_SAFE_PLATFORM_REPORTS: ${{ runner.temp }}/fixture-linux
+        run: python -m unittest tests.check_every_installed_agent.test_native_readers
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: runner.os == 'Linux' && matrix.python == '3.11'
+        with:
+          name: fixture-linux
+          path: ${{ runner.temp }}/fixture-linux/
+          if-no-files-found: error
       - name: Require a real Codex home with an invalid UTF-8 name
         if: runner.os == 'Linux' && matrix.python == '3.11'
         run: |
@@ -128,9 +139,37 @@ jobs:
         run: wirth validate --base HEAD^1
       - if: matrix.python == '3.11' && github.event_name != 'pull_request' && github.event_name != 'merge_group'
         run: wirth validate
+  windows-readers:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pytest==9.2.0
+      - name: Run the native readers and Windows managed-policy tests
+        id: pytest
+        shell: bash
+        env:
+          STAY_SAFE_PLATFORM_REPORTS: ${{ runner.temp }}/fixture-windows
+        run: |
+          python -m pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-windows-latest-3.11.xml" \
+            tests/check_every_installed_agent/test_native_readers.py \
+            tests/*/test_claude_windows_managed_settings.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' }}
+        with:
+          name: junit-windows-latest-3.11
+          path: ${{ runner.temp }}/junit-windows-latest-3.11.xml
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fixture-windows
+          path: ${{ runner.temp }}/fixture-windows/
+          if-no-files-found: error
   cited-tests:
     name: Every cited test ran and passed
-    needs: test
+    needs: [test, windows-readers]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
@@ -144,11 +183,34 @@ jobs:
           path: reports
           merge-multiple: true
       - run: python -m pip install git+https://github.com/chalkbadger/wirth@55b505d66b5a6f2e23d2659f579d1a5c0136cd6c
-      - name: One report arrived from each test job, four on pull requests and in the merge queue, eight otherwise
+      - name: One report arrived from each test job, five on pull requests and in the merge queue, nine otherwise
         env:
-          EXPECTED_REPORTS: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 4 || 8 }}
+          EXPECTED_REPORTS: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 5 || 9 }}
         run: test "$(ls reports/junit-*.xml | wc -l)" -eq "$EXPECTED_REPORTS"
       - run: wirth check reports/junit-*.xml
+  fixture-parity:
+    name: Linux and Windows fixture reports match
+    needs: [test, windows-readers]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: fixture-*
+          path: reports
+      - name: Compare reports apart from the platform-specific managed-policy scope
+        run: |
+          for platform in linux windows; do
+            case "$platform" in
+              linux) scope="On macOS and Linux, local discovery" ;;
+              windows) scope="On Windows, local discovery" ;;
+            esac
+            grep -vF "$scope" "reports/fixture-$platform/fixture.md" > "$platform.md"
+            jq --arg scope "$scope" '
+              .reports |= map(.scope |= map(select(startswith($scope) | not)))
+            ' "reports/fixture-$platform/fixture.json" > "$platform.json"
+          done
+          diff -u linux.md windows.md
+          diff -u linux.json windows.json
   old-python:
     name: old-python (ubuntu-24.04)
     runs-on: ubuntu-24.04
