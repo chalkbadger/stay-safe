@@ -2239,6 +2239,13 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - When I configure a credential for a server with a lookalike package, its warning asks me to check before running. <!-- test_mcp_lookalike_scopes.py::test_only_configured_credentials_raise_the_warning_urgency -->
 - I still see the usual package finding for an exact pin or a scope outside the lookalike list. <!-- test_mcp_lookalike_scopes.py::test_exact_pins_and_other_scopes_keep_the_usual_finding -->
 
+### Kubernetes MCP Server's read-only configuration tool
+Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_kubernetes_mcp.py)
+
+- When I configure Kubernetes MCP Server as a Claude Code command using npm or PyPI, Markdown and JSON explain the `configuration_view` credential risk and give me ways to reduce it. <!-- test_kubernetes_mcp.py::test_command_server_reports_the_credential_risk_and_fixes_in_both_formats -->
+- When my Claude Code settings deny `configuration_view` directly or deny its server's tools, Markdown and JSON say a configured deny covers it and link the upstream report. <!-- test_kubernetes_mcp.py::test_deny_for_the_tool_or_its_server_is_reported_in_both_formats -->
+- When my Claude Code config lists a server by HTTP URL or names a different npm package, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_url_and_other_package_are_listed_without_a_kubeconfig_finding -->
+
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)
 

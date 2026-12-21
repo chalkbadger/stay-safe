@@ -3,11 +3,11 @@ import json
 from tests.support import ConfigCase, agent_home, run_home
 
 SOURCES = (
-    "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/README.md#usage",
+    "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/README.md#configuration",
     "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/docs/configuration.md#tool-filtering",
     "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/docs/getting-started-kubernetes.md",
     "https://code.claude.com/docs/en/mcp.md#option-1-add-a-remote-http-server",
-    "https://code.claude.com/docs/en/permissions.md#mcp-tools",
+    "https://code.claude.com/docs/en/permissions.md#mcp",
 )
 INCIDENT = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
 TOOL = "configuration_view"
@@ -52,11 +52,10 @@ class KubernetesMcpTests(ConfigCase):
 
     # Why: #1039, https://github.com/containers/kubernetes-mcp-server/issues/1415
     def test_command_server_reports_the_credential_risk_and_fixes_in_both_formats(self):
-        for server in (NPM, PYPI):
+        for server, rules in ((NPM, {"deny": ["mcp__other__configuration_view", "mcp__team_cluster__targets_list"],
+                                     "ask": [DENY], "allow": [DENY]}), (PYPI, {})):
             with self.subTest(command=server["command"]):
-                markdown, report = self.scan(server, deny=["mcp__other__configuration_view",
-                                                          "mcp__team_cluster__targets_list"],
-                                             ask=[DENY], allow=[DENY], case=server["command"])
+                markdown, report = self.scan(server, case=server["command"], **rules)
                 finding = self.finding(report)
                 for text in (markdown, finding["explanation"]):
                     self.assertIn(TOOL, text)
@@ -64,6 +63,7 @@ class KubernetesMcpTests(ConfigCase):
                     self.assertIn("kubeconfig credentials", text)
                     self.assertIn("change the cluster outside MCP", text)
                     self.assertIn(INCIDENT, text)
+                    self.assertIn(SOURCES[1], text)
                 for text in (markdown, finding["advice"]):
                     self.assertIn("permissions.deny", text)
                     self.assertIn(DENY, text)
@@ -84,9 +84,13 @@ class KubernetesMcpTests(ConfigCase):
                     self.assertNotIn("turn off the `config` toolset", text)
 
     # Why: #1039
-    def test_url_server_is_listed_without_a_kubeconfig_finding(self):
-        markdown, report = self.scan({"type": "http", "url": "https://kubernetes-mcp-server.example/mcp"})
-        self.assertIn(f"MCP server `{NAME}`: http", markdown)
-        self.assertTrue(any(entry["name"] == f"mcpServers.{NAME}" for entry in report["catalog"]))
-        self.assertNotIn(TOOL, markdown)
-        self.assertNotIn(TOOL, json.dumps(report))
+    def test_url_and_other_package_are_listed_without_a_kubeconfig_finding(self):
+        cases = (("http", {"type": "http", "url": "https://kubernetes-mcp-server.example/mcp"}),
+                 ("stdio", {"command": "npx", "args": ["-y", "another-kubernetes-mcp-server"]}))
+        for transport, server in cases:
+            with self.subTest(transport=transport):
+                markdown, report = self.scan(server, case=transport)
+                self.assertIn(f"MCP server `{NAME}`: {transport}", markdown)
+                self.assertTrue(any(entry["name"] == f"mcpServers.{NAME}" for entry in report["catalog"]))
+                self.assertNotIn(TOOL, markdown)
+                self.assertNotIn(TOOL, json.dumps(report))

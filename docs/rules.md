@@ -241,6 +241,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+approved_mcp_tools+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+approved_mcp_tools)
 
+## kubernetes_mcp_kubeconfig
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `Kubernetes MCP Server`
+- Incidents: [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token) (a separate case of an agent using a credential with wider access)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+kubernetes_mcp_kubeconfig+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+kubernetes_mcp_kubeconfig)
+
 ## destructive_tools
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `apps._default.destructive_enabled`, `apps._default.enabled`, `apps.*.default_tools_enabled`, `apps._default.default_tools_enabled`, `apps.*.default_tools_approval_mode`, `apps.*.enabled_tools`, `apps.*.tools.*.enabled`, `apps.*.destructive_enabled`, `apps.*.links`, `apps.*.approvals_reviewer`
