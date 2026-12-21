@@ -62,6 +62,12 @@ SOCKETS = Rule("sandbox_docker_socket",
                ("I16",))
 
 
+UNIX_SOCKET = Rule("sandbox_unix_socket",
+                   "On macOS, `sandbox.network.allowUnixSockets` {access} sandboxed commands reach the listening program, "
+                   "which runs outside the sandbox. Claude Code ignores this list on Linux and WSL2.",
+                   ("sandbox-faadcd",))
+
+
 EXCLUDED_COMMANDS = Rule("sandbox_excluded_commands",
                          "Commands matching `sandbox.excludedCommands` can run outside the Bash sandbox with your "
                          "account's access. Claude Code still applies its normal permission rules.",
@@ -199,6 +205,7 @@ RULES = (
     HOSTS,
     CREDENTIALS,
     SOCKETS,
+    UNIX_SOCKET,
     EXCLUDED_COMMANDS,
     BROAD_WRITES,
     FALLBACK,
