@@ -2608,5 +2608,8 @@ Tests: [test_incidents.py](../tests/independent_incidents/test_incidents.py)
 Issue: https://github.com/chalkbadger/stay-safe/issues/1037
 Tests: [tests/maintain_mcp_read_only_catalog/](../tests/maintain_mcp_read_only_catalog/)
 
+### Building a wheel with the catalog
+Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
+
 - When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
 - When I build a wheel with a missing source link or checked date on a server entry or warning, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
