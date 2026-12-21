@@ -186,7 +186,10 @@ Stay Safe leaves a referenced setting's value unknown unless the file supplies
 a literal value. See [the report format](../docs/report.md#mcp-servers).
 
 For Kubernetes MCP Server, the report explains when this file covers
-`configuration_view`. Codex [starts enabled servers][mcp-enabled-servers] and
+`configuration_view`. The finding also covers the catalog images
+`quay.io/containers/kubernetes_mcp_server` and `ghcr.io/containers/kubernetes-mcp-server`
+([upstream releases][kubernetes-release-images]).
+Codex [starts enabled servers][mcp-enabled-servers] and
 [applies the allowlist and denylist to tools][mcp-allowlist]. The report names
 `enabled = false`, an `enabled_tools` list that leaves the tool out, or a
 `disabled_tools` list that includes it. See [the Kubernetes finding](../docs/rules.md#kubernetes_mcp_kubeconfig).
@@ -571,6 +574,7 @@ observations, not source readings. The environment Check lists variable names wi
 [tool-default]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs#L26-L34
 [shell-environment]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/config_types.rs#L205-L272
 [shell-environment-input]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/shell_environment_policy.rs#L133-L169
+[kubernetes-release-images]: https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/.github/workflows/release-image.yml#L10-L13
 [mcp-allowlist]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/tools.rs#L84-L116
 [mcp-stdio-launch]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/rmcp-client/src/stdio_server_launcher.rs#L451-L475
 [mcp-env-overlay]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/rmcp-client/src/utils.rs#L16-L58

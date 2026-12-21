@@ -21,9 +21,18 @@
     },
     "flags": [
       {
+        "name": "--read_only",
+        "read_only": null,
+        "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/cmd/github-mcp-server/main.go#L368-L375"
+      },
+      {
         "name": "--read-only",
         "read_only": true,
-        "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1691"
+        "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1691",
+        "off": {
+          "value": "false",
+          "source": "https://github.com/spf13/pflag/blob/0491e5702ad2bb108bc519a5221bcc0f52aa9564/bool.go#L20-L24"
+        }
       }
     ],
     "env": [
@@ -34,7 +43,7 @@
           "0": false, "f": false, "F": false, "FALSE": false, "false": false, "False": false
         },
         "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1700",
-        "ignored_values": ["yes", "on"],
+        "ignore_unrecognized": true,
         "ignored_source": "https://github.com/github/github-mcp-server/issues/3747"
       }
     ]

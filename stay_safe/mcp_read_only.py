@@ -127,27 +127,34 @@ def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_
                                expands_variables)
 
 
-def option_state(args, name):
-    present = False
+def option_state(args, name, off_value=None):
+    state = "absent"
     for index, arg in enumerate(args):
-        option, equals, _ = arg.partition("=")
+        option, equals, value = arg.partition("=")
         if option == "--no-" + name[2:]:
-            return None
+            return "unknown"
         if option == name:
+            if equals and value == off_value:
+                state = "off"
+                continue
             following = args[index + 1] if index + 1 < len(args) else ""
-            if equals or following.lower() in ENV_VALUES:
-                return None
-            present = True
-    return present
+            if equals or (following.lower() in ENV_VALUES and following != off_value):
+                return "unknown"
+            state = "present"
+    return state
 
 
 def flag_result(flags, args):
     for flag in flags:
         name, source = flag["name"], flag["source"]
-        present = option_state(args, name)
-        if present is None:
+        off = flag.get("off", {})
+        state = option_state(args, name, off.get("value"))
+        if state == "unknown" or (state == "present" and flag["read_only"] is None):
             return unknown(source, name)
-        if present:
+        if state == "off":
+            return result("not_turned_on", f"This config turns off read-only mode with `{name}`. "
+                          "Omit the value to turn it on.", off["source"])
+        if state == "present":
             if flag["read_only"]:
                 return result("on", f"This config turns on read-only mode with `{name}`.", source)
             return result("not_turned_on", f"This config turns off read-only mode with `{name}`. "
@@ -167,10 +174,10 @@ def env_result(settings, env):
         if isinstance(value, str) and setting.get("case_insensitive"):
             value = value.lower()
         values = setting["values"]
-        if isinstance(value, str) and value in setting.get("ignored_values", ()):
-            return result("ignored", f"The server ignores this value of `{name}`, leaving read-only mode off. "
-                          "See the source for how to turn it on.", setting["ignored_source"])
         if not isinstance(value, str) or value not in values:
+            if setting.get("ignore_unrecognized") and isinstance(value, str) and value and "${" not in value:
+                return result("ignored", f"The server ignores this value of `{name}`, leaving read-only mode off. "
+                              "See the source for how to turn it on.", setting["ignored_source"])
             return unknown(setting["source"], name)
         if values[value]:
             enabled.append(setting)
@@ -231,11 +238,11 @@ def inspect(entries, tool, server_args, env, options):
     for rule in entry.get("ignored", []):
         name, when, source = rule["setting"], rule["when_flag"], rule["source"]
         setting, condition = option_state(args, name), option_state(args, when)
-        if condition is None and setting:
+        if condition == "unknown" and setting == "present":
             return unknown(source, when)
-        if condition and setting:
+        if condition == "present" and setting == "present":
             return result("ignored", f"`{name}` doesn't take effect when `{when}` is set.", source)
-        if condition and setting is False:
+        if condition == "present" and setting == "absent":
             return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                           f"Remove `{when}` and add `{name}` to turn it on.", source)
     flag = flag_result(flags, args)
