@@ -77,9 +77,17 @@ def check_mcp_catalog():
                         raise SetupError(f'{subject}: values must map strings to booleans')
         for field in ('flags', 'env'):
             for number, setting in enumerate(catalog_objects(package, entry, field), start=1):
+                name = setting.get('name') or f'{field} setting {number}'
                 if not setting.get('source'):
-                    name = setting.get('name') or f'{field} setting {number}'
                     raise SetupError(f'{package} {name}: missing source')
+                if 'off' in setting:
+                    off = setting['off']
+                    if not isinstance(off, dict) or not isinstance(off.get('value'), str):
+                        raise SetupError(f'{package}: {name} off: expected an object with a string value')
+                    if not off.get('source'):
+                        raise SetupError(f'{package} {name} off: missing source')
+                if setting.get('ignore_unrecognized') and not setting.get('ignored_source'):
+                    raise SetupError(f'{package} {name} ignored values: missing source')
         default = entry.get('default')
         if default is not None and (not isinstance(default, dict) or not default.get('source')):
             raise SetupError(f'{package} default: missing source')
