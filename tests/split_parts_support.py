@@ -65,6 +65,8 @@ BACKING = {
     "approval on-request": [("approval_policy", "on-request")],
     "sandbox workspace-write": [("sandbox_mode", "workspace-write")],
     "sandbox read-only": [("sandbox_mode", "read-only")],
+    "required approval policies": [("allowed_approval_policies", "configured list")],
+    "required sandbox modes": [("allowed_sandbox_modes", "configured list")],
     "server writes": [("mcp_servers.*.default_tools_approval_mode", "writes")],
     "server prompt": [("mcp_servers.*.default_tools_approval_mode", "prompt")],
     "server enabled_tools": [("mcp_servers.*.enabled_tools", "named allowlist")],
@@ -88,9 +90,11 @@ CONFIRMED = {"documented", "documented in source"}
 WHAT_TO_DO_SETTINGS = {
     ("approval_policy", 1): {'approvals_reviewer = "user"': "human reviewer",
                              'approval_policy = "on-request"': "approval on-request",
+                             "allowed_approval_policies": "required approval policies",
                              'sandbox_mode = "workspace-write"': "sandbox workspace-write",
                              'sandbox_mode = "read-only"': "sandbox read-only", "writable_roots": "writable roots"},
     ("sandbox_mode", 1): {'sandbox_mode = "workspace-write"': "sandbox workspace-write",
+                          "allowed_sandbox_modes": "required sandbox modes",
                           'sandbox_mode = "read-only"': "sandbox read-only", "writable_roots": "writable roots"},
     ("mcp_servers", 2): {'default_tools_approval_mode = "writes"': "server writes",
                          'default_tools_approval_mode = "prompt"': "server prompt",
@@ -109,7 +113,7 @@ WHAT_TO_DO_SETTINGS = {
     ("hooks", 2): {'onFailure = "block"': "hook block", "onFailure": "hook block", '"block"': "hook block"},
 }
 NOT_SETTINGS = {"HOME", "PATH", "set", "pattern", '["git", "status"]', '["git"]', "notify",
-                "default_permissions", "sandbox_mode", '"permissionDecision": "ask"'}
+                "default_permissions", "sandbox_mode", '"permissionDecision": "ask"', "/etc/codex/requirements.toml"}
 
 
 def passed(label):
@@ -178,6 +182,10 @@ def program_server(name, file=FILE, where=WHERE):
 SAVED_STILL = "commands a saved approval allows still run outside the sandbox."
 ASK = "If you want Codex to ask before running some commands it currently blocks, choose "
 ORDINARY = "Ordinary commands can still run inside the sandbox without asking you."
+APPROVAL_ADMIN = ('On Linux or macOS, an administrator can block "never" for everyone on this computer by setting '
+                  '`allowed_approval_policies` in `/etc/codex/requirements.toml` to list the allowed choices.')
+SANDBOX_ADMIN = ('On Linux or macOS, an administrator can block "danger-full-access" for everyone on this computer by '
+                 'setting `allowed_sandbox_modes` in `/etc/codex/requirements.toml` to list the allowed choices.')
 
 
 def commands(sandbox=None, file=FILE, where=WHERE, other=None, profile=False):
@@ -188,36 +196,36 @@ def commands(sandbox=None, file=FILE, where=WHERE, other=None, profile=False):
         mode = f"This file sets `sandbox_mode` to `{sandbox}`. " if sandbox else ""
         return block(
             f'{ASK}`approval_policy = "on-request"`. {ORDINARY} '
-            f"For read-only access, check that any profile you use blocks writes. Even then, {SAVED_STILL}",
+            f"For read-only access, check that any profile you use blocks writes. Even then, {SAVED_STILL} {APPROVAL_ADMIN}",
             approval_only, keep, f"{mode}Review `default_permissions` in {profile} and any profile it names.")
     if sandbox == "read-only":
         return block(
             f"{ASK}`approval_policy = \"on-request\"` and keep `sandbox_mode = \"read-only\"` (commands still can't "
-            f"write files). {ORDINARY} But {SAVED_STILL}",
+            f"write files). {ORDINARY} But {SAVED_STILL} {APPROVAL_ADMIN}",
             approval_only, keep, check)
     if sandbox == "workspace-write":
         return block(
             f"{ASK}`approval_policy = \"on-request\"` and keep `sandbox_mode = \"workspace-write\"` (commands can still "
             f"write in your workspace). {ORDINARY} Stricter: also `sandbox_mode = \"read-only\"` "
-            f"(commands can't write files). Either way, {SAVED_STILL}",
+            f"(commands can't write files). Either way, {SAVED_STILL} {APPROVAL_ADMIN}",
             approval_only, keep, check)
     if other:
         value, label = other
         return block(
             f"{ASK}`approval_policy = \"on-request\"` without loosening the "
-            f"`sandbox_mode = \"{value}\"` in `{label}`. {ORDINARY} But {SAVED_STILL}",
+            f"`sandbox_mode = \"{value}\"` in `{label}`. {ORDINARY} But {SAVED_STILL} {APPROVAL_ADMIN}",
             approval_only, keep, check)
     if sandbox is None:
         return block(
             f'{ASK}`approval_policy = "on-request"` with `sandbox_mode = "read-only"` '
             f"(commands can't write files). {ORDINARY} "
             'If you want commands to write in your workspace, choose `sandbox_mode = "workspace-write"` '
-            f'instead and review any extra folders in `writable_roots`. Either way, {SAVED_STILL}',
+            f'instead and review any extra folders in `writable_roots`. Either way, {SAVED_STILL} {APPROVAL_ADMIN}',
             TOP, f'Edit {file} to set `approval_policy = "on-request"` and `sandbox_mode = "read-only"`', check)
     return block(
         f"{ASK}`approval_policy = \"on-request\"` with `sandbox_mode = \"workspace-write\"` (commands can write in your "
         f"workspace and in any extra folders in `writable_roots`, so review that list). {ORDINARY} Stricter: "
-        f"`sandbox_mode = \"read-only\"` (commands can't write files). Either way, {SAVED_STILL}",
+        f"`sandbox_mode = \"read-only\"` (commands can't write files). Either way, {SAVED_STILL} {APPROVAL_ADMIN}",
         TOP,
         f"Edit {file} to set `approval_policy = \"on-request\"` and `sandbox_mode = \"workspace-write\"`", check)
 
@@ -242,13 +250,13 @@ def sandbox(file=FILE, other=None):
     if other:
         return block(
             f"Set `sandbox_mode = \"read-only\"`, as `{other}` does (commands can't write files). "
-            "Keep full access only if the task needs to change files you cannot limit to specific folders.",
+            "Keep full access only if the task needs to change files you cannot limit to specific folders. " + SANDBOX_ADMIN,
             TOP, f"Edit {file} to set `sandbox_mode = \"read-only\"`")
     return block(
         "Set `sandbox_mode = \"workspace-write\"` (commands can write in your workspace and in any extra folders in "
         "`writable_roots`, so review that list). Stricter: "
         "`sandbox_mode = \"read-only\"` (commands can't write files). "
-            "Keep full access only if the task needs to change files you cannot limit to specific folders.",
+        "Keep full access only if the task needs to change files you cannot limit to specific folders. " + SANDBOX_ADMIN,
         TOP, f"Edit {file} to set `sandbox_mode = \"workspace-write\"`")
 
 

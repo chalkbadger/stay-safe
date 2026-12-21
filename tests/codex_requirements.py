@@ -7,6 +7,9 @@ APPROVAL = "allowed_approval_policies"
 PROFILES = "allowed_permission_profiles"
 SETTINGS = 'approval_policy="on-request"\nsandbox_mode="workspace-write"\nshell_environment_policy.inherit="none"\n'
 LISTS = 'allowed_sandbox_modes = ["read-only", "workspace-write"]\nallowed_approval_policies = ["on-request"]\n'
+HOST_SANDBOX = ('[[remote_sandbox_config]]\nhostname_patterns = ["*"]\n'
+                'allowed_sandbox_modes = ["read-only", "danger-full-access"]\n')
+BUILT_IN_PROFILES = f'[{PROFILES}]\n":workspace" = true\n":read-only" = true\n'
 
 
 class RequirementsCase(ConfigCase):

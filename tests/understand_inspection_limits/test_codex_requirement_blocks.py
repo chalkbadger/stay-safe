@@ -1,6 +1,7 @@
 import json
 
-from tests.codex_requirements import APPROVAL, LISTS, PROFILES, SANDBOX, SETTINGS, SOURCE, RequirementsCase
+from tests.codex_requirements import (APPROVAL, BUILT_IN_PROFILES, HOST_SANDBOX, LISTS, SANDBOX, SETTINGS, SOURCE,
+                                     RequirementsCase)
 from tests.support import section
 
 MANAGED = "https://developers.openai.com/codex/enterprise/managed-configuration"
@@ -8,12 +9,11 @@ CODEX = "https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs"
 FALLBACK = f"{CODEX}/core/src/config/mod.rs#L2603-L2633"
 ALLOWLISTS = f"{CODEX}/config/src/config_requirements.rs#L2492-L2588"
 PROFILE_SELECTION = f"{CODEX}/core/src/config/mod.rs#L5526-L5568"
+APPROVAL_VALUES = f"{CODEX}/protocol/src/protocol.rs#L1163-L1187"
 COMMANDS = "commands_without_prompts"
 FILESYSTEM = "unrestricted_filesystem"
 NEVER = SETTINGS.replace("on-request", "never")
 FULL = SETTINGS.replace("workspace-write", "danger-full-access")
-HOST = ('[[remote_sandbox_config]]\nhostname_patterns = ["*"]\n'
-        'allowed_sandbox_modes = ["read-only", "danger-full-access"]\n')
 
 
 class CodexRequirementBlockTests(RequirementsCase):
@@ -34,8 +34,11 @@ class CodexRequirementBlockTests(RequirementsCase):
                 approval = next(entry for entry in report["catalog"] if entry["name"] == "approval_policy")
                 self.assertEqual(approval["observations"], [policy])
                 self.assertTrue({risk["rule"] for risk in report["risks"]}.isdisjoint(findings))
-                self.assertNotIn("ordinary commands can run without asking", markdown)
+                self.assertNotIn("ordinary commands can run without asking", markdown.lower())
                 self.assertNotIn("MCP and app tool calls can run without asking", markdown)
+                if policy == "never":
+                    self.assertIn(COMMANDS, [risk["rule"] for risk in report["risks"]])
+                    self.assertNotIn("These settings turn off the filesystem sandbox", markdown)
 
     # Why: #1062
     def test_system_lists_still_block_configured_values_with_other_gaps(self):
@@ -57,8 +60,7 @@ class CodexRequirementBlockTests(RequirementsCase):
     # Why: #1062
     def test_a_sandbox_list_with_profiles_or_host_entries_keeps_the_warning(self):
         self.settings.write_text(FULL, encoding="utf-8")
-        profiles = f'[{PROFILES}]\n":workspace" = true\n":read-only" = true\n'
-        for extra, status in ((profiles, 0), (HOST, 2)):
+        for extra, status in ((BUILT_IN_PROFILES, 0), (HOST_SANDBOX, 2)):
             with self.subTest(extra=extra, docs=MANAGED, profiles=PROFILE_SELECTION):
                 self.requirements.write_text(LISTS + extra, encoding="utf-8")
                 self.assert_warning_remains(FILESYSTEM, status=status)
@@ -68,8 +70,9 @@ class CodexRequirementBlockTests(RequirementsCase):
         self.settings.write_text(FULL.replace("on-request", "never"), encoding="utf-8")
         for lists in (f'{APPROVAL} = []\n{SANDBOX} = ["workspace-write"]\n',
                       f'{APPROVAL} = ["on-request", "unknown-policy"]\n'
-                      f'{SANDBOX} = ["read-only", "unknown-mode"]\n'):
-            with self.subTest(lists=lists, choices=ALLOWLISTS):
+                      f'{SANDBOX} = ["read-only", "unknown-mode"]\n',
+                      f'{APPROVAL} = ["granular"]\n'):
+            with self.subTest(lists=lists, choices=ALLOWLISTS, approval_values=APPROVAL_VALUES):
                 self.requirements.write_text(lists, encoding="utf-8")
                 self.assert_warning_remains(COMMANDS)
                 self.assert_warning_remains(FILESYSTEM)
@@ -86,7 +89,7 @@ class CodexRequirementBlockTests(RequirementsCase):
         for statement in (ruled_out["statement"], line.replace("`", "").replace("**", "")):
             self.assertIn(f'{name} = "{value}"', statement)
             self.assertIn(f"{key} in {SOURCE} does not allow", statement)
-            self.assertIn("Codex uses an allowed value instead unless", statement)
+            self.assertIn("uses an allowed value instead unless", statement)
             for higher in ("cloud requirements", "managed_config.toml", "MDM", "replaces the list"):
                 self.assertIn(higher, statement)
         return report, markdown

@@ -1,6 +1,7 @@
 import json
 
-from tests.codex_requirements import APPROVAL, LISTS, SANDBOX, SETTINGS, SOURCE, RequirementsCase
+from tests.codex_requirements import (APPROVAL, BUILT_IN_PROFILES, HOST_SANDBOX, LISTS, SANDBOX, SETTINGS, SOURCE,
+                                     RequirementsCase)
 from tests.support import finding_items
 
 MANAGED = "https://developers.openai.com/codex/enterprise/managed-configuration"
@@ -14,17 +15,17 @@ class CodexRequirementAdviceTests(RequirementsCase):
     def test_remaining_findings_name_the_admin_keys_and_cite_the_incident(self):
         self.settings.write_text(SETTINGS.replace("on-request", "never").replace("workspace-write", "danger-full-access"),
                                  encoding="utf-8")
-        for case in ("absent", "allows", "selected"):
+        allows = f'{SANDBOX} = ["read-only", "danger-full-access"]\n{APPROVAL} = ["never"]\n'
+        sandbox_limit = LISTS.replace('["on-request"]', '["never"]')
+        for case, requirements, status in (("absent", None, 0), ("allows", allows, 0), ("selected", LISTS, 0),
+                                           ("profiles", sandbox_limit + BUILT_IN_PROFILES, 0),
+                                           ("host", sandbox_limit + HOST_SANDBOX, 2)):
             with self.subTest(case=case, docs=MANAGED, choices=ALLOWLISTS):
-                args = ()
-                if case == "allows":
-                    self.requirements.write_text(f'{SANDBOX} = ["read-only", "danger-full-access"]\n'
-                                                 f'{APPROVAL} = ["never"]\n', encoding="utf-8")
-                elif case == "selected":
-                    self.requirements.write_text(LISTS, encoding="utf-8")
-                    args = ("--config", str(self.settings))
-                report = json.loads(self.scan("json", *args))
-                findings = finding_items(self.scan("markdown", *args))
+                if requirements is not None:
+                    self.requirements.write_text(requirements, encoding="utf-8")
+                args = ("--config", str(self.settings)) if case == "selected" else ()
+                report = json.loads(self.scan("json", *args, expected_status=status))
+                findings = finding_items(self.scan("markdown", *args, expected_status=status))
                 for rule, key, value in (("commands_without_prompts", APPROVAL, "never"),
                                          ("unrestricted_filesystem", SANDBOX, "danger-full-access")):
                     with self.subTest(rule=rule):

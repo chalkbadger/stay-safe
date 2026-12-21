@@ -282,10 +282,11 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
-                 managed_hooks=False):
+                 managed_hooks=False, blocked_settings=None):
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
+        self.blocked_settings = blocked_settings or set()
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -913,13 +914,29 @@ class Reader:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         self.settings = ()
         self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
-        if approval and full:
+        blocked = self.rule_out_by_requirements()
+        if approval and full and not blocked:
             self.full_access(approval, apps_enabled is True and not apps_server_off,
                              FULL_ACCESS_PROFILE if full_profile else "danger-full-access")
         if not (self.gaps or self.suppress_ruled_out):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
+
+    def rule_out_by_requirements(self):
+        blocked = False
+        for entry in self.entries:
+            name = entry["name"]
+            if name not in self.blocked_settings:
+                continue
+            key, rejected, rule = SYSTEM_REQUIREMENT_RULES[name]
+            facts = entry["facts"]
+            if entry["observations"][0] == rejected and facts.get(rule) is True:
+                facts[rule] = False
+                facts["ruled_out"] = (rule,)
+                facts["requirement"] = {"key": key, "source": REQUIREMENTS_FILE}
+                blocked = True
+        return blocked
 
     def rule_out(self, data):
         restricted = ("default_permissions" not in data
@@ -973,11 +990,32 @@ REQUIREMENTS_FILE = "/etc/codex/requirements.toml"
 SANDBOX_REQUIREMENTS = ("allowed_sandbox_modes", "allowed_permission_profiles")
 APPROVAL_REQUIREMENT = "allowed_approval_policies"
 REMOTE_SANDBOX_REQUIREMENT = "remote_sandbox_config"
+SYSTEM_REQUIREMENT_RULES = {
+    "approval_policy": (APPROVAL_REQUIREMENT, "never", "commands_without_prompts"),
+    "sandbox_mode": (SANDBOX_REQUIREMENTS[0], "danger-full-access", "unrestricted_filesystem"),
+}
 REQUIREMENT_ENUMS = {
     "allowed_sandbox_modes": SANDBOXES | {"external-sandbox"},
     APPROVAL_REQUIREMENT: {"on-request", "never", "granular", "untrusted", "on-failure"},
 }
 BUILT_IN_PERMISSION_PROFILES = {":read-only", ":workspace", FULL_ACCESS_PROFILE}
+
+
+def blocked_system_settings(requirements):
+    if not requirements:
+        return set()
+    blocked = set()
+    for name, (key, rejected, _) in SYSTEM_REQUIREMENT_RULES.items():
+        requirement = requirements.get(key, {})
+        allowed = requirement.get("configured_allowed")
+        if not allowed or rejected in allowed or requirement.get("values_withheld"):
+            continue
+        if name == "approval_policy" and "granular" in allowed:
+            continue
+        if name == "sandbox_mode" and ("read-only" not in allowed or SANDBOX_REQUIREMENTS[1] in requirements):
+            continue
+        blocked.add(name)
+    return blocked
 
 
 def requirement_values(key, value):
@@ -1051,11 +1089,13 @@ def reject_json_constant(value):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None):
+              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
+              blocked_settings=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
-                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks)
+                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
+                    blocked_settings=blocked_settings)
     try:
         try:
             fd = open_input(path)
