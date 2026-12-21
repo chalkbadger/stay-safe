@@ -15,6 +15,22 @@ FOLDER_GAP = "System config folder: /etc/codex holds Codex configuration that wa
 
 class CodexRequirementsLimitsTests(RequirementsCase):
     # Why: #1068
+    def test_legacy_system_file_keeps_configured_mcp_warnings(self):
+        self.settings.write_text(SETTINGS + '[mcp_servers.docs]\ncommand = "test-program"\n', encoding="utf-8")
+        baseline = json.loads(self.scan("json"))
+        self.requirements.write_text("mcp_servers = {}\n", encoding="utf-8")
+        (self.system / "managed_config.toml").touch()
+        with self.subTest(source=MANAGED_DOCS):
+            report = json.loads(self.scan("json", expected_status=2))
+            markdown = self.scan("markdown", expected_status=2)
+            self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": [], "source": SOURCE})
+            self.assertEqual(report["inspection_gaps"], [FOLDER_GAP])
+            self.assertEqual(report["catalog"], baseline["catalog"])
+            self.assertEqual(report["risks"], baseline["risks"])
+            self.assertIn("MCP server `docs`: on", section(markdown, "Your setup"))
+            self.assertIn("Codex's system folder", section(markdown, "Not checked"))
+
+    # Why: #1068
     def test_mcp_regex_leaves_configured_servers_as_they_were_and_names_the_gap(self):
         self.settings.write_text(
             SETTINGS + '[mcp_servers.remote]\nurl = "https://server.invalid/mcp"\n'

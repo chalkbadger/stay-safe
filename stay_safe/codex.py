@@ -323,11 +323,12 @@ def mcp_package(entry, server, catalog):
 
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
-                 managed_hooks=False, blocked_settings=None, read_only_catalog=None):
+                 managed_hooks=False, blocked_settings=None, mcp_allowlist=None, read_only_catalog=None):
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
         self.blocked_settings = blocked_settings or set()
+        self.mcp_allowlist = mcp_allowlist
         self.read_only_catalog = {} if read_only_catalog is None else read_only_catalog
         self.source = source
         self.workspace = workspace
@@ -627,10 +628,20 @@ class Reader:
             reserved = name == "codex_apps"
             parts = ["mcp_servers", name]
             self.unknown(server, known, "mcp_servers")
-            obs = ["configured enabled" if enabled is True else "disabled" if enabled is False else "enablement unknown"]
             command, url = server.get("command"), server.get("url")
             stdio = isinstance(command, str) and url is None
             http = isinstance(url, str) and command is None
+            blocked = False
+            if self.mcp_allowlist is not None and not reserved:
+                transport = "command" if stdio else "url" if http else None
+                allowed = mcp_requirement_matches(self.mcp_allowlist.get(name), transport, server)
+                if allowed is None:
+                    self.gap(f"For MCP server `{name}`, stay-safe did not check the regex matcher in `{REQUIREMENTS_FILE}`.")
+                elif not allowed and type(enabled) is bool:
+                    blocked = True
+                    enabled = False
+            obs = [MCP_REQUIREMENT_OFF if blocked else
+                   "configured enabled" if enabled is True else "disabled" if enabled is False else "enablement unknown"]
             helper = server.get("http_headers_helper")
             valid_helper = isinstance(helper, str) and bool(helper.strip())
             field = "env" if stdio else "http_headers"
@@ -1051,6 +1062,8 @@ def open_input(path, *, dir_fd=None):
 
 
 REQUIREMENTS_FILE = "/etc/codex/requirements.toml"
+MCP_REQUIREMENT = "mcp_servers"
+MCP_REQUIREMENT_OFF = f"disabled because {REQUIREMENTS_FILE} does not allow it"
 SANDBOX_REQUIREMENTS = ("allowed_sandbox_modes", "allowed_permission_profiles")
 APPROVAL_REQUIREMENT = "allowed_approval_policies"
 PLUGINS_REQUIREMENT = "features.plugins"
@@ -1101,33 +1114,83 @@ def unset_requirement(setting, *keys):
                           f"when higher requirements allow it. An administrator can limit it with {keys} in that file."}
 
 
+def valid_mcp_value_matcher(value):
+    if not isinstance(value, dict):
+        return False
+    kind = value.get("match")
+    if kind == "regex":
+        return value.keys() == {"match", "expression"} and isinstance(value["expression"], str)
+    return kind in ("exact", "prefix") and value.keys() == {"match", "value"} and isinstance(value["value"], str)
+
+
+def mcp_identity(entry):
+    # Match Codex's untagged identity order: string command, string URL, then structured forms.
+    identity = entry.get("identity") if isinstance(entry, dict) else None
+    if isinstance(identity, dict):
+        for field in ("command", "url"):
+            if isinstance(identity.get(field), str):
+                return field, identity[field]
+        if identity.keys() == {"command"}:
+            command = identity["command"]
+            if (isinstance(command, dict) and command.keys() == {"executable", "args"}
+                    and isinstance(command["executable"], str) and isinstance(command["args"], list)
+                    and all(valid_mcp_value_matcher(arg) for arg in command["args"])):
+                return "command", command
+        if identity.keys() == {"url"} and valid_mcp_value_matcher(identity["url"]):
+            return "url", identity["url"]
+    raise ValueError(f"`{MCP_REQUIREMENT}` entries must have a supported command or URL identity.")
+
+
+def mcp_value_matches(matcher, value):
+    return isinstance(value, str) and (value == matcher["value"] if matcher["match"] == "exact"
+                                       else value.startswith(matcher["value"]))
+
+
+def mcp_requirement_matches(requirement, transport, server):
+    if requirement is None:
+        return False
+    field, expected = requirement
+    if isinstance(expected, str):
+        return field == transport and expected == server[field]
+    matchers = expected["args"] if field == "command" else [expected]
+    if any(matcher["match"] == "regex" for matcher in matchers):
+        return None
+    if field != transport:
+        return False
+    if field == "url":
+        return mcp_value_matches(expected, server["url"])
+    args = server.get("args", [])
+    return (expected["executable"] == server["command"] and isinstance(args, list)
+            and len(matchers) == len(args) and all(mcp_value_matches(matcher, arg) for matcher, arg in zip(matchers, args)))
+
+
 def read_system_requirements(path):
     try:
         fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return {}, "Use a regular file."
+                return {}, None, "Use a regular file."
             content = stream.read(MAX_BYTES + 1)
     except FileNotFoundError:
         content = b""
     except OSError as error:
         if error.errno in (errno.ELOOP, errno.EMLINK):
-            return {}, "The file is a symbolic link."
+            return {}, None, "The file is a symbolic link."
         if error.errno == errno.EISDIR:
-            return {}, "Use a regular file."
-        return {}, "stay-safe could not read the file."
+            return {}, None, "Use a regular file."
+        return {}, None, "stay-safe could not read the file."
     if len(content) > MAX_BYTES:
-        return {}, "The file exceeds the 1 MiB size limit."
+        return {}, None, "The file exceeds the 1 MiB size limit."
     try:
         data = toml.loads(content.decode("utf-8"))
     except (ValueError, RecursionError):
-        return {}, "The file must contain valid UTF-8 TOML."
+        return {}, None, "The file must contain valid UTF-8 TOML."
 
     features = data.get("features", {})
     if not isinstance(features, dict):
-        return {}, "`features` must be a table."
+        return {}, None, "`features` must be a table."
     if "plugins" in features and not isinstance(features["plugins"], bool):
-        return {}, f"`{PLUGINS_REQUIREMENT}` must be a Boolean."
+        return {}, None, f"`{PLUGINS_REQUIREMENT}` must be a Boolean."
 
     requirements = {}
     for key in (*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT):
@@ -1136,7 +1199,7 @@ def read_system_requirements(path):
         try:
             configured, shown = requirement_values(key, data[key])
         except ValueError as error:
-            return {}, str(error)
+            return {}, None, str(error)
         requirements[key] = {"source": REQUIREMENTS_FILE, "configured_allowed": shown}
         if len(shown) != len(configured):
             requirements[key]["values_withheld"] = len(configured) - len(shown)
@@ -1152,10 +1215,23 @@ def read_system_requirements(path):
     if "plugins" in features:
         requirements[PLUGINS_REQUIREMENT] = {"source": REQUIREMENTS_FILE, "locked": True,
                                              "configured_enabled": features["plugins"], "overrides_user_setting": False}
-    if (data.keys() - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT, "features"}
+    mcp_allowlist = None
+    if MCP_REQUIREMENT in data:
+        servers = data[MCP_REQUIREMENT]
+        if not isinstance(servers, dict):
+            return {}, None, f"`{MCP_REQUIREMENT}` must be a table."
+        try:
+            mcp_allowlist = {name: mcp_identity(entry) for name, entry in servers.items()}
+        except ValueError as error:
+            return {}, None, str(error)
+        shown = sorted(name for name in mcp_allowlist if public_name(name))
+        requirements[MCP_REQUIREMENT] = {"source": REQUIREMENTS_FILE, "configured_allowed": shown}
+        if len(shown) != len(mcp_allowlist):
+            requirements[MCP_REQUIREMENT]["values_withheld"] = len(mcp_allowlist) - len(shown)
+    if (data.keys() - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT, "features", MCP_REQUIREMENT}
             or features.keys() - {"plugins"} or ("features" in data and not features)):
         gaps.append("The file holds other settings stay-safe leaves unchecked.")
-    return requirements, " ".join(gaps) or None
+    return requirements, mcp_allowlist, " ".join(gaps) or None
 
 
 def reject_json_constant(value):
@@ -1165,12 +1241,12 @@ def reject_json_constant(value):
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
-              blocked_settings=None, plugins_pinned=False, read_only_catalog=None):
+              blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, read_only_catalog=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
                     suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
-                    blocked_settings=blocked_settings, read_only_catalog=read_only_catalog)
+                    blocked_settings=blocked_settings, mcp_allowlist=mcp_allowlist, read_only_catalog=read_only_catalog)
     try:
         try:
             fd = open_input(path)

@@ -36,6 +36,16 @@ class CodexRequirementsTests(RequirementsCase):
             for output in (data, markdown):
                 self.assertNotIn("private-command", output)
                 self.assertNotIn("private-endpoint", output)
+            self.requirements.write_text(
+                '[mcp_servers.sk-private-server]\nidentity = { command = "private-command" }\n', encoding="utf-8")
+            data = self.scan("json")
+            markdown = self.scan("markdown")
+            self.assertEqual(json.loads(data)["system_requirements"][MCP], {
+                "configured_allowed": [], "source": SOURCE, "values_withheld": 1,
+            })
+            self.assertIn("1 value withheld", section(markdown, "Your setup"))
+            for output in (data, markdown):
+                self.assertNotIn("sk-private-server", output)
 
     # Why: #1068
     def test_empty_mcp_allowlist_shows_no_servers_allowed_and_keeps_codex_apps(self):
@@ -48,6 +58,12 @@ class CodexRequirementsTests(RequirementsCase):
             self.assertNotIn(MCP, snapshot["system_requirements"])
             self.assertNotIn("MCP server allowlist", before)
             self.assert_mcp_state("docs", snapshot, before, True)
+            self.requirements.write_text(LISTS, encoding="utf-8")
+            without_allowlist = json.loads(self.scan("json"))
+            self.assertNotIn(MCP, without_allowlist["system_requirements"])
+            self.assertEqual(without_allowlist["catalog"], snapshot["catalog"])
+            self.assertEqual(without_allowlist["risks"], snapshot["risks"])
+            self.assert_mcp_state("docs", without_allowlist, section(self.scan("markdown"), "Your setup"), True)
             self.requirements.write_text("mcp_servers = {}\n", encoding="utf-8")
             report = json.loads(self.scan("json"))
             self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": [], "source": SOURCE})
@@ -104,10 +120,12 @@ class CodexRequirementsTests(RequirementsCase):
         for name, server, _, enabled in fixtures:
             with self.subTest(name=name, sources=(MCP_MATCHING, MCP_POLICY, MCP_FILTER_TESTS)):
                 self.assert_mcp_state(name, report, setup, enabled)
-                program = enabled and server.startswith("command")
                 rules = [risk["rule"] for risk in report["risks"] if risk["entry"] == f"config-1:mcp_servers.{name}"]
-                self.assertEqual(rules, ["configured_program"] if program else [])
-                self.assertEqual(any(f"`{name}`" in item for item in findings), program)
+                expected_rules = ["self_described_tools"] if enabled else []
+                if enabled and server.startswith("command"):
+                    expected_rules.append("configured_program")
+                self.assertCountEqual(rules, expected_rules)
+                self.assertEqual(any(f"`{name}`" in item for item in findings), enabled)
 
     def assert_mcp_state(self, name, report, setup, enabled):
         entry, = [entry for entry in report["catalog"] if entry["name"] == f"mcp_servers.{name}"]
