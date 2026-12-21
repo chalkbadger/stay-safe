@@ -23,10 +23,16 @@ class ManagedPrivacyTests(ManagedSettingsCase):
                     self.assertIn(KEY, run.stdout)
         self.assertEqual(self.managed.read_bytes(), before)
 
-    # Why: #961
+    # Why: #961, #981
     def test_profile_and_drop_in_values_stay_private_in_all_reports(self):
         data = {
             KEY: True,
+            "managedSourcesBehavior": "merge",
+            "permissions": {
+                "allow": ["Bash(echo private-managed-allow)"],
+                "ask": ["Bash(echo private-managed-ask)"],
+                "deny": ["WebFetch(domain:private-managed-deny.example)"],
+            },
             "policyHelper": "private-managed-command",
             "mcpServers": {"private-server-name": {"type": "http", "url": "https://private-managed-url.example"}},
             "sandbox": {"network": {"allowedDomains": ["private-managed-host.example"]}},
