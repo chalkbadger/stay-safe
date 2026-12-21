@@ -132,33 +132,41 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(list((source / 'dist').glob('*.whl')), [])
 
     # Why: #1048
-    def test_an_unsourced_setting_fails_the_wheel_build_and_names_the_setting(self):
+    def test_an_unsourced_setting_fails_the_wheel_build_and_identifies_the_record(self):
         package = 'pypi:fixture-mcp-server'
-        for field, setting in (
-            ('flags', {'name': '--read-only', 'read_only': True}),
-            ('env', {'name': 'FIXTURE_READ_ONLY', 'values': {'true': True}}),
+        for field, value, subject in (
+            ('flags', [{'name': '--read-only', 'read_only': True}], '--read-only'),
+            ('flags', [{'read_only': True}], 'flags setting 1'),
+            ('env', [{'name': 'FIXTURE_READ_ONLY', 'values': {'true': True}}], 'FIXTURE_READ_ONLY'),
+            ('default', {'read_only': True}, 'default'),
+            ('ignored', [{'setting': '--read-only', 'when_flag': '--http'}], 'ignored rule 1'),
         ):
-            with self.subTest(field=field), tempfile.TemporaryDirectory() as temp:
+            with self.subTest(field=field, subject=subject), tempfile.TemporaryDirectory() as temp:
                 source = self.copy_source(Path(temp))
-                entry = {'source': 'https://example.com', 'checked': '2026-12-20', field: [setting]}
+                entry = {'source': 'https://example.com', 'checked': '2026-12-20', field: value}
                 (source / CATALOG).write_text(json.dumps({package: entry}), encoding='utf-8')
                 result = self.build(source)
                 output = result.stdout + result.stderr
                 self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn(f"{package} {setting['name']}: missing source", output)
+                self.assertIn(f'{package} {subject}: missing source', output)
                 self.assertEqual(list((source / 'dist').glob('*.whl')), [])
 
     # Why: #1048
-    def test_a_nonobject_entry_fails_the_wheel_build_and_names_the_package(self):
+    def test_malformed_entries_or_flags_fail_the_wheel_build_and_name_the_package(self):
         package = 'pypi:fixture-mcp-server'
-        for entry in ([], 42):
+        entry_with_flags = {'source': 'https://example.com', 'checked': '2026-12-20', 'flags': {'--read-only': {}}}
+        for entry, expected in (
+            ([], 'entry must be an object'),
+            (42, 'entry must be an object'),
+            (entry_with_flags, 'flags must be a list of objects'),
+        ):
             with self.subTest(entry=entry), tempfile.TemporaryDirectory() as temp:
                 source = self.copy_source(Path(temp))
                 (source / CATALOG).write_text(json.dumps({package: entry}), encoding='utf-8')
                 result = self.build(source)
                 output = result.stdout + result.stderr
                 self.assertEqual(result.returncode, 1, output)
-                self.assertIn(f'{package}: entry must be an object', output)
+                self.assertIn(f'{package}: {expected}', output)
                 self.assertNotIn('Traceback', output)
                 self.assertEqual(list((source / 'dist').glob('*.whl')), [])
 
