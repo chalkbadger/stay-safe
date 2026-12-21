@@ -190,6 +190,72 @@ class CodexMcpPackageTests(ConfigCase):
             for private in ("private.example", "ghp_privatefixture", "hidden_fixture"):
                 self.assertNotIn(private, output)
 
+    # Why: #1095
+    def test_uvx_from_and_python_show_the_package_pin_and_read_only_setting(self):
+        azure = ("https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/"
+                 "core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47")
+        atlassian = ("https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/"
+                     "src/mcp_atlassian/__init__.py#L321-L325")
+        enabled = "This config turns on read-only mode with `--read-only`."
+        unset = ("This server has a read-only mode, and this config doesn't turn it on. "
+                 "Turn it on with `--read-only`.")
+        cases = {
+            "azure": (["--from", "msmcp-azure@1.0.0", "azmcp", "server", "start", "--read-only"],
+                      "pypi:msmcp-azure@1.0.0", "exact", "on", enabled, azure),
+            "azure_default": (["--from=msmcp-azure", "azmcp", "server", "start"],
+                              "pypi:msmcp-azure", "none", "not_turned_on", unset, azure),
+            "atlassian": (["--python=3.12", "mcp-atlassian", "--read-only"],
+                          "pypi:mcp-atlassian", "none", "on", enabled, atlassian),
+            "atlassian_pinned": (["--quiet", "--python", "3.12", "mcp-atlassian==0.14.0", "--read-only"],
+                                 "pypi:mcp-atlassian@0.14.0", "exact", "on", enabled, atlassian),
+        }
+        markdown, report, claude_markdown, claude_report = self.reports(
+            {name: command_server("uvx", *args) for name, (args, *_) in cases.items()},
+            claude_servers={name: {"command": "uvx", "args": args} for name, (args, *_) in cases.items()},
+        )
+        for agent, output, data in (("codex", markdown, report), ("claude", claude_markdown, claude_report)):
+            for name, (_, tool_id, pin, status, message, source) in cases.items():
+                with self.subTest(agent=agent, server=name):
+                    entry = self.entry(data, name, agent)
+                    tool = entry.get("tool", {})
+                    self.assertEqual((tool.get("id"), tool.get("pin")), (tool_id, pin))
+                    self.assertEqual(entry.get("read_only"), {"status": status, "message": message, "source": source})
+                    line = self.setup_line(output, name, agent)
+                    self.assertIn(f"tool ID `{tool_id}`, pin `{pin}`", line)
+                    self.assertIn(f"{message} [Source]({source}).", line)
+
+    # Why: #1095
+    def test_uvx_options_preserve_private_package_and_nonregistry_source_withholding(self):
+        withheld = {"id": None, "ecosystem": "pypi", "package": None, "version": None, "pin": "exact"}
+        cases = {
+            "path": (["--from", "./fixture-private.whl", "fixture-command"], None),
+            "url": (["--from", "https://fixture.example/fixture-private.whl", "fixture-command"], None),
+            "git": (["--from", "git+https://fixture.example/fixture-private", "fixture-command"], None),
+            "token": (["--from", "ghp_privatefixture@1.0.0", "fixture-command"], withheld),
+            "python_token": (["--python", "3.12", "ghp_privatefixture==1.0.0"], withheld),
+            "missing_value": (["--python", "--quiet", "mcp-atlassian"], None),
+            "missing_command": (["--from", "msmcp-azure"], None),
+        }
+        markdown, report, claude_markdown, claude_report = self.reports(
+            {name: command_server("uvx", *args) for name, (args, _) in cases.items()},
+            claude_servers={name: {"command": "uvx", "args": args} for name, (args, _) in cases.items()},
+        )
+        for agent, output, data in (("codex", markdown, report), ("claude", claude_markdown, claude_report)):
+            for name, (_, tool) in cases.items():
+                with self.subTest(agent=agent, server=name):
+                    entry = self.entry(data, name, agent)
+                    self.assertEqual(entry.get("tool"), tool)
+                    self.assertNotIn("read_only", entry)
+                    line = self.setup_line(output, name, agent)
+                    self.assertNotIn("tool ID", line)
+                    if tool:
+                        self.assertIn("package withheld, pin `exact`", line)
+                    else:
+                        self.assertNotIn("pin", line)
+            for private in ("fixture-private", "fixture.example", "fixture-command", "ghp_privatefixture"):
+                self.assertNotIn(private, output)
+                self.assertNotIn(private, json.dumps(data))
+
     # Why: #1041
     def test_read_only_status_uses_configured_flags_and_env_without_showing_values(self):
         supabase = "@supabase/mcp-server-supabase"
