@@ -131,13 +131,17 @@ class CatalogTests(unittest.TestCase):
                 self.assertIn(f'{DOCUMENTDB} warning 1: invalid {field}', result.stdout + result.stderr)
                 self.assertEqual(list((source / 'dist').glob('*.whl')), [])
 
-    # Why: #1048
+    # Why: #1048, #1091
     def test_an_unsourced_setting_fails_the_wheel_build_and_identifies_the_record(self):
         package = 'pypi:fixture-mcp-server'
         for field, value, subject in (
             ('flags', [{'name': '--read-only', 'read_only': True}], '--read-only'),
             ('flags', [{'read_only': True}], 'flags setting 1'),
+            ('flags', [{'name': '--read-only', 'read_only': True, 'source': 'https://example.com',
+                        'off': {'value': 'false'}}], '--read-only off'),
             ('env', [{'name': 'FIXTURE_READ_ONLY', 'values': {'true': True}}], 'FIXTURE_READ_ONLY'),
+            ('env', [{'name': 'FIXTURE_READ_ONLY', 'values': {'true': True}, 'source': 'https://example.com',
+                      'ignore_unrecognized': True}], 'FIXTURE_READ_ONLY ignored values'),
             ('default', {'read_only': True}, 'default'),
             ('ignored', [{'setting': '--read-only', 'when_flag': '--http'}], 'ignored rule 1'),
         ):
@@ -151,14 +155,18 @@ class CatalogTests(unittest.TestCase):
                 self.assertIn(f'{package} {subject}: missing source', output)
                 self.assertEqual(list((source / 'dist').glob('*.whl')), [])
 
-    # Why: #1048
+    # Why: #1048, #1091
     def test_malformed_entries_or_flags_fail_the_wheel_build_and_name_the_package(self):
         package = 'pypi:fixture-mcp-server'
         entry_with_flags = {'source': 'https://example.com', 'checked': '2026-12-20', 'flags': {'--read-only': {}}}
+        malformed_off = {'name': '--read-only', 'source': 'https://example.com', 'off': 'false'}
+        non_string_off = {**malformed_off, 'off': {'value': False, 'source': 'https://example.com'}}
         for entry, expected in (
             ([], 'entry must be an object'),
             (42, 'entry must be an object'),
             (entry_with_flags, 'flags must be a list of objects'),
+            ({**entry_with_flags, 'flags': [malformed_off]}, '--read-only off: expected an object with a string value'),
+            ({**entry_with_flags, 'flags': [non_string_off]}, '--read-only off: expected an object with a string value'),
         ):
             with self.subTest(entry=entry), tempfile.TemporaryDirectory() as temp:
                 source = self.copy_source(Path(temp))
