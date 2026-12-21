@@ -267,6 +267,13 @@ Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/te
 - When I select a config snapshot or scan only Claude Code, the system requirements file stays unopened. <!-- test_codex_requirements.py::test_selected_snapshots_and_claude_only_leave_the_system_file_unopened -->
 - A Windows scan leaves the Unix system requirements file unopened. <!-- test_codex_requirements.py::test_windows_leaves_system_requirements_unopened -->
 
+### Codex system plugin requirements
+Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/test_codex_requirements.py)
+
+- When the system file pins plugins, I see the lock, its value and its source in Markdown and JSON, with an override when my setting differs. <!-- test_codex_requirements.py::test_plugins_pin_shows_the_lock_and_any_override_in_both_reports -->
+- Without a plugins pin, my own plugins setting stays outside coverage in Markdown and JSON. <!-- test_codex_requirements.py::test_without_a_plugins_pin_the_user_setting_stays_outside_coverage -->
+- A runtime auth mode in the system file adds no inspection gap in Markdown or JSON. <!-- test_codex_requirements.py::test_runtime_auth_mode_does_not_make_the_file_unreadable -->
+
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
 
@@ -719,6 +726,7 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 
 - I see which higher requirements are outside the scan in Markdown and JSON, with exit status 0 when the scan is otherwise complete. <!-- test_codex_requirements.py::test_higher_requirements_are_unchecked_without_an_inspection_error -->
 - When the system file or a supported requirement cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
+- When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the path names a FIFO, I see a file gap and exit status 2 without waiting for a writer. <!-- test_codex_requirements.py::test_fifo_returns_a_file_gap_without_waiting_for_a_writer -->
 - When the file contains other settings, I still see a file gap and exit status 2. <!-- test_codex_requirements.py::test_unread_settings_keep_one_file_gap_without_printing_names_or_values -->
 - When the file has host sandbox entries, I get a file gap and exit status 2, and I see the configured approval choices without sandbox choices from that file. <!-- test_codex_requirements.py::test_host_overrides_leave_sandbox_values_out_and_keep_approval -->
