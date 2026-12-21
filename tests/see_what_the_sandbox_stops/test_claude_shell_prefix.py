@@ -51,7 +51,7 @@ class ClaudeShellPrefix(ConfigCase):
         home = agent_home(self.root, claude=json.dumps({**QUIET, "env": {KEY: MARKER}}))
         run = run_home(home, "--agent", "claude", cwd=self.root)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn(f"your user settings in `{USER_FILE}`", run.stdout)
+        self.assertIn(f"Your user settings configure a shell prefix through `{KEY}` in `{USER_FILE}`", run.stdout)
         self.assertIn("outside the sandbox", run.stdout)
         self.assertIn("Keep it only if you chose the program", run.stdout)
         self.assertNotIn("private-shell-prefix-marker", run.stdout + run.stderr)
