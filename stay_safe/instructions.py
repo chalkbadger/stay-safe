@@ -186,7 +186,7 @@ def read_instruction(name, folder):
     try:
         directory = None
         path = Path(folder)
-        for part in parents:
+        for part in parents if os.name != "nt" else ():
             path /= part
             try:
                 directory = os.open(path if directory is None else part,
@@ -196,7 +196,7 @@ def read_instruction(name, folder):
                     raise
                 raise FileNotFoundError(path) from error
             descriptors.append(directory)
-        fd = open_input(leaf if directory is not None else Path(folder) / leaf, dir_fd=directory)
+        fd = open_input(leaf if directory is not None else Path(folder).joinpath(*parents, leaf), dir_fd=directory)
         try:
             mode = os.fstat(fd).st_mode
             if stat.S_ISDIR(mode):

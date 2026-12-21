@@ -8,7 +8,7 @@ DEPLOY = {"name": "deploy-status", "command": "seed-poll-command", "description"
           "when": "on-skill-invoke:deploy"}
 RUNS = ("Claude Code runs its command in the background with your user permissions and outside the sandbox until the "
         "session ends, and what it prints reaches Claude. It doesn't start in `claude -p` runs. Managed settings "
-        "can stop monitors from plugins they don't force-enable. Stay-safe leaves managed plugin enablement unchecked.")
+        "can stop monitors from plugins they don't force-enable.")
 UNREAD = ("plugin-1-monitors: stay-safe couldn't read the cached monitors file of " + LABEL + ", so that plugin's "
           "monitors stay unchecked. It must be a regular file of at most 1 MiB that holds a JSON array, with no "
           "symbolic link on the way.")

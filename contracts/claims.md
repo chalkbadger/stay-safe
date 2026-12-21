@@ -94,6 +94,12 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 - With no agent folders or project settings, adding `--agent codex` gives the same report. <!-- test_agents.py::test_neither_home_keeps_codex_defaults_and_any_explicit_claude_gap -->
 - `--workspace` without `--agent` still gives a Codex report saying no Codex config file was found. <!-- test_project_agent_selection.py::test_workspace_keeps_the_codex_report_beside_claude_code_settings -->
 
+### Windows and Unix fixture scans
+Tests: [test_native_readers.py](../tests/check_every_installed_agent/test_native_readers.py)
+
+- A fixture home with both agents' settings shows findings for both agents in Markdown and JSON. <!-- test_native_readers.py::test_fixture_home_reports_both_agents_in_markdown_and_json -->
+- Selecting a symlinked Claude Code settings file, or a file reached through a Windows junction, gives an inspection gap and no settings. <!-- test_native_readers.py::test_linked_settings_are_reported_as_unread_in_both_formats -->
+
 ### Choosing one agent or file on the command line
 Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [test_select_claude_settings.py](../tests/check_every_installed_agent/test_select_claude_settings.py)
 
@@ -2168,6 +2174,15 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 - A malformed server, or one that sets `headersHelper`, gets a gap naming that server. <!-- test_plugin_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server -->
 - With a withheld plugin ID, findings show neither the ID nor the server names. <!-- test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names -->
 
+### Managed policy for Claude Code plugin hooks and monitors
+Tests: [test_managed_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_managed_plugin_hooks.py)
+
+- Under `allowManagedHooksOnly`, I see the block and its managed source in Markdown and JSON for plugin hook and monitor findings, with monitors qualified by Claude Code v2.1.310 or later and exemptions for plugins the chosen policy force-enables by their full IDs. <!-- test_managed_plugin_hooks.py::test_managed_hook_lock_marks_both_plugin_findings_except_for_the_exact_force_enabled_id -->
+- When the managed lock is off or absent, my plugin hook and monitor findings have no managed block mark in either report. <!-- test_managed_plugin_hooks.py::test_plugin_findings_have_no_managed_block_when_the_lock_is_off_or_absent -->
+- When only a skipped source force-enables a plugin, both of its findings still show the lock and its source in both reports. <!-- test_managed_plugin_hooks.py::test_force_enablement_in_a_skipped_managed_source_does_not_exempt_plugins -->
+- A managed drop-in leaves force-enable entries for other plugin IDs in effect, as shown by the block marks in both reports. <!-- test_managed_plugin_hooks.py::test_managed_drop_ins_override_the_plugin_ids_they_set -->
+- Under merge mode, both reports reflect the force-enable map from the highest-ranked source that sets it. <!-- test_managed_plugin_hooks.py::test_merged_policy_uses_the_highest_ranked_source_that_sets_enabled_plugins -->
+
 ### Monitors a Claude Code plugin starts
 Tests: [test_plugin_monitors.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_monitors.py)
 
@@ -2304,7 +2319,7 @@ Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A user-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_user_scope_server_gets_the_same_tool_id_as_a_project_server -->
 - A local-scope server in `~/.claude.json` shows the same tool ID as a project's, in Markdown and JSON. <!-- test_mcp_packages.py::test_a_local_scope_server_gets_the_same_tool_id_as_a_project_server -->
 - A path, Git or URL package, `/usr/bin/npx`, or an option such as `npx -p` adds no tool ID or package to the server's line. <!-- test_mcp_packages.py::test_path_git_url_and_unrecognized_forms_show_no_package_and_keep_todays_line -->
-- An image on another registry host, a package name or version starting with a prefix on stay-safe's token list such as `ghp_`, or an uppercase npm package name shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
+- An image on another registry host outside the read-only catalog, a package name or version starting with a prefix on stay-safe's token list such as `ghp_`, or an uppercase npm package name shows as "package withheld" with its pin. <!-- test_mcp_packages.py::test_a_package_outside_its_registry_form_is_withheld_with_its_pin -->
 - With a withheld plugin ID, its servers' package names are withheld too. <!-- test_mcp_packages.py::test_a_withheld_plugin_id_withholds_its_servers_package_names -->
 - For an unpinned npm package with a lookalike scope, I see which package to verify against the vendor documentation and how to limit future updates. <!-- test_mcp_lookalike_scopes.py::test_unpinned_lookalike_scopes_show_the_package_warning_and_vendor_advice -->
 - When I configure a credential for a server with a lookalike package, its warning asks me to check before running. <!-- test_mcp_lookalike_scopes.py::test_only_configured_credentials_raise_the_warning_urgency -->
@@ -2324,14 +2339,28 @@ Tests: [test_mcp_read_only.py](../tests/see_what_plugins_and_mcp_servers_add/tes
 - When my `.mcp.json` starts a server from the read-only catalog, Markdown and JSON say one of four things about read-only mode (the file turns it on, does not turn it on, sets it where the server ignores it, or stay-safe can't tell) and link the source. <!-- test_mcp_read_only.py::test_catalog_settings_explain_the_configured_mode_in_markdown_and_json -->
 - When the scan cannot parse the bundled read-only catalog as JSON, it exits unsuccessfully and reports that read-only mode was not checked. <!-- test_mcp_read_only.py::test_an_invalid_bundled_catalog_reports_an_inspection_gap -->
 - When I scan a server with no matching read-only settings in the catalog, I see its usual listing without a read-only result. <!-- test_mcp_read_only.py::test_servers_without_catalog_settings_keep_their_existing_listing -->
+- When I run the tagged GitHub MCP Server image from `ghcr.io`, Markdown and JSON show its tool ID and pin. <!-- test_mcp_read_only.py::test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json -->
+- When I pass `GITHUB_READ_ONLY=yes` or `on` into the GitHub MCP Server container without an overriding server flag, Markdown and JSON say the setting leaves read-only mode off and link the upstream issue. <!-- test_mcp_read_only.py::test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json -->
 
 ### Kubernetes MCP Server's read-only configuration tool
 Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_kubernetes_mcp.py)
 
 - When I configure Kubernetes MCP Server as a Claude Code command using npm or PyPI, Markdown and JSON explain the `configuration_view` credential risk and give me ways to reduce it. <!-- test_kubernetes_mcp.py::test_command_server_reports_the_credential_risk_and_fixes_in_both_formats -->
+- When I configure the Kubernetes MCP Server image on `quay.io` or `ghcr.io` from the catalog, Markdown and JSON show the kubeconfig warning. <!-- test_kubernetes_mcp.py::test_catalog_images_report_the_kubeconfig_warning_in_both_formats -->
 - When my Claude Code settings deny `configuration_view` directly or deny its server's tools, Markdown and JSON say a configured deny covers it and link the upstream report. <!-- test_kubernetes_mcp.py::test_deny_for_the_tool_or_its_server_is_reported_in_both_formats -->
 - When I configure an HTTP URL, a different npm package, or a rejected Kubernetes command server, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_server_without_an_applicable_kubeconfig_warning_is_still_listed -->
 - When a Kubernetes server's name contains `__` or ends in `_`, Markdown and JSON suggest a server-wide deny and acknowledge it once I configure it. <!-- test_kubernetes_mcp.py::test_server_name_with_double_or_trailing_underscore_gets_a_recognized_wildcard_deny -->
+
+### Packages and read-only settings for Codex MCP servers
+Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)
+
+- When I configure a package with npx, bunx, uvx, pipx or Docker, I see the same tool ID and pin in my Codex and Claude Code reports, in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_runner_packages_have_the_same_id_and_pin_in_both_agents_and_formats -->
+- When I use a private registry image, a token-like package name or a local archive, my Codex and Claude Code reports withhold the same details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_private_package_names_and_nonregistry_sources_follow_claude_code_withholding -->
+- When I scan my Codex settings, Markdown and JSON show what the file says about read-only mode and say when a referenced value leaves it unknown, with a source and with values withheld. <!-- test_codex_mcp_packages.py::test_read_only_status_uses_configured_flags_and_env_without_showing_values -->
+- When I configure Kubernetes MCP Server with a command in Codex, Markdown and JSON explain the kubeconfig risk or identify the setting that covers the tool. <!-- test_codex_mcp_packages.py::test_kubernetes_warning_uses_codex_tool_filters_and_server_enablement -->
+- When I configure the catalog's Kubernetes MCP Server images in Codex, Markdown and JSON show the tool ID and kubeconfig warning. <!-- test_codex_mcp_packages.py::test_catalog_kubernetes_images_show_the_tool_id_and_kubeconfig_warning_in_codex -->
+- When my Codex Docker command forwards `GITHUB_READ_ONLY=yes` to GitHub MCP Server, Markdown and JSON say the value is ignored and link the upstream issue. <!-- test_codex_mcp_packages.py::test_codex_docker_read_only_status_uses_the_environment_passed_to_the_container -->
+- When I pin an affected DocumentDB server in Codex, Markdown and JSON show the advisory and fixed version, while a fixed pin or a server I turn off gets no advisory. <!-- test_codex_mcp_packages.py::test_public_read_only_warning_shows_the_advisory_and_fixed_version -->
 
 ### Hosted MCP servers in Claude Code and Codex
 Tests: [test_remote_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_remote_mcp.py)
@@ -2420,6 +2449,13 @@ Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py
 - When I build a wheel with a missing source link or checked date on a server entry, warning, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
 - When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
 - When I build a wheel with an unsupported affected or fixed version in a catalog warning, the build fails and names the warning and field. <!-- test_catalog.py::test_unsupported_warning_versions_fail_the_build_and_name_the_field -->
+- When I build a wheel with an unsourced flag, environment setting, default, or ignored rule, the build fails and names the package and record. <!-- test_catalog.py::test_an_unsourced_setting_fails_the_wheel_build_and_identifies_the_record -->
+- When I build a wheel with a list or number as a catalog entry, or an object as its flags list, the build fails and names the package. <!-- test_catalog.py::test_malformed_entries_or_flags_fail_the_wheel_build_and_name_the_package -->
+
+### Building a source distribution with the catalog
+Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
+
+- When I build only a source distribution with malformed catalog warnings, the build fails and names the package. <!-- test_catalog.py::test_an_sdist_only_build_checks_the_catalog -->
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -2532,6 +2568,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 - When I record trust marks, Markdown, JSON, SARIF and the saved page withhold my project keys and adjacent account values. <!-- test_account_file.py::test_trust_marks_show_without_project_keys_or_adjacent_account_values -->
 - When a broad trust mark warns and another mark cannot be checked, Markdown, JSON, SARIF, the saved page and diagnostics withhold the paths and adjacent account data. <!-- test_account_file.py::test_broad_trust_findings_and_unchecked_paths_keep_account_data_private -->
 - An MCP server's package and version show, while its other arguments, environment values, paths and URLs stay out of the terminal, Markdown, JSON, SARIF and saved page. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
+- An image outside the read-only catalog on another registry appears as a withheld Docker package in Markdown, JSON, SARIF and my saved page. <!-- test_mcp_package_privacy.py::test_images_outside_the_catalog_on_other_registries_stay_withheld -->
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal, Markdown, JSON, SARIF and saved report show an ordinary scoped npm name and one with `ghp_` after the slash, while withholding that same prefixed name without the scope. <!-- test_mcp_package_privacy.py::test_scoped_npm_names_check_the_prefix_from_the_start_of_the_full_name -->
 - When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->

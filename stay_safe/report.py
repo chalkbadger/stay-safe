@@ -19,7 +19,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from . import codex_instructions, mcp_read_only
+from . import codex_instructions
+from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
@@ -69,7 +70,9 @@ SCOPE = [
     MANAGED_POLICY_SCOPE,
     "Connection reachability, authentication, active tools and effective permissions are not tested.",
     "Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.",
-    "The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.",
+    "The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments "
+    "are withheld, with exceptions for recognized MCP package IDs, catalog-listed read-only setting names and status, "
+    "and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld.",
     "Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, "
     "are shown as written and should be reviewed before sharing.",
 ]
@@ -90,6 +93,19 @@ def mcp_server_tests_markdown(report):
     if notice := report.get("mcp_server_tests"):
         return [f"**{notice['question']}** Look them up on [{notice['link_text']}]({notice['url']}). {notice['note']}", ""]
     return []
+
+
+def kubernetes_mcp_messages(entry):
+    tool = mcp_read_only.KUBECONFIG_TOOL
+    table = entry["name"]
+    evidence = mcp_read_only.KUBECONFIG_EVIDENCE
+    if protection := entry["facts"]["kubeconfig_protection"]:
+        return (f"In `[{table}]`, `{protection}` covers `{tool}`. {evidence}",
+                f"Keep `{protection}` in `[{table}]` to keep this tool unavailable in this config.")
+    return (f"The `{tool}` tool on `[{table}]` can expose kubeconfig credentials even in read-only mode "
+            f"when the server's `config` toolset enables it. {evidence}",
+            f"Set `disabled_tools = [\"{tool}\"]` under `[{table}]`, or add `{tool}` to the existing list. "
+            "Also turn off the `config` toolset and give the server a kubeconfig for an identity with read-only cluster permissions.")
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
@@ -129,7 +145,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         gaps.extend(missing)
         if discovered:
             gaps.extend(other_files(rules_path, "rules-1"))
-    risks = evaluate(entries)
+    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
     instructions = None
     if instruction_home is not None:
         inspected, instruction_gaps, instruction_risks = codex_instructions.inspect(instruction_home, discovery_settings)
@@ -156,6 +172,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             source = entry["source"]
             copy = tool_approval_copy(risk, source in full_profiles, source in ai_reviewers)
             risk["explanation"] = " ".join(copy).replace("`", "")
+        if risk["rule"] == KUBERNETES_MCP.id:
+            risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry)
         if entry["facts"].get("saved_credential"):
             line = risk["entry"].rsplit(".", 1)[1]
             headline = f"The saved approval on line {line} may contain a credential."
@@ -1351,6 +1369,9 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 def finding(risk, files=None, contexts=None):
     keys = parts(risk["entry"].split(":", 1)[1])
+    if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
+        headline, _, explanation = risk["explanation"].partition(". ")
+        return f"**{headline}.**", explanation, f"*What to do:* {risk['advice']}"
     if risk["rule"] == INSTRUCTED_NETWORK.id:
         step = ('Set `sandbox_mode = "read-only"`, or choose `"workspace-write"` with its network access off.'
                 if keys == ["sandbox_mode"] else "Set `network_access = false` under `[sandbox_workspace_write]`.")
@@ -1597,6 +1618,9 @@ def setup_words(keys, observation):
     found = re.fullmatch(r"program: (.+)", observation)
     if found:
         return f"starts with `{found[1]}`"
+    for prefix in ("tool ID", "pin"):
+        if observation.startswith(f"{prefix}: "):
+            return f"{prefix} `{observation.removeprefix(f'{prefix}: ')}`"
     found = re.fullmatch(r"tokens: (\d+)", observation)
     if found:
         return f"{found[1]} word" + ("" if found[1] == "1" else "s")
@@ -1619,8 +1643,7 @@ def setup_line(entry):
     label = label or f"`{entry['name']}`"
     text = ""
     for observation in entry["observations"]:
-        words = (f"tool ID `{observation[9:]}`" if observation.startswith("tool ID: ")
-                 else setup_words(keys, observation))
+        words = setup_words(keys, observation)
         text += (" " if words.startswith("(") else ", " if text else "") + words
     if read_only := entry.get("read_only"):
         text += f". {mcp_read_only.markdown(read_only)}"

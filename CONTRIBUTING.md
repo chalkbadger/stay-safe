@@ -143,9 +143,9 @@ Tell the reader what their settings allow and what they can do about it.
 
 Edit [the catalog](stay_safe/mcp_read_only.json) under the versionless tool ID
 for the upstream package. Update the checked date and cite the public upstream
-source for the package, each setting and each warning. Build a wheel with
-`python3 -m build --wheel --no-isolation` from a clean committed checkout to
-check the catalog.
+source for the package, each setting and each warning. From a clean committed
+checkout, run `python3 -m build --no-isolation` to build a source distribution
+and a wheel. Both builds check the catalog.
 
 For a hosted server, use `remote:<host>` and cite the vendor's documentation for
 the hosted address and each setting. Under `remote`, name the `query`, `header`

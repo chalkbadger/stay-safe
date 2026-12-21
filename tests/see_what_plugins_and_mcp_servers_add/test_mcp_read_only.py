@@ -29,6 +29,60 @@ DOCUMENTDB_SETTING = ("https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401
 
 
 class McpReadOnlyTests(McpPackageCase):
+    # Why: #1042
+    def test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json(self):
+        image = "ghcr.io/github/github-mcp-server"
+        issue = "https://github.com/github/github-mcp-server/issues/3747"
+        docs = ("https://github.com/github/github-mcp-server/blob/"
+                "4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md")
+        cases = {
+            "enabled": (["-e", "GITHUB_READ_ONLY=1"], [], {}, "on"),
+            "yes": (["--env=GITHUB_READ_ONLY=yes"], [], {}, "ignored"),
+            "on": (["--env", "GITHUB_READ_ONLY=on"], [], {}, "ignored"),
+            "forwarded": (["-e", "GITHUB_READ_ONLY"], [], {"GITHUB_READ_ONLY": "yes"}, "ignored"),
+            "not-forwarded": ([], [], {"GITHUB_READ_ONLY": "1"}, "not_turned_on"),
+            "external": (["--env-file", "fixture.env"], [], {}, "unknown"),
+            "entrypoint": (["-e", "GITHUB_READ_ONLY=1", "--entrypoint", "/bin/sh"], ["-c", "exit"], {}, "unknown"),
+            "flag": (["-e", "GITHUB_READ_ONLY=yes"], ["--read-only"], {}, "on"),
+            "docker-filesystem": (["--read-only"], [], {}, "not_turned_on"),
+        }
+        home, folder = self.project({
+            name: {"command": "docker", "args": ["run", "-i", "--rm", *options, image + ":v2.1.0",
+                                                  "stdio", *args], "env": env}
+            for name, (options, args, env, _) in cases.items()
+        })
+        markdown = self.scan(home, folder, "--format", "markdown")
+        exported = self.scan(home, folder, "--format", "json")
+        for run in (markdown, exported):
+            self.assertEqual((run.returncode, run.stderr), (0, ""))
+        report = json.loads(exported.stdout)
+        expected = {
+            "enabled": ("turns on read-only mode with `GITHUB_READ_ONLY`", docs + "#L1685-L1700"),
+            "flag": ("turns on read-only mode with `--read-only`", docs + "#L1685-L1691"),
+            "not-forwarded": ("doesn't turn it on", docs + "#L1685-L1691"),
+            "docker-filesystem": ("doesn't turn it on", docs + "#L1685-L1691"),
+            "external": ("Can't tell whether this config turns on read-only mode", docs + "#L1685-L1700"),
+            "entrypoint": ("Can't tell whether this config turns on read-only mode", docs + "#L190-L201"),
+        }
+        for name, (*_, status) in cases.items():
+            with self.subTest(server=name):
+                entry = self.entry(report, name)
+                self.assertEqual(entry["tool"], {
+                    "id": f"docker:{image}@v2.1.0", "ecosystem": "docker", "package": image,
+                    "version": "v2.1.0", "pin": "range or tag",
+                })
+                line = next(line for line in markdown.stdout.splitlines() if line.startswith(f"- MCP server `{name}`:"))
+                self.assertIn(f"tool ID `docker:{image}@v2.1.0`, pin `range or tag`", line)
+                result = entry["read_only"]
+                self.assertEqual(result["status"], status)
+                message, source = expected.get(name, (
+                    "ignores this value of `GITHUB_READ_ONLY`, leaving read-only mode off", issue,
+                ))
+                self.assertIn(message, result["message"])
+                self.assertIn(message, line)
+                self.assertEqual(result["source"], source)
+                self.assertIn(f"[Source]({source})", line)
+
     # Why: #1038
     def test_catalog_settings_explain_the_configured_mode_in_markdown_and_json(self):
         cases = {

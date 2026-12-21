@@ -8,6 +8,7 @@ import stat
 import sys
 import unicodedata
 from . import mcp_read_only, toml
+from .rules import KUBERNETES_MCP
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -280,14 +281,53 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
                    "Stay-safe did not check whether it can start outside a session.")
 
 
+def mcp_tool_filter(server, name):
+    allow = server.get("enabled_tools")
+    if name in server.get("disabled_tools", []):
+        return "disabled_tools"
+    if allow is not None and name not in allow:
+        return "enabled_tools"
+    return None
+
+
+def mcp_package(entry, server, catalog):
+    from .claude import RUNNERS, package_arguments, package_tool, tool_observations
+
+    command = server["command"]
+    arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
+    if not arguments:
+        return
+    package, server_args, options = arguments
+    tool = package_tool(command, package, hide=False, catalog=catalog)
+    if not tool:
+        return
+    entry["tool"] = tool
+    entry["observations"].extend(tool_observations(tool))
+    facts = entry["facts"]
+    facts["mcp_tool"] = tool
+    if mcp_read_only.kubernetes_package(tool):
+        facts[KUBERNETES_MCP.id] = True
+        facts["kubeconfig_protection"] = ("enabled = false" if server.get("enabled") is False
+                                          else mcp_tool_filter(server, mcp_read_only.KUBECONFIG_TOOL))
+    refs = server.get("env_vars", [])
+    if isinstance(refs, list):
+        names = [ref.get("name") if isinstance(ref, dict) else ref for ref in refs]
+        env = dict.fromkeys(name for name in names if isinstance(name, str))
+        env.update(server.get("env", {}))
+    else:
+        env = None
+    if read_only := mcp_read_only.inspect(catalog, tool, server_args, env, options):
+        entry["read_only"] = read_only
+
+
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
                  managed_hooks=False, blocked_settings=None, read_only_catalog=None):
         self.check_header_credentials = check_header_credentials
-        self.read_only_catalog = read_only_catalog or {}
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
         self.blocked_settings = blocked_settings or set()
+        self.read_only_catalog = {} if read_only_catalog is None else read_only_catalog
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -531,9 +571,9 @@ class Reader:
                 self.add(parts + [key], "tool filter", obs)
         if not valid:
             self.gap("A tool allow/deny list is invalid; tool availability is unknown.")
-        allow, deny = server.get("enabled_tools"), server.get("disabled_tools", [])
+        allow = server.get("enabled_tools")
         def permitted(name):
-            return valid and (allow is None or name in allow) and name not in deny
+            return valid and mcp_tool_filter(server, name) is None
         mode, configs = server.get("default_tools_approval_mode"), tool_tables(server)
         applies = valid and (allow is None or any(permitted(n) and "approval_mode" not in configs.get(n, {}) for n in allow))
         observations, facts, mode_valid = self.tool_approval(mode, enabled is True and applies, "tool")
@@ -654,6 +694,8 @@ class Reader:
                 if read_only:
                     listing["read_only"] = read_only
             self.add(parts, "MCP server", obs + policy, facts, **listing)
+            if stdio and valid and policy_valid and type(enabled) is bool and not reserved:
+                mcp_package(self.entries[-1], server, self.read_only_catalog)
         return apps_server_off
 
     def app_tool_settings(self, app, path, tools_enabled, errors):
@@ -1000,6 +1042,10 @@ def exclude_account_files(read_file):
 
 
 def open_input(path, *, dir_fd=None):
+    if os.name == "nt":
+        from .windows_readers import open_input as open_windows_input
+
+        return open_windows_input(path if dir_fd is None else dir_fd / path)
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 

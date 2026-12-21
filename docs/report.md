@@ -41,10 +41,14 @@ When setup lists an MCP server, it ends with a link to [Chalkbadger's tool list]
 JSON gives the notice as `mcp_server_tests` after `catalog`, with `question`,
 `link_text`, `url`, and `note`. See [the checks for this notice](../contracts/claims.md#finding-published-tests-for-listed-mcp-servers).
 
+For a Claude Code or Codex MCP server with a recognized command package, the
+list can show its tool ID and pin. In JSON, those fields are in the entry's
+`tool` object.
+
 For a Claude Code or Codex server whose URL host matches the bundled catalog, the list
 shows `remote:<host>` as its tool ID. See [what stays private](../contracts/claims.md#hosted-mcp-server-addresses).
 
-For a cataloged hosted server or a Claude Code package with a known read-only setting,
+For a cataloged hosted server or a recognized command package with a known read-only setting,
 the list explains what the file configures and links to the source. In JSON, its `catalog` entry
 has a `read_only` object with `status` (`on`, `not_turned_on`, `ignored`, or `unknown`), `message`, and `source`. The check uses
 the [bundled catalog](../stay_safe/mcp_read_only.json), including documented
@@ -227,7 +231,7 @@ so other control characters stay in the name. `git archive` fills in `release.tx
 
 Configuration names, such as server, app, tool, provider, plugin and marketplace names, are shown as
 written, and a name can itself be private, such as `mcp_servers.acme-merger`.
-A Claude Code MCP server's package name, such as `@acme/merger-server`, can be private too.
+An MCP server's package name, such as `@acme/merger-server`, can be private too.
 Review them before sharing the report.
 
 ## Where the claims come from
@@ -270,7 +274,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
-- The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld. See [MCP tool IDs and read-only settings](#mcp-servers) for the host and package details the report can show.
+- The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments are withheld, with exceptions for recognized MCP package IDs, catalog-listed read-only setting names and status, and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld. See [MCP tool IDs and read-only settings](#mcp-servers) for the host and package details the report can show.
 - stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.

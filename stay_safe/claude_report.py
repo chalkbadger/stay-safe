@@ -4,6 +4,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 from . import claude, mcp_read_only, mcp_read_only_warnings
+from .mcp_read_only import KUBECONFIG_EVIDENCE, KUBECONFIG_TOOL
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
@@ -808,10 +809,11 @@ def mcp_headline(facts):
 
 STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is already running; it stops when that session "
                    "ends, so exit any Claude Code session that is running.")
-MONITOR_RUNS = ("Claude Code runs its command in the background with your user permissions and outside the sandbox "
-                "until the session ends, and what it prints reaches Claude. It doesn't start in `claude -p` runs. "
-                "Managed settings can stop monitors from plugins they don't force-enable. "
-                "Stay-safe leaves managed plugin enablement unchecked.")
+MONITOR_EXECUTION = ("Claude Code runs its command in the background with your user permissions and outside the "
+                     "sandbox until the session ends, and what it prints reaches Claude. It doesn't start in "
+                     "`claude -p` runs.")
+MONITOR_RUNS = f"{MONITOR_EXECUTION} Managed settings can stop monitors from plugins they don't force-enable."
+MONITOR_IF_ALLOWED = f"When policy allows it, {MONITOR_EXECUTION}"
 
 
 def monitor_headline(facts):
@@ -820,7 +822,10 @@ def monitor_headline(facts):
     skill = facts["monitor_skill"]
     when = ("at session start" if not facts["monitor_on_skill"] else
             f"the first time the `{skill}` skill runs" if skill else "the first time a skill runs")
-    return f"The cached monitors file of {facts['from_plugin']} starts {who} {when}.", MONITOR_RUNS
+    subject = f"The cached monitors file of {facts['from_plugin']}"
+    if facts.get("managed_hook_block"):
+        return f"{subject} configures {who} to start {when}.", MONITOR_IF_ALLOWED
+    return f"{subject} starts {who} {when}.", MONITOR_RUNS
 
 
 PLUGIN_MCP_STARTS = ("Claude Code starts it automatically while the plugin is on, even when `disableAllHooks` is "
@@ -883,19 +888,12 @@ def local_mcp_advice(facts):
 
 
 NPM_LOOKALIKE_SCOPES = {"@anthropic": ("Anthropic", "@anthropic-ai"), "@context7": ("Context7", "@upstash")}
-KUBERNETES_MCP_PACKAGE = "kubernetes-mcp-server"
-KUBECONFIG_TOOL = "configuration_view"
-KUBECONFIG_INCIDENT = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
-KUBECONFIG_DOCS = ("https://github.com/containers/kubernetes-mcp-server/blob/"
-                   "13e7b3f5560d2f5960bc92218f1fc411997e0c4d/docs/configuration.md#tool-filtering")
 
 
 def kubernetes_mcp_messages(facts, denies):
     server = claude.mcp_tool_name(facts["mcp_toggle_name"])
     subject = f"the `{facts['mcp_label']}` Kubernetes MCP server" if facts["mcp_named"] else "a Kubernetes MCP server"
-    evidence = (f"[Upstream issue #1415]({KUBECONFIG_INCIDENT}) reports that an agent used kubeconfig credentials "
-                f"from this tool to change the cluster outside MCP. The [upstream tool documentation]({KUBECONFIG_DOCS}) "
-                "explains which settings register the tool.")
+    evidence = KUBECONFIG_EVIDENCE
     if any(claude.mcp_reach(deny, (server, KUBECONFIG_TOOL)) == "all" for deny in denies):
         return (f"A configured rule in `permissions.deny` already covers `{KUBECONFIG_TOOL}` on {subject}. {evidence}",
                 "Keep the matching deny rule in the settings Claude Code loads for this project.")
@@ -1055,6 +1053,8 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage):
         monitors, skipped = read_plugin_monitors(entry["facts"]["install_folder"], f"{source}-monitors", plugin)
         for monitor in monitors:
             monitor["facts"]["plugin_advice"] = f"{advice} {STARTED_MONITOR}"
+        for trigger in hooks + monitors:
+            trigger["facts"]["plugin_id"] = plugin
         programs, unlisted = list_plugin_bin(entry["facts"]["install_folder"], f"{source}-bin", plugin)
         found.extend(hooks + servers + monitors + programs)
         gaps.extend(missing + unread + skipped + unlisted)
@@ -1357,10 +1357,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
         if (lock_source := resolution.hook_lock_source()) is not None:
+            exempt_plugins = resolution.force_enabled_plugins()
             for entry in entries:
-                if entry["kind"] == "hook" and source_scopes.get(entry["source"]) in ("user", "project"):
+                plugin = entry["facts"].get("plugin_id")
+                if ((plugin is not None and plugin not in exempt_plugins)
+                        or (entry["kind"] == "hook" and source_scopes.get(entry["source"]) in ("user", "project"))):
+                    version = " on Claude Code v2.1.310 or later" if entry["kind"] == "monitor" else ""
                     entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
-                                           f"(`{lock_source}`), if this policy applies.")
+                                           f"(`{lock_source}`), if this policy applies{version}.")
                     entry["facts"]["managed_hook_block"] = True
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
@@ -1370,12 +1374,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.extend(sorted(environment.gaps))
     for entry in entries:
         facts = entry["facts"]
-        tool = facts.get("mcp_tool")
-        if facts.get("configured_program") and tool and tool["id"]:
-            package = tool["package"]
-            if tool["ecosystem"] == "pypi":
-                package = re.sub(r"[-_.]+", "-", package).lower()
-            facts[KUBERNETES_MCP.id] = tool["ecosystem"] in ("npm", "pypi") and package == KUBERNETES_MCP_PACKAGE
+        if facts.get("configured_program") and mcp_read_only.kubernetes_package(facts.get("mcp_tool")):
+            facts[KUBERNETES_MCP.id] = True
     risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
@@ -3526,8 +3526,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
                 "with access you control.")
     if risk["entry"].startswith("plugin-") and ":monitors." in risk["entry"]:
-        title = risk["explanation"].removesuffix(" " + MONITOR_RUNS)
-        return (title, f"**{title}** {MONITOR_RUNS} {why}", FINDINGS[rule]["how"], "\n\n".join([
+        reach = MONITOR_IF_ALLOWED if "state_note" in risk else MONITOR_RUNS
+        title = risk["explanation"].removesuffix(" " + reach)
+        return (title, f"**{title}** {reach} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             "*Check:* In the plugin's cached `monitors/monitors.json`, this monitor's `command` is what it runs."]))
     if risk["entry"].startswith("plugin-") and ":mcpServers." in risk["entry"]:
