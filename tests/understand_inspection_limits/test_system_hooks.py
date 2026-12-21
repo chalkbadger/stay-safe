@@ -136,7 +136,7 @@ class SystemHooksTests(ConfigCase):
 
     # Why: #908
     def test_other_system_configuration_still_gives_the_folder_gap_beside_invalid_hooks(self):
-        for name in ('config.toml', 'managed_config.toml', 'requirements.toml', 'rules/company.rules'):
+        for name in ('config.toml', 'managed_config.toml', 'rules/company.rules'):
             path = self.system / name
             path.parent.mkdir(exist_ok=True)
             path.write_text('private-system-setting')

@@ -969,6 +969,70 @@ def open_input(path, *, dir_fd=None):
     return os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
 
 
+REQUIREMENTS_FILE = "/etc/codex/requirements.toml"
+REQUIREMENT_SETTINGS = {
+    "allowed_sandbox_modes": "sandbox mode",
+    "allowed_permission_profiles": "permission profile",
+    "allowed_approval_policies": "approval policy",
+}
+REQUIREMENT_ENUMS = {
+    "allowed_sandbox_modes": SANDBOXES,
+    "allowed_approval_policies": {"on-request", "never", "granular", "untrusted", "on-failure"},
+}
+BUILT_IN_PERMISSION_PROFILES = {":read-only", ":workspace", FULL_ACCESS_PROFILE}
+
+
+def requirement_values(key, value):
+    if key in REQUIREMENT_ENUMS:
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise ValueError(f"`{key}` must be a list of strings.")
+        return value, [item for item in value if item in REQUIREMENT_ENUMS[key]]
+    if not isinstance(value, dict) or not all(isinstance(allowed, bool) for allowed in value.values()):
+        raise ValueError(f"`{key}` must be a table of Booleans.")
+    names = [name for name, allowed in value.items() if allowed]
+    return names, [name for name in names if name in BUILT_IN_PERMISSION_PROFILES or public_name(name)]
+
+
+def read_system_requirements(path):
+    try:
+        fd = open_input(path)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return {}, "Use a regular file."
+            content = stream.read(MAX_BYTES + 1)
+    except FileNotFoundError:
+        content = b""
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.EMLINK):
+            return {}, "The file is a symbolic link."
+        if error.errno == errno.EISDIR:
+            return {}, "Use a regular file."
+        return {}, "stay-safe could not read the file."
+    if len(content) > MAX_BYTES:
+        return {}, "The file exceeds the 1 MiB size limit."
+    try:
+        data = toml.loads(content.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return {}, "The file must contain valid UTF-8 TOML."
+
+    requirements = {}
+    for key, setting in REQUIREMENT_SETTINGS.items():
+        if key not in data:
+            requirements[key] = {
+                "can_change": f"Your config, a project's config or a command-line flag can change your {setting} "
+                              f"when higher requirements allow it. {key} in {REQUIREMENTS_FILE} limits that choice.",
+            }
+            continue
+        try:
+            configured, shown = requirement_values(key, data[key])
+        except ValueError as error:
+            return {}, str(error)
+        requirements[key] = {"source": REQUIREMENTS_FILE, "configured_allowed": shown}
+        if len(shown) != len(configured):
+            requirements[key]["values_withheld"] = len(configured) - len(shown)
+    return requirements, None
+
+
 def reject_json_constant(value):
     raise ValueError
 

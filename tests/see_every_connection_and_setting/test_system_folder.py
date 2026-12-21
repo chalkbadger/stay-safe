@@ -10,7 +10,7 @@ from tests.support import CHATGPT_APPS, ConfigCase, closing_line, finding_items
 CONFIG = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 PRIVATE = 'private-system-value'
 GAP = 'System config folder: /etc/codex holds Codex configuration that was not inspected.'
-FILES = ['config.toml', 'managed_config.toml', 'requirements.toml', 'rules/company.rules']
+FILES = ['config.toml', 'managed_config.toml', 'rules/company.rules']
 
 
 class SystemFolderTests(ConfigCase):

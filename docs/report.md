@@ -30,6 +30,10 @@ words, links to the rules and meanings sources, and what the report can't see, w
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
 
+Codex discovery on macOS and Linux lists the system file's configured sandbox and approval limits
+under Your setup and in the JSON report's `system_requirements` field. See the
+[system requirements checks](../contracts/claims.md#codex-system-sandbox-and-approval-requirements).
+
 When setup lists an MCP server, it ends with a link to [Chalkbadger's tool list](https://chalkbadger.com/#tools).
 JSON gives the notice as `mcp_server_tests` after `catalog`, with `question`,
 `link_text`, `url`, and `note`. See [the checks for this notice](../contracts/claims.md#finding-published-tests-for-listed-mcp-servers).
@@ -241,7 +245,8 @@ The report's "What this report can't see" section summarizes these limits. In fu
 
 - Selected files are independent snapshots and are not merged. Other rules files in the Codex folder are checked only for unbalanced brackets and quotes; their rules are not read.
 - Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, including prompt and forbidden rules that could override these approvals, make inspection incomplete.
-- CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
+- CLI flags, profile selection, trusted project layers and runtime overrides are not inspected. A separately selected profile file can override the main config.
+- Higher requirements can change the configured limits in /etc/codex/requirements.toml. stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked.
 - For Claude Code, see the [local managed policy and inspection limits](usage.md#system-hook-policy-on-macos-and-linux).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
