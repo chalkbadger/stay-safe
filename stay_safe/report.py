@@ -14,7 +14,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
@@ -33,6 +33,14 @@ ENVIRONMENT_CHECK = ("To see which common API key or token names a command recei
 ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
 INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
+SYSTEM_REQUIREMENTS_SCOPE = (
+    "Higher requirements can change any configured limits in /etc/codex/requirements.toml. "
+    "stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked."
+)
+OVERRIDE_SCOPE = "CLI flags, profile selection, trusted project layers"
+RUNTIME_SCOPE = (" and runtime overrides are not inspected. "
+                 "A separately selected profile file can override the main config.")
+MANAGED_POLICY_SCOPE = OVERRIDE_SCOPE + ", managed policies" + RUNTIME_SCOPE
 
 
 def incident_links(path=INCIDENTS, revision=None, catalog=None):
@@ -56,8 +64,7 @@ SCOPE = [
     "Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. "
     "Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, "
     "including prompt and forbidden rules that could override these approvals, make inspection incomplete.",
-    "CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. "
-    "A separately selected profile file can override the main config.",
+    MANAGED_POLICY_SCOPE,
     "Connection reachability, authentication, active tools and effective permissions are not tested.",
     "Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.",
     "The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.",
@@ -84,7 +91,7 @@ def mcp_server_tests_markdown(report):
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
-            check_header_credentials=False, managed_hooks_source=None, instruction_home=None):
+            check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None):
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
@@ -156,9 +163,16 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     if revision is None:
         gaps.append(GAP)
     unchecked = set(report_problems(gaps)[1])
+    scope = list(SCOPE)
+    if instructions is not None:
+        scope.append(codex_instructions.SCOPE)
+    if system_requirements is not None:
+        scope[scope.index(MANAGED_POLICY_SCOPE)] = OVERRIDE_SCOPE + RUNTIME_SCOPE
+        scope.append(SYSTEM_REQUIREMENTS_SCOPE)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": "Codex", "provenance": provenance,
-            "scope": list(SCOPE) + ([codex_instructions.SCOPE] if instructions is not None else []),
+            "scope": scope,
+            **({"system_requirements": system_requirements} if system_requirements else {}),
             **({"project_instructions": instructions} if instructions is not None else {}),
             "file_inspection": "incomplete" if gaps else "complete for supported fields",
             "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
@@ -1402,6 +1416,9 @@ CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off th
 
 def gap(text, absent, files, contexts=None):
     source, separator, message = text.partition(": ")
+    if source == REQUIREMENTS_FILE:
+        return (f"**Not checked: `{source}`.** {message}\n\n"
+                "*What to do:* Check the file with your administrator, then rerun stay-safe.")
     if not (separator and re.fullmatch(r"(config|rules)-\d+", source)):
         source, message = None, text
     if source in absent and message in ABSENT:
@@ -1848,6 +1865,21 @@ def findings_list(risks, titles, labelled, unchecked):
     return paragraphs
 
 
+def system_requirements_markdown(requirements):
+    lines = ["### System requirements", ""]
+    for key, requirement in requirements.items():
+        if "can_change" in requirement:
+            setting = "Sandbox" if key == "sandbox" else "Approval policy"
+            lines.append(f"- **{setting}.** {requirement['can_change']}")
+            continue
+        values = ", ".join(f"`{value}`" for value in requirement["configured_allowed"])
+        withheld = requirement.get("values_withheld", 0)
+        suffix = f"{count(withheld, 'value', 'values')} withheld" if withheld else ""
+        choices = ", ".join(filter(None, (values, suffix))) or "no allowed values listed"
+        lines.append(f"- `{key}`, configured in `{requirement['source']}`: {choices}.")
+    return [*lines, ""]
+
+
 def markdown(report, files=None):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
@@ -1905,6 +1937,8 @@ def markdown(report, files=None):
     else:
         lines += ["stay-safe checked every setting it supports in the files it read. "
                   "What this report can't see, below, still applies.", ""]
+    if SYSTEM_REQUIREMENTS_SCOPE in report["scope"]:
+        lines += ["### System requirements scope", "", SYSTEM_REQUIREMENTS_SCOPE, ""]
     lines += ["## Your setup", ""]
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
@@ -1922,6 +1956,8 @@ def markdown(report, files=None):
         lines += [file_heading(source, files, missing), *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
+    if requirements := report.get("system_requirements"):
+        lines.extend(system_requirements_markdown(requirements))
     lines.extend(mcp_server_tests_markdown(report))
     lines.pop()
     if instructions := report.get("project_instructions"):
@@ -1949,6 +1985,8 @@ def markdown(report, files=None):
               "doesn't start Codex or contact any service. Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
+    if MANAGED_POLICY_SCOPE in report["scope"]:
+        lines.append("- Managed policies are outside this scan.")
     unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
               if re.fullmatch(r"(config|rules)-\d+", text.partition(": ")[0])}
     if len((set(groups) | unread) - missing) > 1:
