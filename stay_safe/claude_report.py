@@ -2,7 +2,6 @@ import os
 import re
 import sys
 from pathlib import Path, PurePosixPath
-from posixpath import normpath
 
 from . import claude, mcp_read_only, mcp_read_only_warnings
 from .mcp_read_only import KUBECONFIG_EVIDENCE, KUBECONFIG_TOOL
@@ -1133,6 +1132,13 @@ def goal_loop_hooks(entries):
             entry["incidents"] = [GOAL_INCIDENT]
 
 
+def resolved_memory_path(path):
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return path.absolute()
+
+
 def memory_place(value, start, project, home):
     if value.startswith("~/"):
         if home is None:
@@ -1140,8 +1146,8 @@ def memory_place(value, start, project, home):
         path = home / value[2:].lstrip("/")
     else:
         path = Path(value)
-    folder = Path(path.anchor) / normpath("/" + "/".join(path.parts[1:])).lstrip("/")
-    if home is not None and home / ".claude" / "projects" in folder.parents:
+    folder = resolved_memory_path(path)
+    if home is not None and resolved_memory_path(home / ".claude" / "projects") in folder.parents:
         return "another project's memory folder"
     if path_within(folder, project) or path_within(folder, start):
         return "this project"
@@ -1159,12 +1165,14 @@ def auto_memory(entries, paths, scopes, files, discovered, project):
     directories = [entry for entry in entries if "memory_directory" in entry["facts"]]
     if not directories:
         return summary
-    start, home = Path(".").absolute(), user_home()
-    project = project or start
-    current_settings = {start / file for file in MEMORY_FILES}
+    start, home = resolved_memory_path(Path(".")), user_home()
+    if home is not None:
+        home = resolved_memory_path(home)
+    project = resolved_memory_path(project) if project is not None else start
+    current_settings = {resolved_memory_path(start / file) for file in MEMORY_FILES}
     project_files = {f"settings-{index}": f".claude/{path.name}"
                      for index, (path, scope) in enumerate(zip(paths, scopes), 1)
-                     if scope == "project" or (not discovered and path.absolute() in current_settings)}
+                     if scope == "project" or (not discovered and resolved_memory_path(path) in current_settings)}
     blocks = {entry["source"]: entry["facts"]["memory_read_block"] for entry in entries
               if "memory_read_block" in entry["facts"]}
     for entry in directories:
