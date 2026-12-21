@@ -7,6 +7,9 @@ APPROVAL = "allowed_approval_policies"
 PROFILES = "allowed_permission_profiles"
 SETTINGS = 'approval_policy="on-request"\nsandbox_mode="workspace-write"\nshell_environment_policy.inherit="none"\n'
 LISTS = 'allowed_sandbox_modes = ["read-only", "workspace-write"]\nallowed_approval_policies = ["on-request"]\n'
+PLUGINS = "features.plugins"
+FEATURE_REQUIREMENTS = ("https://github.com/openai/codex/blob/rust-v0.179.0/"
+                        "codex-rs/config/src/config_requirements.rs#L1074-L1110")
 
 
 class RequirementsCase(ConfigCase):

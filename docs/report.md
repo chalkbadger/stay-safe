@@ -30,9 +30,10 @@ words, links to the rules and meanings sources, and what the report can't see, w
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
 
-Codex discovery on macOS and Linux lists the system file's configured sandbox and approval limits
-under Your setup and in the JSON report's `system_requirements` field. See the
-[system requirements checks](../contracts/claims.md#codex-system-sandbox-and-approval-requirements).
+Codex discovery on macOS and Linux lists the system file's configured requirements under Your setup
+and in the JSON report's `system_requirements` field. See the checks for
+[sandbox and approval limits](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
+and [plugin locks](../contracts/claims.md#codex-system-plugin-requirements).
 
 ### MCP servers
 

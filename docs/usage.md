@@ -263,8 +263,8 @@ Codex does. See [hooks in the Codex home](../contracts/claims.md#hooks-in-the-co
 and [limits on checking them](../contracts/claims.md#limits-on-checking-hooks-in-the-codex-home).
 A normal Codex scan also reads [system hooks](../contracts/claims.md#system-hooks-in-a-normal-codex-scan)
 from `/etc/codex/hooks.json`.
-On macOS and Linux, it also shows the [configured Codex sandbox and approval limits](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
-from `/etc/codex/requirements.toml` under Your setup. See [OpenAI's managed configuration guide](https://developers.openai.com/codex/enterprise/managed-configuration).
+On macOS and Linux, Your setup also shows the [sandbox and approval limits](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
+and [plugin locks](../contracts/claims.md#codex-system-plugin-requirements) configured in `/etc/codex/requirements.toml` ([OpenAI's managed configuration guide](https://developers.openai.com/codex/enterprise/managed-configuration)).
 
 Other `.rules` files in that `rules/` directory are not read; their
 presence, or a `rules/` directory that cannot be listed, is an [inspection gap](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified).

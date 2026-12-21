@@ -10,7 +10,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
-                    NO_APPROVAL_REQUESTS, PROJECT_INHERIT_UNSET, REVIEWERS,
+                    NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
@@ -98,17 +98,25 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
     repo_locations, discovery_settings = {}, {}
+    plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         selected = (repo_files or {}).get(path)
+        home_config = instruction_home is not None and index == 1
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
-                                   discovery_settings=discovery_settings if instruction_home is not None and index == 1 else None)
+                                   discovery_settings=discovery_settings if home_config else None,
+                                   plugins_pinned=home_config and plugins is not None)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
         gaps.extend(missing)
+    if plugins is not None:
+        features = discovery_settings.get("features")
+        user_setting = features.get("plugins") if isinstance(features, dict) else None
+        if isinstance(user_setting, bool) and user_setting != plugins["configured_enabled"]:
+            system_requirements = {**system_requirements, PLUGINS_REQUIREMENT: {**plugins, "overrides_user_setting": True}}
     if rules_path is not None:
         found, missing = read_rules(rules_path, "rules-1", discovered=discovered)
         entries.extend(found)
@@ -1868,6 +1876,13 @@ def findings_list(risks, titles, labelled, unchecked):
 def system_requirements_markdown(requirements):
     lines = ["### System requirements", ""]
     for key, requirement in requirements.items():
+        if key == PLUGINS_REQUIREMENT:
+            state = "on" if requirement["configured_enabled"] else "off"
+            line = f"- **Plugins {state}.** Locked by `{requirement['source']}`."
+            if requirement["overrides_user_setting"]:
+                line += " This overrides your `features.plugins` setting."
+            lines.append(line)
+            continue
         if "can_change" in requirement:
             setting = "Sandbox" if key == "sandbox" else "Approval policy"
             lines.append(f"- **{setting}.** {requirement['can_change']}")
