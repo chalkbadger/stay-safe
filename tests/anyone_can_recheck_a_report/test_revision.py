@@ -64,7 +64,8 @@ class RevisionTests(GitCase):
         original = identify(checkout)
         self.assertEqual(self.git(checkout, "status", "--porcelain"), "")
         for name in ("stay_safe/rules.py", "stay_safe/codex.py", "stay_safe/codex_rules.py", "incidents.md",
-                     "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py", "stay_safe/mcp_read_only.json"):
+                     "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py", "stay_safe/mcp_read_only.json",
+                     "stay_safe/windows_readers.py"):
             path = checkout / name
             before = path.read_bytes()
             edit = b"\n" if name.endswith(".json") else b"\n# local edit\n"

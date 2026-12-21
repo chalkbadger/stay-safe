@@ -7,13 +7,21 @@ from tests.support import ROOT
 
 MODULES = {"argparse", "bisect", "dataclasses", "errno", "hashlib", "html", "ipaddress", "json", "os", "pathlib", "posixpath", "re",
            "stat", "sys", "tomllib", "unicodedata", "urllib.parse", "zlib"}
-OS_NAMES = {"open", "close", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
+OS_NAMES = {"name", "open", "close", "fdopen", "fstat", "environ", "listdir", "pathsep", "fsencode", "fsdecode", "O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
 OS_READ_FLAGS = {"O_RDONLY", "O_NONBLOCK", "O_NOFOLLOW", "O_DIRECTORY"}
 BANNED_NAMES = {"exec", "eval", "compile", "__import__", "open", "getattr", "importlib",
                 "__builtins__", "globals", "vars"}
 PATHLIB_ARGPARSE = set(dir(pathlib.Path)) | set(dir(argparse)) | set(dir(argparse.ArgumentParser))
 USED_NAMES = {"Path", "match", "relative_to", "absolute", "is_absolute", "anchor", "parts", "home", "resolve", "parents", "parent", "name", "is_dir", "is_file", "stat", "lstat", "read_text", "read_bytes", "as_uri",
-              "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
+              "joinpath", "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
+WINDOWS_READER = "stay_safe/windows_readers.py"
+WINDOWS_MODULE_ATTRIBUTES = {
+    "ctypes": {"WinDLL", "WinError", "c_int", "c_void_p", "create_unicode_buffer", "get_last_error", "sizeof"},
+    "kernel": {"CloseHandle", "CreateFileW", "GetFileInformationByHandleEx", "GetFinalPathNameByHandleW", "GetLongPathNameW"},
+    "msvcrt": {"open_osfhandle"},
+}
+WINDOWS_IMPORTS = {"contextlib": {"ExitStack", "contextmanager"}, "ctypes": {"wintypes"}}
+WINDOWS_ACCESS = {"FILE_READ_ATTRIBUTES": 0x80, "GENERIC_READ": 0x80000000, "OPEN_EXISTING": 3}
 CLAUDE_READER = "stay_safe/claude.py"
 CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
                          "grp": {"getgrnam"},
@@ -35,10 +43,10 @@ def is_os(node):
     return isinstance(node, ast.Name) and node.id == "os"
 
 
-def read_only_flags(node):
+def read_only_flags(node, allowed=OS_READ_FLAGS):
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return read_only_flags(node.left) and read_only_flags(node.right)
-    return isinstance(node, ast.Attribute) and is_os(node.value) and node.attr in OS_READ_FLAGS
+        return read_only_flags(node.left, allowed) and read_only_flags(node.right, allowed)
+    return isinstance(node, ast.Attribute) and is_os(node.value) and node.attr in allowed
 
 
 def argument(call, position, keyword):
@@ -47,7 +55,14 @@ def argument(call, position, keyword):
     return next((k.value for k in call.keywords if k.arg == keyword), None)
 
 
+def windows_access(node):
+    if isinstance(node, ast.IfExp):
+        return windows_access(node.body) and windows_access(node.orelse)
+    return isinstance(node, ast.Name) and node.id in {"FILE_READ_ATTRIBUTES", "GENERIC_READ"}
+
+
 def violations(source, filename):
+    windows = filename == WINDOWS_READER
     writer = filename == WRITER
     modules = MODULES | WRITER_MODULES if writer else MODULES
     used_names = USED_NAMES
@@ -56,7 +71,10 @@ def violations(source, filename):
         modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
     if filename == CLAUDE_READER:
-        os_names = os_names | CLAUDE_METADATA_NAMES | {"name"}
+        os_names = os_names | CLAUDE_METADATA_NAMES
+    if windows:
+        used_names = used_names | {"drive"}
+        os_names = os_names | {"O_BINARY", "path"}
     tree = ast.parse(source, filename)
     found = []
     exempt = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)
@@ -69,11 +87,16 @@ def violations(source, filename):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 exempt.add(id(alias))
+                if windows and alias.name in {"ctypes", "msvcrt"} and alias.asname is None:
+                    continue
                 if alias.name not in modules and not own_module(alias.name):
                     report(node, f"import {alias.name} is outside the allowed modules")
                 elif alias.name == "os" and alias.asname not in (None, "os"):
                     report(node, "os may not be renamed")
         elif isinstance(node, ast.ImportFrom):
+            if windows and node.level == 0 and all(
+                    alias.name in WINDOWS_IMPORTS.get(node.module, ()) and alias.asname is None for alias in node.names):
+                continue
             if filename == CLAUDE_READER and node.level == 0 and all(
                     alias.name in CLAUDE_READER_IMPORTS.get(node.module, ()) for alias in node.names):
                 continue
@@ -83,6 +106,17 @@ def violations(source, filename):
                 report(node, "import from outside the package")
             elif node.module == "os":
                 report(node, "from os import is not allowed; use os.<name>")
+        elif windows and isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in WINDOWS_MODULE_ATTRIBUTES:
+            if node.attr not in WINDOWS_MODULE_ATTRIBUTES[node.value.id]:
+                report(node, f"{node.value.id}.{node.attr} is outside the allowed Windows reader names")
+        elif windows and isinstance(node, ast.Attribute) and ast.unparse(node.value) == "os.path":
+            if node.attr not in {"abspath", "normcase"}:
+                report(node, f"os.path.{node.attr} is outside the allowed Windows reader names")
+        elif windows and isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in WINDOWS_ACCESS:
+                    if not (isinstance(node.value, ast.Constant) and node.value.value == WINDOWS_ACCESS[target.id]):
+                        report(node, f"{target.id} must keep its read-only Windows value")
         elif isinstance(node, ast.Name) and node.id in BANNED_NAMES:
             report(node, f"{node.id} is not allowed")
         elif isinstance(node, ast.Attribute) and is_os(node.value):
@@ -94,6 +128,20 @@ def violations(source, filename):
             name = node.attr if isinstance(node, ast.Attribute) else node.name
             if name in PATHLIB_ARGPARSE and name not in used_names:
                 report(node, f"{name} is outside the allowed pathlib and argparse names")
+        if windows and isinstance(node, ast.Call):
+            function = ast.unparse(node.func)
+            if function == "ctypes.WinDLL":
+                library = argument(node, 0, "name")
+                if not (isinstance(library, ast.Constant) and library.value == "kernel32"):
+                    report(node, "only kernel32 may be loaded")
+            elif function in {"create_file", "kernel.CreateFileW"}:
+                disposition = argument(node, 4, "dwCreationDisposition")
+                if not windows_access(argument(node, 1, "dwDesiredAccess")) or not (
+                        isinstance(disposition, ast.Name) and disposition.id == "OPEN_EXISTING"):
+                    report(node, "CreateFileW must open an existing path for read access")
+            elif function == "msvcrt.open_osfhandle" and not read_only_flags(
+                    argument(node, 1, "flags"), {"O_RDONLY", "O_BINARY"}):
+                report(node, "open_osfhandle flags must be read-only")
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and is_os(node.func.value):
             if node.func.attr == "open" and not read_only_flags(argument(node, 1, "flags")):
                 report(node, "os.open flags must be read-only")
@@ -168,6 +216,25 @@ class ReadOnlySourceTests(unittest.TestCase):
         for source, messages in claude_cases.items():
             with self.subTest(source=source):
                 self.assertEqual(violations(source, CLAUDE_READER), [f"{CLAUDE_READER}:1: {m}" for m in messages])
+
+    # Why: #989
+    def test_windows_native_calls_accept_read_access_only(self):
+        cases = {
+            'ctypes.WinDLL("shell32")': "only kernel32 may be loaded",
+            "kernel.DeleteFileW(path)": "kernel.DeleteFileW is outside the allowed Windows reader names",
+            "create_file(p, 0x40000000, share, None, OPEN_EXISTING, flags, None)":
+                "CreateFileW must open an existing path for read access",
+            "create_file(p, GENERIC_READ, share, None, 2, flags, None)":
+                "CreateFileW must open an existing path for read access",
+            "GENERIC_READ = 0x40000000": "GENERIC_READ must keep its read-only Windows value",
+            "msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_RDWR)":
+                "open_osfhandle flags must be read-only",
+        }
+        for source, message in cases.items():
+            with self.subTest(source=source):
+                self.assertIn(f"{WINDOWS_READER}:1: {message}", violations(source, WINDOWS_READER))
+        for source in ("import ctypes", "import msvcrt"):
+            self.assertTrue(violations(source, "stay_safe/planted.py"))
 
     def test_the_entry_files_may_import_their_own_package_and_nothing_else_new(self):
         for filename in ("stay_safe/__init__.py", "stay_safe/__main__.py"):
