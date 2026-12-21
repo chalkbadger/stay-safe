@@ -147,6 +147,31 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install pytest==9.2.0
+      - name: Print Windows handle diagnostics
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          from pathlib import Path
+          import tempfile
+          from stay_safe.windows_readers import *
+          with tempfile.TemporaryDirectory() as temp:
+              leaf = Path(temp) / 'plain.txt'
+              leaf.write_text('hello')
+              for path in (*reversed(leaf.parents), leaf):
+                  name = extended_name(path)
+                  print(repr(name), flush=True)
+                  handle = create_file(name, FILE_READ_ATTRIBUTES if path != leaf else GENERIC_READ,
+                                       FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING,
+                                       FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, None)
+                  if handle == INVALID_HANDLE:
+                      print(ctypes.WinError(ctypes.get_last_error()), flush=True)
+                  else:
+                      try:
+                          print(repr(opened_name(handle)), flush=True)
+                      finally:
+                          close_handle(handle)
+              print(os.fstat(open_input(leaf)), flush=True)
+          PYTHON
       - name: Run the native readers and Windows managed-policy tests
         id: pytest
         shell: bash
