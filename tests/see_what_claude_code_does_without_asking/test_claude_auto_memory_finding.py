@@ -112,6 +112,18 @@ class ClaudeAutoMemoryFindingTests(StartupConfigCase):
                 self.assertIn(place, risk["explanation"])
 
     # Why: #1073
+    def test_a_symlinked_claude_home_still_names_another_projects_memory_folder(self):
+        claude_home = self.home / ".claude"
+        target = self.home / "claude-dotfiles"
+        claude_home.rename(target)
+        claude_home.symlink_to(target, target_is_directory=True)
+        self.write_settings({DIRECTORY: "~/.claude/projects/other/memory"}, "project")
+
+        report = json.loads(self.scan().stdout)
+        risk = self.memory_finding(report)
+        self.assertIn("points Claude Code auto memory at another project's memory folder.", risk["explanation"])
+
+    # Why: #1073
     def test_selected_local_settings_reached_through_a_symlink_get_a_finding(self):
         alias = self.root / "linked-work"
         alias.symlink_to(self.project, target_is_directory=True)

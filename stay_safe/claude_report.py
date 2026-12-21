@@ -1140,7 +1140,7 @@ def resolved_memory_path(path):
     try:
         return path.resolve()
     except (OSError, RuntimeError, ValueError):
-        return Path(os.path.abspath(path))
+        return path.absolute()
 
 
 def memory_place(value, start, project, home):
@@ -1151,7 +1151,7 @@ def memory_place(value, start, project, home):
     else:
         path = Path(value)
     folder = resolved_memory_path(path)
-    if home is not None and home / ".claude" / "projects" in folder.parents:
+    if home is not None and resolved_memory_path(home / ".claude" / "projects") in folder.parents:
         return "another project's memory folder"
     if path_within(folder, project) or path_within(folder, start):
         return "this project"
