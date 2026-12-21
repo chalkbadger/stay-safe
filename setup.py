@@ -58,6 +58,12 @@ def check_mcp_catalog():
                 if not setting.get('source'):
                     name = setting.get('name') or f'{field} setting {number}'
                     raise SetupError(f'{package} {name}: missing source')
+        default = entry.get('default')
+        if default is not None and (not isinstance(default, dict) or not default.get('source')):
+            raise SetupError(f'{package} default: missing source')
+        for number, rule in enumerate(catalog_objects(package, entry, 'ignored'), start=1):
+            if not rule.get('source'):
+                raise SetupError(f'{package} ignored rule {number}: missing source')
         if 'flag_over_env' in entry:
             check_catalog_citation(f'{package} flag precedence', entry['flag_over_env'])
         if 'string_options' in entry:
