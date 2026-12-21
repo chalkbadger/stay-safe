@@ -6,7 +6,7 @@ import sys
 
 from . import claude_report
 from .claude import read_local_hook_switch
-from .codex import codex_home_override, public_name, user_home
+from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
 from .git_local_status import status as local_git_status
 from .instructions import read_instructions
@@ -186,11 +186,13 @@ def profile_files(home):
     return shown
 
 
-def system_config():
+def system_config(*, checked_requirements=False):
     try:
         if not SYSTEM.is_dir():
             return False
-        names = ("config.toml", "managed_config.toml", "requirements.toml")
+        names = ["config.toml", "managed_config.toml"]
+        if not checked_requirements:
+            names.append("requirements.toml")
         if any((SYSTEM / name).is_file() for name in names):
             return True
         return any(name.endswith(".rules") for name in os.listdir(SYSTEM / "rules"))
@@ -592,13 +594,18 @@ def codex_run(args, repo_files=None):
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
     gaps, files = [], {}
-    managed_hooks_source = instruction_home = None
+    managed_hooks_source = instruction_home = requirements = None
     if args.rules:
         files["rules-1"] = None
     if defaults:
+        if sys.platform in ("darwin", "linux"):
+            requirements, error = read_system_requirements(SYSTEM / "requirements.toml")
+            if error:
+                gaps.append(f"{REQUIREMENTS_FILE}: {error}")
         home, gap = codex_home()
         if home is None:
-            paths, rules, gaps = [], None, [gap]
+            paths, rules = [], None
+            gaps.append(gap)
         else:
             instruction_home = home
             paths = [home / "config.toml"]
@@ -621,8 +628,9 @@ def codex_run(args, repo_files=None):
             if environment_gap:
                 gaps.append(environment_gap)
             gaps.extend(profile_files(home))
-            if system_config():
+            if system_config(checked_requirements=requirements is not None):
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    repo_files=repo_files, check_header_credentials=args.check_header_credentials,
-                   managed_hooks_source=managed_hooks_source, instruction_home=instruction_home), files
+                   managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
+                   system_requirements=requirements), files

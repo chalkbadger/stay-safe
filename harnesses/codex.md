@@ -297,10 +297,9 @@ and [runtime sandbox handling][saved-runtime] establish the declared meaning.
 
 A run with no file arguments finds the Codex home as Codex does ([home][codex-home]): `$CODEX_HOME`, or
 `~/.codex` when it is unset or empty. A set `CODEX_HOME` must be an existing folder, or Codex refuses to start.
-Codex also reads the files below, there and in its system folder `/etc/codex`. Apart from the two `hooks.json` files,
-the [instruction files](#codex-instructions-and-shell-network-access), the default rules file (see
-[Saved approval records](#saved-approval-records)) and a balance check of other rules files (below), the
-reader does not read their contents; each one it finds is an inspection gap.
+Codex also reads the files below in its home and system folders. The reader checks the parts
+described below and [Codex instruction files](#codex-instructions-and-shell-network-access).
+When it finds other configuration it leaves unchecked, the report gives an inspection gap.
 
 - `hooks.json`: Codex loads hooks from `hooks.json` in each layer's config folder ([load][hooks-json],
   [folder][config-folder]): the folder holding the Codex home's `config.toml` for the User layer, and
@@ -312,6 +311,13 @@ reader does not read their contents; each one it finds is an inspection gap.
   Stay-safe checks both files
   with the [same reader as a selected hooks file](#codex-hooks-in-a-selected-hooksjson). A symlink to
   a regular file gives a gap because stay-safe opens the file without following links.
+- `requirements.toml`: Codex loads the [system file below cloud requirements, legacy managed requirements
+  and macOS managed preferences][requirements-precedence]. The [requirements fields][requirements-fields]
+  include a [sandbox mode list][requirements-sandbox-modes], an [approval policy list][requirements-approval-policies]
+  and a permission-profile table keyed by [built-in names][builtin-profile-names] or custom names.
+  A [matching host entry can replace the sandbox list][requirements-host-override].
+  Stay-safe lists [the configured limits it can read](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
+  and [the parts left unchecked](../contracts/claims.md#limits-on-checking-codex-system-requirements).
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
   regular file whose extension is exactly `rules`. A missing folder gives none; any other listing error
   fails ([collect][collect-policy-files]).
@@ -608,6 +614,11 @@ observations, not source readings. The environment Check lists variable names wi
 [system-config]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L277-L292
 [system-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/layer_io.rs#L223-L233
 [system-requirements]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L774-L777
+[requirements-precedence]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/loader/mod.rs#L181-L193
+[requirements-fields]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1358-L1362
+[requirements-sandbox-modes]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1967-L1982
+[requirements-approval-policies]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/protocol/src/protocol.rs#L1167-L1190
+[requirements-host-override]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L2025-L2039
 [rust-is-file]: https://github.com/rust-lang/rust/blob/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/path.rs#L3584-L3615
 [hook-on-failure]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/protocol/src/hooks.rs#L231-L237
 [hook-on-failure-command]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/protocol/src/hooks.rs#L164-L167
