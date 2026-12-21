@@ -4,6 +4,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 from . import claude, mcp_read_only, mcp_read_only_warnings
+from .mcp_read_only import KUBECONFIG_EVIDENCE, KUBECONFIG_TOOL
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
@@ -880,19 +881,12 @@ def local_mcp_advice(facts):
 
 
 NPM_LOOKALIKE_SCOPES = {"@anthropic": ("Anthropic", "@anthropic-ai"), "@context7": ("Context7", "@upstash")}
-KUBERNETES_MCP_PACKAGE = "kubernetes-mcp-server"
-KUBECONFIG_TOOL = "configuration_view"
-KUBECONFIG_INCIDENT = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
-KUBECONFIG_DOCS = ("https://github.com/containers/kubernetes-mcp-server/blob/"
-                   "13e7b3f5560d2f5960bc92218f1fc411997e0c4d/docs/configuration.md#tool-filtering")
 
 
 def kubernetes_mcp_messages(facts, denies):
     server = claude.mcp_tool_name(facts["mcp_toggle_name"])
     subject = f"the `{facts['mcp_label']}` Kubernetes MCP server" if facts["mcp_named"] else "a Kubernetes MCP server"
-    evidence = (f"[Upstream issue #1415]({KUBECONFIG_INCIDENT}) reports that an agent used kubeconfig credentials "
-                f"from this tool to change the cluster outside MCP. The [upstream tool documentation]({KUBECONFIG_DOCS}) "
-                "explains which settings register the tool.")
+    evidence = KUBECONFIG_EVIDENCE
     if any(claude.mcp_reach(deny, (server, KUBECONFIG_TOOL)) == "all" for deny in denies):
         return (f"A configured rule in `permissions.deny` already covers `{KUBECONFIG_TOOL}` on {subject}. {evidence}",
                 "Keep the matching deny rule in the settings Claude Code loads for this project.")
@@ -1235,7 +1229,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         try:
             read_only_catalog = mcp_read_only.catalog(read_only_bytes)
         except (AttributeError, ValueError):
-            gaps.append("The bundled MCP read-only catalog is invalid. Read-only mode was not checked.")
+            gaps.append(mcp_read_only.INVALID_CATALOG)
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}
@@ -1373,12 +1367,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         gaps.extend(sorted(environment.gaps))
     for entry in entries:
         facts = entry["facts"]
-        tool = facts.get("mcp_tool")
-        if facts.get("configured_program") and tool and tool["id"]:
-            package = tool["package"]
-            if tool["ecosystem"] == "pypi":
-                package = re.sub(r"[-_.]+", "-", package).lower()
-            facts[KUBERNETES_MCP.id] = tool["ecosystem"] in ("npm", "pypi") and package == KUBERNETES_MCP_PACKAGE
+        if facts.get("configured_program") and mcp_read_only.kubernetes_package(facts.get("mcp_tool")):
+            facts[KUBERNETES_MCP.id] = True
     risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
