@@ -1,7 +1,5 @@
 import json
 import re
-from functools import lru_cache
-from pathlib import Path
 
 ENV_VALUES = ("true", "false", "on", "off")
 
@@ -12,9 +10,8 @@ def catalog_key(ecosystem, package):
     return f"{ecosystem}:{package}"
 
 
-@lru_cache(maxsize=1)
-def catalog():
-    entries = json.loads(Path(__file__).with_name("mcp_read_only.json").read_text(encoding="utf-8"))
+def catalog(data):
+    entries = json.loads(data)
     return {catalog_key(*key.split(":", 1)): value for key, value in entries.items()}
 
 
@@ -100,10 +97,10 @@ def env_result(settings, env):
     return None
 
 
-def inspect(tool, server_args, env):
+def inspect(entries, tool, server_args, env):
     if not tool or not tool["id"]:
         return None
-    entry = catalog().get(catalog_key(tool["ecosystem"], tool["package"]))
+    entry = entries.get(catalog_key(tool["ecosystem"], tool["package"]))
     if not entry:
         return None
     flags, settings = entry.get("flags", []), entry.get("env", [])

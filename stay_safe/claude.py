@@ -2697,11 +2697,12 @@ OTHER_RESERVED_MCP_NOTE = ("Configured server skipped by Claude Code because its
 
 
 class McpCoverage:
-    def __init__(self):
+    def __init__(self, read_only_catalog):
         self.unread = None
         self.switch = None
         self.unread_prefixes = set()
         self.unknown = {}
+        self.read_only_catalog = read_only_catalog
 
     def unread_plugin(self, plugin):
         self.unread_prefixes.add(mcp_tool_name(plugin_prefix(plugin)))
@@ -2749,7 +2750,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             if arguments:
                 package, server_args = arguments
                 tool = package_tool(command, package, hide)
-                read_only = mcp_read_only.inspect(tool, server_args, server.get("env", {}))
+                read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args, server.get("env", {}))
             word = command if command in PROGRAMS or tool else None
             observations.append(f"program: {word}" if word else COMMAND)
             if tool:

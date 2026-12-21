@@ -14,7 +14,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      DENY_WRITE_LIST, EXCLUDED_COMMANDS_FIELD, EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
-from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
+from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_bytes, source_link
 from .codex import user_home
 from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
@@ -1218,7 +1218,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
     catalog = read_catalog()
-    hashes = fingerprints(catalog=catalog)
+    read_only_bytes = source_bytes(MCP_READ_ONLY_CATALOG)
+    hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
+    read_only_catalog = {}
+    if read_only_bytes is not None:
+        try:
+            read_only_catalog = mcp_read_only.catalog(read_only_bytes)
+        except (AttributeError, ValueError):
+            gaps.append("The bundled MCP read-only catalog is invalid. Read-only mode was not checked.")
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}
@@ -1248,7 +1255,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         mode_omissions.clear()
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
-    coverage = McpCoverage()
+    coverage = McpCoverage(read_only_catalog)
     if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
         coverage.unread = "a parent .mcp.json"
     plugin_files = {}

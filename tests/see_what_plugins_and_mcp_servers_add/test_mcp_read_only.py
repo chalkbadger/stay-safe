@@ -24,8 +24,6 @@ DOCUMENTDB_SETTING = ("https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401
 class McpReadOnlyTests(McpPackageCase):
     # Why: #1038
     def test_catalog_settings_explain_the_configured_mode_in_markdown_and_json(self):
-        # The cited sources describe flag presence, defaults and allowed values.
-        # Unsupported values and the wording about the file follow #1038.
         cases = {
             "enabled": ({"command": "npx", "args": ["-y", SUPABASE + "@0.8.0", "--read-only"]},
                         "on", "This config turns on read-only mode with `--read-only`.", SUPABASE_CLI),
