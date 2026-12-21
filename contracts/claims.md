@@ -396,6 +396,13 @@ Tests: [test_claude_managed_settings.py](../tests/see_every_connection_and_setti
 - When a later drop-in turns the lock off or first-wins skips the source that turns it on, my hooks have no blocked mark. In merge mode I see which source turns it on. <!-- test_claude_managed_settings.py::test_hook_lock_uses_last_drop_in_and_only_the_contributing_sources -->
 - When I select a snapshot or scan only Codex, Claude Code profiles and drop-ins stay unopened. <!-- test_claude_managed_settings.py::test_selected_snapshots_and_codex_leave_all_local_policy_unopened -->
 
+### Claude Code managed permission rules
+Tests: [test_claude_managed_permissions.py](../tests/see_every_connection_and_setting/test_claude_managed_permissions.py)
+
+- When the chosen policy turns on `allowManagedPermissionRulesOnly`, I still see my user and project permission entries and allow-rule findings, marked with the conditional block and its source in Markdown and JSON. <!-- test_claude_managed_permissions.py::test_permission_lock_marks_the_catalog_and_findings_from_chosen_sources -->
+- When the lock is off, skipped by first-wins, or absent, I see no block mark on those rules. <!-- test_claude_managed_permissions.py::test_permission_lock_marks_the_catalog_and_findings_from_chosen_sources -->
+- I see chosen managed ask and deny rules by number and tool in Markdown and JSON. <!-- test_claude_managed_permissions.py::test_managed_ask_and_deny_list_the_chosen_sources_rules_by_number_and_tool -->
+
 ### Ranked Claude Code policy on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/see_every_connection_and_setting/test_claude_windows_managed_settings.py)
 
@@ -2556,6 +2563,7 @@ Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets
 
 - When I scan my system policy file, private values stay out of the report, the file stays unchanged and the scan opens no additional settings files in my home or system fixture. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
 - When I scan a local profile and drop-ins, private policy values stay out of each report format. <!-- test_claude_managed_settings.py::test_profile_and_drop_in_values_stay_private_in_all_reports -->
+- When I scan a local profile and drop-ins, their permission rule patterns stay out of Markdown, plain, HTML, JSON and SARIF. <!-- test_claude_managed_settings.py::test_profile_and_drop_in_values_stay_private_in_all_reports -->
 - When I see system policy access warnings, the Markdown, plain, HTML, JSON and SARIF reports withhold account and group names, link targets and private policy values. <!-- test_claude_managed_policy_access.py::test_managed_access_findings_withhold_account_group_link_and_policy_details_in_each_format -->
 
 ### Claude Code managed policy values on Windows

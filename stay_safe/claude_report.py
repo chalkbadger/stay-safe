@@ -1369,6 +1369,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                     entry["state_note"] = (f"Blocked by `{claude.MANAGED_HOOKS}` in managed settings "
                                            f"(`{lock_source}`), if this policy applies{version}.")
                     entry["facts"]["managed_hook_block"] = True
+        if (lock_source := resolution.lock_source(claude.MANAGED_PERMISSION_RULES)) is not None:
+            note = (f"Blocked by `{claude.MANAGED_PERMISSION_RULES}` in managed settings "
+                    f"(`{lock_source}`), if this policy applies.")
+            for entry in entries:
+                if (source_scopes.get(entry["source"]) in ("user", "project", "local")
+                        and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
+                    entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
         environment = claude.SettingsReader("environment")
@@ -1765,10 +1772,19 @@ def managed_policy_report(documents, resolution, gaps):
         shown.append(record)
     if not shown:
         return {}
+    permission_rules = []
+    for source in resolution.chosen:
+        permissions = source.data.get("permissions")
+        if not isinstance(permissions, dict):
+            continue
+        rules = {key: claude.managed_rule_inventory(permissions, key) for key in claude.MANAGED_RESTRICTIVE_LISTS}
+        if any(rules.values()):
+            permission_rules.append({"source": source.label, **rules})
     return {"documents": shown, "behavior": resolution.behavior,
             "chosen_sources": [source.label for source in resolution.chosen],
             "skipped_sources": [source.label for source in resolution.skipped],
             "uncertain": resolution.uncertain,
+            **({"permission_rules": permission_rules} if permission_rules else {}),
             **({"note": MANAGED_SELECTION_UNCERTAIN} if resolution.uncertain else {})}
 
 
@@ -4059,6 +4075,13 @@ def managed_policy_markdown(policy):
         lines.append(line + ".")
     if any(document.get(claude.MANAGED_HOOKS) for document in policy["documents"]):
         lines += ["", claude.MANAGED_HOOKS_ON]
+    if policy.get("permission_rules"):
+        lines += ["", "Managed permission rules (patterns withheld)", ""]
+        for source in policy["permission_rules"]:
+            for key in claude.MANAGED_RESTRICTIVE_LISTS:
+                for rule in source[key]:
+                    tool = f"`{rule['tool']}`" if rule["tool"] is not None else "tool name withheld"
+                    lines.append(f"- `{source['source']}` {key} rule {rule['number']}: {tool}")
     return [*lines, ""]
 
 

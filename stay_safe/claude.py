@@ -267,6 +267,8 @@ MANAGED_LINK_OUTSIDE = "symbolic link may leave the system folder"
 LINUX_OVERFLOW_ID = 65534
 MANAGED_OWNERSHIP_GAP = "Stay Safe can't tell who owns the system policy files from where it runs."
 MANAGED_HOOKS = "allowManagedHooksOnly"
+MANAGED_PERMISSION_RULES = "allowManagedPermissionRulesOnly"
+MANAGED_RESTRICTIVE_LISTS = ("ask", "deny")
 MANAGED_HOOKS_ON = ("If this policy applies, Claude Code blocks user, project and local hooks. "
                     "Check your organization's policy before relying on these hooks.")
 MANAGED_BEHAVIOR = "managedSourcesBehavior"
@@ -303,9 +305,12 @@ class ManagedResolution:
     uncertain: bool
 
     def hook_lock_source(self):
+        return self.lock_source(MANAGED_HOOKS)
+
+    def lock_source(self, key):
         if self.uncertain:
             return None
-        return next((source.label for source in self.chosen if source.data.get(MANAGED_HOOKS) is True), None)
+        return next((source.label for source in self.chosen if source.data.get(key) is True), None)
 
     def force_enabled_plugins(self):
         enabled = next((value for source in self.chosen
@@ -602,6 +607,16 @@ def has_managed_policy(data, windows):
                for key, value in data.items())
 
 
+def merge_managed_permission_rules(earlier, later):
+    merged = dict(later)
+    for key in MANAGED_RESTRICTIVE_LISTS:
+        before, after = earlier.get(key), later.get(key)
+        if isinstance(before, list):
+            merged[key] = (list(dict.fromkeys(rule for rule in (*before, *after) if isinstance(rule, str)))
+                           if isinstance(after, list) else before)
+    return merged
+
+
 def resolve_managed_policy(documents, *, windows=False):
     groups = {}
     for document in documents:
@@ -629,9 +644,12 @@ def resolve_managed_policy(documents, *, windows=False):
             if document.source not in labels:
                 labels.append(document.source)
             earlier_plugins = data.get("enabledPlugins")
+            earlier_permissions = data.get("permissions")
             data.update(document.data)
             if isinstance(earlier_plugins, dict) and isinstance(plugins := document.data.get("enabledPlugins"), dict):
                 data["enabledPlugins"] = {**earlier_plugins, **plugins}
+            if isinstance(earlier_permissions, dict) and isinstance(permissions := document.data.get("permissions"), dict):
+                data["permissions"] = merge_managed_permission_rules(earlier_permissions, permissions)
         has_policy = has_managed_policy(data, windows)
         if behavior_source is None and (has_policy or MANAGED_BEHAVIOR in data):
             behavior_source = data
@@ -1118,6 +1136,24 @@ def mcp_rule(rule):
         if found and (form == 0 or rule[5:].count("__") == form - 1):
             return found[1], found[2] if form == 2 else None
     return None
+
+
+def managed_rule_inventory(permissions, key):
+    rules = permissions.get(key)
+    if not isinstance(rules, list):
+        return []
+    entries = []
+    for number, rule in enumerate(rules, 1):
+        if not isinstance(rule, str) or not (match := RULE.fullmatch(rule)):
+            continue
+        tool = match[1]
+        if tool.startswith("mcp__"):
+            parts = mcp_rule(tool)
+            shown = parts is not None and all(public_name(part) for part in parts if part is not None)
+        else:
+            shown = public_name(tool)
+        entries.append({"number": number, "tool": tool if shown else None})
+    return entries
 
 
 def mcp_reach(competing, allowed):
