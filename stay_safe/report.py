@@ -93,14 +93,15 @@ def mcp_server_tests_markdown(report):
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
-            check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None):
+            check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
+            legacy_config=False):
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
     hashes = fingerprints(catalog=catalog)
     provenance = identify(hashes=hashes)
     repo_locations, discovery_settings = {}, {}
-    blocked_settings = blocked_system_settings(system_requirements) if discovered else set()
+    blocked_settings = set() if legacy_config else blocked_system_settings(system_requirements)
     plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
@@ -560,6 +561,8 @@ RULED_OUT = {
 }
 RULED_OUT_INTRO = ("stay-safe checked these rules against your settings, and they didn't match. Each line covers only "
                    "what the file says, not what Codex does when it runs.")
+REQUIREMENTS_RULED_OUT_INTRO = ("Each line covers the settings stay-safe read or a limit in the system requirements file. "
+                               "System requirements lines explain when the limit applies.")
 
 
 REVIEWER_LEFT_OUT = (" With `approvals_reviewer` left out, the Codex desktop app may send these requests to an AI "
@@ -1958,7 +1961,8 @@ def markdown(report, files=None):
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
     excluded = report.get("ruled_out", [])
     if excluded:
-        lines += [f"## Ruled out ({len(excluded)})", "", RULED_OUT_INTRO, ""]
+        intro = REQUIREMENTS_RULED_OUT_INTRO if any("requirement" in item for item in excluded) else RULED_OUT_INTRO
+        lines += [f"## Ruled out ({len(excluded)})", "", intro, ""]
         lines += [f"- {statement(item, report['catalog'])} *Checked rule `{item['rule']}` · setting `{item['entry']}`*"
                   for item in ordered(excluded)]
         lines.append("")

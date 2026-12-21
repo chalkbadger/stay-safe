@@ -917,7 +917,7 @@ class Reader:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         self.settings = ()
         self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
-        blocked = self.rule_out_by_requirements()
+        blocked = self.rule_out_by_requirements(approval, full)
         if approval and full and not blocked:
             self.full_access(approval, apps_enabled is True and not apps_server_off,
                              FULL_ACCESS_PROFILE if full_profile else "danger-full-access")
@@ -926,20 +926,23 @@ class Reader:
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
-    def rule_out_by_requirements(self):
-        blocked = False
+    def rule_out_by_requirements(self, approval, full):
+        blocked = {}
         for entry in self.entries:
             name = entry["name"]
             if name not in self.blocked_settings:
                 continue
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[name]
-            facts = entry["facts"]
-            if entry["observations"][0] == rejected and facts.get(rule) is True:
-                facts[rule] = False
-                facts["ruled_out"] = (rule,)
-                facts["requirement"] = {"key": key, "source": REQUIREMENTS_FILE}
-                blocked = True
-        return blocked
+            if entry["observations"][0] == rejected and entry["facts"].get(rule) is True:
+                blocked[name] = (entry["facts"], key, rule)
+        if (full and approval and approval["observations"][0] == "never"
+                and not {"approval_policy", "sandbox_mode"}.issubset(blocked)):
+            return False
+        for facts, key, rule in blocked.values():
+            facts[rule] = False
+            facts["ruled_out"] = (rule,)
+            facts["requirement"] = {"key": key, "source": REQUIREMENTS_FILE}
+        return bool(blocked)
 
     def rule_out(self, data):
         restricted = ("default_permissions" not in data
