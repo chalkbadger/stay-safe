@@ -83,6 +83,7 @@ class CodexMcpPackageTests(ConfigCase):
 
     # Why: #1077
     def test_new_command_servers_show_their_tool_ids_and_read_only_settings(self):
+        (self.root / ".env").write_text("READ_ONLY_MODE=false\n", encoding="utf-8")
         azure = ("https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/"
                  "core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47")
         atlassian = "https://github.com/sooperset/mcp-atlassian/blob/5828ae3da63644a42a8fb619aec197e8842b10e3/"
