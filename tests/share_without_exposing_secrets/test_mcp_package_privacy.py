@@ -35,6 +35,42 @@ class McpPackagePrivacyTests(McpPackageCase):
         super().setUp()
         self.require_no_system_folder()
 
+    # Why: #1042
+    def test_images_outside_the_catalog_on_other_registries_stay_withheld(self):
+        images = (
+            ("private-first", "ghcr.io/seed-team/seed-image", "seed-tag"),
+            ("private-similar", "ghcr.io/github/github-mcp-server-seed", "seed-tag"),
+            ("private-port", "ghcr.io:443/github/github-mcp-server", "seed-tag"),
+            ("private-quay", "quay.io/containers/kubernetes_mcp_server_seed", "seed-tag"),
+            ("private-tag", "ghcr.io/github/github-mcp-server", "ghp_seedtag"),
+        )
+        home, folder = self.project({
+            name: {"command": "docker", "args": ["run", f"{image}:{tag}"]}
+            for name, image, tag in images
+        })
+        outputs = []
+        for report_format in ("markdown", "json", "sarif"):
+            run = self.scan(home, folder, "--format", report_format)
+            self.assertEqual((run.returncode, run.stderr), (0, ""))
+            outputs.append(run.stdout)
+        checkout = copy_checkout(self.root / "checkout")
+        saved = run_checkout(checkout, "--agent", "claude", "--save", cwd=folder, env={"HOME": str(home)})
+        self.assertEqual((saved.returncode, saved.stderr), (0, ""))
+        page = (checkout / REPORT).read_text(encoding="utf-8")
+        markdown, raw_json, sarif = outputs
+        report = json.loads(raw_json)
+        self.assertIn("Docker package is withheld", sarif)
+        self.assertIn("Docker package is withheld", page)
+        for name, image, tag in images:
+            with self.subTest(server=name):
+                self.assertIn(f"- MCP server `{name}`: stdio, starts `docker`, Docker package withheld", markdown)
+                self.assertEqual(self.entry(report, name)["tool"], {
+                    "id": None, "ecosystem": "docker", "package": None, "version": None, "pin": "range or tag",
+                })
+                for content in (*outputs, page, saved.stdout):
+                    self.assertNotIn(image, content)
+                    self.assertNotIn(tag, content)
+
     # Why: #870, #895, #921
     def test_only_the_package_and_version_appear_in_every_format(self):
         contract = (ROOT / "contracts/claims.md").read_text(encoding="utf-8")
