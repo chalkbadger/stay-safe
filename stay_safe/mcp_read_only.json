@@ -21,6 +21,11 @@
     },
     "flags": [
       {
+        "name": "--read_only",
+        "read_only": null,
+        "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/cmd/github-mcp-server/main.go#L368-L375"
+      },
+      {
         "name": "--read-only",
         "read_only": true,
         "source": "https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1691",

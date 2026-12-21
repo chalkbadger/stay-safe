@@ -149,7 +149,7 @@ def flag_result(flags, args):
         name, source = flag["name"], flag["source"]
         off = flag.get("off", {})
         state = option_state(args, name, off.get("value"))
-        if state == "unknown":
+        if state == "unknown" or (state == "present" and flag["read_only"] is None):
             return unknown(source, name)
         if state == "off":
             return result("not_turned_on", f"This config turns off read-only mode with `{name}`. "

@@ -155,7 +155,10 @@ For a path setting, give the pattern that matches the documented read-only URL p
 
 Flag entries describe what happens when the named flag is present. Put a
 sourced inline value that turns read-only mode off in `off`, with its `value`
-and `source`. Environment entries map documented strings to read-only states.
+and `source`. List a spelling that gives an unknown result before the canonical
+flag, with `read_only: null` and its source.
+
+Environment entries map documented strings to read-only states.
 A setting with a scope changes that part of the safeguard, such as transaction
 enforcement. Leave out an undocumented default. An empty `values` map records a
 setting whose value the scan leaves uninterpreted, such as per-schema permissions.

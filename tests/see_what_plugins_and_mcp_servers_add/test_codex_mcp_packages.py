@@ -251,6 +251,8 @@ class CodexMcpPackageTests(ConfigCase):
                        "bool.go#L20-L24")
         flag_docs = ("https://github.com/github/github-mcp-server/blob/"
                      "4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md#L1685-L1691")
+        spelling_source = ("https://github.com/github/github-mcp-server/blob/"
+                           "4bcdcdf8d7beee98c9448e73e257308280924cc4/cmd/github-mcp-server/main.go#L368-L375")
         off = {
             "status": "not_turned_on", "source": flag_source,
             "message": "This config turns off read-only mode with `--read-only`. Omit the value to turn it on.",
@@ -270,6 +272,11 @@ class CodexMcpPackageTests(ConfigCase):
             "message": "Can't tell whether this config turns on read-only mode. "
                        "Stay-safe couldn't determine `GITHUB_READ_ONLY` from the file.",
         }
+        spelling_unknown = {
+            "status": "unknown", "source": spelling_source,
+            "message": "Can't tell whether this config turns on read-only mode. "
+                       "Stay-safe couldn't determine `--read_only` from the file.",
+        }
         cases = {
             "upper_yes": (["-e", "GITHUB_READ_ONLY=YES", image, "stdio"], ignored),
             "mixed_yes": (["-e", "GITHUB_READ_ONLY=Yes", image, "stdio"], ignored),
@@ -287,6 +294,9 @@ class CodexMcpPackageTests(ConfigCase):
             "flag_false_over_env": (["-e", "GITHUB_READ_ONLY=1", image, "stdio", "--read-only=false"], off),
             "last_flag_enables": ([image, "stdio", "--read-only=false", "--read-only"], on),
             "last_flag_disables": ([image, "stdio", "--read-only", "--read-only=false"], off),
+            "underscore_flag": ([image, "stdio", "--read_only"], spelling_unknown),
+            "last_flag_uses_underscore": (
+                [image, "stdio", "--read-only=false", "--read-only", "--read_only=false"], spelling_unknown),
             "invalid_flag_value": ([image, "stdio", "--read-only=YES"], {
                 "status": "unknown", "source": flag_docs,
                 "message": "Can't tell whether this config turns on read-only mode. "
