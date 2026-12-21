@@ -39,9 +39,9 @@ class CatalogTests(unittest.TestCase):
         (source / 'stay_safe/release.txt').write_text(revision, encoding='utf-8')
         return source
 
-    def build(self, source):
+    def build(self, source, distribution='--wheel'):
         return subprocess.run(
-            [sys.executable, '-m', 'build', '--wheel', '--no-isolation'],
+            [sys.executable, '-m', 'build', distribution, '--no-isolation'],
             cwd=source, capture_output=True, text=True, timeout=60,
         )
 
@@ -130,3 +130,52 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f'{DOCUMENTDB} warning 1: invalid {field}', result.stdout + result.stderr)
                 self.assertEqual(list((source / 'dist').glob('*.whl')), [])
+
+    # Why: #1048
+    def test_an_unsourced_setting_fails_the_wheel_build_and_names_the_setting(self):
+        # These settings are synthetic. Their behavior is irrelevant to citation checking.
+        package = 'pypi:fixture-mcp-server'
+        for field, setting in (
+            ('flags', {'name': '--read-only', 'read_only': True}),
+            ('env', {'name': 'FIXTURE_READ_ONLY', 'values': {'true': True}}),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as temp:
+                source = self.copy_source(Path(temp))
+                entry = {'source': 'https://example.com', 'checked': '2026-12-20', field: [setting]}
+                (source / CATALOG).write_text(json.dumps({package: entry}), encoding='utf-8')
+                result = self.build(source)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{package} {setting['name']}: missing source", output)
+                self.assertEqual(list((source / 'dist').glob('*.whl')), [])
+
+    # Why: #1048
+    def test_a_nonobject_entry_fails_the_wheel_build_and_names_the_package(self):
+        package = 'pypi:fixture-mcp-server'
+        for entry in ([], 42):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as temp:
+                source = self.copy_source(Path(temp))
+                (source / CATALOG).write_text(json.dumps({package: entry}), encoding='utf-8')
+                result = self.build(source)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 1, output)
+                self.assertIn(f'{package}: entry must be an object', output)
+                self.assertNotIn('Traceback', output)
+                self.assertEqual(list((source / 'dist').glob('*.whl')), [])
+
+    # Why: #1048
+    def test_an_sdist_only_build_checks_the_catalog(self):
+        package = 'pypi:fixture-mcp-server'
+        with tempfile.TemporaryDirectory() as temp:
+            source = self.copy_source(Path(temp))
+            result = self.build(source, '--sdist')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            archive, = (source / 'dist').glob('*.tar.gz')
+            archive.unlink()
+
+            entry = {'source': 'https://example.com', 'checked': '2026-12-20', 'warnings': {}}
+            (source / CATALOG).write_text(json.dumps({package: entry}), encoding='utf-8')
+            result = self.build(source, '--sdist')
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(f'{package}: warnings must be a list of objects', result.stdout + result.stderr)
+            self.assertEqual(list((source / 'dist').glob('*.tar.gz')), [])
