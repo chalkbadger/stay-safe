@@ -98,6 +98,16 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
         self.assertIn("Highest-priority directory in the files checked", setup)
         self.assertIn("`.claude/settings.json`", setup)
 
+    # Why: #1073
+    def test_setup_places_a_memory_directory_reached_through_a_symlink_in_this_project(self):
+        alias = self.root / "linked-work"
+        alias.symlink_to(self.project, target_is_directory=True)
+        self.project = alias
+        self.write_settings({DIRECTORY: str(alias / "memory")}, "project")
+
+        report = json.loads(self.scan().stdout)
+        self.assertEqual(report["auto_memory"]["directory"]["place"], "this project")
+
     # Why: #488
     def test_unrecognized_values_leave_a_gap_without_showing_private_values(self):
         self.write_settings({DIRECTORY: "private-relative-488", ENABLED: "private-switch-488",
