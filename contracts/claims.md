@@ -2310,7 +2310,7 @@ Tests: [test_mcp_read_only.py](../tests/see_what_plugins_and_mcp_servers_add/tes
 Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_kubernetes_mcp.py)
 
 - When I configure Kubernetes MCP Server as a Claude Code command using npm or PyPI, Markdown and JSON explain the `configuration_view` credential risk and give me ways to reduce it. <!-- test_kubernetes_mcp.py::test_command_server_reports_the_credential_risk_and_fixes_in_both_formats -->
-- When I configure the catalog's Kubernetes MCP Server image on `quay.io`, Markdown and JSON show the kubeconfig warning. <!-- test_kubernetes_mcp.py::test_catalog_quay_image_reports_the_kubeconfig_warning_in_both_formats -->
+- When I configure the Kubernetes MCP Server image on `quay.io` or `ghcr.io` from the catalog, Markdown and JSON show the kubeconfig warning. <!-- test_kubernetes_mcp.py::test_catalog_images_report_the_kubeconfig_warning_in_both_formats -->
 - When my Claude Code settings deny `configuration_view` directly or deny its server's tools, Markdown and JSON say a configured deny covers it and link the upstream report. <!-- test_kubernetes_mcp.py::test_deny_for_the_tool_or_its_server_is_reported_in_both_formats -->
 - When I configure an HTTP URL, a different npm package, or a rejected Kubernetes command server, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_server_without_an_applicable_kubeconfig_warning_is_still_listed -->
 - When a Kubernetes server's name contains `__` or ends in `_`, Markdown and JSON suggest a server-wide deny and acknowledge it once I configure it. <!-- test_kubernetes_mcp.py::test_server_name_with_double_or_trailing_underscore_gets_a_recognized_wildcard_deny -->

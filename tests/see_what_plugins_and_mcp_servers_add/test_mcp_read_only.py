@@ -42,6 +42,7 @@ class McpReadOnlyTests(McpPackageCase):
             "forwarded": (["-e", "GITHUB_READ_ONLY"], [], {"GITHUB_READ_ONLY": "yes"}, "ignored"),
             "not-forwarded": ([], [], {"GITHUB_READ_ONLY": "1"}, "not_turned_on"),
             "external": (["--env-file", "fixture.env"], [], {}, "unknown"),
+            "entrypoint": (["-e", "GITHUB_READ_ONLY=1", "--entrypoint", "/bin/sh"], ["-c", "exit"], {}, "unknown"),
             "flag": (["-e", "GITHUB_READ_ONLY=yes"], ["--read-only"], {}, "on"),
             "docker-filesystem": (["--read-only"], [], {}, "not_turned_on"),
         }
@@ -61,6 +62,7 @@ class McpReadOnlyTests(McpPackageCase):
             "not-forwarded": ("doesn't turn it on", docs + "#L1685-L1691"),
             "docker-filesystem": ("doesn't turn it on", docs + "#L1685-L1691"),
             "external": ("Can't tell whether this config turns on read-only mode", docs + "#L1685-L1700"),
+            "entrypoint": ("Can't tell whether this config turns on read-only mode", docs + "#L190-L201"),
         }
         for name, (*_, status) in cases.items():
             with self.subTest(server=name):

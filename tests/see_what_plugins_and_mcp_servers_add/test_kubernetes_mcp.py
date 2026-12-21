@@ -53,14 +53,16 @@ class KubernetesMcpTests(ConfigCase):
         return findings[0]
 
     # Why: #1042
-    def test_catalog_quay_image_reports_the_kubeconfig_warning_in_both_formats(self):
-        image = "quay.io/containers/kubernetes_mcp_server:latest"
-        markdown, report = self.scan({"command": "docker", "args": ["run", "-i", "--rm", image]})
-        finding = self.finding(report)
-        for content in (markdown, finding["explanation"]):
-            self.assertIn(TOOL, content)
-            self.assertIn("kubeconfig credentials", content)
-            self.assertIn(INCIDENT, content)
+    def test_catalog_images_report_the_kubeconfig_warning_in_both_formats(self):
+        for image in ("quay.io/containers/kubernetes_mcp_server", "ghcr.io/containers/kubernetes-mcp-server"):
+            with self.subTest(image=image):
+                server = {"command": "docker", "args": ["run", "-i", "--rm", f"{image}:latest"]}
+                markdown, report = self.scan(server, case=image.split("/")[0])
+                finding = self.finding(report)
+                for content in (markdown, finding["explanation"]):
+                    self.assertIn(TOOL, content)
+                    self.assertIn("kubeconfig credentials", content)
+                    self.assertIn(INCIDENT, content)
 
     # Why: #1039
     def test_command_server_reports_the_credential_risk_and_fixes_in_both_formats(self):

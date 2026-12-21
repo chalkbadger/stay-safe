@@ -43,6 +43,10 @@
     "source": "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/.github/workflows/release-image.yml#L10-L13",
     "checked": "2026-12-21"
   },
+  "docker:ghcr.io/containers/kubernetes-mcp-server": {
+    "source": "https://github.com/containers/kubernetes-mcp-server/blob/13e7b3f5560d2f5960bc92218f1fc411997e0c4d/.github/workflows/release-image.yml#L10-L13",
+    "checked": "2026-12-21"
+  },
   "npm:@benborla29/mcp-server-mysql": {
     "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/README.md#L39-L68",
     "checked": "2026-12-20",
