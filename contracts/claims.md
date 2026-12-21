@@ -2366,6 +2366,7 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When I configure a package with npx, bunx, uvx, pipx or Docker, I see the same tool ID and pin in my Codex and Claude Code reports, in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_runner_packages_have_the_same_id_and_pin_in_both_agents_and_formats -->
 - When I use a private registry image, a token-like package name or a local archive, my Codex and Claude Code reports withhold the same details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_private_package_names_and_nonregistry_sources_follow_claude_code_withholding -->
 - When I scan my Codex settings, Markdown and JSON show what the file says about read-only mode and say when a referenced value leaves it unknown, with a source and with values withheld. <!-- test_codex_mcp_packages.py::test_read_only_status_uses_configured_flags_and_env_without_showing_values -->
+- When I configure the catalog's Azure, MCP Atlassian, or PagerDuty packages and images, Markdown and JSON show their tool IDs and sourced read-only results in Codex and Claude Code. <!-- test_codex_mcp_packages.py::test_new_command_servers_show_their_tool_ids_and_read_only_settings -->
 - When I configure Kubernetes MCP Server with a command in Codex, Markdown and JSON explain the kubeconfig risk or identify the setting that covers the tool. <!-- test_codex_mcp_packages.py::test_kubernetes_warning_uses_codex_tool_filters_and_server_enablement -->
 - When I configure the catalog's Kubernetes MCP Server images in Codex, Markdown and JSON show the tool ID and kubeconfig warning. <!-- test_codex_mcp_packages.py::test_catalog_kubernetes_images_show_the_tool_id_and_kubeconfig_warning_in_codex -->
 - When my Codex Docker command forwards `GITHUB_READ_ONLY=yes` to GitHub MCP Server, Markdown and JSON say the value is ignored and link the upstream issue. <!-- test_codex_mcp_packages.py::test_codex_docker_read_only_status_uses_the_environment_passed_to_the_container -->
@@ -2376,6 +2377,7 @@ Tests: [test_remote_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_r
 
 - When I configure a server at a catalog host, Markdown and JSON show its `remote:<host>` tool ID. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
 - When I scan a catalog host, Markdown and JSON show what the file says about its read-only setting and link the vendor's documentation. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
+- When I configure a US or EU PagerDuty endpoint, Markdown and JSON show its tool ID and sourced read-only result from the configured tool group. <!-- test_remote_mcp.py::test_pagerduty_regions_show_their_tool_ids_and_configured_read_only_mode -->
 - When my file leaves the read-only header to a helper or environment variable, Markdown and JSON say stay-safe can't determine its value. <!-- test_remote_mcp.py::test_the_read_only_header_may_come_from_the_runtime -->
 
 ### Codex MCP server tool approval
