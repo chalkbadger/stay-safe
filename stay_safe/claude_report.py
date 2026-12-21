@@ -879,7 +879,7 @@ def local_mcp_advice(facts):
 
 
 NPM_LOOKALIKE_SCOPES = {"@anthropic": ("Anthropic", "@anthropic-ai"), "@context7": ("Context7", "@upstash")}
-KUBERNETES_MCP_PACKAGES = {"npm:kubernetes-mcp-server", "pypi:kubernetes-mcp-server"}
+KUBERNETES_MCP_PACKAGE = "kubernetes-mcp-server"
 KUBECONFIG_TOOL = "configuration_view"
 KUBECONFIG_INCIDENT = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
 KUBECONFIG_DOCS = ("https://github.com/containers/kubernetes-mcp-server/blob/"
@@ -1356,7 +1356,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         facts = entry["facts"]
         tool = facts.get("mcp_tool")
         if facts.get("configured_program") and tool and tool["id"]:
-            facts[KUBERNETES_MCP.id] = tool["id"].partition("@")[0] in KUBERNETES_MCP_PACKAGES
+            package = tool["package"]
+            if tool["ecosystem"] == "pypi":
+                package = re.sub(r"[-_.]+", "-", package).lower()
+            facts[KUBERNETES_MCP.id] = tool["ecosystem"] in ("npm", "pypi") and package == KUBERNETES_MCP_PACKAGE
     risks = evaluate(entries)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]

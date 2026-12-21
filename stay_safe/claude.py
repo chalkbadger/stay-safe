@@ -1099,7 +1099,7 @@ JSON_STOPPED = "The JSON parser stopped at line"
 
 
 MCP_PART = r"[^\s*()_](?:[^\s*()]*[^\s*()_])?"
-MCP_RULES = (re.compile(rf"mcp__({MCP_PART})__\*"), re.compile(rf"mcp__({MCP_PART})"),
+MCP_RULES = (re.compile(r"mcp__([^\s*()_][^\s*()]*)__\*"), re.compile(rf"mcp__({MCP_PART})"),
              re.compile(rf"mcp__({MCP_PART})__({MCP_PART})"))
 
 
