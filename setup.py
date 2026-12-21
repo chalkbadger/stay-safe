@@ -37,13 +37,15 @@ def check_catalog_citation(subject, fact):
 
 def check_mcp_catalog():
     catalog = json.loads((ROOT / 'stay_safe/mcp_read_only.json').read_text(encoding='utf-8'))
-    entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings', 'flag_over_env'}
+    entry_fields = {'source', 'checked', 'default', 'flags', 'env', 'ignored', 'warnings', 'flag_over_env', 'string_options'}
     for package, entry in catalog.items():
         for field in sorted(entry.keys() - entry_fields):
             raise SetupError(f'{package}: unknown entry field: {field}')
         check_catalog_citation(package, entry)
         if 'flag_over_env' in entry:
             check_catalog_citation(f'{package} flag precedence', entry['flag_over_env'])
+        if 'string_options' in entry:
+            check_catalog_citation(f'{package} options that take a string', entry['string_options'])
         warnings = entry.get('warnings', [])
         if not isinstance(warnings, list) or not all(isinstance(warning, dict) for warning in warnings):
             raise SetupError(f'{package}: warnings must be a list of objects')

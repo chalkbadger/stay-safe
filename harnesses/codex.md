@@ -288,7 +288,7 @@ The list changes only by pull request. A one-word pattern is marked broad becaus
 it puts no limits on later arguments. This is stay-safe's inference, not a Codex score.
 Unreadable files and unsupported records leave the inspection incomplete;
 supported records remain listed. The [inspection contract](../contracts/claims.md#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified)
-and [privacy contract](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-private-environment-values-names-need-checking-before-sharing)
+and [privacy contract](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
 state the user promises.
 [Decision ordering][saved-decisions], [matching precedence][saved-precedence]
 and [runtime sandbox handling][saved-runtime] establish the declared meaning.

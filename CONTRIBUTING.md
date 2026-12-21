@@ -155,7 +155,8 @@ scan leaves uninterpreted, such as per-schema permissions. Use `case_insensitive
 without regard to case. In `ignored`, pair the `setting` that loses effect with
 the flag that overrides it in `when_flag`. When upstream documents CLI options
 taking precedence over environment variables, record the source and checked date
-in `flag_over_env`.
+in `flag_over_env`. Use `string_options` to record the names and source of options
+that take a string when they can make a nearby read-only flag ambiguous.
 
 Give each warning a short `summary` of the observed effect and use `==`, `<` or
 `<=` with a sourced version. Use `null` for the fixed version when a fix has

@@ -13,6 +13,7 @@
           "true": false,
           "false": true
         },
+        "scope": "insert",
         "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
       },
       {
@@ -21,6 +22,7 @@
           "true": false,
           "false": true
         },
+        "scope": "update",
         "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
       },
       {
@@ -29,6 +31,7 @@
           "true": false,
           "false": true
         },
+        "scope": "delete",
         "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
       },
       {
@@ -37,6 +40,7 @@
           "true": false,
           "false": true
         },
+        "scope": "ddl",
         "source": "https://github.com/benborla/mcp-server-mysql/blob/b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41"
       },
       {
@@ -114,6 +118,15 @@
   "npm:@supabase/mcp-server-supabase": {
     "source": "https://github.com/supabase/mcp/blob/33e00c9091d9bb9228b8769f13f3742f874ecd43/packages/mcp-server-supabase/server.json",
     "checked": "2026-12-20",
+    "string_options": {
+      "names": [
+        "--access-token", "--project-ref", "--api-url", "--content-api-url",
+        "--secret-url-template", "--features", "--port", "--bind-address",
+        "--allowed-host", "--skip-elicitations", "--http-token"
+      ],
+      "source": "https://github.com/supabase/mcp/blob/33e00c9091d9bb9228b8769f13f3742f874ecd43/packages/mcp-server-supabase/src/cli.ts#L32-L81",
+      "checked": "2026-12-20"
+    },
     "default": {
       "read_only": false,
       "source": "https://github.com/supabase/mcp/blob/33e00c9091d9bb9228b8769f13f3742f874ecd43/packages/mcp-server-supabase/src/cli.ts#L40-L43"

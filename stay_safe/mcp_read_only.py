@@ -107,6 +107,11 @@ def inspect(entries, tool, server_args, env):
     args = server_args[:server_args.index("--")] if "--" in server_args else server_args
     if flags and any(arg.startswith("${") for arg in args):
         return unknown(entry["source"])
+    if string_options := entry.get("string_options"):
+        observed = {flag["name"] for flag in flags} | {rule["when_flag"] for rule in entry.get("ignored", [])}
+        if any(option in string_options["names"] and following.partition("=")[0] in observed
+               for option, following in zip(args, args[1:])):
+            return unknown(string_options["source"])
     for rule in entry.get("ignored", []):
         name, when, source = rule["setting"], rule["when_flag"], rule["source"]
         setting, condition = option_state(args, name), option_state(args, when)

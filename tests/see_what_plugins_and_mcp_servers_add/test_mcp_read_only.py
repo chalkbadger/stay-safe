@@ -10,6 +10,7 @@ MONGO = "mongodb-mcp-server"
 SUPABASE_CLI = ("https://github.com/supabase/mcp/blob/33e00c9091d9bb9228b8769f13f3742f874ecd43/"
                 "packages/mcp-server-supabase/src/cli.ts#L40-L43")
 SUPABASE_HTTP = "https://github.com/supabase/mcp/issues/718"
+SUPABASE_OPTIONS = SUPABASE_CLI.replace("#L40-L43", "#L32-L81")
 CLICKHOUSE_DEFAULT = ("https://github.com/ClickHouse/mcp-clickhouse/blob/"
                       "df7da491cf31f276824e3920f886c3352278ce69/README.md#L564-L574")
 CLICKHOUSE_SETTING = ("https://github.com/ClickHouse/mcp-clickhouse/blob/"
@@ -33,6 +34,10 @@ class McpReadOnlyTests(McpPackageCase):
         cases = {
             "enabled": ({"command": "npx", "args": ["-y", SUPABASE + "@0.8.0", "--read-only"]},
                         "on", "This config turns on read-only mode with `--read-only`.", SUPABASE_CLI),
+            "project-enabled": ({"command": "npx", "args": [SUPABASE, "--project-ref", "seed-ref", "--read-only"]},
+                                "on", "This config turns on read-only mode with `--read-only`.", SUPABASE_CLI),
+            "option-without-value": ({"command": "npx", "args": [SUPABASE, "--project-ref", "--read-only"]},
+                                     "unknown", "Can't tell whether this config turns on read-only mode.", SUPABASE_OPTIONS),
             "unset": ({"command": "npx", "args": [SUPABASE, "--access-token=fixture"]},
                       "not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                       "Turn it on with `--read-only`.", SUPABASE_CLI),
@@ -59,6 +64,8 @@ class McpReadOnlyTests(McpPackageCase):
             "transaction-default": ({"command": "npx", "args": [MYSQL],
                                      "env": {"MYSQL_DISABLE_READ_ONLY_TRANSACTIONS": "false"}},
                                     "on", "Read-only mode is on by default.", MYSQL_DEFAULT),
+            "insert-default": ({"command": "npx", "args": [MYSQL], "env": {"ALLOW_INSERT_OPERATION": "false"}},
+                               "on", "Read-only mode is on by default.", MYSQL_DEFAULT),
             "mysql-writes": ({"command": "npx", "args": [MYSQL],
                               "env": {"ALLOW_INSERT_OPERATION": "true", "ALLOW_UPDATE_OPERATION": "true"}},
                              "not_turned_on", "This config weakens read-only protection with "
