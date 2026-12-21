@@ -152,7 +152,9 @@ entries map documented strings to read-only states. A setting with a scope
 changes that part of the safeguard, such as transaction enforcement. Leave out
 an undocumented default. Use `case_insensitive` when the server compares values
 without regard to case. In `ignored`, pair the `setting` that loses effect with
-the flag that overrides it in `when_flag`.
+the flag that overrides it in `when_flag`. When upstream documents CLI options
+taking precedence over environment variables, record the source and checked date
+in `flag_over_env`.
 
 Give each warning a short `summary` of the observed effect and use `==`, `<` or
 `<=` with a sourced version. Use `null` for the fixed version when a fix has

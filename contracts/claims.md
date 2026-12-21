@@ -32,7 +32,7 @@
 
 ### Share and verify a report
 
-- [See what stays private and which names to review before sharing](#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
+- [See what stays private and which names to review before sharing](#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-private-environment-values-names-need-checking-before-sharing)
 - [Export findings and inspection gaps to SARIF](#export_private_sarif-i-can-share-findings-and-inspection-gaps-in-sarif-configuration-names-can-appear-in-the-export-private-input-paths-and-command-details-are-withheld)
 - [Reproduce a report from the same code and files](#anyone_can_recheck_a_report-i-can-identify-the-code-that-made-a-report-and-reproduce-it-from-the-same-files)
 - [Report a problem, suggest an idea or challenge a finding](#find_feedback-i-can-report-a-problem-suggest-an-idea-or-challenge-a-finding-without-sharing-private-files)
@@ -2412,7 +2412,7 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - An HTTP authentication setting on a stdio server is named as the setting Codex rejects. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
 - A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
-## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
+## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and private environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
 

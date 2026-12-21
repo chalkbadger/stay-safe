@@ -17,6 +17,8 @@ MYSQL_SETTING = ("https://github.com/benborla/mcp-server-mysql/blob/"
                  "b9c714e182422b9f18437242b80cf003adf1c7ea/docs/CONFIGURATION.md#L37-L41")
 MONGO_SETTING = ("https://github.com/mongodb-js/mongodb-mcp-server/blob/"
                  "28dccf50a8accf03b88e0947693c5231ce96e120/README.md#read-only-mode")
+DOCUMENTDB_SETTING = ("https://github.com/awslabs/mcp/blob/f953cf538a2eb06395401180a128130253da57c7/"
+                      "src/documentdb-mcp-server/README.md#L82")
 
 
 class McpReadOnlyTests(McpPackageCase):
@@ -32,6 +34,9 @@ class McpReadOnlyTests(McpPackageCase):
                       "Turn it on with `--read-only`.", SUPABASE_CLI),
             "http": ({"command": "npx", "args": [SUPABASE, "--read-only", "--http"]},
                      "ignored", "`--read-only` doesn't take effect when `--http` is set.", SUPABASE_HTTP),
+            "http-unset": ({"command": "npx", "args": [SUPABASE, "--http"]},
+                           "not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
+                           "Remove `--http` and add `--read-only` to turn it on.", SUPABASE_HTTP),
             "default": ({"command": "uvx", "args": ["mcp_clickhouse==0.1.0"]},
                         "on", "Read-only mode is on by default.", CLICKHOUSE_DEFAULT),
             "writes": ({"command": "uvx", "args": [CLICKHOUSE], "env": {"CLICKHOUSE_ALLOW_WRITE_ACCESS": "TRUE"}},
@@ -45,10 +50,19 @@ class McpReadOnlyTests(McpPackageCase):
                              "not_turned_on", "This config turns off read-only transaction enforcement with "
                              "`MYSQL_DISABLE_READ_ONLY_TRANSACTIONS=true`. Restore it with "
                              "`MYSQL_DISABLE_READ_ONLY_TRANSACTIONS=false`.", MYSQL_SETTING),
+            "documentdb-writes": ({"command": "uvx", "args": ["awslabs.documentdb-mcp-server", "--allow-write"]},
+                                  "not_turned_on", "This config turns off read-only mode with `--allow-write`. "
+                                  "Remove `--allow-write` to use the read-only default.", DOCUMENTDB_SETTING),
             "mongo-env": ({"command": "npx", "args": [MONGO], "env": {"MDB_MCP_READ_ONLY": "true"}},
                           "on", "This config turns on read-only mode with `MDB_MCP_READ_ONLY=true`.", MONGO_SETTING),
             "mongo-flag": ({"command": "npx", "args": [MONGO, "--readOnly"], "env": {"MDB_MCP_READ_ONLY": "false"}},
                            "on", "This config turns on read-only mode with `--readOnly`.", MONGO_SETTING),
+            "mongo-unsupported-flag-value": ({"command": "npx", "args": [MONGO, "--readOnly", "false"]},
+                                             "unknown", "Can't tell whether this config turns on read-only mode. "
+                                             "Stay-safe couldn't determine `--readOnly` from the file.", MONGO_SETTING),
+            "mongo-past-delimiter": ({"command": "npx", "args": [MONGO, "--", "--readOnly"]},
+                                     "not_turned_on", "This server has a read-only mode, and this config doesn't turn "
+                                     "it on. Turn it on with `--readOnly`.", MONGO_SETTING),
         }
         home, folder = self.project({name: server for name, (server, *_) in cases.items()})
         markdown = self.scan(home, folder, "--format", "markdown")

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path, PurePosixPath
 from posixpath import normpath
 
-from . import claude
+from . import claude, mcp_read_only
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
@@ -932,6 +932,8 @@ def mcp_finding_text(entry, plugin_home):
             title += f" The npm scope `{scope}` for `{package}` may belong to someone else."
             advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
                       f"then pin a reviewed version to limit future changes. {advice}")
+    if read_only := entry.get("read_only"):
+        details = f"{details} {mcp_read_only.markdown(read_only)}"
     return f"{title} {details}", advice
 
 
@@ -3967,7 +3969,10 @@ def setup_line(entry, files, cloud=False, report=None):
                  MCP_TOGGLE.sub(r"`\1` in `\2`", note) if MCP_TOGGLE.search(note) else
                  MCP_DECISION.sub(r"\1 by `\2` in `\3`", note).replace("claude -p", "`claude -p`")
                  for note in entry["observations"]]
-        return f"- MCP server {name}: {', '.join(words)}"
+        line = f"- MCP server {name}: {', '.join(words)}"
+        if read_only := entry.get("read_only"):
+            line += f". {mcp_read_only.markdown(read_only)}"
+        return line
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else
                        re.sub(r"((?:sandbox|permissions)(?:\.\w+)+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else

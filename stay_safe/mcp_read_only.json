@@ -112,6 +112,10 @@
   "npm:mongodb-mcp-server": {
     "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#L110-L125",
     "checked": "2026-12-20",
+    "flag_over_env": {
+      "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#L410-L414",
+      "checked": "2026-12-20"
+    },
     "default": {
       "read_only": false,
       "source": "https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf03b88e0947693c5231ce96e120/README.md#L473"

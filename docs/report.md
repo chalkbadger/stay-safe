@@ -30,9 +30,19 @@ words, links to the rules and meanings sources, and what the report can't see, w
 link to the [full scope](#full-scope). The JSON report (`--format json`) keeps the catalog, full scope
 and fingerprints in their original form.
 
+### MCP servers
+
 When setup lists an MCP server, it ends with a link to [Chalkbadger's tool list](https://chalkbadger.com/#tools).
 JSON gives the notice as `mcp_server_tests` after `catalog`, with `question`,
 `link_text`, `url`, and `note`. See [the checks for this notice](../contracts/claims.md#finding-published-tests-for-listed-mcp-servers).
+
+For a Claude Code MCP server with a known read-only setting, the list explains
+what the file configures and links to the source. In JSON, its `catalog` entry
+has a `read_only` object with `status`, `message`, and `source`. The check uses
+the [bundled catalog](../stay_safe/mcp_read_only.json), including documented
+defaults. It can show catalog-listed flags, environment names, and their listed
+`true`, `false`, `on`, or `off` values. Runtime environment and actual server
+permissions remain outside the check.
 
 In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
 
@@ -227,7 +237,7 @@ Passing software tests does not prove your live setup safe. See [Full scope](#fu
 
 - [Running without a coding agent](../contracts/claims.md#runs_without_a_coding_agent-i-can-run-stay-safe-without-an-agent-and-get-guidance-if-my-python-is-too-old)
 - [Reading the report](../contracts/claims.md#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details)
-- [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-environment-values-names-need-checking-before-sharing)
+- [Privacy when sharing](../contracts/claims.md#share_without_exposing_secrets-my-report-withholds-commands-addresses-tokens-and-private-environment-values-names-need-checking-before-sharing)
 - [Leaving your setup unchanged](../contracts/claims.md#nothing_in_my_setup_changes-stay-safe-leaves-my-settings-unchanged-it-writes-the-report-to-a-file-only-when-i-use---save)
 - [Reproducing a report](../contracts/claims.md#anyone_can_recheck_a_report-i-can-identify-the-code-that-made-a-report-and-reproduce-it-from-the-same-files)
 - [Feedback and challenges](../contracts/claims.md#find_feedback-i-can-report-a-problem-suggest-an-idea-or-challenge-a-finding-without-sharing-private-files)
@@ -244,7 +254,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
-- The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld. The exception is a Claude Code MCP server that `npx`, `bunx`, `uvx`, `pipx run` or `docker run` starts: its package name and version show as a tool ID with its pin status when they match the registry's own form.
+- The catalog contains configured entries, documented defaults and source-status observations. It withholds account, endpoint, saved approval command, environment, and other command and argument values. It can show a saved approval command's first word from stay-safe's program list, a Claude Code server's registry package name and version with the pin status, and [catalog-listed read-only settings](#mcp-servers).
 - stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.
