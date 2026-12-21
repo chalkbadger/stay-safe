@@ -10,6 +10,9 @@ LISTS = 'allowed_sandbox_modes = ["read-only", "workspace-write"]\nallowed_appro
 HOST_SANDBOX = ('[[remote_sandbox_config]]\nhostname_patterns = ["*"]\n'
                 'allowed_sandbox_modes = ["read-only", "danger-full-access"]\n')
 BUILT_IN_PROFILES = f'[{PROFILES}]\n":workspace" = true\n":read-only" = true\n'
+PLUGINS = "features.plugins"
+FEATURE_REQUIREMENTS = ("https://github.com/openai/codex/blob/rust-v0.179.0/"
+                        "codex-rs/config/src/config_requirements.rs#L1074-L1110")
 
 
 class RequirementsCase(ConfigCase):

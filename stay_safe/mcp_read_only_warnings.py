@@ -1,22 +1,8 @@
-import json
 import re
 
+from .mcp_read_only import catalog_key
 from .mcp_warning_versions import parse_boundary
-from .provenance import resource
 from .rules import MCP_READ_ONLY_WARNING
-
-CATALOG_PATH = "stay_safe/mcp_read_only.json"
-
-
-def catalog_key(ecosystem, package):
-    name = re.sub(r"[-_.]+", "-", package).lower() if ecosystem == "pypi" else package
-    return f"{ecosystem}:{name}"
-
-
-def read_catalog():
-    catalog = json.loads(resource(CATALOG_PATH).read_text(encoding="utf-8"))
-    return {catalog_key(*identity.split(":", 1)): entry for identity, entry in catalog.items()}
-
 
 PYPI_RELEASE = re.compile(r"v?(?:([0-9]+)!)?([0-9]+(?:\.[0-9]+)*)(.*)\Z", re.I)
 PYPI_POST = re.compile(r"[-_.]?(?:post|rev|r)(?![a-z])", re.I)
@@ -68,13 +54,10 @@ def applies(tool, warning):
     return order in {"==": (0,), "<": (-1,), "<=": (-1, 0)}[op]
 
 
-def findings(entries):
+def findings(entries, catalog):
     servers = [(entry["id"], tool) for entry in entries if entry["facts"].get("configured_program")
                and (tool := entry["facts"].get("mcp_tool"))
                and tool["id"] and tool["ecosystem"] in ("npm", "pypi")]
-    if not servers:
-        return []
-    catalog = read_catalog()
     risks = []
     for entry_id, tool in servers:
         key = catalog_key(tool["ecosystem"], tool["package"])

@@ -316,6 +316,8 @@ When it finds other configuration it leaves unchecked, the report gives an inspe
   include [`allowed_sandbox_modes`][requirement-constraints], [`allowed_approval_policies`][requirement-constraints]
   and a permission-profile table keyed by [built-in names][builtin-profile-names] or custom names.
   A [matching host entry can replace the sandbox list][requirements-host-override].
+  A [Boolean pin for `features.plugins`][requirements-feature-pins] [overrides the user's setting][requirements-feature-override]
+  for [plugins, which default to on][plugins-default] ([plugin lock checks](../contracts/claims.md#codex-system-plugin-requirements)).
   Stay-safe lists [the configured limits it can read](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
   and [the parts left unchecked](../contracts/claims.md#limits-on-checking-codex-system-requirements).
   See [how Codex falls back to an allowed value][requirement-fallback] and
@@ -621,6 +623,9 @@ observations, not source readings. The environment Check lists variable names wi
 [requirement-fallback]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/mod.rs#L2603-L2633
 [requirements-fields]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1358-L1362
 [requirements-host-override]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L2025-L2039
+[requirements-feature-pins]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L1081-L1088
+[requirements-feature-override]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/managed_features.rs#L211-L226
+[plugins-default]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/features/src/lib.rs#L2138-L2143
 [rust-is-file]: https://github.com/rust-lang/rust/blob/58cf8f9c35b355199727627d07ae34a4e2846d67/library/std/src/path.rs#L3584-L3615
 [hook-on-failure]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/protocol/src/hooks.rs#L231-L237
 [hook-on-failure-command]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/protocol/src/hooks.rs#L164-L167

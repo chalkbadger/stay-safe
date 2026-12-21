@@ -4,7 +4,8 @@ import subprocess
 import sys
 from unittest.mock import patch
 
-from tests.codex_requirements import APPROVAL, LISTS, PROFILES, SANDBOX, SOURCE, RequirementsCase
+from tests.codex_requirements import APPROVAL, FEATURE_REQUIREMENTS, LISTS, PLUGINS, PROFILES, SANDBOX, SOURCE
+from tests.codex_requirements import RequirementsCase
 from tests.support import ROOT, closing_line, section
 
 MANAGED_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration"
@@ -13,6 +14,15 @@ FOLDER_GAP = "System config folder: /etc/codex holds Codex configuration that wa
 
 
 class CodexRequirementsLimitsTests(RequirementsCase):
+    # Why: #1063
+    def test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices(self):
+        for entry, reason in (('features = ["private-value"]\n', "`features` must be a table"),
+                              ('[features]\nplugins = "private-value"\n', f"`{PLUGINS}` must be a Boolean"),
+                              ("[features]\nplugins = 1\n", f"`{PLUGINS}` must be a Boolean")):
+            with self.subTest(entry=entry, source=FEATURE_REQUIREMENTS):
+                self.requirements.write_text(LISTS + entry, encoding="utf-8")
+                self.assert_unreadable(reason)
+
     # Why: #1061
     def test_higher_requirements_are_unchecked_without_an_inspection_error(self):
         for found in (False, True):
