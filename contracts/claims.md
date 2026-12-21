@@ -2147,6 +2147,15 @@ Tests: [test_plugin_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_ad
 - A malformed server, or one that sets `headersHelper`, gets a gap naming that server. <!-- test_plugin_mcp_servers.py::test_a_malformed_server_or_a_headers_helper_gives_one_gap_naming_the_server -->
 - With a withheld plugin ID, findings show neither the ID nor the server names. <!-- test_plugin_mcp_servers.py::test_a_withheld_plugin_id_hides_the_id_and_the_server_names -->
 
+### Managed policy for Claude Code plugin hooks and monitors
+Tests: [test_managed_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_managed_plugin_hooks.py)
+
+- Under `allowManagedHooksOnly`, I still see my plugin hook and monitor findings with the lock and its managed source in Markdown and JSON. A plugin the chosen policy force-enables by its full ID has no block mark, even when another plugin has the same name. <!-- test_managed_plugin_hooks.py::test_managed_hook_lock_marks_both_plugin_findings_except_for_the_exact_force_enabled_id -->
+- When the managed lock is off or absent, my plugin hook and monitor findings have no managed block mark in either report. <!-- test_managed_plugin_hooks.py::test_plugin_findings_have_no_managed_block_when_the_lock_is_off_or_absent -->
+- When only a skipped source force-enables a plugin, both of its findings still show the lock and its source in both reports. <!-- test_managed_plugin_hooks.py::test_force_enablement_in_a_skipped_managed_source_does_not_exempt_plugins -->
+- A managed drop-in leaves force-enable entries for other plugin IDs in effect, as shown by the block marks in both reports. <!-- test_managed_plugin_hooks.py::test_managed_drop_ins_override_the_plugin_ids_they_set -->
+- Under merge mode, both reports reflect the force-enable map from the highest-ranked source that sets it. <!-- test_managed_plugin_hooks.py::test_merged_policy_uses_the_highest_ranked_source_that_sets_enabled_plugins -->
+
 ### Monitors a Claude Code plugin starts
 Tests: [test_plugin_monitors.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_monitors.py)
 
