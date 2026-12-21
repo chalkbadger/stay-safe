@@ -28,12 +28,6 @@ create_file.restype = wintypes.HANDLE
 file_information = kernel.GetFileInformationByHandleEx
 file_information.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
 file_information.restype = wintypes.BOOL
-final_path_name = kernel.GetFinalPathNameByHandleW
-final_path_name.argtypes = (wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
-final_path_name.restype = wintypes.DWORD
-long_path_name = kernel.GetLongPathNameW
-long_path_name.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD)
-long_path_name.restype = wintypes.DWORD
 close_handle = kernel.CloseHandle
 close_handle.argtypes = (wintypes.HANDLE,)
 close_handle.restype = wintypes.BOOL
@@ -61,19 +55,6 @@ def extended_name(path):
     return EXTENDED_PATH + name
 
 
-def queried_name(query, item, *flags):
-    size = query(item, None, 0, *flags)
-    if not size:
-        raise ctypes.WinError(ctypes.get_last_error())
-    buffer = ctypes.create_unicode_buffer(size)
-    written = query(item, buffer, size, *flags)
-    if not written:
-        raise ctypes.WinError(ctypes.get_last_error())
-    if written >= size:
-        raise OSError(errno.EIO, "Could not verify the opened path")
-    return buffer.value
-
-
 def checked_handle(path, *, directory):
     name = extended_name(path)
     handle = create_file(name, FILE_READ_ATTRIBUTES if directory else GENERIC_READ,
@@ -91,11 +72,6 @@ def checked_handle(path, *, directory):
             raise NotADirectoryError(errno.ENOTDIR, "Expected a directory", str(path))
         if not directory and info[0] & stat.FILE_ATTRIBUTE_DIRECTORY:
             raise IsADirectoryError(errno.EISDIR, "Expected a file", str(path))
-        opened = os.path.normcase(queried_name(final_path_name, handle, 0))
-        if opened != os.path.normcase(name):
-            long_name = queried_name(long_path_name, name)
-            if opened != os.path.normcase(long_name):
-                raise OSError(errno.EIO, "The opened path could not be verified", str(path))
     except BaseException:
         close_handle(handle)
         raise

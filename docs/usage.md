@@ -356,6 +356,7 @@ with `--format json` or `--format sarif`.
 
 ## Symlinks
 
+A symlinked configuration or rules file is refused and reported as an inspection gap.
 On Unix, stay-safe opens configuration and rules files with `O_NOFOLLOW`, which
 [fails when the last part of the path is a link](https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html).
 On native Windows, a symbolic link, junction or other reparse point in the input

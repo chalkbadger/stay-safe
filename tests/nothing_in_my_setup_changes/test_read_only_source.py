@@ -16,8 +16,8 @@ USED_NAMES = {"Path", "match", "relative_to", "absolute", "is_absolute", "anchor
               "joinpath", "ArgumentParser", "add_argument", "parse_known_args", "error", "exit"}
 WINDOWS_READER = "stay_safe/windows_readers.py"
 WINDOWS_MODULE_ATTRIBUTES = {
-    "ctypes": {"WinDLL", "WinError", "c_int", "c_void_p", "create_unicode_buffer", "get_last_error", "sizeof"},
-    "kernel": {"CloseHandle", "CreateFileW", "GetFileInformationByHandleEx", "GetFinalPathNameByHandleW", "GetLongPathNameW"},
+    "ctypes": {"WinDLL", "WinError", "c_int", "c_void_p", "get_last_error", "sizeof"},
+    "kernel": {"CloseHandle", "CreateFileW", "GetFileInformationByHandleEx"},
     "msvcrt": {"open_osfhandle"},
 }
 WINDOWS_IMPORTS = {"contextlib": {"ExitStack", "contextmanager"}, "ctypes": {"wintypes"}}
@@ -110,7 +110,7 @@ def violations(source, filename):
             if node.attr not in WINDOWS_MODULE_ATTRIBUTES[node.value.id]:
                 report(node, f"{node.value.id}.{node.attr} is outside the allowed Windows reader names")
         elif windows and isinstance(node, ast.Attribute) and ast.unparse(node.value) == "os.path":
-            if node.attr not in {"abspath", "normcase"}:
+            if node.attr != "abspath":
                 report(node, f"os.path.{node.attr} is outside the allowed Windows reader names")
         elif windows and isinstance(node, ast.Assign):
             for target in node.targets:

@@ -48,7 +48,8 @@ class NativeReaderTests(ConfigCase):
         agent_home(self.root)
         target = self.root / "target"
         target.mkdir()
-        config = target / "settings.json"
+        config = target / "sub" / "settings.json"
+        config.parent.mkdir()
         config.write_text(CLAUDE, encoding="utf-8")
         linked_file = self.root / "linked.json"
         linked_file.symlink_to(config)
@@ -58,7 +59,7 @@ class NativeReaderTests(ConfigCase):
             subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(junction), str(target)],
                            capture_output=True, check=True, timeout=10)
             self.addCleanup(junction.rmdir)
-            paths.append(junction / config.name)
+            paths.append(junction / config.relative_to(target))
         for path in paths:
             with self.subTest(path=path.name):
                 markdown, structured = (self.scan(fmt, "--agent", "claude", "--config", str(path))
