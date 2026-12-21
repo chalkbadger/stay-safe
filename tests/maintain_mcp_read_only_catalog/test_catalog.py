@@ -133,7 +133,6 @@ class CatalogTests(unittest.TestCase):
 
     # Why: #1048
     def test_an_unsourced_setting_fails_the_wheel_build_and_names_the_setting(self):
-        # These settings are synthetic. Their behavior is irrelevant to citation checking.
         package = 'pypi:fixture-mcp-server'
         for field, setting in (
             ('flags', {'name': '--read-only', 'read_only': True}),
