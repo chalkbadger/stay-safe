@@ -14,7 +14,7 @@ SOURCE_FILES = (
     "stay_safe/cli.py", "stay_safe/codex.py", "stay_safe/codex_instructions.py",
     "stay_safe/codex_rules.py", "stay_safe/incidents.py", "stay_safe/instructions.py", "stay_safe/provenance.py", "stay_safe/report.py", "stay_safe/rules.py",
     "stay_safe/git_local_status.py", "stay_safe/git_objects.py", "stay_safe/repo_locations.py", "stay_safe/save.py", "stay_safe/toml.py",
-    "stay_safe/mcp_read_only.json", "stay_safe/mcp_read_only_warnings.py",
+    "stay_safe/mcp_read_only_warnings.py",
     "stay_safe/_tomli/__init__.py", "stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py",
     "harnesses/codex.md", "harnesses/claude-code.md",
 )
