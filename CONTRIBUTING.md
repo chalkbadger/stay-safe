@@ -147,6 +147,11 @@ source for the package, each setting and each warning. Build a wheel with
 `python3 -m build --wheel --no-isolation` from a clean committed checkout to
 check the catalog.
 
+For a hosted server, use `remote:<host>` and cite the vendor's documentation for
+the hosted address and each setting. Under `remote`, name the `query`, `header`
+or `path` setting. Map documented query and header values to read-only states.
+For a path setting, give the pattern that matches the documented read-only URL paths.
+
 Flag entries describe what happens when the named flag is present. Environment
 entries map documented strings to read-only states. A setting with a scope
 changes that part of the safeguard, such as transaction enforcement. Leave out

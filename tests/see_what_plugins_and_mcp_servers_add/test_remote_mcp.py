@@ -4,9 +4,10 @@ from tests.support import ConfigCase, ROOT, closing_line, remote_mcp_configs, ru
 
 SUPABASE = "https://supabase.com/docs/guides/ai-tools/mcp#configuration-options"
 GITHUB = ("https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/"
-          "docs/server-configuration.md#read-only-mode")
+          "docs/remote-server.md")
 NEON = "https://neon.com/docs/ai/neon-mcp-server#read-only-mode"
-AIVEN = "https://aiven.io/docs/tools/mcp-server#read-only-mode"
+AIVEN = ("https://github.com/Aiven-Open/mcp-aiven/blob/368fa25de3f985f22f7b9e20a89427c7c145b956/"
+         "src/transport.ts#L172-L182")
 
 
 class RemoteMcpTests(ConfigCase):
@@ -20,15 +21,19 @@ class RemoteMcpTests(ConfigCase):
             "supabase_duplicate": ("https://mcp.supabase.com/mcp?read_only=true&read_only=fixture", {}, "http",
                                    "mcp.supabase.com", "unknown", "read_only", SUPABASE),
             "github_header": ("https://api.githubcopilot.com/mcp/", {"x-mcp-readonly": "true"}, "http",
-                              "api.githubcopilot.com", "on", "X-MCP-Readonly", GITHUB),
+                              "api.githubcopilot.com", "on", "X-MCP-Readonly", GITHUB + "#optional-headers"),
             "github_path": ("https://api.githubcopilot.com/mcp/x/all/readonly", {}, "http",
-                            "api.githubcopilot.com", "on", "readonly", GITHUB),
+                            "api.githubcopilot.com", "on", "readonly", GITHUB + "#url-path-parameters"),
             "github_unset": ("https://api.githubcopilot.com/mcp/x/readonly", {}, "http",
-                             "api.githubcopilot.com", "not_turned_on", "X-MCP-Readonly", GITHUB),
+                             "api.githubcopilot.com", "not_turned_on", "X-MCP-Readonly", GITHUB + "#optional-headers"),
+            "github_false": ("https://api.githubcopilot.com/mcp/", {"X-MCP-Readonly": " OFF "}, "http",
+                             "api.githubcopilot.com", "not_turned_on", "X-MCP-Readonly", GITHUB + "#optional-headers"),
             "neon": ("https://mcp.neon.tech/mcp?readonly=true", {}, "sse",
                      "mcp.neon.tech", "on", "readonly", NEON),
             "aiven": ("https://mcp.aiven.live/mcp?read_only=true", {}, "http",
                       "mcp.aiven.live", "on", "read_only", AIVEN),
+            "aiven_false": ("https://mcp.aiven.live/mcp?read_only=false", {}, "http",
+                            "mcp.aiven.live", "not_turned_on", "read_only", AIVEN),
         }
         project, agents, env = remote_mcp_configs(self.root, {name: case[:3] for name, case in cases.items()})
         for agent, args in agents.items():

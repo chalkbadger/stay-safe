@@ -2312,6 +2312,12 @@ Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/te
 - When I configure an HTTP URL, a different npm package, or a rejected Kubernetes command server, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_server_without_an_applicable_kubeconfig_warning_is_still_listed -->
 - When a Kubernetes server's name contains `__` or ends in `_`, Markdown and JSON suggest a server-wide deny and acknowledge it once I configure it. <!-- test_kubernetes_mcp.py::test_server_name_with_double_or_trailing_underscore_gets_a_recognized_wildcard_deny -->
 
+### Hosted MCP servers in Claude Code and Codex
+Tests: [test_remote_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_remote_mcp.py)
+
+- When I configure a server at a catalog host, Markdown and JSON show its `remote:<host>` tool ID. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
+- When I scan a catalog host, Markdown and JSON show what the file says about its read-only setting and link the vendor's documentation. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
+
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)
 
@@ -2473,6 +2479,12 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
+
+### Hosted MCP server addresses
+Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test_remote_mcp_privacy.py)
+
+- When I scan a URL-based MCP server in Claude Code or Codex, hosts outside the bundled catalog stay withheld in Markdown, JSON, SARIF and the saved page. <!-- test_remote_mcp_privacy.py::test_only_catalog_hosts_and_setting_names_can_appear_in_reports -->
+- When I scan a catalog host, Markdown, JSON, SARIF and the saved page withhold the rest of the URL and the header values. <!-- test_remote_mcp_privacy.py::test_only_catalog_hosts_and_setting_names_can_appear_in_reports -->
 
 ### Private account values beside Claude Code trust explanations
 Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py)

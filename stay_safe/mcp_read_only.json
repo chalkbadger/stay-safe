@@ -306,5 +306,75 @@
         "source": "https://github.com/ClickHouse/mcp-clickhouse/blob/df7da491cf31f276824e3920f886c3352278ce69/mcp_clickhouse/mcp_env.py#L186-L188"
       }
     ]
+  },
+  "remote:api.githubcopilot.com": {
+    "source": "https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/docs/remote-server.md#remote-mcp-toolsets",
+    "checked": "2026-12-21",
+    "remote": {
+      "header": {
+        "name": "X-MCP-Readonly",
+        "values": {
+          "true": true,
+          "": false,
+          "false": false,
+          "f": false,
+          "no": false,
+          "n": false,
+          "0": false,
+          "off": false
+        },
+        "source": "https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/docs/remote-server.md#optional-headers",
+        "checked": "2026-12-21"
+      },
+      "path": {
+        "name": "readonly",
+        "pattern": "/mcp(?:/x/[A-Za-z0-9_]+)?/readonly(?:/insiders)?",
+        "source": "https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/docs/remote-server.md#url-path-parameters",
+        "checked": "2026-12-21"
+      }
+    }
+  },
+  "remote:mcp.aiven.live": {
+    "source": "https://aiven.io/docs/tools/mcp-server#read-only-mode",
+    "checked": "2026-12-21",
+    "remote": {
+      "query": {
+        "name": "read_only",
+        "values": {
+          "true": true,
+          "false": false
+        },
+        "source": "https://github.com/Aiven-Open/mcp-aiven/blob/368fa25de3f985f22f7b9e20a89427c7c145b956/src/transport.ts#L172-L182",
+        "checked": "2026-12-21"
+      }
+    }
+  },
+  "remote:mcp.neon.tech": {
+    "source": "https://neon.com/docs/ai/neon-mcp-server#read-only-mode",
+    "checked": "2026-12-21",
+    "remote": {
+      "query": {
+        "name": "readonly",
+        "values": {
+          "true": true
+        },
+        "source": "https://neon.com/docs/ai/neon-mcp-server#read-only-mode",
+        "checked": "2026-12-21"
+      }
+    }
+  },
+  "remote:mcp.supabase.com": {
+    "source": "https://supabase.com/docs/guides/ai-tools/mcp#configuration-options",
+    "checked": "2026-12-21",
+    "remote": {
+      "query": {
+        "name": "read_only",
+        "values": {
+          "true": true
+        },
+        "source": "https://supabase.com/docs/guides/ai-tools/mcp#configuration-options",
+        "checked": "2026-12-21"
+      }
+    }
   }
 }

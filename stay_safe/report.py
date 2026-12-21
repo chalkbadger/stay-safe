@@ -18,13 +18,13 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
-from . import codex_instructions
+from . import codex_instructions, mcp_read_only
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
-from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
+from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
 INCIDENTS = resource("incidents.md")
 ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
@@ -95,7 +95,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
-    hashes = fingerprints(catalog=catalog)
+    read_only_bytes, read_only_catalog = mcp_read_only.load_catalog(gaps)
+    hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
     provenance = identify(hashes=hashes)
     repo_locations, discovery_settings = {}, {}
     plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
@@ -107,7 +108,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    check_header_credentials=check_header_credentials, coverage=coverage,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
                                    discovery_settings=discovery_settings if home_config else None,
-                                   plugins_pinned=home_config and plugins is not None)
+                                   plugins_pinned=home_config and plugins is not None, read_only_catalog=read_only_catalog)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -1598,8 +1599,11 @@ def setup_line(entry):
     label = label or f"`{entry['name']}`"
     text = ""
     for observation in entry["observations"]:
-        words = setup_words(keys, observation)
+        words = (f"tool ID `{observation[9:]}`" if observation.startswith("tool ID: ")
+                 else setup_words(keys, observation))
         text += (" " if words.startswith("(") else ", " if text else "") + words
+    if read_only := entry.get("read_only"):
+        text += f". {mcp_read_only.markdown(read_only)}"
     return f"- {label}: {text}" if text else f"- {label}"
 
 
@@ -1630,7 +1634,8 @@ NOT_CHECKED = ("stay-safe reads only settings whose meaning it has checked again
                "can't read or check rather than guess. Each item says what to do.")
 WITHHELD_NOTE = ("stay-safe doesn't show commands, addresses, credentials, hook contents, tool names that look "
                  "private or the words of saved approvals, because they can hold private paths or tokens. You'll find them in the file named in "
-                 "each list's heading, for example a server's command under `[mcp_servers.<name>]`.")
+                 "each list's heading, for example a server's command under `[mcp_servers.<name>]`. "
+                 "A URL-based MCP server's tool ID can show a host that matches the bundled catalog.")
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
 FILE_USE = {"config": "Codex reads its settings from this file.",
             "rules": "Codex saves \"don't ask again\" approvals to this file and loads them from it."}

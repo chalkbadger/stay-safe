@@ -7,7 +7,7 @@ import re
 import stat
 import sys
 import unicodedata
-from . import toml
+from . import mcp_read_only, toml
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -282,8 +282,9 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
-                 managed_hooks=False):
+                 managed_hooks=False, read_only_catalog=None):
         self.check_header_credentials = check_header_credentials
+        self.read_only_catalog = read_only_catalog or {}
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
         self.source = source
@@ -303,11 +304,11 @@ class Reader:
     def top_level(self, data, known=TOP_LEVEL):
         return {key: (key in known, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
 
-    def add(self, parts, kind, observations, facts=None):
+    def add(self, parts, kind, observations, facts=None, **details):
         name = config_name(parts)
         self.entries.append({"id": f"{self.source}:{name}", "source": self.source,
                              "name": name, "kind": kind, "observations": observations,
-                             "facts": facts or {}})
+                             "facts": facts or {}, **details})
 
     def table(self, value, label):
         if not isinstance(value, dict):
@@ -641,7 +642,17 @@ class Reader:
             if stdio and facts["configured_program"] and isinstance(environment, str) and environment != "local":
                 obs.append("program host not checked")
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
-            self.add(parts, "MCP server", obs + policy, facts)
+            listing = {}
+            if http and valid and not reserved:
+                tool, read_only = mcp_read_only.inspect_remote(
+                    self.read_only_catalog, url, values, headers_from_runtime=helper is not None,
+                    header_names_from_runtime=server.get("env_http_headers"))
+                if tool:
+                    listing["tool"] = tool
+                    obs.append(f"tool ID: {tool['id']}")
+                if read_only:
+                    listing["read_only"] = read_only
+            self.add(parts, "MCP server", obs + policy, facts, **listing)
         return apps_server_off
 
     def app_tool_settings(self, app, path, tools_enabled, errors):
@@ -1065,11 +1076,13 @@ def reject_json_constant(value):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None, plugins_pinned=False):
+              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None, plugins_pinned=False,
+              read_only_catalog=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
-                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks)
+                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
+                    read_only_catalog=read_only_catalog)
     try:
         try:
             fd = open_input(path)

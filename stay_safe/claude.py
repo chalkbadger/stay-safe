@@ -2664,7 +2664,7 @@ ECOSYSTEM_NAMES = {"npm": "npm", "pypi": "PyPI", "docker": "Docker"}
 
 def tool_observations(tool):
     first = f"tool ID: {tool['id']}" if tool["id"] else f"{ECOSYSTEM_NAMES[tool['ecosystem']]} package withheld"
-    return [first, f"pin: {tool['pin']}"]
+    return [first, f"pin: {tool['pin']}"] if tool["pin"] is not None else [first]
 
 
 def plugin_prefix(plugin):
@@ -2760,6 +2760,12 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             observations.append(ADDRESS)
             if private_host(server.get("url")):
                 observations.append(PRIVATE_ADDRESS)
+            if transport in ("http", "sse"):
+                tool, read_only = mcp_read_only.inspect_remote(
+                    coverage.read_only_catalog, server.get("url"), server.get("headers", {}),
+                    headers_from_runtime="headersHelper" in server)
+                if tool:
+                    observations += tool_observations(tool)
             if "headersHelper" in server and helper_finding:
                 observations.append(LOCAL_HELPER)
                 program = helper = True
