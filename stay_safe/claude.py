@@ -2624,7 +2624,7 @@ def read_mcp_json(path, settings, files, scopes, coverage, source=MCP_SOURCE):
 
 RUNNERS = {"npx": ("npm", None, {"-y", "--yes", "-q", "--quiet"}, set()),
            "bunx": ("npm", None, {"--bun"}, set()),
-           "uvx": ("pypi", None, {"-q", "--quiet", "--isolated"}, set()),
+           "uvx": ("pypi", None, {"-q", "--quiet", "--isolated"}, {"--from", "--python"}),
            "pipx": ("pypi", "run", {"-q", "--quiet", "--no-cache"}, set()),
            "docker": ("docker", "run", {"-i", "-t", "-it", "-ti", "-d", "--rm", "--init", "--interactive", "--tty",
                                         "--detach", "--read-only"},
@@ -2668,6 +2668,9 @@ def package_arguments(runner, args):
     options = []
     while words and words[0].startswith("-"):
         word = words.pop(0)
+        if runner == "uvx" and word.startswith("-p"):
+            python_value = word[2:]
+            word = "--python" + ("=" + python_value.removeprefix("=") if python_value else "")
         option, equals, value = word.partition("=")
         if word in flags:
             continue
@@ -2675,9 +2678,14 @@ def package_arguments(runner, args):
             options.append((option, value if equals else words.pop(0)))
             continue
         return None
-    if words and words[0]:
-        return words[0], words[1:], options
-    return None
+    if not words or not words[0]:
+        return None
+    if runner == "uvx":
+        uvx_options = dict(options)
+        if len(uvx_options) != len(options) or any(not value or value.startswith("-") for value in uvx_options.values()):
+            return None
+        return uvx_options.get("--from", words[0]), words[1:], []
+    return words[0], words[1:], options
 
 
 def token_like(value):
