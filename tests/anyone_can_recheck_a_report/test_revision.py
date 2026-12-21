@@ -28,7 +28,8 @@ class RevisionTests(GitCase):
         self.assertIn("stay_safe/save.py", modules)
         incidents = sorted(p.relative_to(checkout).as_posix() for p in (checkout / "incidents").glob("*.md")
                            if p.name != "README.md")
-        paths = (*modules, *incidents, "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md")
+        paths = (*modules, *incidents, "harnesses/codex.md", "harnesses/claude-code.md", "incidents.md",
+                 "stay_safe/mcp_read_only.json")
         hashes = {p: hashlib.sha256((checkout / p).read_bytes()).hexdigest() for p in paths}
         expected_tool = "sha256:" + hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         expected_rules = "sha256:" + hashes["stay_safe/rules.py"]
@@ -63,10 +64,11 @@ class RevisionTests(GitCase):
         original = identify(checkout)
         self.assertEqual(self.git(checkout, "status", "--porcelain"), "")
         for name in ("stay_safe/rules.py", "stay_safe/codex.py", "stay_safe/codex_rules.py", "incidents.md",
-                     "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py"):
+                     "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py", "stay_safe/mcp_read_only.json"):
             path = checkout / name
             before = path.read_bytes()
-            path.write_bytes(before + b"\n# local edit\n")
+            edit = b"\n" if name.endswith(".json") else b"\n# local edit\n"
+            path.write_bytes(before + edit)
             self.assertNotEqual(self.git(checkout, "status", "--porcelain"), "")
             changed = identify(checkout)
             self.assertEqual(changed["source_revision"], original["source_revision"])

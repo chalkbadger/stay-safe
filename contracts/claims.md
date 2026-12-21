@@ -166,6 +166,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
+- When I scan a Supabase MCP server with read-only mode configured, I see the read-only result without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_catalog_read_only_check_starts_no_program_and_makes_no_network_lookup -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -266,6 +267,12 @@ Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/te
 - When the system file sets no approval limit, Markdown and JSON say I can change my approval policy and name the key where an administrator can limit it. <!-- test_codex_requirements.py::test_sandbox_and_approval_show_where_admins_can_set_missing_limits -->
 - When I select a config snapshot or scan only Claude Code, the system requirements file stays unopened. <!-- test_codex_requirements.py::test_selected_snapshots_and_claude_only_leave_the_system_file_unopened -->
 - A Windows scan leaves the Unix system requirements file unopened. <!-- test_codex_requirements.py::test_windows_leaves_system_requirements_unopened -->
+
+### Codex system plugin requirements
+Tests: [test_codex_requirements.py](../tests/see_every_connection_and_setting/test_codex_requirements.py)
+
+- When the system file pins plugins, I see the lock, its value and its source in Markdown and JSON, with an override when my setting differs. <!-- test_codex_requirements.py::test_plugins_pin_shows_the_lock_and_any_override_in_both_reports -->
+- Without a plugins pin, my own plugins setting stays outside coverage in Markdown and JSON. <!-- test_codex_requirements.py::test_without_a_plugins_pin_the_user_setting_stays_outside_coverage -->
 
 ### Codex with no config file or approval left unset
 Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_defaults.py), [test_plain_gaps.py](../tests/see_every_connection_and_setting/test_plain_gaps.py)
@@ -524,6 +531,11 @@ Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 - Codex sandbox, approval, MCP server, app, hook, `notify`, environment, network and saved-approval findings tell me what to do and which setting to change. <!-- test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it -->
 - A report with findings adds one note saying it doesn't test which calls Codex allows. <!-- test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy -->
 
+### Codex administrator advice
+Tests: [test_codex_requirement_advice.py](../tests/findings_say_what_to_do/test_codex_requirement_advice.py)
+
+- When my `never` and `danger-full-access` findings appear, Markdown and JSON name the list an administrator can set for each and cite the sandbox incident. <!-- test_codex_requirement_advice.py::test_remaining_findings_name_the_admin_keys_and_cite_the_incident -->
+
 ### Advice on saved Codex approvals
 Tests: [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py), [test_plain_findings.py](../tests/findings_say_what_to_do/test_plain_findings.py)
 
@@ -720,11 +732,25 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 
 - I see which higher requirements are outside the scan in Markdown and JSON, with exit status 0 when the scan is otherwise complete. <!-- test_codex_requirements.py::test_higher_requirements_are_unchecked_without_an_inspection_error -->
 - When the system file or a supported requirement cannot be read as documented, I see a gap for the file and exit status 2, with its configured choices left out. <!-- test_codex_requirements.py::test_unusable_file_or_invalid_shape_gives_a_file_gap_and_withholds_all_choices -->
+- When the system file has an invalid features table or plugins pin, I see the file gap and exit status 2, with its configured choices left out of Markdown and JSON. <!-- test_codex_requirements.py::test_invalid_features_or_plugins_gives_a_file_gap_and_withholds_choices -->
 - When the path names a FIFO, I see a file gap and exit status 2 without waiting for a writer. <!-- test_codex_requirements.py::test_fifo_returns_a_file_gap_without_waiting_for_a_writer -->
 - When the file contains other settings, I still see a file gap and exit status 2. <!-- test_codex_requirements.py::test_unread_settings_keep_one_file_gap_without_printing_names_or_values -->
 - When the file has host sandbox entries, I get a file gap and exit status 2, and I see the configured approval choices without sandbox choices from that file. <!-- test_codex_requirements.py::test_host_overrides_leave_sandbox_values_out_and_keep_approval -->
 - When I select a config snapshot, I still see that managed policies are outside the scan. <!-- test_codex_requirements.py::test_selected_snapshot_still_says_managed_policies_are_unchecked -->
 - When other Codex configuration sits beside the requirements file, I see the system folder gap. <!-- test_codex_requirements.py::test_requirements_stop_triggering_the_system_folder_gap_but_other_config_keeps_it -->
+
+### What the Codex system requirements rule out
+Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/test_codex_requirement_blocks.py)
+
+- With a restricted sandbox, when the system approval list leaves out my `never` policy, Markdown and JSON move it to Ruled out, name the list and its file, and explain the fallback when a higher source leaves the list in force. <!-- test_codex_requirement_blocks.py::test_a_system_approval_list_blocks_never -->
+- If I set `on-request` or the approval list excludes my `never` policy, Markdown and JSON rule out a `danger-full-access` mode that the sandbox list blocks and leave out the approval notes that depended on full access. <!-- test_codex_requirement_blocks.py::test_a_system_sandbox_list_blocks_full_access_and_its_approval_notes -->
+- When a system list blocks `never` while my sandbox still allows full access, Markdown and JSON keep the warning about commands running without asking. <!-- test_codex_requirement_blocks.py::test_the_approval_list_keeps_the_commands_warning_when_full_access_stays -->
+- When a system list blocks my configured full-access sandbox while `never` remains allowed, Markdown and JSON keep the warnings about the configured pair. <!-- test_codex_requirement_blocks.py::test_the_sandbox_list_keeps_the_warnings_when_never_stays -->
+- When an unchecked setting or profile file adds a gap, I still see both blocks in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_system_lists_still_block_configured_values_with_other_gaps -->
+- When `/etc/codex/managed_config.toml` sits beside the system lists, I keep both warnings in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_legacy_managed_config_keeps_both_warnings -->
+- When my Ruled out section shows both a file check and a system requirements limit, its Markdown introduction describes both. <!-- test_codex_requirement_blocks.py::test_ruled_out_intro_explains_config_checks_and_system_requirements -->
+- When the requirements file also sets permission profiles or host sandbox entries, I keep the full-access warning in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_a_sandbox_list_with_profiles_or_host_entries_keeps_the_warning -->
+- When a list is empty, lacks a required fallback, or contains an unsupported choice, I keep the warning in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_lists_without_a_valid_fallback_keep_the_warning -->
 
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
@@ -738,7 +764,7 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
-- A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes every ruled-out statement for that file. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
+- A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes the ruled-out statements that rest on that file alone. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - With `{}` in my Codex home's `hooks.json`, I see no gap for that file. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - Even with `{}` in `hooks.json`, I see no ruled-out statements for the neighboring `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
@@ -2292,6 +2318,13 @@ Tests: [test_mcp_read_only_warnings.py](../tests/see_what_plugins_and_mcp_server
 - When I pin a fixed or later version or use an unrelated package, I still see the package and pin without a catalog warning in Markdown and JSON. <!-- test_mcp_read_only_warnings.py::test_fixed_later_and_unrelated_packages_keep_their_usual_report -->
 - When I turn off project and user servers pinned to an affected version, Markdown and JSON still list them as turned off without a finding. <!-- test_mcp_read_only_warnings.py::test_turned_off_project_and_user_servers_stay_listed_without_findings -->
 
+### Read-only mode for Claude Code MCP servers
+Tests: [test_mcp_read_only.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_read_only.py)
+
+- When my `.mcp.json` starts a server from the read-only catalog, Markdown and JSON say one of four things about read-only mode (the file turns it on, does not turn it on, sets it where the server ignores it, or stay-safe can't tell) and link the source. <!-- test_mcp_read_only.py::test_catalog_settings_explain_the_configured_mode_in_markdown_and_json -->
+- When the scan cannot parse the bundled read-only catalog as JSON, it exits unsuccessfully and reports that read-only mode was not checked. <!-- test_mcp_read_only.py::test_an_invalid_bundled_catalog_reports_an_inspection_gap -->
+- When I scan a server with no matching read-only settings in the catalog, I see its usual listing without a read-only result. <!-- test_mcp_read_only.py::test_servers_without_catalog_settings_keep_their_existing_listing -->
+
 ### Kubernetes MCP Server's read-only configuration tool
 Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_kubernetes_mcp.py)
 
@@ -2377,7 +2410,7 @@ Tests: [tests/maintain_mcp_read_only_catalog/](../tests/maintain_mcp_read_only_c
 Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
 
 - When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
-- When I build a wheel with a missing source link or checked date on a server entry or warning, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
+- When I build a wheel with a missing source link or checked date on a server entry, warning, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
 - When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
 - When I build a wheel with an unsupported affected or fixed version in a catalog warning, the build fails and names the warning and field. <!-- test_catalog.py::test_unsupported_warning_versions_fail_the_build_and_name_the_field -->
 
@@ -2477,7 +2510,7 @@ Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py),
 - A multiline approval withholds private words, justification and examples in Markdown, JSON and SARIF, with the same findings as the compact form. <!-- test_rules_file.py::test_multiline_approval_withholds_private_words_and_uses_only_the_pattern_for_risks -->
 
 ### Claude Code values left out of a shared report
-Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secrets/test_claude_sandbox_exceptions.py), [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py)
+Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secrets/test_claude_sandbox_exceptions.py), [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py), [test_mcp_read_only_privacy.py](../tests/share_without_exposing_secrets/test_mcp_read_only_privacy.py)
 
 - Commands, domains and environment values stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_claude_code_report_excludes_private_values -->
 - Project hooks' commands, URLs, prompts and matchers stay out of the terminal, Markdown, JSON and saved page. <!-- test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format -->
@@ -2489,6 +2522,7 @@ Tests: [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secre
 - My terminal report, Markdown, JSON, SARIF and saved page omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - My terminal, Markdown, JSON, SARIF and saved report show an ordinary scoped npm name and one with `ghp_` after the slash, while withholding that same prefixed name without the scope. <!-- test_mcp_package_privacy.py::test_scoped_npm_names_check_the_prefix_from_the_start_of_the_full_name -->
 - When a server has a lookalike package scope, the report keeps its configured credential values and withheld packages private. <!-- test_mcp_package_privacy.py::test_lookalike_scope_warnings_keep_credentials_and_withheld_packages_private -->
+- When I share a read-only result, Markdown, JSON, SARIF and the saved page show the cataloged setting's name while withholding unrelated arguments and environment values. <!-- test_mcp_read_only_privacy.py::test_catalog_findings_withhold_other_arguments_names_and_values_in_every_output -->
 
 - Sandbox command patterns and writable directory paths stay out of every report format. <!-- test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
 

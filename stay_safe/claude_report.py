@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
-from . import claude, mcp_read_only_warnings
+from . import claude, mcp_read_only, mcp_read_only_warnings
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
                      McpCoverage, resolve_mcp, hook_notes, MCP_FILE, USER_MCP_SOURCE, USER_MCP_UNREAD, USER_MCP_NOT_AN_OBJECT, read_global_config, GLOBAL_CONFIG_SOURCE, REMOTE_CONTROL, STARTUP_KEYS, STARTUP_INVALID, LOCAL_MCP_SOURCE, BUILT_IN_MCP, TOGGLE_KEYS as TOGGLE_LISTS, MCP_TOGGLE_NOT_A_LIST, MCP_TOGGLE_UNKNOWN, LOCAL_MCP_UNUSABLE, LOCAL_MCP_NO_KEY, LOCAL_MCP_COUNT, MCP_FLAG_GAP, MCP_LIST_GAP, MCP_NOT_AN_OBJECT, MCP_SERVER_GAPS, MCP_UNREAD, MCP_APPROVALS, read_mcp_json,
@@ -13,7 +13,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      DENY_WRITE_LIST, EXCLUDED_COMMANDS_FIELD, EXCLUDED_COMMAND_MATCHES, SANDBOX_FILESYSTEM_OBJECT,
                      LOCAL_PROJECT_UNUSABLE, TRUST_KEY, TRUST_KIND, PADDED_DENY_PATH,
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
-from .provenance import GAP, REPOSITORY, fingerprints, identify, read_catalog, source_link
+from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_bytes, source_link
 from .codex import user_home
 from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
@@ -933,6 +933,8 @@ def mcp_finding_text(entry, plugin_home):
             title += f" The npm scope `{scope}` for `{package}` may belong to someone else."
             advice = (f"Check {vendor}’s documented package (scope `{documented_scope}`), "
                       f"then pin a reviewed version to limit future changes. {advice}")
+    if read_only := entry.get("read_only"):
+        details = f"{details} {mcp_read_only.markdown(read_only)}"
     return f"{title} {details}", advice
 
 
@@ -1226,7 +1228,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
     catalog = read_catalog()
-    hashes = fingerprints(catalog=catalog)
+    read_only_bytes = source_bytes(MCP_READ_ONLY_CATALOG)
+    hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
+    read_only_catalog = {}
+    if read_only_bytes is not None:
+        try:
+            read_only_catalog = mcp_read_only.catalog(read_only_bytes)
+        except (AttributeError, ValueError):
+            gaps.append("The bundled MCP read-only catalog is invalid. Read-only mode was not checked.")
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}
@@ -1256,7 +1265,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         mode_omissions.clear()
     gaps.extend(resolve(entries, discovered, local=plugin_home is not None))
     turned_on = [entry for entry in entries if entry["facts"].get("plugin_on")]
-    coverage = McpCoverage()
+    coverage = McpCoverage(read_only_catalog)
     if any(gap == MCP_PARENTS_UNKNOWN or MCP_PARENT_GAP.fullmatch(gap) for gap in gaps):
         coverage.unread = "a parent .mcp.json"
     plugin_files = {}
@@ -1370,7 +1379,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             if tool["ecosystem"] == "pypi":
                 package = re.sub(r"[-_.]+", "-", package).lower()
             facts[KUBERNETES_MCP.id] = tool["ecosystem"] in ("npm", "pypi") and package == KUBERNETES_MCP_PACKAGE
-    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries)
+    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
@@ -1418,7 +1427,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == MCP_READ_ONLY_WARNING.id:
-            risk["interpretation_source"] = source_link(revision, mcp_read_only_warnings.CATALOG_PATH)
+            risk["interpretation_source"] = source_link(revision, MCP_READ_ONLY_CATALOG)
             continue
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
@@ -3995,7 +4004,10 @@ def setup_line(entry, files, cloud=False, report=None):
                  MCP_TOGGLE.sub(r"`\1` in `\2`", note) if MCP_TOGGLE.search(note) else
                  MCP_DECISION.sub(r"\1 by `\2` in `\3`", note).replace("claude -p", "`claude -p`")
                  for note in entry["observations"]]
-        return f"- MCP server {name}: {', '.join(words)}"
+        line = f"- MCP server {name}: {', '.join(words)}"
+        if read_only := entry.get("read_only"):
+            line += f". {mcp_read_only.markdown(read_only)}"
+        return line
     keys = entry["name"].split(".")
     words = [WORDS.get(o, f"starts with `{o[9:]}`" if o.startswith("program: ") else
                        re.sub(r"((?:sandbox|permissions)(?:\.\w+)+)", r"`\1`", o) if o.startswith(EXCEPTIONS) else

@@ -63,28 +63,28 @@ class CatalogTests(unittest.TestCase):
                 warning = next(warning for warning in catalog[key]['warnings'] if warning['source'] == advisory)
                 self.assertEqual((warning['affected'], warning['fixed']), (affected, fixed), advisory)
 
-    # Why: #1037
+    # Why: #1037, #1038
     def test_missing_source_or_date_fails_the_build_and_names_the_entry(self):
-        for location in ('entry', 'warning'):
+        for location in ('entry', 'warning 1', 'flag precedence'):
             for field in ('source', 'checked'):
                 with self.subTest(location=location, field=field), tempfile.TemporaryDirectory() as temp:
                     source = self.copy_source(Path(temp))
-                    warning = {
+                    citation = {
                         'source': DOCUMENTDB_ADVISORY,
                         'checked': '2026-12-20',
-                        'affected': '<1.0.12',
-                        'fixed': '1.0.12',
                     }
                     entry = {
                         'source': 'https://github.com/awslabs/mcp/tree/main/src/documentdb-mcp-server',
                         'checked': '2026-12-20',
-                        'warnings': [warning],
+                        'warnings': [{**citation, 'affected': '<1.0.12', 'fixed': '1.0.12'}],
+                        'flag_over_env': citation,
                     }
-                    del (entry if location == 'entry' else warning)[field]
+                    cited = {'entry': entry, 'warning 1': entry['warnings'][0], 'flag precedence': citation}
+                    del cited[location][field]
                     (source / CATALOG).write_text(json.dumps({DOCUMENTDB: entry}), encoding='utf-8')
                     result = self.build(source)
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                    subject = DOCUMENTDB if location == 'entry' else f'{DOCUMENTDB} warning 1'
+                    subject = DOCUMENTDB if location == 'entry' else f'{DOCUMENTDB} {location}'
                     self.assertIn(f'{subject}: missing {field}', result.stdout + result.stderr)
                     self.assertEqual(list((source / 'dist').glob('*.whl')), [])
 

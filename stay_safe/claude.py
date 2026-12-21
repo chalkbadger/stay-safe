@@ -12,6 +12,7 @@ from plistlib import InvalidFileException, loads as load_plist
 from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
+from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
@@ -2571,8 +2572,8 @@ DOCKER_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\Z")
 SOURCE_START = (".", "/", "~", "\\")
 
 
-def package_argument(runner, args):
-    ecosystem, verb, flags, valued = RUNNERS[runner]
+def package_arguments(runner, args):
+    _, verb, flags, valued = RUNNERS[runner]
     if not (isinstance(args, list) and all(isinstance(arg, str) for arg in args)):
         return None
     words = list(args)
@@ -2587,7 +2588,9 @@ def package_argument(runner, args):
             words.pop(0)
             continue
         return None
-    return words[0] if words and words[0] else None
+    if words and words[0]:
+        return words[0], words[1:]
+    return None
 
 
 def token_like(value):
@@ -2640,12 +2643,7 @@ def docker_package(argument):
     return name, digest or tag, pin, fits
 
 
-def package_tool(command, args, hide):
-    if command not in RUNNERS:
-        return None
-    argument = package_argument(command, args)
-    if argument is None:
-        return None
+def package_tool(command, argument, hide):
     if command == "uvx":
         trimmed = argument.strip()
         if trimmed.endswith(UVX_ARCHIVES) and not UVX_REQUIREMENT.match(trimmed):
@@ -2699,11 +2697,12 @@ OTHER_RESERVED_MCP_NOTE = ("Configured server skipped by Claude Code because its
 
 
 class McpCoverage:
-    def __init__(self):
+    def __init__(self, read_only_catalog):
         self.unread = None
         self.switch = None
         self.unread_prefixes = set()
         self.unknown = {}
+        self.read_only_catalog = read_only_catalog
 
     def unread_plugin(self, plugin):
         self.unread_prefixes.add(mcp_tool_name(plugin_prefix(plugin)))
@@ -2739,6 +2738,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
         transport = MCP_ALIASES.get(transport, transport)
         observations = [f"transport: {transport}"]
         program, word, tool, helper = False, None, None, False
+        read_only = None
         helper_gap = None
         if transport == "stdio":
             command = server.get("command")
@@ -2746,7 +2746,11 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                 reader.gap(gaps["command"].format(label))
                 coverage.invalid_server(prefix + name, scope)
                 continue
-            tool = package_tool(command, server.get("args"), hide)
+            arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
+            if arguments:
+                package, server_args = arguments
+                tool = package_tool(command, package, hide)
+                read_only = mcp_read_only.inspect(coverage.read_only_catalog, tool, server_args, server.get("env", {}))
             word = command if command in PROGRAMS or tool else None
             observations.append(f"program: {word}" if word else COMMAND)
             if tool:
@@ -2772,6 +2776,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
         reader.entries.append({"id": f"{source}:mcpServers.{key}", "source": source,
                                "name": f"mcpServers.{key}", "kind": "MCP server", "observations": observations,
                                **({"tool": tool} if tool else {}),
+                               **({"read_only": read_only} if read_only else {}),
                                "facts": {"configured_program": program and active, "mcp_label": label,
                                          "mcp_rejected": not active,
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,

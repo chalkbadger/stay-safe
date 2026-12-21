@@ -282,10 +282,11 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
 
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
-                 managed_hooks=False):
+                 managed_hooks=False, blocked_settings=None):
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
+        self.blocked_settings = blocked_settings or set()
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -831,7 +832,7 @@ class Reader:
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
-    def read(self, data):
+    def read(self, data, *, plugins_pinned=False):
         for section in UNCHECKED_SECTIONS & data.keys():
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
         self.settings = ("projects",)
@@ -887,7 +888,10 @@ class Reader:
         self.hooks(data)
         self.settings = ("features",)
         features = self.table(data.get("features", {}), "features")
-        self.unknown(features, {"apps"}, "features")
+        known_features = {"apps"}
+        if plugins_pinned and isinstance(features.get("plugins"), bool):
+            known_features.add("plugins")
+        self.unknown(features, known_features, "features")
         apps_enabled = self.boolean(features, "apps", True, "features.apps")
         apps_off = None
         if apps_server_off:
@@ -913,13 +917,32 @@ class Reader:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         self.settings = ()
         self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
-        if approval and full:
+        blocked = self.rule_out_by_requirements(approval, full)
+        if approval and full and not blocked:
             self.full_access(approval, apps_enabled is True and not apps_server_off,
                              FULL_ACCESS_PROFILE if full_profile else "danger-full-access")
         if not (self.gaps or self.suppress_ruled_out):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
+
+    def rule_out_by_requirements(self, approval, full):
+        blocked = {}
+        for entry in self.entries:
+            name = entry["name"]
+            if name not in self.blocked_settings:
+                continue
+            key, rejected, rule = SYSTEM_REQUIREMENT_RULES[name]
+            if entry["observations"][0] == rejected and entry["facts"].get(rule) is True:
+                blocked[name] = (entry["facts"], key, rule)
+        if (full and approval and approval["observations"][0] == "never"
+                and not {"approval_policy", "sandbox_mode"}.issubset(blocked)):
+            return False
+        for facts, key, rule in blocked.values():
+            facts[rule] = False
+            facts["ruled_out"] = (rule,)
+            facts["requirement"] = {"key": key, "source": REQUIREMENTS_FILE}
+        return bool(blocked)
 
     def rule_out(self, data):
         restricted = ("default_permissions" not in data
@@ -972,12 +995,34 @@ def open_input(path, *, dir_fd=None):
 REQUIREMENTS_FILE = "/etc/codex/requirements.toml"
 SANDBOX_REQUIREMENTS = ("allowed_sandbox_modes", "allowed_permission_profiles")
 APPROVAL_REQUIREMENT = "allowed_approval_policies"
+PLUGINS_REQUIREMENT = "features.plugins"
 REMOTE_SANDBOX_REQUIREMENT = "remote_sandbox_config"
+SYSTEM_REQUIREMENT_RULES = {
+    "approval_policy": (APPROVAL_REQUIREMENT, "never", "commands_without_prompts"),
+    "sandbox_mode": (SANDBOX_REQUIREMENTS[0], "danger-full-access", "unrestricted_filesystem"),
+}
 REQUIREMENT_ENUMS = {
     "allowed_sandbox_modes": SANDBOXES | {"external-sandbox"},
     APPROVAL_REQUIREMENT: {"on-request", "never", "granular", "untrusted", "on-failure"},
 }
 BUILT_IN_PERMISSION_PROFILES = {":read-only", ":workspace", FULL_ACCESS_PROFILE}
+
+
+def blocked_system_settings(requirements):
+    if not requirements:
+        return set()
+    blocked = set()
+    for name, (key, rejected, _) in SYSTEM_REQUIREMENT_RULES.items():
+        requirement = requirements.get(key, {})
+        allowed = requirement.get("configured_allowed")
+        if not allowed or rejected in allowed or requirement.get("values_withheld"):
+            continue
+        if name == "approval_policy" and "granular" in allowed:
+            continue
+        if name == "sandbox_mode" and ("read-only" not in allowed or SANDBOX_REQUIREMENTS[1] in requirements):
+            continue
+        blocked.add(name)
+    return blocked
 
 
 def requirement_values(key, value):
@@ -1020,6 +1065,12 @@ def read_system_requirements(path):
     except (ValueError, RecursionError):
         return {}, "The file must contain valid UTF-8 TOML."
 
+    features = data.get("features", {})
+    if not isinstance(features, dict):
+        return {}, "`features` must be a table."
+    if "plugins" in features and not isinstance(features["plugins"], bool):
+        return {}, f"`{PLUGINS_REQUIREMENT}` must be a Boolean."
+
     requirements = {}
     for key in (*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT):
         if key not in data:
@@ -1040,7 +1091,11 @@ def read_system_requirements(path):
         requirements["sandbox"] = unset_requirement("sandbox", *SANDBOX_REQUIREMENTS)
     if APPROVAL_REQUIREMENT not in requirements:
         requirements[APPROVAL_REQUIREMENT] = unset_requirement("approval policy", APPROVAL_REQUIREMENT)
-    if data.keys() - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT}:
+    if "plugins" in features:
+        requirements[PLUGINS_REQUIREMENT] = {"source": REQUIREMENTS_FILE, "locked": True,
+                                             "configured_enabled": features["plugins"], "overrides_user_setting": False}
+    if (data.keys() - {*SANDBOX_REQUIREMENTS, APPROVAL_REQUIREMENT, REMOTE_SANDBOX_REQUIREMENT, "features"}
+            or features.keys() - {"plugins"} or ("features" in data and not features)):
         gaps.append("The file holds other settings stay-safe leaves unchecked.")
     return requirements, " ".join(gaps) or None
 
@@ -1051,11 +1106,13 @@ def reject_json_constant(value):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None):
+              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
+              blocked_settings=None, plugins_pinned=False):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
-                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks)
+                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
+                    blocked_settings=blocked_settings)
     try:
         try:
             fd = open_input(path)
@@ -1117,7 +1174,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         location.capture(info, content, "Codex")
     if discovery_settings is not None and not hooks_file:
         discovery_settings.update(data)
-    result = reader.read_hooks_file(data) if hooks_file else reader.read(data)
+    result = reader.read_hooks_file(data) if hooks_file else reader.read(data, plugins_pinned=plugins_pinned)
     if coverage is not None:
         coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)
     return result
