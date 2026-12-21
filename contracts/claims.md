@@ -2413,6 +2413,13 @@ Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py
 - When I build a wheel with a missing source link or checked date on a server entry, warning, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
 - When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
 - When I build a wheel with an unsupported affected or fixed version in a catalog warning, the build fails and names the warning and field. <!-- test_catalog.py::test_unsupported_warning_versions_fail_the_build_and_name_the_field -->
+- When I build a wheel with an unsourced flag, environment setting, default, or ignored rule, the build fails and names the package and record. <!-- test_catalog.py::test_an_unsourced_setting_fails_the_wheel_build_and_identifies_the_record -->
+- When I build a wheel with a list or number as a catalog entry, or an object as its flags list, the build fails and names the package. <!-- test_catalog.py::test_malformed_entries_or_flags_fail_the_wheel_build_and_name_the_package -->
+
+### Building a source distribution with the catalog
+Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
+
+- When I build only a source distribution with malformed catalog warnings, the build fails and names the package. <!-- test_catalog.py::test_an_sdist_only_build_checks_the_catalog -->
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
