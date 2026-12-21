@@ -22,7 +22,7 @@ and what to do, then ends with one line giving its rule ID, entry ID and configu
 values. What to do gives a lower-friction option where the
 [meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it; some
 findings add a Check that changes nothing. In a Codex report, a Ruled out section can follow, listing
-[rules stay-safe checked that didn't match](../harnesses/codex.md#ruled-out-statements). Each line says what
+[what stay-safe ruled out](../harnesses/codex.md#ruled-out-statements). Each line says what
 the file rules out and ends with the rule and entry ID, so I can challenge it
 like a finding; the JSON report lists the same statements under `ruled_out`. Each thing not checked says what is missing, why and what to do, followed by
 its source label, such as `config-1`, when it has one. Then come your setup in plain
@@ -41,7 +41,9 @@ When setup lists an MCP server, it ends with a link to [Chalkbadger's tool list]
 JSON gives the notice as `mcp_server_tests` after `catalog`, with `question`,
 `link_text`, `url`, and `note`. See [the checks for this notice](../contracts/claims.md#finding-published-tests-for-listed-mcp-servers).
 
-For a Claude Code MCP server with a known read-only setting, the list explains
+For a Claude Code or Codex MCP server with a recognized command package, the
+list can show its tool ID and pin. In JSON, those fields are in the entry's
+`tool` object. With a known read-only setting, the list also explains
 what the file configures and links to the source. In JSON, its `catalog` entry
 has a `read_only` object with `status` (`on`, `not_turned_on`, `ignored`, or `unknown`), `message`, and `source`. The check uses
 the [bundled catalog](../stay_safe/mcp_read_only.json), including documented
@@ -49,12 +51,15 @@ defaults. It shows catalog-listed flag and environment names with their effect
 on read-only mode. Environment values stay withheld. Runtime environment and actual server
 permissions remain outside the check.
 
-In the JSON report, a Codex finding under `risks` can carry these optional fields, each repeating a sentence already in its `explanation`:
+In the JSON report, a Codex finding under `risks` can carry these optional fields:
 
+- `advice` gives the administrator sentence for the approval policy or sandbox mode warning.
 - `credential_warning`: when a saved approval may hold a literal credential ([which forms stay-safe checks](../harnesses/codex.md#saved-approval-records)). It names the line.
 - `whole_command_note`: when a saved approval stores a whole shell command and no credential was recognized in it ([which approvals count](../contracts/claims.md#saved-codex-approvals-that-store-a-whole-shell-command)).
 - `scope_note`: on the finding about which environment variables reach commands, when `shell_environment_policy` sets fields stay-safe doesn't read (its additional fields row in the [Codex meanings table](../harnesses/codex.md)).
 - `branch_note`: on a hook finding for a command hook in the project's `.codex/config.toml` or `.codex/hooks.json`, selected with `--config` and identified with `--workspace` ([Codex project hooks after a checkout](../harnesses/codex.md#codex-project-hooks-after-a-checkout)).
+
+A Codex `ruled_out` entry based on system requirements includes a `requirement` object with the list's `key` and its file as `source`.
 
 In a Claude Code report, the bypass finding for your user settings can carry `project_reliance` in JSON: [the statement about a project that relies on permission prompts](../contracts/claims.md#a-project-that-relies-on-prompts-my-bypass-mode-turns-off), which Markdown shows after the finding's explanation.
 
@@ -83,9 +88,9 @@ change suggested for that configuration.
 
 > **With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.
 >
-> *How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i24-driver-update-followed-by-boot-and-network-failures) (reported, not verified).
+> *How it has gone wrong:* Agents running commands without approval have run a delete command aimed at a home directory and wiped a drive. Another user reported an automatic driver update while getting help with GPU performance. [I2](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i2-home-directory-added-to-a-delete-command), [I3](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i3-windows-drive-wiped), [I24](https://github.com/chalkbadger/stay-safe/blob/v0.2.4/incidents.md#i24-driver-update-followed-by-boot-and-network-failures), [sandbox-faadcd](https://github.com/chalkbadger/stay-safe/blob/ba119024a4e69ed1b18e2c00fea494557312c35d/incidents/sandbox-faadcd.md) (reported, not verified).
 >
-> *What to do:* If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox.
+> *What to do:* If you want Codex to ask before running some commands it currently blocks, choose `approval_policy = "on-request"` and keep `sandbox_mode = "read-only"` (commands still can't write files). Ordinary commands can still run inside the sandbox without asking you. But commands a saved approval allows still run outside the sandbox. On Linux or macOS, an administrator can block "never" for everyone on this computer by setting `allowed_approval_policies` in `/etc/codex/requirements.toml` to list the allowed choices.
 >
 > *Change it:* `approval_policy` near the top of the file, before any `[section]`, or ask Codex: "Edit `<config-1>` to set `approval_policy = "on-request"` without changing `sandbox_mode`; show only what you change."
 >
@@ -116,8 +121,8 @@ the JSON report keeps its own order.
 | Group | Heading in the report | Rule | Reported incidents |
 | --- | --- | --- | --- |
 | 1 | A known worm's startup command | `known_worm_hook` | [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories) |
-| 2 | Command approvals and file access | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
-| 2 | Command approvals and file access | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures); [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I18](../incidents.md#i18-malware-tried-installed-agents-with-approvals-skipped), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) when a Claude Code project relies on prompts that bypass mode in the user settings turns off |
+| 2 | Command approvals and file access | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor); [sandbox-faadcd](../incidents/sandbox-faadcd.md) when Codex config sets `sandbox_mode = "danger-full-access"` |
+| 2 | Command approvals and file access | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures); [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I18](../incidents.md#i18-malware-tried-installed-agents-with-approvals-skipped), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) when a Claude Code project relies on prompts that bypass mode in the user settings turns off; [sandbox-faadcd](../incidents/sandbox-faadcd.md) when Codex config sets `approval_policy = "never"` |
 | 2 | Command approvals and file access | `unsandboxed_reads` | [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |
 | 2 | Command approvals and file access | `unsandboxed_processes` | [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session) |
 | 2 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) |
@@ -222,7 +227,7 @@ so other control characters stay in the name. `git archive` fills in `release.tx
 
 Configuration names, such as server, app, tool, provider, plugin and marketplace names, are shown as
 written, and a name can itself be private, such as `mcp_servers.acme-merger`.
-A Claude Code MCP server's package name, such as `@acme/merger-server`, can be private too.
+An MCP server's package name, such as `@acme/merger-server`, can be private too.
 Review them before sharing the report.
 
 ## Where the claims come from
@@ -265,7 +270,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
 - Connection reachability, authentication, active tools and effective permissions are not tested.
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
-- The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld. For Claude Code MCP servers, the report can show the package and version as a tool ID with the pin status, along with [catalog-listed read-only settings](#mcp-servers).
+- The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments are withheld, with exceptions for recognized MCP package IDs, catalog-listed read-only setting names and status, and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld.
 - stay-safe reads one script, `.claude/setup.mjs`, and only when a project's startup hook runs it the way a known worm does, to compare it with known copies of the worm's loader.
 - Configuration names in the report, such as server, app, tool, provider, plugin and marketplace names, are shown as written and should be reviewed before sharing.
 - Local modifications to the checkout or unzipped release are not checked; the JSON report's `tool_revision` and `rules_revision` fingerprints identify the files that ran.

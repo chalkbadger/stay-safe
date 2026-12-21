@@ -92,7 +92,7 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 | `sandbox_workspace_write.writable_roots` | `direct grant to project .codex` | Legacy workspace-write [passes the roots to its permission profile][legacy-profile]. Codex reads [typed root paths][roots-type] in their [configuration layer][roots-layer], [expands `~` and `~/` against the user's home][roots-home], and [folds `..` lexically][roots-parents]. The writable workspace alone protects its top-level `.codex`; a direct write grant to that directory permits writes to its project configuration. Codex [distinguishes this project layer from user Codex home and checks project trust][project-layer]. Its [project filter][project-profile-filter] removes the legacy profile selector before applying that layer, so the selected project file still supplies its direct grant. An [explicitly selected built-in :workspace ignores the legacy list][explicit-workspace]. Catalog: `selected workspace's .codex directory explicitly listed`. Rules: `writable_project_settings`. Gap: yes. | [project-settings-write] | documented in source |
 | `mcp_servers.codex_apps` | `enabled stdio command` | Codex [registers or removes][apps-connection] its own ChatGPT Apps connection above the file's transport ([precedence][apps-server-precedence]). An explicit `enabled = false` [disables the name][apps-server-veto] across [registration updates][apps-server-veto-copy]. App calls take approval from [app policy][apps-server-approval]. Session tool filters come from the [winning registration][apps-server-winner]. The configured command's use by [callers outside sessions][apps-server-status] remains unchecked. Catalog: `configured enabled`, `configured stdio command withheld`, `Codex reserves this name for ChatGPT Apps and ignores this transport in sessions`, `app tool approval comes from [apps]`. Rules: none. Gap: yes. | [apps-connection] | documented in source |
 | `mcp_servers.*.enabled` | `false` | A disabled server supplies no enabled program or tool condition. Catalog: `disabled`, `stdio; command withheld`, `tool approval: auto (default)`. Rules: none. Gap: no. | [mcp] | documented |
-| `mcp_servers.*.command` | `nonempty command, no url` | An enabled stdio server starts a configured command; contents are withheld. Catalog: `configured enabled`, `stdio; command withheld`, `tool approval: auto (default)`. Rules: `configured_program`, `self_described_tools`. Gap: no. | [mcp] | documented |
+| `mcp_servers.*.command` | `nonempty command, no url` | An enabled stdio server starts a configured command. See [MCP package findings](#mcp-package-findings) for the details the report can show. Catalog: `configured enabled`, `stdio; command withheld`, `tool approval: auto (default)`. Rules: `configured_program`, `self_described_tools`. Gap: no. | [mcp-stdio-launch] | documented in source |
 | `mcp_servers.*.environment_id` | `non-local string on an enabled stdio server` | Codex [defaults an omitted ID to local][mcp-default-environment]. For a different ID, it selects the environment’s executor. An [unregistered environment][mcp-unknown-environment] prevents the launch. The report withholds the ID and names the server whose environment and host were not checked. Its command keeps the usual program finding. Catalog: none. Rules: none. Gap: yes. | [mcp-environment-launcher] | documented in source |
 | `mcp_servers.*.url` | `string, no command` | Codex uses HTTP for any string `url` without `command` ([field][mcp-url], [transport][mcp-transport]); the reader does not check its form, and the endpoint is not evidence of reachability or authentication. Catalog: `configured enabled`, `HTTP; endpoint withheld`, `tool approval: auto (default)`. Rules: `self_described_tools`. Gap: no. | [mcp-transport] | documented in source |
 | `mcp_servers.*.env` | `nonempty stdio table` | Codex passes literal environment values to the command. Check the values locally for credentials. Catalog: none. Rules: none. Gap: yes. | [mcp-inline-fields] | documented in source |
@@ -175,6 +175,22 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 | `features.apps` | `false` | Reported apps and tools show as off and produce no findings, unless the legacy `connectors` flag can turn Apps back on ([alias][apps-alias], [application order][apps-feature-order]). Catalog: `disabled by features.apps = false`, `tool approval: auto (default)`. Rules: none. Gap: no. | [apps-connection] | documented in source |
 | `rules/*.rules` | `unbalanced bracket or quote` | Codex parses every rules file in its `rules` folders into one policy. When any file fails to parse, it logs a warning and falls back to an empty policy, or to only the managed requirements' rules, on openai/codex main `4c7187e` ([fallback][rules-parse-fallback]). Rules that forbid a command or ask first, in any rules file, may then not apply: [openai/codex#67761](https://github.com/openai/codex/issues/67761) item 2 ([our reply](https://github.com/openai/codex/issues/67761#issuecomment-7753373255)) reports `codex app-server` running a forbidden `touch` beside a file with an unclosed `prefix_rule(` (0.170.0; reported, not verified). The reader flags only brackets and quotes that certainly don't balance, outside comments and strings, and names the file and the line where the problem starts; files that balance but still fail Codex's parser are not checked. Catalog: none. Rules: none. Gap: yes. | [rules-parse-fallback] | documented in source |
 
+## MCP package findings
+
+For a stdio server, Codex starts the [configured command with its arguments][mcp-stdio-launch].
+Stay Safe uses the same package and pin rules as for [Claude Code package launches](claude-code.md).
+
+Read-only status describes the server's arguments and `env` table from the
+scan. Codex [looks up `env_vars` and overlays literal `env` entries][mcp-env-overlay].
+Stay Safe leaves a referenced setting's value unknown unless the file supplies
+a literal value. See [the report format](../docs/report.md#mcp-servers).
+
+For Kubernetes MCP Server, the report explains when this file covers
+`configuration_view`. Codex [starts enabled servers][mcp-enabled-servers] and
+[applies the allowlist and denylist to tools][mcp-allowlist]. The report names
+`enabled = false`, an `enabled_tools` list that leaves the tool out, or a
+`disabled_tools` list that includes it. See [the Kubernetes finding](../docs/rules.md#kubernetes_mcp_kubeconfig).
+
 ## Tool approval by version
 
 In `auto` mode, a tool can describe itself as both read-only and destructive.
@@ -201,9 +217,9 @@ installed Codex version. Actual tool calls were outside this review.
 
 ## Ruled-out statements
 
-A Codex report lists a rule under "Ruled out" when the reader evaluated it for an
-entry and its conditions did not hold. Each statement describes the selected file only.
-A file with anything under "Not checked" gets no statements, because stay-safe can't
+A Codex report can list [what the system requirements rule out](../contracts/claims.md#what-the-codex-system-requirements-rule-out)
+and rules whose conditions did not hold in one file. For statements about one file,
+an item under "Not checked" leaves the statement out, because stay-safe can't
 tell whether what it skipped changes the settings a rule reads. For example, a
 `PermissionRequest` hook can approve a command or MCP tool call without asking
 ([hook decision][permission-hook-decision], [tool calls][permission-hook-tools]).
@@ -313,13 +329,15 @@ When it finds other configuration it leaves unchecked, the report gives an inspe
   a regular file gives a gap because stay-safe opens the file without following links.
 - `requirements.toml`: Codex loads the [system file below cloud requirements, legacy managed requirements
   and macOS managed preferences][requirements-precedence]. The [requirements fields][requirements-fields]
-  include a [sandbox mode list][requirements-sandbox-modes], an [approval policy list][requirements-approval-policies]
+  include [`allowed_sandbox_modes`][requirement-constraints], [`allowed_approval_policies`][requirement-constraints]
   and a permission-profile table keyed by [built-in names][builtin-profile-names] or custom names.
   A [matching host entry can replace the sandbox list][requirements-host-override].
   A [Boolean pin for `features.plugins`][requirements-feature-pins] [overrides the user's setting][requirements-feature-override]
   for [plugins, which default to on][plugins-default] ([plugin lock checks](../contracts/claims.md#codex-system-plugin-requirements)).
   Stay-safe lists [the configured limits it can read](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
   and [the parts left unchecked](../contracts/claims.md#limits-on-checking-codex-system-requirements).
+  See [how Codex falls back to an allowed value][requirement-fallback] and
+  [what the report rules out](../contracts/claims.md#what-the-codex-system-requirements-rule-out).
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
   regular file whose extension is exactly `rules`. A missing folder gives none; any other listing error
   fails ([collect][collect-policy-files]).
@@ -554,6 +572,9 @@ observations, not source readings. The environment Check lists variable names wi
 [shell-environment]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/config_types.rs#L205-L272
 [shell-environment-input]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/shell_environment_policy.rs#L133-L169
 [mcp-allowlist]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/tools.rs#L84-L116
+[mcp-stdio-launch]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/rmcp-client/src/stdio_server_launcher.rs#L451-L475
+[mcp-env-overlay]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/rmcp-client/src/utils.rs#L16-L58
+[mcp-enabled-servers]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-mcp/src/connection_manager.rs#L520-L525
 [shell-launch]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/shell_environment.rs#L18-L29
 [shell-launch-use]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/shell_environment.rs#L177-L179
 [shell-core]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/shell_environment.rs#L185-L188
@@ -617,9 +638,9 @@ observations, not source readings. The environment Check lists variable names wi
 [system-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/layer_io.rs#L223-L233
 [system-requirements]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L774-L777
 [requirements-precedence]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/loader/mod.rs#L181-L193
+[requirement-constraints]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L2492-L2588
+[requirement-fallback]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/mod.rs#L2603-L2633
 [requirements-fields]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1358-L1362
-[requirements-sandbox-modes]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1967-L1982
-[requirements-approval-policies]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/protocol/src/protocol.rs#L1167-L1190
 [requirements-host-override]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L2025-L2039
 [requirements-feature-pins]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L1081-L1088
 [requirements-feature-override]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/managed_features.rs#L211-L226

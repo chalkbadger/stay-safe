@@ -7,7 +7,8 @@ import re
 import stat
 import sys
 import unicodedata
-from . import toml
+from . import mcp_read_only, toml
+from .rules import KUBERNETES_MCP
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -280,12 +281,53 @@ APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessi
                    "Stay-safe did not check whether it can start outside a session.")
 
 
+def mcp_tool_filter(server, name):
+    allow = server.get("enabled_tools")
+    if name in server.get("disabled_tools", []):
+        return "disabled_tools"
+    if allow is not None and name not in allow:
+        return "enabled_tools"
+    return None
+
+
+def mcp_package(entry, server, catalog):
+    from .claude import RUNNERS, package_arguments, package_tool, tool_observations
+
+    command = server["command"]
+    arguments = package_arguments(command, server.get("args")) if command in RUNNERS else None
+    if not arguments:
+        return
+    package, server_args = arguments
+    tool = package_tool(command, package, hide=False)
+    if not tool:
+        return
+    entry["tool"] = tool
+    entry["observations"].extend(tool_observations(tool))
+    facts = entry["facts"]
+    facts["mcp_tool"] = tool
+    if mcp_read_only.kubernetes_package(tool):
+        facts[KUBERNETES_MCP.id] = True
+        facts["kubeconfig_protection"] = ("enabled = false" if server.get("enabled") is False
+                                          else mcp_tool_filter(server, mcp_read_only.KUBECONFIG_TOOL))
+    refs = server.get("env_vars", [])
+    if isinstance(refs, list):
+        names = [ref.get("name") if isinstance(ref, dict) else ref for ref in refs]
+        env = dict.fromkeys(name for name in names if isinstance(name, str))
+        env.update(server.get("env", {}))
+    else:
+        env = None
+    if read_only := mcp_read_only.inspect(catalog, tool, server_args, env):
+        entry["read_only"] = read_only
+
+
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
-                 managed_hooks=False):
+                 managed_hooks=False, blocked_settings=None, read_only_catalog=None):
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
+        self.blocked_settings = blocked_settings or set()
+        self.read_only_catalog = {} if read_only_catalog is None else read_only_catalog
         self.source = source
         self.workspace = workspace
         self.project_config = False
@@ -529,9 +571,9 @@ class Reader:
                 self.add(parts + [key], "tool filter", obs)
         if not valid:
             self.gap("A tool allow/deny list is invalid; tool availability is unknown.")
-        allow, deny = server.get("enabled_tools"), server.get("disabled_tools", [])
+        allow = server.get("enabled_tools")
         def permitted(name):
-            return valid and (allow is None or name in allow) and name not in deny
+            return valid and mcp_tool_filter(server, name) is None
         mode, configs = server.get("default_tools_approval_mode"), tool_tables(server)
         applies = valid and (allow is None or any(permitted(n) and "approval_mode" not in configs.get(n, {}) for n in allow))
         observations, facts, mode_valid = self.tool_approval(mode, enabled is True and applies, "tool")
@@ -642,6 +684,8 @@ class Reader:
                 obs.append("program host not checked")
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             self.add(parts, "MCP server", obs + policy, facts)
+            if stdio and valid and policy_valid and type(enabled) is bool and not reserved:
+                mcp_package(self.entries[-1], server, self.read_only_catalog)
         return apps_server_off
 
     def app_tool_settings(self, app, path, tools_enabled, errors):
@@ -916,13 +960,32 @@ class Reader:
                 self.gap("web_search is unsupported or invalid; its value was withheld.")
         self.settings = ()
         self.unknown(data, TOP_LEVEL | ({"windows"} if windows else set()), "Configuration")
-        if approval and full:
+        blocked = self.rule_out_by_requirements(approval, full)
+        if approval and full and not blocked:
             self.full_access(approval, apps_enabled is True and not apps_server_off,
                              FULL_ACCESS_PROFILE if full_profile else "danger-full-access")
         if not (self.gaps or self.suppress_ruled_out):
             self.rule_out(data)
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
+
+    def rule_out_by_requirements(self, approval, full):
+        blocked = {}
+        for entry in self.entries:
+            name = entry["name"]
+            if name not in self.blocked_settings:
+                continue
+            key, rejected, rule = SYSTEM_REQUIREMENT_RULES[name]
+            if entry["observations"][0] == rejected and entry["facts"].get(rule) is True:
+                blocked[name] = (entry["facts"], key, rule)
+        if (full and approval and approval["observations"][0] == "never"
+                and not {"approval_policy", "sandbox_mode"}.issubset(blocked)):
+            return False
+        for facts, key, rule in blocked.values():
+            facts[rule] = False
+            facts["ruled_out"] = (rule,)
+            facts["requirement"] = {"key": key, "source": REQUIREMENTS_FILE}
+        return bool(blocked)
 
     def rule_out(self, data):
         restricted = ("default_permissions" not in data
@@ -981,11 +1044,32 @@ SANDBOX_REQUIREMENTS = ("allowed_sandbox_modes", "allowed_permission_profiles")
 APPROVAL_REQUIREMENT = "allowed_approval_policies"
 PLUGINS_REQUIREMENT = "features.plugins"
 REMOTE_SANDBOX_REQUIREMENT = "remote_sandbox_config"
+SYSTEM_REQUIREMENT_RULES = {
+    "approval_policy": (APPROVAL_REQUIREMENT, "never", "commands_without_prompts"),
+    "sandbox_mode": (SANDBOX_REQUIREMENTS[0], "danger-full-access", "unrestricted_filesystem"),
+}
 REQUIREMENT_ENUMS = {
     "allowed_sandbox_modes": SANDBOXES | {"external-sandbox"},
     APPROVAL_REQUIREMENT: {"on-request", "never", "granular", "untrusted", "on-failure"},
 }
 BUILT_IN_PERMISSION_PROFILES = {":read-only", ":workspace", FULL_ACCESS_PROFILE}
+
+
+def blocked_system_settings(requirements):
+    if not requirements:
+        return set()
+    blocked = set()
+    for name, (key, rejected, _) in SYSTEM_REQUIREMENT_RULES.items():
+        requirement = requirements.get(key, {})
+        allowed = requirement.get("configured_allowed")
+        if not allowed or rejected in allowed or requirement.get("values_withheld"):
+            continue
+        if name == "approval_policy" and "granular" in allowed:
+            continue
+        if name == "sandbox_mode" and ("read-only" not in allowed or SANDBOX_REQUIREMENTS[1] in requirements):
+            continue
+        blocked.add(name)
+    return blocked
 
 
 def requirement_values(key, value):
@@ -1069,11 +1153,13 @@ def reject_json_constant(value):
 
 @exclude_account_files
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
-              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None, plugins_pinned=False):
+              coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
+              blocked_settings=None, plugins_pinned=False, read_only_catalog=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
-                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks)
+                    suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
+                    blocked_settings=blocked_settings, read_only_catalog=read_only_catalog)
     try:
         try:
             fd = open_input(path)

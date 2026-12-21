@@ -261,8 +261,10 @@ RULES = (
 BRANCH_INCIDENT = "I69"
 GOAL_INCIDENT = "I52"
 RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
+SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
 CONDITIONAL_INCIDENTS = {
-    "commands_without_prompts": RELIANCE_INCIDENTS,
+    "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
+    "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
     "network_access": (GOAL_INCIDENT,),
     "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
 }
@@ -295,7 +297,8 @@ def evaluate(entries):
 
 def ruled_out(entries):
     return [
-        {"rule": rule, "entry": entry["id"]}
+        {"rule": rule, "entry": entry["id"],
+         **({"requirement": requirement} if (requirement := entry["facts"].get("requirement")) else {})}
         for entry in entries for rule in entry["facts"].get("ruled_out", ())
         if entry["facts"].get(rule) is False
     ]
