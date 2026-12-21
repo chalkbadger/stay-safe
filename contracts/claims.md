@@ -94,6 +94,12 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 - With no agent folders or project settings, adding `--agent codex` gives the same report. <!-- test_agents.py::test_neither_home_keeps_codex_defaults_and_any_explicit_claude_gap -->
 - `--workspace` without `--agent` still gives a Codex report saying no Codex config file was found. <!-- test_project_agent_selection.py::test_workspace_keeps_the_codex_report_beside_claude_code_settings -->
 
+### Windows and Unix fixture scans
+Tests: [test_native_readers.py](../tests/check_every_installed_agent/test_native_readers.py)
+
+- A fixture home with both agents' settings shows findings for both agents in Markdown and JSON. <!-- test_native_readers.py::test_fixture_home_reports_both_agents_in_markdown_and_json -->
+- Selecting a symlinked Claude Code settings file, or a file reached through a Windows junction, gives an inspection gap and no settings. <!-- test_native_readers.py::test_linked_settings_are_reported_as_unread_in_both_formats -->
+
 ### Choosing one agent or file on the command line
 Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [test_select_claude_settings.py](../tests/check_every_installed_agent/test_select_claude_settings.py)
 

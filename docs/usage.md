@@ -56,8 +56,6 @@ A symbolic link is judged by its text. The report keeps the inspection gap and a
 
 ### Managed policy on Windows
 
-Stay-safe doesn't run on native Windows yet. The tests use simulated Windows sources. [Native Windows support (#989)](https://github.com/chalkbadger/stay-safe/issues/989)
-
 Local Claude Code discovery checks the `Settings` value under `SOFTWARE\Policies\ClaudeCode` in HKLM and HKCU, plus `managed-settings.json` and the visible JSON drop-ins under `C:\Program Files\ClaudeCode\`. The report lists the documents in local precedence order and shows which sources would supply policy. HKCU applies only when no administrator document is present. A missing source adds no inspection gap. An unreadable source gives an inspection gap and exit status 2. The scan leaves linked policy files and folders unopened. Private policy values stay out of the report. [Managed settings files and precedence](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/managed-settings.md#L97-L160)
 
 The report warns when HKCU supplies the local policy or when the legacy `C:\ProgramData\ClaudeCode\managed-settings.json` file remains. Stay-safe checks the legacy file's presence by metadata and leaves its contents unread. Windows file and registry ACLs, remote settings, the server-managed cache and host-supplied policy remain unchecked. [Legacy file advisory](https://github.com/advisories/GHSA-5cwg-9f6j-9jvx)
@@ -358,15 +356,23 @@ with `--format json` or `--format sarif`.
 
 ## Symlinks
 
-A symlinked configuration or rules file is refused and reported as an inspection gap. stay-safe opens each file
-with `O_NOFOLLOW`, which [fails when the last part of the path is a link](https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html).
+A symlinked configuration or rules file is refused and reported as an inspection gap.
+On Unix, stay-safe opens configuration and rules files with `O_NOFOLLOW`, which
+[fails when the last part of the path is a link](https://pubs.opengroup.org/onlinepubs/9799919799/functions/open.html).
+On native Windows, a symbolic link, junction or other reparse point in the input
+path gives an inspection gap.
 
 ## Platforms
 
-stay-safe runs only on Unix. CI runs the test suite with Python 3.9, 3.10, 3.11,
-and the latest stable 3.x: on Linux for every pull request, and on macOS after each
-merge to `main`, nightly and when run by hand. A release is published only from a commit
-whose macOS run passed. Windows is untested.
+Stay-safe runs on Linux, macOS and native Windows. CI runs the full suite with
+Python 3.9, 3.10, 3.11 and the latest stable 3.x on Linux for every pull request,
+and on macOS after each merge to `main`, nightly and when run by hand. A release
+is published only from a commit whose macOS run passed.
+
+On GitHub-hosted Windows, CI uses Python 3.11 to check the file readers and
+Claude Code managed policy. It compares the fixture home's Markdown and JSON
+reports with the same scan on Linux, allowing for platform-specific policy
+and sandbox guidance.
 
 ## Exit status
 

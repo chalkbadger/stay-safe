@@ -221,7 +221,17 @@ def unread_origin(plugin, origins):
 
 
 def open_folder(name, parent=None):
+    if os.name == "nt":
+        from .windows_readers import checked_directory
+
+        with checked_directory(name if parent is None else parent / name) as folder:
+            return folder
     return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY, dir_fd=parent)
+
+
+def close_folder(folder):
+    if os.name != "nt":
+        os.close(folder)
 
 
 def read_local_hook_switch():
@@ -231,7 +241,7 @@ def read_local_hook_switch():
         try:
             descriptor = open_input(name, dir_fd=folder)
         finally:
-            os.close(folder)
+            close_folder(folder)
         with os.fdopen(descriptor, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_BYTES:
@@ -511,6 +521,9 @@ def read_windows_registry_document(hive):
 
 
 def check_windows_managed_folder(folder):
+    if os.name == "nt":
+        open_managed_folder(folder)
+        return
     for path in (*reversed(folder.parents), folder):
         if not stat.S_ISDIR(path.lstat().st_mode):
             raise ValueError("A folder in its path is a symbolic link or is not a directory.")
@@ -529,7 +542,13 @@ def read_windows_managed_files(folder):
     drop_ins = folder / MANAGED_DROP_INS
     try:
         check_windows_managed_folder(drop_ins)
-        names = managed_drop_in_names(drop_ins)
+        if os.name == "nt":
+            from .windows_readers import checked_directory
+
+            with checked_directory(drop_ins) as checked:
+                names = managed_drop_in_names(checked)
+        else:
+            names = managed_drop_in_names(drop_ins)
     except FileNotFoundError:
         return documents
     except (OSError, ValueError) as error:
@@ -657,10 +676,10 @@ def cached_folder(install_path, home):
         try:
             for part in ("cache", *parts):
                 child = open_folder(part, descriptor)
-                os.close(descriptor)
+                close_folder(descriptor)
                 descriptor = child
         finally:
-            os.close(descriptor)
+            close_folder(descriptor)
     except (OSError, ValueError):
         return None
     return current / "cache" / Path(*parts)
@@ -692,7 +711,7 @@ def plugin_json(folder, directory, name, shape=dict):
         return None, True
     finally:
         for descriptor in held:
-            os.close(descriptor)
+            close_folder(descriptor)
     return (data, False) if isinstance(data, shape) else (None, True)
 
 
@@ -792,7 +811,13 @@ def list_plugin_bin(folder, source, plugin):
     try:
         held.append(open_folder(folder))
         held.append(open_folder("bin", held[0]))
-        names = os.listdir(held[1])
+        if os.name == "nt":
+            from .windows_readers import checked_directory
+
+            with checked_directory(held[1]) as folder:
+                names = os.listdir(folder)
+        else:
+            names = os.listdir(held[1])
     except FileNotFoundError:
         return [], []
     except OSError:
@@ -800,7 +825,7 @@ def list_plugin_bin(folder, source, plugin):
         return [], sorted(reader.gaps)
     finally:
         for descriptor in held:
-            os.close(descriptor)
+            close_folder(descriptor)
     visible = plugin_label(plugin) != PLUGIN_WITHHELD
     shown = sorted(name for name in names if visible and PROGRAM_NAME.fullmatch(name))
     hidden = len(names) - len(shown)
@@ -2060,8 +2085,10 @@ def loader_state(folder):
     except OSError as error:
         return "not regular" if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK) else "unreadable"
     finally:
-        for descriptor in held:
-            os.close(descriptor)
+        if len(held) == 2:
+            os.close(held.pop())
+        if held:
+            close_folder(held[0])
     if len(content) > MAX_BYTES:
         return "too large"
     return "match" if hashlib.sha256(content).hexdigest() in MINI_SHAI_HULUD_LOADERS else "different"
@@ -2441,11 +2468,11 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader.folder = path.parent
     try:
         if cloud:
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            directory = open_folder(path.parent)
             try:
                 fd = open_input(path.name, dir_fd=directory)
             finally:
-                os.close(directory)
+                close_folder(directory)
         else:
             fd = open_input(path)
         with os.fdopen(fd, "rb") as stream:
