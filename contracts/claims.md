@@ -2245,7 +2245,7 @@ Tests: [test_mcp_read_only_warnings.py](../tests/see_what_plugins_and_mcp_server
 
 - When I pin an affected server version, Markdown and JSON show the reported effect, the source and checked date, and whether I can pin a fixed version. <!-- test_mcp_read_only_warnings.py::test_affected_exact_pins_show_the_report_and_fix_status_in_both_formats -->
 - When I use a range, a tag or no pin, Markdown and JSON show affected versions and say the runner picks the version at start. <!-- test_mcp_read_only_warnings.py::test_nonexact_pins_show_affected_versions_and_runner_selection_in_both_formats -->
-- When I pin a fixed or later version or use an unrelated package, I still see the package and pin without a read-only warning in Markdown and JSON. <!-- test_mcp_read_only_warnings.py::test_fixed_later_and_unrelated_packages_keep_their_usual_report -->
+- When I pin a fixed or later version or use an unrelated package, I still see the package and pin without a catalog warning in Markdown and JSON. <!-- test_mcp_read_only_warnings.py::test_fixed_later_and_unrelated_packages_keep_their_usual_report -->
 
 ### Kubernetes MCP Server's read-only configuration tool
 Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_kubernetes_mcp.py)

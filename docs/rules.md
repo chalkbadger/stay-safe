@@ -248,6 +248,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+kubernetes_mcp_kubeconfig+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+kubernetes_mcp_kubeconfig)
 
+## mcp_read_only_warning
+
+- Settings: [Claude Code package launches](../harnesses/claude-code.md) and the [MCP read-only catalog](../stay_safe/mcp_read_only.json)
+- Incidents: [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) (related example of an agent making database changes)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+mcp_read_only_warning+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+mcp_read_only_warning)
+
 ## destructive_tools
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `apps._default.destructive_enabled`, `apps._default.enabled`, `apps.*.default_tools_enabled`, `apps._default.default_tools_enabled`, `apps.*.default_tools_approval_mode`, `apps.*.enabled_tools`, `apps.*.tools.*.enabled`, `apps.*.destructive_enabled`, `apps.*.links`, `apps.*.approvals_reviewer`
