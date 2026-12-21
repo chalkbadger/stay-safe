@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import re
 
-from .claude import BUILT_IN_MCP
+from .claude import ADDRESS, BUILT_IN_MCP
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -12,7 +12,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
-                    LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
+                    LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_ENDPOINT_WITHHELD, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
                     TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
@@ -92,6 +92,31 @@ def mcp_server_tests(entries):
 def mcp_server_tests_markdown(report):
     if notice := report.get("mcp_server_tests"):
         return [f"**{notice['question']}** Look them up on [{notice['link_text']}]({notice['url']}). {notice['note']}", ""]
+    return []
+
+
+def mcp_server_withholding(entries, revision):
+    for entry in entries:
+        if entry["kind"] != "MCP server":
+            continue
+        tool = entry.get("tool", {})
+        if tool.get("id"):
+            continue
+        observations = entry["observations"]
+        if tool.get("ecosystem") == "docker" or ADDRESS in observations or MCP_ENDPOINT_WITHHELD in observations:
+            path = "docs/known-mcp-servers.md"
+            return {"mcp_server_withholding": {
+                "note": "Stay-safe keeps unlisted MCP images and hosts private.",
+                "list_url": source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}",
+                "request_url": f"{REPOSITORY}/issues/new?template=add-mcp-server.yml",
+            }}
+    return {}
+
+
+def mcp_server_withholding_markdown(report):
+    if notice := report.get("mcp_server_withholding"):
+        return [f"{notice['note']} See the [known-server list]({notice['list_url']}). "
+                f"[Request a public server]({notice['request_url']}).", ""]
     return []
 
 
@@ -216,6 +241,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             **mcp_server_tests(entries),
+            **mcp_server_withholding(entries, provenance["source_revision"]),
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
@@ -716,7 +742,7 @@ def advice(risk, files, contexts, tool_edit=""):
         spec = {**spec, "check": "Check which machine the named environment uses. Then check installation records "
                                  "on that machine for the program without running it or sharing private values. "
                                  "If you cannot identify the host, the feature using this program remains unknown."}
-    if risk["rule"] == "configured_program" and "HTTP; endpoint withheld" in risk["configured_evidence"]:
+    if risk["rule"] == "configured_program" and MCP_ENDPOINT_WITHHELD in risk["configured_evidence"]:
         spec = {**spec,
                 "what": "This command supplies HTTP headers for the server connection. Remove "
                         "`http_headers_helper` to stop this connection from calling the helper. The server stays enabled but may stop "
@@ -1538,7 +1564,7 @@ SETUP_WORDS = {
     "disabled or enablement unknown": "off or unknown", "enabled even if destructive": "even if it can change or delete data",
     "default tools disabled or unknown": "tools off unless turned on one by one (or unknown)",
     "stdio; command withheld": "starts a program on your computer (command left out)",
-    "HTTP; endpoint withheld": "connects over HTTP (address left out)", "transport unknown": "connection type unknown",
+    MCP_ENDPOINT_WITHHELD: "connects over HTTP (address left out)", "transport unknown": "connection type unknown",
     "permission-profile selection is uninspected": "a permission profile may replace it (not checked)",
     "workspace-write option": "(applies in `workspace-write` mode)",
     "inactive or selection unknown": "(applies only in `workspace-write` mode, which isn't selected or is unknown)",
@@ -2025,6 +2051,7 @@ def markdown(report, files=None):
         lines += ["stay-safe found no settings to list.", ""]
     if requirements := report.get("system_requirements"):
         lines.extend(system_requirements_markdown(requirements))
+    lines.extend(mcp_server_withholding_markdown(report))
     lines.extend(mcp_server_tests_markdown(report))
     lines.pop()
     if instructions := report.get("project_instructions"):

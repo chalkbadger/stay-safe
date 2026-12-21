@@ -147,6 +147,9 @@ source for the package, each setting and each warning. From a clean committed
 checkout, run `python3 -m build --no-isolation` to build a source distribution
 and a wheel. Both builds check the catalog.
 
+Run `python3 scripts/generate_known_mcp_servers.py` after changing catalog IDs
+to refresh the [published list](docs/known-mcp-servers.md).
+
 For a hosted server, use `remote:<host>` and cite the vendor's documentation for
 the hosted address and each setting. Under `remote`, name the `query`, `header`
 or `path` setting. Map documented query and header values to read-only states. Use `other` on a

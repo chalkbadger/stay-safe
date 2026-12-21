@@ -54,6 +54,7 @@ MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its progra
                           "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
+MCP_ENDPOINT_WITHHELD = "HTTP; endpoint withheld"
 MCP_OTHER_TRANSPORT = {
     "env": {"http_headers_helper", *MCP_HTTP_AUTH_FIELDS, "bearer_token"},
     "http_headers": {"args", "env", "env_vars", "cwd", "bearer_token"},
@@ -654,7 +655,7 @@ class Reader:
                     if http and valid_helper:
                         obs.append("configured HTTP header helper withheld")
                 else:
-                    obs.append("stdio; command withheld" if stdio else "HTTP; endpoint withheld")
+                    obs.append("stdio; command withheld" if stdio else MCP_ENDPOINT_WITHHELD)
             else:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")

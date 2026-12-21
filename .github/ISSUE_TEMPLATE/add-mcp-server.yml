@@ -1,0 +1,33 @@
+{
+  "name": "Request a public MCP server",
+  "description": "Suggest a publicly documented MCP server for stay-safe's catalog.",
+  "title": "Add MCP server: ",
+  "body": [
+    {
+      "type": "markdown",
+      "attributes": {
+        "value": "Use identifiers from public vendor documentation. Do not paste private registry names, internal hosts or tokens."
+      }
+    },
+    {
+      "type": "input",
+      "id": "server",
+      "attributes": {
+        "label": "Vendor-documented public package, image or host"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "input",
+      "id": "source",
+      "attributes": {
+        "label": "Link to the vendor's public documentation"
+      },
+      "validations": {
+        "required": true
+      }
+    }
+  ]
+}
