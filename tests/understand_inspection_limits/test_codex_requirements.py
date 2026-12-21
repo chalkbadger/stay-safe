@@ -30,6 +30,62 @@ class CodexRequirementsLimitsTests(RequirementsCase):
                 self.assertIn("## Not checked (0)", markdown)
 
     # Why: #1061
+    def test_selected_snapshot_still_says_managed_policies_are_unchecked(self):
+        args = ("--config", str(self.settings))
+        report = json.loads(self.scan("json", *args))
+        self.assertIn("managed policies and runtime overrides are not inspected", " ".join(report["scope"]))
+        self.assertIn("Managed policies are outside this scan", self.scan("markdown", *args))
+
+    # Why: #1061
+    def test_unread_settings_keep_one_file_gap_without_printing_names_or_values(self):
+        for unread in ('[hooks]\nmanaged_dir = "/private-host.example"\n',
+                       '[mcp_servers]\nprivate-server = "private-command"\n',
+                       'unknown_private_key = "private-secret"\n'):
+            with self.subTest(unread=unread, source=REFERENCE):
+                self.requirements.write_text(LISTS + unread, encoding="utf-8")
+                data = self.scan("json", expected_status=2)
+                markdown = self.scan("markdown", expected_status=2)
+                report = json.loads(data)
+                gap, = report["inspection_gaps"]
+                for text in (gap, section(markdown, "Not checked")):
+                    self.assertIn(SOURCE, text)
+                    self.assertIn("holds other settings stay-safe leaves unchecked", text)
+                self.assertEqual(report["system_requirements"][SANDBOX]["configured_allowed"],
+                                 ["read-only", "workspace-write"])
+                self.assertIn(f"`{SANDBOX}`, configured in `{SOURCE}`", section(markdown, "Your setup"))
+                for output in (data, markdown):
+                    self.assertNotIn("private-", output)
+                    self.assertNotIn("unknown_private_key", output)
+
+    # Why: #1061
+    def test_host_overrides_leave_sandbox_values_out_and_keep_approval(self):
+        profiles = f'[{PROFILES}]\n":workspace" = true\n'
+        host = ('[[remote_sandbox_config]]\nhostname_patterns = ["private-host.example", "*"]\n'
+                'allowed_sandbox_modes = ["read-only", "workspace-write", "danger-full-access"]\n')
+        for base in (f'{APPROVAL} = ["on-request"]\n', LISTS + profiles):
+            for extra in ("", '\n[hooks]\nmanaged_dir = "/private-location"\n'):
+                with self.subTest(top_level_sandbox=base.startswith(LISTS), extra=bool(extra), source=REFERENCE):
+                    self.requirements.write_text(base + host + extra, encoding="utf-8")
+                    data = self.scan("json", expected_status=2)
+                    markdown = self.scan("markdown", expected_status=2)
+                    report = json.loads(data)
+                    gap, = report["inspection_gaps"]
+                    for text in (gap, section(markdown, "Not checked")):
+                        self.assertIn(SOURCE, text)
+                        self.assertIn("Host entries can replace the sandbox list", text)
+                        self.assertEqual("holds other settings" in text, bool(extra))
+                    requirements = report["system_requirements"]
+                    self.assertEqual(set(requirements), {APPROVAL})
+                    self.assertEqual(requirements[APPROVAL]["configured_allowed"], ["on-request"])
+                    setup = section(markdown, "Your setup")
+                    self.assertIn(f"`{APPROVAL}`, configured in `{SOURCE}`: `on-request`", setup)
+                    for omitted in (SANDBOX, PROFILES, "No limit set", ":workspace"):
+                        self.assertNotIn(omitted, setup)
+                    for output in (data, markdown):
+                        self.assertNotIn("private-", output)
+                        self.assertNotIn("danger-full-access", output)
+
+    # Why: #1061
     def test_requirements_stop_triggering_the_system_folder_gap_but_other_config_keeps_it(self):
         self.requirements.write_text(LISTS, encoding="utf-8")
         self.assertEqual(json.loads(self.scan("json"))["inspection_gaps"], [])

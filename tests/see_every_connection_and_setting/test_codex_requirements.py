@@ -7,17 +7,21 @@ from tests.support import section
 
 MANAGED_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration"
 REFERENCE = "https://developers.openai.com/codex/config-file/config-reference#requirementstoml"
+SANDBOX_SOURCE = ("https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/"
+                  "codex-rs/config/src/config_requirements.rs#L1967-L1982")
 
 
 class CodexRequirementsTests(RequirementsCase):
     # Why: #1061
     def test_system_file_shows_configured_choices_and_source_in_both_reports(self):
-        self.requirements.write_text(LISTS + f'[{PROFILES}]\n":read-only" = true\n":workspace" = true\n'
+        listed = LISTS.replace('"read-only", "workspace-write"',
+                               '"read-only", "workspace-write", "external-sandbox", "sk-list-secret"')
+        self.requirements.write_text(listed + f'[{PROFILES}]\n":read-only" = true\n":workspace" = true\n'
                                      '":danger-full-access" = false\ncustom = true\n'
                                      '"https://private-host.example" = true\n"sk-private-token" = true\n',
                                      encoding="utf-8")
         examples = {
-            SANDBOX: ["read-only", "workspace-write"],
+            SANDBOX: ["read-only", "workspace-write", "external-sandbox"],
             APPROVAL: ["on-request"],
             PROFILES: [":read-only", ":workspace", "custom"],
         }
@@ -25,8 +29,9 @@ class CodexRequirementsTests(RequirementsCase):
         markdown = self.scan("markdown")
         report = json.loads(data)["system_requirements"]
         setup = section(markdown, "Your setup")
+        sources = {SANDBOX: SANDBOX_SOURCE, APPROVAL: MANAGED_DOCS, PROFILES: REFERENCE}
         for key, allowed in examples.items():
-            with self.subTest(key=key, source=MANAGED_DOCS if key != PROFILES else REFERENCE):
+            with self.subTest(key=key, source=sources[key]):
                 self.assertEqual(report[key]["configured_allowed"], allowed)
                 self.assertEqual(report[key]["source"], SOURCE)
                 line, = [line for line in setup.splitlines() if f'`{key}`' in line]
@@ -38,16 +43,20 @@ class CodexRequirementsTests(RequirementsCase):
             self.assertNotIn(":danger-full-access", output)
             self.assertNotIn("private-host.example", output)
             self.assertNotIn("sk-private-token", output)
+            self.assertNotIn("sk-list-secret", output)
             self.assertIn("withheld", output)
+        self.assertEqual(report[SANDBOX]["values_withheld"], 1)
+        self.assertIn("1 value withheld", next(line for line in setup.splitlines() if f"`{SANDBOX}`" in line))
+        self.assertEqual(report[PROFILES]["values_withheld"], 2)
 
     # Why: #1061
-    def test_missing_file_and_individually_missing_keys_show_what_can_change_each_setting(self):
+    def test_sandbox_and_approval_show_where_admins_can_set_missing_limits(self):
         fixtures = (
-            (None, (SANDBOX, PROFILES, APPROVAL)),
-            (LISTS, (PROFILES,)),
-            (f'[{PROFILES}]\n":read-only" = true\n', (SANDBOX, APPROVAL)),
-            ('allowed_sandbox_modes = ["read-only"]\n', (PROFILES, APPROVAL)),
-            ('allowed_approval_policies = ["on-request"]\n', (SANDBOX, PROFILES)),
+            (None, ("sandbox", APPROVAL)),
+            (LISTS, ()),
+            (f'[{PROFILES}]\n":read-only" = true\n', (APPROVAL,)),
+            ('allowed_sandbox_modes = ["read-only"]\n', (APPROVAL,)),
+            ('allowed_approval_policies = ["on-request"]\n', ("sandbox",)),
         )
         for content, unset in fixtures:
             with self.subTest(unset=unset, source=REFERENCE):
@@ -55,12 +64,16 @@ class CodexRequirementsTests(RequirementsCase):
                     self.requirements.write_text(content, encoding="utf-8")
                 report = json.loads(self.scan("json"))["system_requirements"]
                 setup = section(self.scan("markdown"), "Your setup")
-                for key in unset:
-                    self.assertNotIn("configured_allowed", report[key])
-                    line, = [line for line in setup.splitlines() if f"`{key}`" in line]
+                self.assertEqual(tuple(key for key in report if "can_change" in report[key]), unset)
+                fallback_lines = [line for line in setup.splitlines() if "can change" in line]
+                self.assertEqual(len(fallback_lines), len(unset))
+                for key, line in zip(unset, fallback_lines):
                     for message in (report[key]["can_change"], line):
+                        self.assertIn(f"No limit set in `{SOURCE}`", message)
                         self.assertIn("your config, a project's config or a command-line flag can change", message.lower())
-                        self.assertIn(key, message)
+                        self.assertIn("administrator can limit it", message)
+                        for limit in ((SANDBOX, PROFILES) if key == "sandbox" else (APPROVAL,)):
+                            self.assertIn(f"`{limit}`", message)
 
     # Why: #1061
     def test_selected_snapshots_and_claude_only_leave_the_system_file_unopened(self):
@@ -83,15 +96,16 @@ class CodexRequirementsTests(RequirementsCase):
                     self.assertNotIn(SOURCE, output)
 
     # Why: #1061
-    def test_empty_allowlist_shows_a_configured_limit(self):
-        self.requirements.write_text(f"{SANDBOX} = []\n{APPROVAL} = []\n[{PROFILES}]\n"
-                                     '":read-only" = false\n', encoding="utf-8")
-        report = json.loads(self.scan("json"))["system_requirements"]
-        setup = section(self.scan("markdown"), "Your setup")
-        for key in (SANDBOX, PROFILES, APPROVAL):
-            with self.subTest(key=key, source=REFERENCE):
-                self.assertEqual(report[key]["configured_allowed"], [])
-                self.assertEqual(report[key]["source"], SOURCE)
-                line, = [line for line in setup.splitlines() if f"`{key}`" in line]
-                self.assertIn("no allowed values listed", line)
-                self.assertNotIn("can change", line)
+    def test_windows_leaves_system_requirements_unopened(self):
+        self.requirements.write_text(LISTS, encoding="utf-8")
+        real_open = os.open
+
+        def trap(path, *args, **kwargs):
+            if os.path.basename(os.fsdecode(path)) == self.requirements.name:
+                self.fail("A Windows scan tried to open the Unix system requirements.")
+            return real_open(path, *args, **kwargs)
+
+        with patch("stay_safe.cli.sys.platform", "win32"), patch("os.open", side_effect=trap):
+            report = json.loads(self.scan("json", "--agent", "codex", expected_status=2))
+        self.assertNotIn("system_requirements", report)
+        self.assertIn("managed policies and runtime overrides are not inspected", " ".join(report["scope"]))

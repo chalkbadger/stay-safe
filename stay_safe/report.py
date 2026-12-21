@@ -34,9 +34,13 @@ ENV_SCOPE = "Other fields in this policy can change which variables reach comman
 INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 SYSTEM_REQUIREMENTS_SCOPE = (
-    "Higher requirements can change the configured limits in /etc/codex/requirements.toml. "
+    "Higher requirements can change any configured limits in /etc/codex/requirements.toml. "
     "stay-safe leaves cloud requirements, legacy managed_config.toml fields and macOS managed preferences (MDM) unchecked."
 )
+OVERRIDE_SCOPE = "CLI flags, profile selection, trusted project layers"
+RUNTIME_SCOPE = (" and runtime overrides are not inspected. "
+                 "A separately selected profile file can override the main config.")
+MANAGED_POLICY_SCOPE = OVERRIDE_SCOPE + ", managed policies" + RUNTIME_SCOPE
 
 
 def incident_links(path=INCIDENTS, revision=None, catalog=None):
@@ -60,8 +64,7 @@ SCOPE = [
     "Rules inspection lists literal prefix_rule candidates with an explicit or default allow decision. "
     "Stay Safe leaves Starlark context, example matches and effective policy unchecked. Unsupported rules, "
     "including prompt and forbidden rules that could override these approvals, make inspection incomplete.",
-    "CLI flags, profile selection, trusted project layers and runtime overrides are not inspected. "
-    "A separately selected profile file can override the main config.",
+    MANAGED_POLICY_SCOPE,
     "Connection reachability, authentication, active tools and effective permissions are not tested.",
     "Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.",
     "The catalog contains configured entries, documented defaults and source-status observations; account, endpoint, environment, saved approval command (except a first word on stay-safe's program list) and other command and argument values are withheld.",
@@ -164,6 +167,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     if instructions is not None:
         scope.append(codex_instructions.SCOPE)
     if system_requirements is not None:
+        scope[scope.index(MANAGED_POLICY_SCOPE)] = OVERRIDE_SCOPE + RUNTIME_SCOPE
         scope.append(SYSTEM_REQUIREMENTS_SCOPE)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": "Codex", "provenance": provenance,
@@ -1865,7 +1869,8 @@ def system_requirements_markdown(requirements):
     lines = ["### System requirements", ""]
     for key, requirement in requirements.items():
         if "can_change" in requirement:
-            lines.append(f"- `{key}`: {requirement['can_change']}")
+            setting = "Sandbox" if key == "sandbox" else "Approval policy"
+            lines.append(f"- **{setting}.** {requirement['can_change']}")
             continue
         values = ", ".join(f"`{value}`" for value in requirement["configured_allowed"])
         withheld = requirement.get("values_withheld", 0)
@@ -1980,6 +1985,8 @@ def markdown(report, files=None):
               "doesn't start Codex or contact any service. Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
+    if MANAGED_POLICY_SCOPE in report["scope"]:
+        lines.append("- Managed policies are outside this scan.")
     unread = {text.partition(": ")[0] for text in report["inspection_gaps"]
               if re.fullmatch(r"(config|rules)-\d+", text.partition(": ")[0])}
     if len((set(groups) | unread) - missing) > 1:
