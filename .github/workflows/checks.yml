@@ -200,22 +200,47 @@ jobs:
     needs: [test, windows-readers]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: fixture-*
           path: reports
-      - name: Compare reports apart from the platform-specific managed-policy scope
+      - name: Compare settings and findings with platform-specific guidance accounted for
         run: |
-          for platform in linux windows; do
-            case "$platform" in
-              linux) scope="On macOS and Linux, local discovery" ;;
-              windows) scope="On Windows, local discovery" ;;
-            esac
-            grep -vF "$scope" "reports/fixture-$platform/fixture.md" > "$platform.md"
-            jq --arg scope "$scope" '
-              .reports |= map(.scope |= map(select(startswith($scope) | not)))
-            ' "reports/fixture-$platform/fixture.json" > "$platform.json"
-          done
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          from stay_safe.claude_report import MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_SANDBOX
+          from stay_safe.report import OVERRIDE_SCOPE, SYSTEM_REQUIREMENTS_SCOPE
+
+          def common_guidance(text):
+              return (text.replace(" " + WINDOWS_SANDBOX, "")
+                          .replace("In WSL2, set `sandbox.enabled`", "Set `sandbox.enabled`"))
+
+          for platform in ("linux", "windows"):
+              fixture = Path("reports") / f"fixture-{platform}"
+              markdown = fixture.joinpath("fixture.md").read_text(encoding="utf-8")
+              markdown = re.sub(r"^### System requirements(?: scope)?\n.*?(?=^## )", "",
+                                markdown, flags=re.M | re.S)
+              for line in (MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY_SCOPE, "Managed policies are outside this scan."):
+                  markdown = markdown.replace(f"- {line}\n", "")
+              Path(f"{platform}.md").write_text(common_guidance(markdown), encoding="utf-8")
+
+              structured = json.loads(fixture.joinpath("fixture.json").read_text(encoding="utf-8"))
+              codex, claude = structured["reports"]
+              codex.pop("system_requirements", None)
+              codex["scope"] = [line.replace(OVERRIDE_SCOPE + ", managed policies", OVERRIDE_SCOPE)
+                                for line in codex["scope"] if line != SYSTEM_REQUIREMENTS_SCOPE]
+              claude["scope"] = [line for line in claude["scope"]
+                                 if line not in (MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_POLICY_SCOPE)]
+              for risk in claude["risks"]:
+                  for key in ("explanation", "advice"):
+                      if key in risk:
+                          risk[key] = common_guidance(risk[key])
+              Path(f"{platform}.json").write_text(json.dumps(structured, indent=2) + "\n", encoding="utf-8")
+          PY
           diff -u linux.md windows.md
           diff -u linux.json windows.json
   old-python:

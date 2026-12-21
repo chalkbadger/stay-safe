@@ -370,8 +370,8 @@ is published only from a commit whose macOS run passed.
 
 On GitHub-hosted Windows, CI uses Python 3.11 to check the file readers and
 Claude Code managed policy. It compares the fixture home's Markdown and JSON
-reports with the same scan on Linux, allowing for the platform-specific
-managed-policy scope.
+reports with the same scan on Linux, allowing for platform-specific policy
+and sandbox guidance.
 
 ## Exit status
 
