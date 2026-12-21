@@ -5,7 +5,7 @@ from tests.support import COPY_REVISION, ConfigCase, copy_checkout, remote_mcp_c
 REPO = "https://github.com/chalkbadger/stay-safe"
 LIST = f"{REPO}/blob/{COPY_REVISION}/docs/known-mcp-servers.md"
 FORM = f"{REPO}/issues/new?template=add-mcp-server.yml"
-NOTE = "Stay-safe keeps unlisted MCP images and hosts private."
+NOTE = "Stay-safe keeps unlisted MCP hosts and unlisted images from registries other than Docker Hub private."
 HEADINGS = {"claude": "Claude Code setup", "codex": "Your setup"}
 KNOWN_IMAGE = "ghcr.io/github/github-mcp-server"
 KNOWN_HOST = "api.githubcopilot.com"

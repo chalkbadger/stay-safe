@@ -106,7 +106,7 @@ def mcp_server_withholding(entries, revision):
         if tool.get("ecosystem") == "docker" or ADDRESS in observations or MCP_ENDPOINT_WITHHELD in observations:
             path = "docs/known-mcp-servers.md"
             return {"mcp_server_withholding": {
-                "note": "Stay-safe keeps unlisted MCP images and hosts private.",
+                "note": "Stay-safe keeps unlisted MCP hosts and unlisted images from registries other than Docker Hub private.",
                 "list_url": source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}",
                 "request_url": f"{REPOSITORY}/issues/new?template=add-mcp-server.yml",
             }}
