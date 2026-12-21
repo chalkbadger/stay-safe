@@ -3,7 +3,7 @@ import json
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.see_what_the_sandbox_stops.test_sockets import ALL, DOCKER, FORMATS, LIST, RULE, sandbox
-from tests.support import ConfigCase, section
+from tests.support import ConfigCase, plugin_home, run_home, section
 
 
 SOCKET_RULE = "sandbox_unix_socket"
@@ -23,15 +23,24 @@ class ClaudeNetworkScope(ConfigCase):
         return inspect([self.config(json.dumps(settings), f"settings-{i}.json")
                         for i, settings in enumerate(snapshots)])
 
-    def with_servers(self, enabled=True, servers=SERVERS):
+    def with_servers(self, enabled=True, servers=SERVERS, unknown=False):
         settings = sandbox()
         settings["sandbox"].pop("network")
         settings["sandbox"]["enabled"] = enabled
         settings["disabledMcpjsonServers"] = ["disabled-fixture"]
         path = self.config(json.dumps(settings), "settings.json")
         mcp = self.config(json.dumps({"mcpServers": servers}), ".mcp.json")
+        account = None
+        if unknown:
+            project = str(self.root.resolve())
+            config = self.config(json.dumps({
+                "mcpServers": {"unknown-fixture": SERVERS["team.remote"]},
+                "projects": {project: {"disabledMcpServers": "unknown-fixture"}},
+            }), ".claude.json")
+            account = (config, "~/.claude.json", project)
         return inspect([path], discovered=True, discovered_files={"settings-1": "~/.claude/settings.json"},
-                       scopes=["user"], plugin_home=(self.root, "~/.claude"), mcp_files=[(".mcp.json", mcp)])
+                       scopes=["user"], plugin_home=(self.root, "~/.claude"), mcp_files=[(".mcp.json", mcp)],
+                       account_file=account)
 
     def sandbox_line(self, report):
         line, = [line for line in section(render(report), "Claude Code setup").splitlines()
@@ -40,13 +49,35 @@ class ClaudeNetworkScope(ConfigCase):
 
     # Why: #1060
     def test_sandbox_on_names_configured_and_unknown_servers_and_omits_off_servers(self):
-        report = self.with_servers()
+        report = self.with_servers(unknown=True)
+        unknown, = [entry for entry in report["catalog"] if entry["name"] == "mcpServers.unknown-fixture"]
+        self.assertIn("Server state unknown", unknown["state_note"])
         line = self.sandbox_line(report)
         self.assertTrue(line.startswith("- Sandbox: on"))
-        for expected in ("covers shell commands only", "`local-fixture`", "`team.remote`"):
+        for expected in ("covers shell commands only", "`local-fixture`", "`team.remote`", "`unknown-fixture`"):
             self.assertIn(expected, line)
         self.assertNotIn("disabled-fixture", line)
         self.assertFalse(any("sandbox" in risk["rule"] and "mcp" in risk["rule"] for risk in report["risks"]))
+
+    # Why: #1060
+    def test_sandbox_line_names_a_plugin_server_until_it_is_disabled(self):
+        home = plugin_home(self.root, sandbox(), {})
+        install = home / ".claude" / "plugins" / "cache" / "seed-market" / "convex" / "1.0.0"
+        (install / ".mcp.json").write_text(json.dumps({"plugin-fixture": SERVERS["team.remote"]}), encoding="utf-8")
+        project = self.root / "project"
+        project.mkdir()
+        account = home / ".claude.json"
+        for disabled, expected in (([], "- Sandbox: on. The sandbox covers shell commands only. "
+                                       "Its limits don't apply to the configured MCP server `plugin-fixture`."),
+                                   (["plugin:convex:plugin-fixture"], "- Sandbox: on")):
+            with self.subTest(disabled=disabled):
+                account.write_text(json.dumps({"projects": {str(project.resolve()): {"disabledMcpServers": disabled}}}),
+                                   encoding="utf-8")
+                run = run_home(home, "--agent", "claude", cwd=project)
+                setup = section(run.stdout, "Claude Code setup")
+                self.assertIn("MCP server `plugin-fixture`:", setup)
+                line, = [line for line in setup.splitlines() if line.startswith("- Sandbox:")]
+                self.assertEqual(line, expected)
 
     # Why: #1060
     def test_sandbox_line_is_unchanged_when_off_or_no_servers_apply(self):

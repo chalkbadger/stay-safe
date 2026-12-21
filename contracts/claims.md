@@ -1486,7 +1486,9 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 ### Claude Code sandbox access to other programs
 Tests: [test_claude_network_scope.py](../tests/see_what_the_sandbox_stops/test_claude_network_scope.py)
 
-- With the sandbox on, the Sandbox line says it covers shell commands and names my configured stdio and HTTP MCP servers, leaving out the disabled server. <!-- test_claude_network_scope.py::test_sandbox_on_names_configured_and_unknown_servers_and_omits_off_servers -->
+- With the sandbox on, the Sandbox line says it covers shell commands and names my configured stdio and HTTP MCP servers, including one with unknown state. <!-- test_claude_network_scope.py::test_sandbox_on_names_configured_and_unknown_servers_and_omits_off_servers -->
+- With the sandbox on and a project MCP server disabled, the Sandbox line leaves out that server. <!-- test_claude_network_scope.py::test_sandbox_on_names_configured_and_unknown_servers_and_omits_off_servers -->
+- With the sandbox on, the Sandbox line names my plugin's MCP server until I disable it for the project. <!-- test_claude_network_scope.py::test_sandbox_line_names_a_plugin_server_until_it_is_disabled -->
 - With the sandbox off or no applicable servers, the Sandbox line stays unchanged. <!-- test_claude_network_scope.py::test_sandbox_line_is_unchanged_when_off_or_no_servers_apply -->
 - With the sandbox on and a non-Docker socket listed, the finding says that commands on macOS can reach the listening program outside the sandbox. <!-- test_claude_network_scope.py::test_non_docker_socket_warns_about_the_listening_program_on_macos -->
 - The Unix socket finding cites sandbox-faadcd. <!-- test_claude_network_scope.py::test_non_docker_socket_warns_about_the_listening_program_on_macos -->

@@ -4048,13 +4048,16 @@ def sandbox_mcp_scope(catalog):
         if entry["kind"] == BUILT_IN_MCP:
             if any(note.startswith("enabled for this project by ") for note in entry["observations"]):
                 names.append(entry["name"])
-        elif (entry["kind"] == "MCP server" and not entry["source"].startswith("plugin-")
-              and entry.get("state_note") not in excluded_states):
+        elif entry["kind"] == "MCP server" and entry.get("state_note") not in excluded_states:
             name = entry["name"].partition(".")[2]
             if name and not name.startswith("#"):
                 names.append(name)
-    listed = series([f"`{name}`" for name in dict.fromkeys(names)], " and ") if names else ""
-    return f". The sandbox covers shell commands only. Its limits don't apply to the configured MCP servers {listed}." if listed else ""
+    if not names:
+        return ""
+    names = list(dict.fromkeys(names))
+    listed = series([f"`{name}`" for name in names], " and ")
+    label = "server" if len(names) == 1 else "servers"
+    return f". The sandbox covers shell commands only. Its limits don't apply to the configured MCP {label} {listed}."
 
 
 def markdown(report, files=None):
