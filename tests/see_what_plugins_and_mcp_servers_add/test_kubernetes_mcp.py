@@ -52,6 +52,16 @@ class KubernetesMcpTests(ConfigCase):
         self.assertEqual(len(findings), 1, "Expected a configuration_view finding for the command server")
         return findings[0]
 
+    # Why: #1042
+    def test_catalog_quay_image_reports_the_kubeconfig_warning_in_both_formats(self):
+        image = "quay.io/containers/kubernetes_mcp_server:latest"
+        markdown, report = self.scan({"command": "docker", "args": ["run", "-i", "--rm", image]})
+        finding = self.finding(report)
+        for content in (markdown, finding["explanation"]):
+            self.assertIn(TOOL, content)
+            self.assertIn("kubeconfig credentials", content)
+            self.assertIn(INCIDENT, content)
+
     # Why: #1039
     def test_command_server_reports_the_credential_risk_and_fixes_in_both_formats(self):
         npm_rules = {"deny": ["mcp__other__configuration_view", "mcp__team_cluster__targets_list"],
