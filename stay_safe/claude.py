@@ -15,7 +15,7 @@ from xml.parsers.expat import ExpatError
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, TRUST_INCIDENT
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -1374,10 +1374,12 @@ CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed
 STRICT_PROJECT = "Claude Code doesn't read strictAllowlist from project settings"
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
+ENV_SHELL_PREFIX = "CLAUDE_CODE_SHELL_PREFIX"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
 SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
 SCRUB_REMOVES = {"ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"}
 ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognizes; its other names were withheld."
+ENV_OTHER_NAMES_WITH_PREFIX = "env has other names outside reader coverage; their names and values were withheld."
 
 
 class SettingsReader(Reader):
@@ -1456,14 +1458,18 @@ class SettingsReader(Reader):
             return False
         if MEMORY_DISABLE_ENV in table:
             self.auto_memory_environment(table[MEMORY_DISABLE_ENV], ("env",))
+        has_prefix = ENV_SHELL_PREFIX in table
+        if has_prefix:
+            self.add(["env", ENV_SHELL_PREFIX], "setting", ["configured"], {SHELL_PREFIX.id: True})
         scrub = table.get(ENV_SCRUB) == "1"
         names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
                        and not (scrub and name in SCRUB_REMOVES))
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
-        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV) and name.upper() not in ENV_CREDENTIALS for name in table):
-            self.gap(ENV_OTHER_NAMES)
+        if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX)
+               and name.upper() not in ENV_CREDENTIALS for name in table):
+            self.gap(ENV_OTHER_NAMES_WITH_PREFIX if has_prefix else ENV_OTHER_NAMES)
         return True
 
     def auto_memory_environment(self, value, prefix=()):

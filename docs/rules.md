@@ -149,6 +149,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_unix_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_unix_socket)
 
+## sandbox_shell_prefix
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env.CLAUDE_CODE_SHELL_PREFIX`
+- Incidents: [sandbox-faadcd](../incidents/sandbox-faadcd.md), a reported case of commands forwarded beyond a sandbox
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_shell_prefix+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_shell_prefix)
+
 ## sandbox_excluded_commands
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) `sandbox.excludedCommands`

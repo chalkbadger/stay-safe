@@ -1494,6 +1494,15 @@ Tests: [test_sandbox_fallback.py](../tests/see_what_the_sandbox_stops/test_sandb
 - My setup shows whether Claude Code stops when the sandbox can't start. <!-- test_sandbox_fallback.py::test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start -->
 - The rule's docs and the `sandbox.failIfUnavailable` row cite the reports and incident I11. <!-- test_sandbox_fallback.py::test_the_rule_cites_the_reports_that_prompted_it -->
 
+### Claude Code shell prefixes outside the sandbox
+Tests: [test_claude_shell_prefix.py](../tests/see_what_the_sandbox_stops/test_claude_shell_prefix.py)
+
+- My project's shell-prefix finding names the settings file in the readable reports and withholds the program path in every format. <!-- test_claude_shell_prefix.py::test_project_finding_names_the_file_and_withholds_the_prefix_in_each_format -->
+- My user settings' shell-prefix finding tells me to keep the prefix only if I chose the program. <!-- test_claude_shell_prefix.py::test_discovery_attributes_a_user_prefix_to_my_own_settings -->
+- A settings file I select with `--config` gets the project warning when its scope is unknown. <!-- test_claude_shell_prefix.py::test_a_selected_file_of_unknown_scope_gets_the_project_finding -->
+- The managed hook lock marks my project hook as blocked and leaves the shell-prefix finding active. <!-- test_claude_shell_prefix.py::test_managed_hook_lock_marks_the_hook_and_leaves_the_prefix_finding_active -->
+- An unrecognized environment name still adds a Not checked item. <!-- test_claude_shell_prefix.py::test_the_env_gap_remains_for_other_names_and_the_prefix_alone_has_no_gap -->
+
 ### Claude Code Bash auto-approval inside the sandbox
 Tests: [test_claude_sandbox_settings.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_settings.py), [test_claude_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_advice.py)
 

@@ -150,6 +150,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `sandbox_broad_writes` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf) |
 | 2 | Command approvals and file access | `saved_approval` | [I26](../incidents.md#i26-saved-command-approval-persisted-across-sessions-and-workspaces), [I30](../incidents.md#i30-railway-credentials-printed-in-a-claude-code-transcript) |
 | 2 | Command approvals and file access | `sandbox_fallback` | [I11](../incidents.md#i11-denylist-workaround-requested-an-unsandboxed-run) |
+| 2 | Command approvals and file access | `sandbox_shell_prefix` | [sandbox-faadcd](../incidents/sandbox-faadcd.md) |
 | 2 | Command approvals and file access | `writable_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 | 2 | Command approvals and file access | `user_writable_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |
 | 2 | Command approvals and file access | `legacy_windows_managed_settings` | [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) |

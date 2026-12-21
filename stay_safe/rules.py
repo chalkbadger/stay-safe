@@ -68,6 +68,16 @@ UNIX_SOCKET = Rule("sandbox_unix_socket",
                    ("sandbox-faadcd",))
 
 
+SHELL_PREFIX = Rule(
+    "sandbox_shell_prefix",
+    "Claude Code uses this setting to run a program outside the sandbox when starting command hooks "
+    "and stdio MCP servers. In tests on Claude Code 2.1.353 on Linux, the program still ran with the sandbox on, "
+    "`allowManagedHooksOnly` enabled, and only approved MCP servers allowed. A managed lock for the prefix has been "
+    "requested at https://github.com/anthropics/claude-code/issues/119321.",
+    ("sandbox-faadcd",),
+)
+
+
 EXCLUDED_COMMANDS = Rule("sandbox_excluded_commands",
                          "Commands matching `sandbox.excludedCommands` can run outside the Bash sandbox with your "
                          "account's access. Claude Code still applies its normal permission rules.",
@@ -206,6 +216,7 @@ RULES = (
     CREDENTIALS,
     SOCKETS,
     UNIX_SOCKET,
+    SHELL_PREFIX,
     EXCLUDED_COMMANDS,
     BROAD_WRITES,
     FALLBACK,

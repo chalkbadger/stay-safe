@@ -23,7 +23,8 @@ from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMAND
                     KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
                     PARENT_INSTRUCTION, PEERS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
-                    RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, USER_MANAGED_SETTINGS, cite, evaluate)
+                    RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, USER_MANAGED_SETTINGS, cite,
+                    evaluate)
 
 HARNESS = "Claude Code"
 MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
@@ -480,6 +481,9 @@ GAPS = {
         "Set it to `true` or `false`."),
     ENV_OTHER_NAMES: (
         "**Not checked: other names in `env`.** stay-safe checked `env` only for credential names it recognizes.",
+        "Review the other names in `env` yourself."),
+    claude.ENV_OTHER_NAMES_WITH_PREFIX: (
+        "**Not checked: other names in `env`.** stay-safe withheld their names and values.",
         "Review the other names in `env` yourself."),
     "sandbox contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: other `sandbox` settings,** such as allowed domains.",
@@ -1435,6 +1439,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             continue
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
+        if risk["rule"] == SHELL_PREFIX.id:
+            setting = f"`{claude.ENV_SHELL_PREFIX}`"
+            removal = f"{setting} from `env`."
+            if source_scopes.get(entry["source"]) == "user":
+                subject = f"Your user settings configure a shell prefix through {setting}"
+                risk["advice"] = f"Keep it only if you chose the program. Otherwise, remove {removal}"
+            else:
+                subject = f"This project chooses a program through {setting}"
+                risk["advice"] = f"Remove {removal}"
+            risk["explanation"] = f"{subject}. {risk['explanation']}"
+            continue
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
                             INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
@@ -3530,6 +3545,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
         return title, f"**{title}** {detail}", STARTUP_HOW, f"*What to do:* {risk['advice']}"
+    if rule == SHELL_PREFIX.id:
+        subject, _, detail = risk["explanation"].partition(". ")
+        title = "Your user settings choose a shell prefix" if source_scope == "user" else "Project chooses a shell prefix"
+        return (title, f"**{subject} in {path}.** {detail}",
+                "A reported incident involved commands forwarded beyond a sandbox.",
+                f"*What to do:* {risk['advice']}")
     if rule == KUBERNETES_MCP.id:
         title, _, detail = risk["explanation"].partition(". ")
         return title, f"**{title}.**", detail, f"*What to do:* {risk['advice']}"
