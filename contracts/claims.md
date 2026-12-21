@@ -2335,6 +2335,7 @@ Tests: [test_remote_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_r
 
 - When I configure a server at a catalog host, Markdown and JSON show its `remote:<host>` tool ID. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
 - When I scan a catalog host, Markdown and JSON show what the file says about its read-only setting and link the vendor's documentation. <!-- test_remote_mcp.py::test_catalog_hosts_show_their_id_and_configured_read_only_mode -->
+- When my file leaves the read-only header to a helper or environment variable, Markdown and JSON say stay-safe can't determine its value. <!-- test_remote_mcp.py::test_the_read_only_header_may_come_from_the_runtime -->
 
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)

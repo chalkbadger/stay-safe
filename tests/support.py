@@ -377,20 +377,26 @@ def cached_installs(home, plugins):
     return plugins
 
 
-def remote_mcp_configs(root, servers):
+def remote_mcp_configs(root, servers, *, claude_fields=None, codex_fields=None):
+    claude_fields = claude_fields or {}
+    codex_fields = codex_fields or {}
     project = root / "project"
     project.mkdir()
     (project / ".mcp.json").write_text(json.dumps({"mcpServers": {
-        name: {"type": transport, "url": url, **({"headers": headers} if headers else {})}
+        name: {"type": transport, "url": url, **({"headers": headers} if headers else {}), **claude_fields.get(name, {})}
         for name, (url, headers, transport) in servers.items()
     }}), encoding="utf-8")
     codex = root / "config.toml"
     tables = []
     for name, (url, headers, _) in servers.items():
         table = f"[mcp_servers.{name}]\nurl = {json.dumps(url)}\n"
-        if headers:
-            fields = ", ".join(f"{json.dumps(key)} = {json.dumps(value)}" for key, value in headers.items())
-            table += f"http_headers = {{ {fields} }}\n"
+        settings = {**({"http_headers": headers} if headers else {}), **codex_fields.get(name, {})}
+        for field, value in settings.items():
+            if isinstance(value, dict):
+                fields = ", ".join(f"{json.dumps(key)} = {json.dumps(item)}" for key, item in value.items())
+                table += f"{field} = {{ {fields} }}\n"
+            else:
+                table += f"{field} = {json.dumps(value)}\n"
         tables.append(table)
     codex.write_text("\n".join(tables), encoding="utf-8")
     env = {"HOME": str(agent_home(root, claude="{}")), "STAY_SAFE_TEST_NO_NETWORK": "1"}

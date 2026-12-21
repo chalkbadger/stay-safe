@@ -323,6 +323,7 @@
           "0": false,
           "off": false
         },
+        "other": true,
         "source": "https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/docs/remote-server.md#optional-headers",
         "checked": "2026-12-21"
       },

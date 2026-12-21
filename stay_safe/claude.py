@@ -2763,7 +2763,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
             if transport in ("http", "sse"):
                 tool, read_only = mcp_read_only.inspect_remote(
                     coverage.read_only_catalog, server.get("url"), server.get("headers", {}),
-                    headers_from_runtime="headersHelper" in server)
+                    headers_from_runtime="headersHelper" in server, expands_variables=True)
                 if tool:
                     observations += tool_observations(tool)
             if "headersHelper" in server and helper_finding:

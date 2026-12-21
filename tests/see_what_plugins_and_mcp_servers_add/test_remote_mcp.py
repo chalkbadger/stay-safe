@@ -22,8 +22,14 @@ class RemoteMcpTests(ConfigCase):
                                    "mcp.supabase.com", "unknown", "read_only", SUPABASE),
             "github_header": ("https://api.githubcopilot.com/mcp/", {"x-mcp-readonly": "true"}, "http",
                               "api.githubcopilot.com", "on", "X-MCP-Readonly", GITHUB + "#optional-headers"),
+            "github_other_header": ("https://api.githubcopilot.com/mcp/", {"X-MCP-Readonly": "yes"}, "http",
+                                    "api.githubcopilot.com", "on", "X-MCP-Readonly", GITHUB + "#optional-headers"),
             "github_path": ("https://api.githubcopilot.com/mcp/x/all/readonly", {}, "http",
                             "api.githubcopilot.com", "on", "readonly", GITHUB + "#url-path-parameters"),
+            "github_trailing_slash": ("https://api.githubcopilot.com/mcp/readonly/", {}, "http",
+                                      "api.githubcopilot.com", "unknown", "readonly", GITHUB + "#url-path-parameters"),
+            "github_conflict": ("https://api.githubcopilot.com/mcp/readonly", {"X-MCP-Readonly": "false"}, "http",
+                                "api.githubcopilot.com", "unknown", "readonly", GITHUB + "#url-path-parameters"),
             "github_unset": ("https://api.githubcopilot.com/mcp/x/readonly", {}, "http",
                              "api.githubcopilot.com", "not_turned_on", "X-MCP-Readonly", GITHUB + "#optional-headers"),
             "github_false": ("https://api.githubcopilot.com/mcp/", {"X-MCP-Readonly": " OFF "}, "http",
@@ -61,3 +67,39 @@ class RemoteMcpTests(ConfigCase):
                     line, = [line for line in markdown.stdout.splitlines() if line.startswith(f"- MCP server `{name}`:")]
                     self.assertIn(f"tool ID `remote:{host}`", line)
                     self.assertIn(f"{message} [Source]({source}).", line)
+
+
+    # Why: #875
+    def test_the_read_only_header_may_come_from_the_runtime(self):
+        url = "https://api.githubcopilot.com/mcp/"
+        servers = {name: (url, {}, "http") for name in ("helper", "environment", "control")}
+        servers["variable"] = (url, {"X-MCP-Readonly": "${FIXTURE_GITHUB_READ_ONLY}"}, "http")
+        project, agents, env = remote_mcp_configs(
+            self.root, servers,
+            claude_fields={"helper": {"headersHelper": "/missing-fixture-program"}},
+            codex_fields={
+                "helper": {"http_headers_helper": "/missing-fixture-program"},
+                "environment": {"env_http_headers": {"X-MCP-Readonly": "FIXTURE_GITHUB_READ_ONLY"}},
+            },
+        )
+        name = "X-MCP-Readonly"
+        message = f"Can't tell whether this config turns on read-only mode. Stay-safe couldn't determine `{name}` from the file."
+        source = GITHUB + "#optional-headers"
+        for agent, args in agents.items():
+            expected = {"helper": "unknown", "environment": "unknown" if agent == "codex" else "not_turned_on",
+                        "control": "not_turned_on", "variable": "unknown" if agent == "claude" else "on"}
+            markdown = run_checkout(ROOT, *args, "--format", "markdown", cwd=project, env=env)
+            exported = run_checkout(ROOT, *args, "--format", "json", cwd=project, env=env)
+            for run in (markdown, exported):
+                self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
+            entries = {entry["name"].split(".")[-1]: entry for entry in json.loads(exported.stdout)["catalog"]
+                       if entry["kind"] == "MCP server"}
+            for server, status in expected.items():
+                with self.subTest(agent=agent, server=server):
+                    read_only = entries[server]["read_only"]
+                    self.assertEqual(read_only["status"], status)
+                    if status == "unknown":
+                        self.assertEqual((read_only["message"], read_only["source"]), (message, source))
+                        line, = [line for line in markdown.stdout.splitlines()
+                                 if line.startswith(f"- MCP server `{server}`:")]
+                        self.assertIn(f"{message} [Source]({source}).", line)

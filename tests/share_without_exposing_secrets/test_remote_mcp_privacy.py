@@ -23,15 +23,20 @@ class RemoteMcpPrivacyTests(ConfigCase):
                               "seed-query-key=seed-query-value&read_only=true#seed-fragment",
                               {"Authorization": "Bearer seed-secret", "X-Seed-Header": "seed-header-value"}, "http")
         servers["matched_header"] = ("https://api.githubcopilot.com/mcp/seed-header-path",
-                                     {"X-MCP-Readonly": "seed-unknown-setting"}, "http")
-        project, agents, env = remote_mcp_configs(self.root, servers)
+                                     {"X-Seed-Header": "seed-header-runtime"}, "http")
+        servers["matched_literal"] = ("https://api.githubcopilot.com/mcp/", {"X-MCP-Readonly": "seed-literal-on"}, "http")
+        project, agents, env = remote_mcp_configs(
+            self.root, servers,
+            claude_fields={"matched_header": {"headersHelper": "/seed-header-helper"}},
+            codex_fields={"matched_header": {"env_http_headers": {"X-MCP-Readonly": "SEED_HEADER_ENV"}}},
+        )
         checkout = copy_checkout(self.root / "checkout")
         for agent, args in agents.items():
             for mode, flags in (("markdown", ("--format", "markdown")), ("json", ("--format", "json")),
                                 ("sarif", ("--format", "sarif")), ("saved", ("--save",))):
                 with self.subTest(agent=agent, output=mode):
                     run = run_checkout(checkout, *args, *flags, cwd=project, env=env)
-                    expected = 0 if agent == "claude" else 2
+                    expected = 2
                     self.assertEqual((run.returncode, run.stderr), (expected, closing_line(run.stdout) if expected else ""))
                     output = (checkout / REPORT).read_text(encoding="utf-8") if mode == "saved" else run.stdout
                     for text in (output, run.stdout, run.stderr):
@@ -47,6 +52,7 @@ class RemoteMcpPrivacyTests(ConfigCase):
                                    if entry["kind"] == "MCP server"}
                         self.assertEqual(entries["matched"].get("tool", {}).get("id"), "remote:mcp.supabase.com")
                         self.assertEqual(entries["matched_header"]["read_only"]["status"], "unknown")
+                        self.assertEqual(entries["matched_literal"]["read_only"]["status"], "on")
                         for name in hidden:
                             entry = entries[name]
                             self.assertNotIn("tool", entry)

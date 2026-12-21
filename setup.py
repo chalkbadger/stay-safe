@@ -53,6 +53,8 @@ def check_mcp_catalog():
             for kind, setting in remote.items():
                 subject = f'{package} {kind} setting'
                 check_catalog_citation(subject, setting)
+                if 'other' in setting and (kind != 'header' or type(setting['other']) is not bool):
+                    raise SetupError(f'{subject}: other is a boolean fallback for unlisted header values')
                 if not isinstance(setting.get('name'), str) or not setting['name']:
                     raise SetupError(f'{subject}: missing name')
                 if kind == 'path':

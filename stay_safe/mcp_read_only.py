@@ -47,7 +47,7 @@ def remote_result(setting, values):
     name, source = setting["name"], setting["source"]
     if values:
         value = values[0] if len(values) == 1 else None
-        enabled = setting["values"].get(value) if isinstance(value, str) else None
+        enabled = setting["values"].get(value, setting.get("other")) if isinstance(value, str) else None
         if enabled is None:
             return unknown(source, name)
         if enabled:
@@ -56,7 +56,17 @@ def remote_result(setting, values):
                   f"See the source for how to turn it on with `{name}`.", source)
 
 
-def remote_status(settings, endpoint, headers, headers_from_runtime, header_names_from_runtime):
+def remote_header_result(header, headers, headers_from_runtime, header_names_from_runtime, expands_variables):
+    name = header["name"].lower()
+    if (headers_from_runtime or not isinstance(headers, dict) or not isinstance(header_names_from_runtime, dict)
+            or any(key.lower() == name for key in header_names_from_runtime)):
+        return unknown(header["source"], header["name"])
+    values = [value.strip().lower() if isinstance(value, str) and not (expands_variables and "${" in value) else None
+              for key, value in headers.items() if key.lower() == name]
+    return remote_result(header, values) if values else None
+
+
+def remote_status(settings, endpoint, headers, headers_from_runtime, header_names_from_runtime, expands_variables):
     if query := settings.get("query"):
         values = []
         for field in endpoint.query.split("&"):
@@ -65,22 +75,25 @@ def remote_status(settings, endpoint, headers, headers_from_runtime, header_name
                 values.append(unquote_plus(value))
         return remote_result(query, values)
 
+    header = settings.get("header")
+    configured = (remote_header_result(header, headers, headers_from_runtime, header_names_from_runtime,
+                                       expands_variables) if header else None)
     path = settings.get("path")
-    if path and re.fullmatch(path["pattern"], endpoint.path):
-        return result("on", f"This config turns on read-only mode with `{path['name']}`.", path["source"])
-
-    if header := settings.get("header"):
-        name = header["name"].lower()
-        if (headers_from_runtime or not isinstance(headers, dict) or not isinstance(header_names_from_runtime, dict)
-                or any(key.lower() == name for key in header_names_from_runtime)):
-            return unknown(header["source"], header["name"])
-        values = [value.strip().lower() if isinstance(value, str) else None
-                  for key, value in headers.items() if key.lower() == name]
-        return remote_result(header, values)
+    if path:
+        name, source = path["name"], path["source"]
+        if re.fullmatch(path["pattern"], endpoint.path):
+            if configured and configured["status"] != "on":
+                return unknown(source, name)
+            return result("on", f"This config turns on read-only mode with `{name}`.", source)
+        if re.fullmatch(path["pattern"], endpoint.path.rstrip("/")):
+            return unknown(source, name)
+    if header:
+        return configured or remote_result(header, [])
     return unknown(path["source"]) if path else None
 
 
-def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_names_from_runtime=None):
+def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_names_from_runtime=None,
+                   expands_variables=False):
     if not entries or not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\]", url):
         return None, None
     try:
@@ -96,7 +109,8 @@ def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_
         return None, None
     tool = {"id": key, "ecosystem": "remote", "package": None, "version": None, "pin": None}
     return tool, remote_status(settings, endpoint, headers, headers_from_runtime,
-                               {} if header_names_from_runtime is None else header_names_from_runtime)
+                               {} if header_names_from_runtime is None else header_names_from_runtime,
+                               expands_variables)
 
 
 def option_state(args, name):
