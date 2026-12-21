@@ -48,6 +48,10 @@ list can show its tool ID and pin. In JSON, those fields are in the entry's
 For a Claude Code or Codex server whose URL host matches the bundled catalog, the list
 shows `remote:<host>` as its tool ID. See [what stays private](../contracts/claims.md#hosted-mcp-server-addresses).
 
+When setup withholds an MCP image or host, look for the [known-server list](known-mcp-servers.md)
+and the request form below the server list. JSON includes the notice as
+`mcp_server_withholding` with `note`, `list_url`, and `request_url`.
+
 For a cataloged hosted server or a recognized command package with a known read-only setting,
 the list explains what the file configures and links to the source. In JSON, its `catalog` entry
 has a `read_only` object with `status` (`on`, `not_turned_on`, `ignored`, or `unknown`), `message`, and `source`. The check uses

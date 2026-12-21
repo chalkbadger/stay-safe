@@ -109,22 +109,22 @@ def remote_status(settings, endpoint, headers, headers_from_runtime, header_name
 def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_names_from_runtime=None,
                    expands_variables=False):
     if not entries or not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\]", url):
-        return None, None
+        return None, None, False
     try:
         endpoint = urlsplit(url)
         if endpoint.scheme not in ("http", "https") or not endpoint.hostname or endpoint.port == 0:
-            return None, None
+            return None, None, False
     except ValueError:
-        return None, None
+        return None, None, False
 
     key = catalog_key("remote", endpoint.hostname)
     settings = entries.get(key, {}).get("remote")
     if not settings:
-        return None, None
+        return None, None, key not in entries
     tool = {"id": key, "ecosystem": "remote", "package": None, "version": None, "pin": None}
     return tool, remote_status(settings, endpoint, headers, headers_from_runtime,
                                {} if header_names_from_runtime is None else header_names_from_runtime,
-                               expands_variables)
+                               expands_variables), False
 
 
 def option_state(args, name, off_value=None):

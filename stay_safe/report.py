@@ -95,6 +95,24 @@ def mcp_server_tests_markdown(report):
     return []
 
 
+def mcp_server_withholding(entries, revision):
+    if not any(entry.get("facts", {}).get("mcp_catalog_candidate") for entry in entries):
+        return {}
+    path = "docs/known-mcp-servers.md"
+    return {"mcp_server_withholding": {
+        "note": "Stay-safe keeps unlisted MCP hosts and unlisted images from registries other than Docker Hub private.",
+        "list_url": source_link(revision, path) or f"{REPOSITORY}/blob/main/{path}",
+        "request_url": f"{REPOSITORY}/issues/new?template=add-mcp-server.yml",
+    }}
+
+
+def mcp_server_withholding_markdown(report):
+    if notice := report.get("mcp_server_withholding"):
+        return [f"{notice['note']} See the [known-server list]({notice['list_url']}). "
+                f"[Request a public server]({notice['request_url']}).", ""]
+    return []
+
+
 def kubernetes_mcp_messages(entry):
     tool = mcp_read_only.KUBECONFIG_TOOL
     table = entry["name"]
@@ -216,6 +234,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "top_level_settings": {source: top_level_counts(settings, unchecked) for source, settings in coverage.items()},
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             **mcp_server_tests(entries),
+            **mcp_server_withholding(entries, provenance["source_revision"]),
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
@@ -2025,6 +2044,7 @@ def markdown(report, files=None):
         lines += ["stay-safe found no settings to list.", ""]
     if requirements := report.get("system_requirements"):
         lines.extend(system_requirements_markdown(requirements))
+    lines.extend(mcp_server_withholding_markdown(report))
     lines.extend(mcp_server_tests_markdown(report))
     lines.pop()
     if instructions := report.get("project_instructions"):

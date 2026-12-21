@@ -2108,6 +2108,15 @@ Tests: [test_mcp_published_tests.py](../tests/see_what_plugins_and_mcp_servers_a
 - When my Codex or Claude Code setup lists no MCP server, I see no notice in Markdown or JSON. <!-- test_mcp_published_tests.py::test_a_report_with_no_listed_server_omits_the_notice -->
 - When I change the server name and package in my Codex or Claude Code setup, I see the same link in Markdown and JSON. <!-- test_mcp_published_tests.py::test_different_server_names_and_packages_have_the_same_link -->
 
+### Finding the known-server list when an image or host is withheld
+Tests: [test_known_server_notice.py](../tests/see_what_plugins_and_mcp_servers_add/test_known_server_notice.py)
+
+- When my Claude Code or Codex report withholds an unlisted MCP image or host, I see one explanation with links to the revision's list and the public request form in Markdown and JSON. <!-- test_known_server_notice.py::test_withheld_images_and_hosts_link_the_list_and_form_once_in_markdown_and_json -->
+- When I configure a catalog image and catalog host in Claude Code or Codex, Markdown and JSON omit the withholding notice. <!-- test_known_server_notice.py::test_catalog_images_and_hosts_alone_do_not_get_the_notice -->
+- When I configure Claude Code WebSocket servers, Markdown and JSON withhold the addresses without offering a catalog request. <!-- test_known_server_notice.py::test_websocket_hosts_stay_withheld_without_a_catalog_request -->
+- When Claude Code withholds my plugin ID and its images, Markdown and JSON withhold those images without offering a catalog request. <!-- test_known_server_notice.py::test_images_withheld_with_the_plugin_id_do_not_get_a_catalog_request -->
+- When my image is listed but its tag looks private, Markdown and JSON withhold the image without offering a catalog request. <!-- test_known_server_notice.py::test_a_catalog_image_with_a_private_tag_does_not_get_the_notice -->
+
 ### Workspace trust for Claude Code project MCP servers
 Tests: [test_workspace_trust.py](../tests/see_what_plugins_and_mcp_servers_add/test_workspace_trust.py)
 
@@ -2457,6 +2466,11 @@ Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test
 Issue: https://github.com/chalkbadger/stay-safe/issues/1037
 Tests: [tests/maintain_mcp_read_only_catalog/](../tests/maintain_mcp_read_only_catalog/)
 
+### Publishing the list of known MCP servers
+Tests: [test_known_server_list.py](../tests/maintain_mcp_read_only_catalog/test_known_server_list.py)
+
+- I open the published list and find the bundled catalog's entries under packages, images and hosted addresses. <!-- test_known_server_list.py::test_the_published_list_matches_the_catalog_by_package_image_and_host -->
+
 ### Building a wheel with the catalog
 Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
 
@@ -2676,6 +2690,11 @@ Tests: [test_forms.py](../tests/find_feedback/test_forms.py)
 
 - Each form lets me give the context without attaching a report. <!-- test_forms.py::test_forms_collect_context_without_requiring_a_report -->
 - For private names, the challenge form suggests rerunning on a sample config with made-up names. <!-- test_forms.py::test_finding_field_explains_how_to_share_a_warning_with_private_names -->
+
+### Requesting a public MCP server
+Tests: [test_known_server_form.py](../tests/find_feedback/test_known_server_form.py)
+
+- I open the MCP request form and see required fields for a public server identifier and a link to the vendor's documentation, with guidance to keep private names and tokens out. <!-- test_known_server_form.py::test_the_request_form_asks_for_public_server_details_and_documentation -->
 
 ## [track_codex_releases] I can see which new Codex releases changed the sources or configuration fields behind the report.
 Issue: https://github.com/chalkbadger/stay-safe/issues/128

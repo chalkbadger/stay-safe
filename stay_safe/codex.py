@@ -298,13 +298,14 @@ def mcp_package(entry, server, catalog):
     if not arguments:
         return
     package, server_args, options = arguments
-    tool = package_tool(command, package, hide=False, catalog=catalog)
+    tool, catalog_candidate = package_tool(command, package, hide=False, catalog=catalog)
     if not tool:
         return
     entry["tool"] = tool
     entry["observations"].extend(tool_observations(tool))
     facts = entry["facts"]
     facts["mcp_tool"] = tool
+    facts["mcp_catalog_candidate"] = catalog_candidate
     if mcp_read_only.kubernetes_package(tool):
         facts[KUBERNETES_MCP.id] = True
         facts["kubeconfig_protection"] = ("enabled = false" if server.get("enabled") is False
@@ -685,7 +686,7 @@ class Reader:
                 self.gap(MCP_LAUNCH_ENVIRONMENT.format(label=config_name(parts)))
             listing = {}
             if http and valid and not reserved:
-                tool, read_only = mcp_read_only.inspect_remote(
+                tool, read_only, facts["mcp_catalog_candidate"] = mcp_read_only.inspect_remote(
                     self.read_only_catalog, url, values, headers_from_runtime=helper is not None,
                     header_names_from_runtime=server.get("env_http_headers"))
                 if tool:

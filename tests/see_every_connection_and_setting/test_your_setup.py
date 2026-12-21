@@ -4,6 +4,7 @@ import sys
 
 from stay_safe.report import inspect, markdown
 from tests.see_every_connection_and_setting.test_config import FIXTURE
+from tests.see_what_plugins_and_mcp_servers_add.test_known_server_notice import FORM, NOTE, REPO
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_published_tests import LINE as MCP_TESTS_NOTICE
 from tests.support import CHATGPT_APPS, FIRST, SECOND, ConfigCase, ROOT, section
 
@@ -116,13 +117,18 @@ class YourSetupTests(ConfigCase):
                                                                       "selected.rules"))]
         runs = [subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args, "--format", f], cwd=ROOT, env={},
                                text=True, capture_output=True, timeout=10) for f in ("json", "markdown")]
-        catalog = json.loads(runs[0].stdout)["catalog"]
+        report = json.loads(runs[0].stdout)
+        catalog = report["catalog"]
         setup = section(runs[1].stdout, "Your setup").removeprefix(WITHHELD + "\n\n")
         counts = {}
         for entry in catalog:
             counts[entry["source"]] = counts.get(entry["source"], 0) + 1
+        revision = report["provenance"]["source_revision"] or "main"
+        list_url = f"{REPO}/blob/{revision}/docs/known-mcp-servers.md"
+        notice = f"{NOTE} See the [known-server list]({list_url}). [Request a public server]({FORM})."
+        expected = [(HEADINGS[source], count) for source, count in counts.items()]
         self.assertEqual([(group.splitlines()[0], len(group.splitlines()) - 1) for group in setup.split("\n\n")],
-                         [(HEADINGS[source], count) for source, count in counts.items()] + [(MCP_TESTS_NOTICE, 0)])
+                         expected + [(notice, 0), (MCP_TESTS_NOTICE, 0)])
         for raw in ("withheld", "configured enabled", "tool approval:", "tokens:", "program:", "inherit:", "broad:"):
             self.assertNotIn(raw, setup)
 
