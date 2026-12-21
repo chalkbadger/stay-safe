@@ -201,9 +201,9 @@ installed Codex version. Actual tool calls were outside this review.
 
 ## Ruled-out statements
 
-A Codex report lists a rule under "Ruled out" when the reader evaluated it for an
-entry and its conditions did not hold. Each statement describes the selected file only.
-A file with anything under "Not checked" gets no statements, because stay-safe can't
+A Codex report can list [what the system requirements rule out](../contracts/claims.md#what-the-codex-system-requirements-rule-out)
+and rules whose conditions did not hold in one file. For statements about one file,
+an item under "Not checked" leaves the statement out, because stay-safe can't
 tell whether what it skipped changes the settings a rule reads. For example, a
 `PermissionRequest` hook can approve a command or MCP tool call without asking
 ([hook decision][permission-hook-decision], [tool calls][permission-hook-tools]).
@@ -313,13 +313,15 @@ When it finds other configuration it leaves unchecked, the report gives an inspe
   a regular file gives a gap because stay-safe opens the file without following links.
 - `requirements.toml`: Codex loads the [system file below cloud requirements, legacy managed requirements
   and macOS managed preferences][requirements-precedence]. The [requirements fields][requirements-fields]
-  include a [sandbox mode list][requirements-sandbox-modes], an [approval policy list][requirements-approval-policies]
+  include [`allowed_sandbox_modes`][requirement-constraints], [`allowed_approval_policies`][requirement-constraints]
   and a permission-profile table keyed by [built-in names][builtin-profile-names] or custom names.
   A [matching host entry can replace the sandbox list][requirements-host-override].
   A [Boolean pin for `features.plugins`][requirements-feature-pins] [overrides the user's setting][requirements-feature-override]
   for [plugins, which default to on][plugins-default] ([plugin lock checks](../contracts/claims.md#codex-system-plugin-requirements)).
   Stay-safe lists [the configured limits it can read](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
   and [the parts left unchecked](../contracts/claims.md#limits-on-checking-codex-system-requirements).
+  See [how Codex falls back to an allowed value][requirement-fallback] and
+  [what the report rules out](../contracts/claims.md#what-the-codex-system-requirements-rule-out).
 - `rules/`: Codex looks for `rules` in each layer's config folder ([folders][policy-files]) and loads every
   regular file whose extension is exactly `rules`. A missing folder gives none; any other listing error
   fails ([collect][collect-policy-files]).
@@ -617,9 +619,9 @@ observations, not source readings. The environment Check lists variable names wi
 [system-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/layer_io.rs#L223-L233
 [system-requirements]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L774-L777
 [requirements-precedence]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/loader/mod.rs#L181-L193
+[requirement-constraints]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L2492-L2588
+[requirement-fallback]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/mod.rs#L2603-L2633
 [requirements-fields]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1358-L1362
-[requirements-sandbox-modes]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L1967-L1982
-[requirements-approval-policies]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/protocol/src/protocol.rs#L1167-L1190
 [requirements-host-override]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/config_requirements.rs#L2025-L2039
 [requirements-feature-pins]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L1081-L1088
 [requirements-feature-override]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/managed_features.rs#L211-L226

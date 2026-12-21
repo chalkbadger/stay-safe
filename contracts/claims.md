@@ -530,6 +530,11 @@ Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 - Codex sandbox, approval, MCP server, app, hook, `notify`, environment, network and saved-approval findings tell me what to do and which setting to change. <!-- test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it -->
 - A report with findings adds one note saying it doesn't test which calls Codex allows. <!-- test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy -->
 
+### Codex administrator advice
+Tests: [test_codex_requirement_advice.py](../tests/findings_say_what_to_do/test_codex_requirement_advice.py)
+
+- When my `never` and `danger-full-access` findings appear, Markdown and JSON name the list an administrator can set for each and cite the sandbox incident. <!-- test_codex_requirement_advice.py::test_remaining_findings_name_the_admin_keys_and_cite_the_incident -->
+
 ### Advice on saved Codex approvals
 Tests: [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py), [test_plain_findings.py](../tests/findings_say_what_to_do/test_plain_findings.py)
 
@@ -733,6 +738,19 @@ Tests: [test_codex_requirements.py](../tests/understand_inspection_limits/test_c
 - When I select a config snapshot, I still see that managed policies are outside the scan. <!-- test_codex_requirements.py::test_selected_snapshot_still_says_managed_policies_are_unchecked -->
 - When other Codex configuration sits beside the requirements file, I see the system folder gap. <!-- test_codex_requirements.py::test_requirements_stop_triggering_the_system_folder_gap_but_other_config_keeps_it -->
 
+### What the Codex system requirements rule out
+Tests: [test_codex_requirement_blocks.py](../tests/understand_inspection_limits/test_codex_requirement_blocks.py)
+
+- With a restricted sandbox, when the system approval list leaves out my `never` policy, Markdown and JSON move it to Ruled out, name the list and its file, and explain the fallback when a higher source leaves the list in force. <!-- test_codex_requirement_blocks.py::test_a_system_approval_list_blocks_never -->
+- If I set `on-request` or the approval list excludes my `never` policy, Markdown and JSON rule out a `danger-full-access` mode that the sandbox list blocks and leave out the approval notes that depended on full access. <!-- test_codex_requirement_blocks.py::test_a_system_sandbox_list_blocks_full_access_and_its_approval_notes -->
+- When a system list blocks `never` while my sandbox still allows full access, Markdown and JSON keep the warning about commands running without asking. <!-- test_codex_requirement_blocks.py::test_the_approval_list_keeps_the_commands_warning_when_full_access_stays -->
+- When a system list blocks my configured full-access sandbox while `never` remains allowed, Markdown and JSON keep the warnings about the configured pair. <!-- test_codex_requirement_blocks.py::test_the_sandbox_list_keeps_the_warnings_when_never_stays -->
+- When an unchecked setting or profile file adds a gap, I still see both blocks in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_system_lists_still_block_configured_values_with_other_gaps -->
+- When `/etc/codex/managed_config.toml` sits beside the system lists, I keep both warnings in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_legacy_managed_config_keeps_both_warnings -->
+- When my Ruled out section shows both a file check and a system requirements limit, its Markdown introduction describes both. <!-- test_codex_requirement_blocks.py::test_ruled_out_intro_explains_config_checks_and_system_requirements -->
+- When the requirements file also sets permission profiles or host sandbox entries, I keep the full-access warning in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_a_sandbox_list_with_profiles_or_host_entries_keeps_the_warning -->
+- When a list is empty, lacks a required fallback, or contains an unsupported choice, I keep the warning in Markdown and JSON. <!-- test_codex_requirement_blocks.py::test_lists_without_a_valid_fallback_keep_the_warning -->
+
 ### What a Codex check rules out
 Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.py)
 
@@ -745,7 +763,7 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
-- A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes every ruled-out statement for that file. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
+- A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes the ruled-out statements that rest on that file alone. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - With `{}` in my Codex home's `hooks.json`, I see no gap for that file. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - Even with `{}` in `hooks.json`, I see no ruled-out statements for the neighboring `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->

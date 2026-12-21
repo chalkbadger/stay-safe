@@ -14,14 +14,16 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
-                    REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
+                    TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
-                    WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, config_name, read_file)
+                    WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
 from . import codex_instructions, mcp_read_only
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
+                    SANDBOX_REQUIREMENTS_INCIDENT,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
@@ -91,7 +93,8 @@ def mcp_server_tests_markdown(report):
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
-            check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None):
+            check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
+            legacy_config=False):
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
@@ -99,6 +102,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
     provenance = identify(hashes=hashes)
     repo_locations, discovery_settings = {}, {}
+    blocked_settings = set() if legacy_config else blocked_system_settings(system_requirements)
     plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
@@ -107,6 +111,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
+                                   blocked_settings=blocked_settings,
                                    discovery_settings=discovery_settings if home_config else None,
                                    plugins_pinned=home_config and plugins is not None, read_only_catalog=read_only_catalog)
         if selected and selected.lines:
@@ -139,6 +144,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if entry["name"] in SYSTEM_REQUIREMENT_RULES:
+            key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
+            if risk["rule"] == rule and entry["observations"][0] == rejected:
+                risk["advice"] = (f'On Linux or macOS, an administrator can block "{rejected}" for everyone on this '
+                                  f"computer by setting `{key}` in `{REQUIREMENTS_FILE}` to list the allowed choices.")
+                cite(risk, SANDBOX_REQUIREMENTS_INCIDENT)
         if risk["rule"] in TOOL_APPROVAL_RULES:
             if entry["facts"].get("inherits_app_approval"):
                 risk["configured_evidence"].append("tool approval inherited from apps._default")
@@ -551,6 +562,8 @@ RULED_OUT = {
 }
 RULED_OUT_INTRO = ("stay-safe checked these rules against your settings, and they didn't match. Each line covers only "
                    "what the file says, not what Codex does when it runs.")
+REQUIREMENTS_RULED_OUT_INTRO = ("Each line covers the settings stay-safe read or a limit in the system requirements file. "
+                               "System requirements lines explain when the limit applies.")
 
 
 REVIEWER_LEFT_OUT = (" With `approvals_reviewer` left out, the Codex desktop app may send these requests to an AI "
@@ -559,6 +572,11 @@ REVIEWER_LEFT_OUT = (" With `approvals_reviewer` left out, the Codex desktop app
 
 def statement(item, entries):
     source, _, name = item["entry"].partition(":")
+    if requirement := item.get("requirement"):
+        _, rejected, _ = SYSTEM_REQUIREMENT_RULES[name]
+        return (f'`{requirement["key"]}` in `{requirement["source"]}` does not allow `{name} = "{rejected}"`. '
+                "When Codex starts, it uses an allowed value instead unless a higher requirements source "
+                "(cloud requirements, legacy `managed_config.toml`, or macOS MDM) replaces the list.")
     sandbox = next((entry["observations"][0] for entry in entries
                     if entry["source"] == source and entry["name"] == "sandbox_mode"), None)
     text = RULED_OUT[item["rule"]].format(sandbox=sandbox, server=parts(name)[-1])
@@ -713,6 +731,8 @@ def advice(risk, files, contexts, tool_edit=""):
                           "secret with its provider.")
     if risk["rule"] == "unrestricted_filesystem":
         paragraphs[0] += " Keep full access only if the task needs to change files you cannot limit to specific folders."
+    if "advice" in risk:
+        paragraphs[0] += " " + risk["advice"]
     if full_access_tools:
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
@@ -1739,8 +1759,9 @@ def profile_can_replace(report, source):
 
 
 def command_summaries(report, labelled):
+    constrained = {item["entry"] for item in report.get("ruled_out", ()) if "requirement" in item}
     modes = {entry["source"]: entry["observations"][0] for entry in report["catalog"]
-             if entry["name"] == "sandbox_mode" and len(entry["observations"]) == 1}
+             if entry["name"] == "sandbox_mode" and len(entry["observations"]) == 1 and entry["id"] not in constrained}
     modes.update(dict.fromkeys(full_access_profiles(report["catalog"]), "danger-full-access"))
     for risk in report["risks"]:
         if risk["rule"] != "commands_without_prompts":
@@ -1945,7 +1966,8 @@ def markdown(report, files=None):
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
     excluded = report.get("ruled_out", [])
     if excluded:
-        lines += [f"## Ruled out ({len(excluded)})", "", RULED_OUT_INTRO, ""]
+        intro = REQUIREMENTS_RULED_OUT_INTRO if any("requirement" in item for item in excluded) else RULED_OUT_INTRO
+        lines += [f"## Ruled out ({len(excluded)})", "", intro, ""]
         lines += [f"- {statement(item, report['catalog'])} *Checked rule `{item['rule']}` · setting `{item['entry']}`*"
                   for item in ordered(excluded)]
         lines.append("")
