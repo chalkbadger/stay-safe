@@ -40,7 +40,6 @@ class RemoteMcpTests(ConfigCase):
             markdown = run_checkout(ROOT, *args, "--format", "markdown", cwd=project, env=env)
             exported = run_checkout(ROOT, *args, "--format", "json", cwd=project, env=env)
             for run in (markdown, exported):
-                # Codex's independent inline credential check still reports its inspection gap.
                 expected = 0 if agent == "claude" else 2
                 self.assertEqual((run.returncode, run.stderr), (expected, closing_line(run.stdout) if expected else ""))
             entries = {entry["name"].split(".")[-1]: entry for entry in json.loads(exported.stdout)["catalog"]

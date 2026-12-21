@@ -378,7 +378,6 @@ def cached_installs(home, plugins):
 
 
 def remote_mcp_configs(root, servers):
-    """Write the same remote server fixtures for Claude Code and Codex."""
     project = root / "project"
     project.mkdir()
     (project / ".mcp.json").write_text(json.dumps({"mcpServers": {

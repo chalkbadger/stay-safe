@@ -134,7 +134,7 @@ SCOPE = [
     "`node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :` "
     "or `; exit 0`, and an MCP server's package runner (`npx`, `bunx`, `uvx`, `pipx run` or `docker run`) with "
     "the package name and version it runs when they match the registry's own form. The host of a URL-based MCP "
-    "server can appear in its tool ID when the host matches the bundled catalog.",
+    "server can appear when it matches the bundled catalog.",
     "Plugin IDs and MCP server package names that stay-safe shows are written as they appear in your files. "
     "Plugin and marketplace names and package names can identify a project, a person or an employer, so review "
     "them before you share the report.",

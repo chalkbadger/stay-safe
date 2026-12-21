@@ -94,7 +94,6 @@ def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_
     settings = entries.get(key, {}).get("remote")
     if not settings:
         return None, None
-    # Only the matched catalog key and result text assembled from catalog settings leave this function.
     tool = {"id": key, "ecosystem": "remote", "package": None, "version": None, "pin": None}
     return tool, remote_status(settings, endpoint, headers, headers_from_runtime,
                                {} if header_names_from_runtime is None else header_names_from_runtime)

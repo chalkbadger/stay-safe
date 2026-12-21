@@ -1635,7 +1635,7 @@ NOT_CHECKED = ("stay-safe reads only settings whose meaning it has checked again
 WITHHELD_NOTE = ("stay-safe doesn't show commands, addresses, credentials, hook contents, tool names that look "
                  "private or the words of saved approvals, because they can hold private paths or tokens. You'll find them in the file named in "
                  "each list's heading, for example a server's command under `[mcp_servers.<name>]`. "
-                 "A URL-based MCP server's tool ID can show a host that matches the bundled catalog.")
+                 "The report can show an MCP server's host when it matches the bundled catalog.")
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
 FILE_USE = {"config": "Codex reads its settings from this file.",
             "rules": "Codex saves \"don't ask again\" approvals to this file and loads them from it."}
