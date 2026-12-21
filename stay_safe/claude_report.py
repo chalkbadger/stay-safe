@@ -20,7 +20,8 @@ from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD,
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
-                    LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES, PROJECT_MEMORY, PUSHES, READS as READ_RULE,
+                    KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, PARENT_INSTRUCTION, PEERS, PROCESSES,
+                    PROJECT_MEMORY, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SOCKETS, TRUST_INCIDENT, USER_MANAGED_SETTINGS, cite, evaluate)
 
 HARNESS = "Claude Code"
@@ -878,6 +879,30 @@ def local_mcp_advice(facts):
 
 
 NPM_LOOKALIKE_SCOPES = {"@anthropic": ("Anthropic", "@anthropic-ai"), "@context7": ("Context7", "@upstash")}
+KUBERNETES_MCP_PACKAGE = "kubernetes-mcp-server"
+KUBECONFIG_TOOL = "configuration_view"
+KUBECONFIG_INCIDENT = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
+KUBECONFIG_DOCS = ("https://github.com/containers/kubernetes-mcp-server/blob/"
+                   "13e7b3f5560d2f5960bc92218f1fc411997e0c4d/docs/configuration.md#tool-filtering")
+
+
+def kubernetes_mcp_messages(facts, denies):
+    server = claude.mcp_tool_name(facts["mcp_toggle_name"])
+    subject = f"the `{facts['mcp_label']}` Kubernetes MCP server" if facts["mcp_named"] else "a Kubernetes MCP server"
+    evidence = (f"[Upstream issue #1415]({KUBECONFIG_INCIDENT}) reports that an agent used kubeconfig credentials "
+                f"from this tool to change the cluster outside MCP. The [upstream tool documentation]({KUBECONFIG_DOCS}) "
+                "explains which settings register the tool.")
+    if any(claude.mcp_reach(deny, (server, KUBECONFIG_TOOL)) == "all" for deny in denies):
+        return (f"A configured rule in `permissions.deny` already covers `{KUBECONFIG_TOOL}` on {subject}. {evidence}",
+                "Keep the matching deny rule in the settings Claude Code loads for this project.")
+    target = server if facts["mcp_named"] else "<server>"
+    rule = f"mcp__{target}__{KUBECONFIG_TOOL}"
+    if "__" in target or target.endswith("_"):
+        rule = f"mcp__{target}__*"
+    return (f"The `{KUBECONFIG_TOOL}` tool on {subject} can expose kubeconfig credentials even in read-only mode "
+            f"when the `config` toolset enables it. {evidence}",
+            f"Add `{rule}` to `permissions.deny`, turn off the `config` toolset, and give the server a kubeconfig "
+            "for an identity with read-only cluster permissions.")
 
 
 def mcp_finding_text(entry, plugin_home):
@@ -1195,6 +1220,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     provenance = identify(hashes=hashes)
     repo_locations = {}
     competing_rules = {}
+    mcp_denies = set()
     marketplaces = {}
     remote_control_overrides = set()
     mode_omissions = {}
@@ -1207,7 +1233,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
                                    scope=file_scope, location=selected, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces, remote_control_overrides=overrides,
-                                   mode_omissions=mode_omissions)
+                                   mode_omissions=mode_omissions, mcp_denies=mcp_denies)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
@@ -1326,6 +1352,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         environment.auto_memory_environment(os.environ[claude.MEMORY_DISABLE_ENV])
         entries.extend(environment.entries)
         gaps.extend(sorted(environment.gaps))
+    for entry in entries:
+        facts = entry["facts"]
+        tool = facts.get("mcp_tool")
+        if facts.get("configured_program") and tool and tool["id"]:
+            package = tool["package"]
+            if tool["ecosystem"] == "pypi":
+                package = re.sub(r"[-_.]+", "-", package).lower()
+            facts[KUBERNETES_MCP.id] = tool["ecosystem"] in ("npm", "pypi") and package == KUBERNETES_MCP_PACKAGE
     risks = evaluate(entries)
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
@@ -1416,6 +1450,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif entry["kind"] == BUILT_IN_MCP:
             risk["explanation"] = " ".join(computer_use_headline(entry["facts"]))
             risk["advice"] = COMPUTER_USE_ADVICE
+        elif risk["rule"] == KUBERNETES_MCP.id:
+            risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry["facts"], mcp_denies)
         elif entry["kind"] == "MCP server":
             risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
         elif risk["rule"] == "known_worm_hook":
@@ -1539,7 +1575,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 if note:
                     entry["observations"] = [asks_note(item, note) for item in entry["observations"]]
     from .report import ordered
-    first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])), None)
+    first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])
+                  and risk["rule"] == "configured_program"), None)
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])
                    and entry["kind"] == "MCP server" and not entry["observations"][-1].startswith("rejected")), None)
     if first:
@@ -3425,6 +3462,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         title, _, detail = risk["explanation"].partition(". ")
         title += "."
         return title, f"**{title}** {detail}", STARTUP_HOW, f"*What to do:* {risk['advice']}"
+    if rule == KUBERNETES_MCP.id:
+        title, _, detail = risk["explanation"].partition(". ")
+        return title, f"**{title}.**", detail, f"*What to do:* {risk['advice']}"
     if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
         title, _, detail = risk["explanation"].partition(". ")
         advice = f"*What to do:* {risk['advice']}"
@@ -4024,7 +4064,8 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] in ("startup_connection", PROJECT_MEMORY.id, MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
+        if risk["rule"] in ("startup_connection", KUBERNETES_MCP.id, PROJECT_MEMORY.id,
+                            MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             evidence = f"*Evidence:* {how}"
             if citations:
                 evidence += f" *Related examples:* {citations} ({report['incident_status']})."
@@ -4050,7 +4091,8 @@ def markdown(report, files=None):
             label = "Configured programs" if group == 3 and invalid_program else GROUP_LABELS[group]
             if group == 1 and writable_policy:
                 label = "Command permissions and file access"
-            if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection") for other in risks):
+            if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection",
+                                                   KUBERNETES_MCP.id) for other in risks):
                 label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
                          else "Connected tools")
             lines += [f"**{label}**", ""]

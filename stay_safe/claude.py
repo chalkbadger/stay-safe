@@ -1099,7 +1099,7 @@ JSON_STOPPED = "The JSON parser stopped at line"
 
 
 MCP_PART = r"[^\s*()_](?:[^\s*()]*[^\s*()_])?"
-MCP_RULES = (re.compile(rf"mcp__({MCP_PART})__\*"), re.compile(rf"mcp__({MCP_PART})"),
+MCP_RULES = (re.compile(r"mcp__([^\s*()_][^\s*()]*)__\*"), re.compile(rf"mcp__({MCP_PART})"),
              re.compile(rf"mcp__({MCP_PART})__({MCP_PART})"))
 
 
@@ -2425,7 +2425,7 @@ def resolve(entries, discovered, local=False):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
-              marketplaces=None, remote_control_overrides=None, mode_omissions=None):
+              marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -2476,6 +2476,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
         mode_omissions[source] = False
     if competing_rules is not None and reader.competing_kinds:
         competing_rules[source] = (scope, reader.competing_kinds, reader.covered_commands)
+    if mcp_denies is not None:
+        mcp_denies.update(rule for kind, _, _, rule in reader.mcp_competing if kind == "deny" and rule is not None)
     if marketplaces is not None:
         for name, origin in reader.marketplaces.items():
             if marketplaces.get(name) != "local":

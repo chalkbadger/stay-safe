@@ -125,6 +125,11 @@ PROJECT_MEMORY = Rule("project_auto_memory_directory",
                       "Project settings configure a Claude Code auto memory directory.", ("memory-67d832",))
 
 
+KUBERNETES_MCP = Rule("kubernetes_mcp_kubeconfig",
+                      "Kubernetes MCP Server can expose kubeconfig credentials through configuration_view in read-only mode.",
+                      ("I7",))
+
+
 PEERS = Rule("auto_mode_peer_messages",
              "In auto mode, a message from another of your Claude Code sessions can start a turn here, and that turn "
              "can run commands matching your Bash allow rules without the auto-mode classifier checking them.",
@@ -220,6 +225,7 @@ RULES = (
     Rule("destructive_tools",
          "Destructive connector operations are enabled; a mistaken operation could change or delete connected data.",
          ("I7", "I8")),
+    KUBERNETES_MCP,
     Rule("approved_mcp_tools",
          "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
          "call them.",
