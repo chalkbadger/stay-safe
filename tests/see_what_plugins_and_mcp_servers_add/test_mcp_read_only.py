@@ -33,6 +33,8 @@ class McpReadOnlyTests(McpPackageCase):
     def test_github_image_shows_its_configured_read_only_mode_in_markdown_and_json(self):
         image = "ghcr.io/github/github-mcp-server"
         issue = "https://github.com/github/github-mcp-server/issues/3747"
+        docs = ("https://github.com/github/github-mcp-server/blob/"
+                "4bcdcdf8d7beee98c9448e73e257308280924cc4/README.md")
         cases = {
             "enabled": (["-e", "GITHUB_READ_ONLY=1"], [], {}, "on"),
             "yes": (["--env=GITHUB_READ_ONLY=yes"], [], {}, "ignored"),
@@ -53,6 +55,13 @@ class McpReadOnlyTests(McpPackageCase):
         for run in (markdown, exported):
             self.assertEqual((run.returncode, run.stderr), (0, ""))
         report = json.loads(exported.stdout)
+        expected = {
+            "enabled": ("turns on read-only mode with `GITHUB_READ_ONLY`", docs + "#L1685-L1700"),
+            "flag": ("turns on read-only mode with `--read-only`", docs + "#L1685-L1691"),
+            "not-forwarded": ("doesn't turn it on", docs + "#L1685-L1691"),
+            "docker-filesystem": ("doesn't turn it on", docs + "#L1685-L1691"),
+            "external": ("Can't tell whether this config turns on read-only mode", docs + "#L1685-L1700"),
+        }
         for name, (*_, status) in cases.items():
             with self.subTest(server=name):
                 entry = self.entry(report, name)
@@ -64,11 +73,13 @@ class McpReadOnlyTests(McpPackageCase):
                 self.assertIn(f"tool ID `docker:{image}@v2.1.0`, pin `range or tag`", line)
                 result = entry["read_only"]
                 self.assertEqual(result["status"], status)
-                if status == "ignored":
-                    self.assertIn("ignores", result["message"])
-                    self.assertIn("off", result["message"])
-                    self.assertEqual(result["source"], issue)
-                self.assertIn(f"{result['message']} [Source]({result['source']}).", line)
+                message, source = expected.get(name, (
+                    "ignores this value of `GITHUB_READ_ONLY`, leaving read-only mode off", issue,
+                ))
+                self.assertIn(message, result["message"])
+                self.assertIn(message, line)
+                self.assertEqual(result["source"], source)
+                self.assertIn(f"[Source]({source})", line)
 
     # Why: #1038
     def test_catalog_settings_explain_the_configured_mode_in_markdown_and_json(self):

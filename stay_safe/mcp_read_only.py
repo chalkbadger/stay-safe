@@ -70,7 +70,10 @@ def env_result(settings, env):
         if isinstance(value, str) and setting.get("case_insensitive"):
             value = value.lower()
         values = setting["values"]
-        if value not in ENV_VALUES or value not in values:
+        if isinstance(value, str) and value in setting.get("ignored_values", ()):
+            return result("ignored", f"The server ignores this value of `{name}`, leaving read-only mode off. "
+                          "See the source for how to turn it on.", setting["ignored_source"])
+        if not isinstance(value, str) or value not in values:
             return unknown(setting["source"], name)
         if values[value]:
             enabled.append(setting)
@@ -104,6 +107,8 @@ def inspect(entries, tool, server_args, env):
     if not (flags or settings):
         return None
 
+    if server_args is None:
+        return unknown(entry["source"])
     args = server_args[:server_args.index("--")] if "--" in server_args else server_args
     if flags and any(arg.startswith("${") for arg in args):
         return unknown(entry["source"])
@@ -139,7 +144,7 @@ def inspect(entries, tool, server_args, env):
         return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                       f"Turn it on with `{enabling_flag['name']}`.", enabling_flag["source"])
     for setting in settings:
-        if any(setting["values"].get(value) for value in ENV_VALUES):
+        if any(setting["values"].values()):
             return result("not_turned_on", "This server has a read-only mode, and this config doesn't turn it on. "
                           f"See the source for how to turn it on with `{setting['name']}`.", setting["source"])
     return unknown(entry["source"])
