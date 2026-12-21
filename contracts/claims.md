@@ -27,6 +27,7 @@
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
+- [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
 - [See when Codex won't load your settings](#see_when_codex_skips_my_settings-i-see-when-codex-wont-load-my-settings)
 
 ### Share and verify a report
@@ -45,10 +46,6 @@
 ### For maintainers: contribute incidents
 
 - [Add independent incident reports](#independent_incidents-i-can-add-an-incident-and-cite-it-without-renumbering-when-another-incident-merges-first)
-
-### For maintainers: catalog MCP servers
-
-- [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
 
 ## [runs_without_a_coding_agent] I can run stay-safe without an agent and get guidance if my Python is too old.
 Issue: https://github.com/chalkbadger/stay-safe/issues/3
@@ -2312,6 +2309,16 @@ Tests: [test_plugin_reads.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - A `--config` file that turns a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_explicit_config_files_with_a_plugin_on_give_one_skipped_discovery_gap -->
 - A cloud run with a plugin on gives one gap saying discovery is skipped. <!-- test_install_record.py::test_a_cloud_run_with_a_plugin_on_gives_one_skipped_discovery_gap -->
 
+## [maintain_mcp_read_only_catalog] I can ship a sourced catalog of MCP read-only settings and warnings.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1037
+Tests: [tests/maintain_mcp_read_only_catalog/](../tests/maintain_mcp_read_only_catalog/)
+
+### Building a wheel with the catalog
+Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
+
+- When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
+- When I build a wheel with a missing source link or checked date on a server entry or warning, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
+
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_my_settings/)
@@ -2603,13 +2610,3 @@ Tests: [test_incidents.py](../tests/independent_incidents/test_incidents.py)
 - Editing a separate incident in either copy changes the report fingerprint. <!-- test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence -->
 - Removing the separate incident gives a citation gap. <!-- test_incidents.py::test_checkout_and_wheel_link_both_kinds_and_fingerprint_new_evidence -->
 - A wheel rebuilt after switching revisions has the same fingerprint as the checkout. <!-- test_incidents.py::test_rebuilt_wheel_matches_the_current_checkout -->
-
-## [maintain_mcp_read_only_catalog] I can ship a sourced catalog of MCP read-only settings and warnings.
-Issue: https://github.com/chalkbadger/stay-safe/issues/1037
-Tests: [tests/maintain_mcp_read_only_catalog/](../tests/maintain_mcp_read_only_catalog/)
-
-### Building a wheel with the catalog
-Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
-
-- When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
-- When I build a wheel with a missing source link or checked date on a server entry or warning, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
