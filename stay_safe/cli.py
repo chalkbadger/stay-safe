@@ -186,11 +186,21 @@ def profile_files(home):
     return shown
 
 
+def legacy_system_config():
+    try:
+        (SYSTEM / "managed_config.toml").stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        pass
+    return True
+
+
 def system_config(*, checked_requirements=False):
     try:
         if not SYSTEM.is_dir():
             return False
-        names = ["config.toml", "managed_config.toml"]
+        names = ["config.toml"]
         if not checked_requirements:
             names.append("requirements.toml")
         if any((SYSTEM / name).is_file() for name in names):
@@ -595,6 +605,7 @@ def codex_run(args, repo_files=None):
     defaults = not args.config and not args.rules
     gaps, files = [], {}
     managed_hooks_source = instruction_home = requirements = None
+    legacy_config = False
     if args.rules:
         files["rules-1"] = None
     if defaults:
@@ -628,9 +639,10 @@ def codex_run(args, repo_files=None):
             if environment_gap:
                 gaps.append(environment_gap)
             gaps.extend(profile_files(home))
-            if system_config(checked_requirements=requirements is not None):
+            legacy_config = legacy_system_config()
+            if legacy_config or system_config(checked_requirements=requirements is not None):
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    repo_files=repo_files, check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
-                   system_requirements=requirements), files
+                   system_requirements=requirements, legacy_config=legacy_config), files
