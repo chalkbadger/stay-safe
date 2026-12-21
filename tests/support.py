@@ -147,7 +147,7 @@ NOT_CHECKED_INTRO = ("stay-safe reads only settings whose meaning it has checked
 
 
 def gap_items(report):
-    body = section(report, "Not checked")
+    body = section(report, "Not checked").partition("\n\n### System requirements scope")[0]
     if not body.startswith(NOT_CHECKED_INTRO + "\n\n"):
         raise AssertionError("The Not checked section must start with its explanation:\n" + body[:300])
     return items(body[len(NOT_CHECKED_INTRO) + 2:])

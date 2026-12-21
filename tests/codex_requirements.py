@@ -1,0 +1,28 @@
+from tests.codex_hook_support import system_scan
+from tests.support import ConfigCase, closing_line
+
+SOURCE = "/etc/codex/requirements.toml"
+SANDBOX = "allowed_sandbox_modes"
+APPROVAL = "allowed_approval_policies"
+PROFILES = "allowed_permission_profiles"
+SETTINGS = 'approval_policy="on-request"\nsandbox_mode="workspace-write"\nshell_environment_policy.inherit="none"\n'
+LISTS = 'allowed_sandbox_modes = ["read-only", "workspace-write"]\nallowed_approval_policies = ["on-request"]\n'
+
+
+class RequirementsCase(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.settings = self.root / ".codex" / "config.toml"
+        self.settings.parent.mkdir()
+        self.settings.write_text(SETTINGS, encoding="utf-8")
+        self.system = self.root / "system"
+        self.system.mkdir()
+        self.requirements = self.system / "requirements.toml"
+        self.env = {"HOME": str(self.root)}
+
+    def scan(self, format_name, *args, expected_status=0):
+        status, output, errors = system_scan(self.system, "--format", format_name, *args, env=self.env)
+        self.assertEqual(status, expected_status, errors)
+        self.assertEqual(errors, closing_line(output) if status == 2 else "")
+        self.assertNotIn(str(self.system), output + errors)
+        return output
