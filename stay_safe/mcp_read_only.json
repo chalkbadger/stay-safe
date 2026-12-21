@@ -540,6 +540,38 @@
       }
     ]
   },
+  "pypi:msmcp-azure": {
+    "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/servers/Azure.Mcp.Server/README.md#L765-L777",
+    "checked": "2026-12-21",
+    "default": {
+      "read_only": false,
+      "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47",
+      "checked": "2026-12-21"
+    },
+    "string_options": {
+      "names": [
+        "--transport",
+        "--namespace",
+        "--mode",
+        "--tool",
+        "--dangerously-disable-ssrf-protections-by-namespace",
+        "--outgoing-auth-strategy",
+        "--dangerously-write-support-logs-to-dir",
+        "--cloud",
+        "--structured-output-mode"
+      ],
+      "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L14-L132",
+      "checked": "2026-12-21"
+    },
+    "flags": [
+      {
+        "name": "--read-only",
+        "read_only": true,
+        "source": "https://github.com/microsoft/mcp/blob/82336c7877bf8b37cf6c56c1ffedf788240a372e/core/Microsoft.Mcp.Core/src/Areas/Server/Options/ServerStartOptions.cs#L42-L47",
+        "checked": "2026-12-21"
+      }
+    ]
+  },
   "pypi:pagerduty-mcp": {
     "source": "https://github.com/PagerDuty/pagerduty-mcp-server/blob/dcfbdb82e1a63584bf5c37b43007561498b06dc7/README.md#L13-L24",
     "checked": "2026-12-21",

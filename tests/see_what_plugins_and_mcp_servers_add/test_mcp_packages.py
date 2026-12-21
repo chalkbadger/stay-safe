@@ -170,7 +170,7 @@ class McpPackageTests(McpPackageCase):
                    "python-git": {"command": "uvx", "args": ["git+https://seed-host.example/seed.git"]},
                    "full-path": {"command": "/usr/bin/npx", "args": ["-y", "@scope/server@1.2.0"]},
                    "package-flag": {"command": "npx", "args": ["-p", "seed-package", "seed-bin"]},
-                   "from-flag": {"command": "uvx", "args": ["--from", "seed-source", "seed-tool"]},
+                   "with-flag": {"command": "uvx", "args": ["--with", "seed-source", "seed-tool"]},
                    "pipx-install": {"command": "pipx", "args": ["install", "seed-package"]},
                    "docker-pull": {"command": "docker", "args": ["pull", "seed-image"]},
                    "docker-path": {"command": "docker", "args": ["run", "-i", "./seed-image"]}}
@@ -178,7 +178,7 @@ class McpPackageTests(McpPackageCase):
         report = self.report(home, folder)
         today = {"local": "program: npx", "git": "program: npx", "github": "program: npx", "url": "program: npx",
                  "python-git": "command withheld", "full-path": "command withheld", "package-flag": "program: npx",
-                 "from-flag": "command withheld", "pipx-install": "command withheld", "docker-pull": "program: docker",
+                 "with-flag": "command withheld", "pipx-install": "command withheld", "docker-pull": "program: docker",
                  "docker-path": "program: docker"}
         for name, second in today.items():
             with self.subTest(server=name):
