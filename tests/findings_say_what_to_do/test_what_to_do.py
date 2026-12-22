@@ -52,9 +52,7 @@ class WhatToDoTests(WhatToDoCase):
                 self.assertEqual(section(markdown, "Findings").split("\n\n", 1)[0].split(),
                                  NOTE.format(placeholders=PLACEHOLDERS).split())
                 self.assertEqual(markdown.count(NOTE_LABEL), 1)
-        clean = self.run_cli("--config", str(self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
-                                                            'shell_environment_policy = { inherit = "core" }\n'
-                                                            'features = { apps = false }\n'))).stdout
+        clean = self.run_cli("--config", str(self.config("{}", "hooks.json"))).stdout
         self.assertNotIn(NOTE_LABEL, clean)
 
     def test_advice_never_loosens_a_sandbox_another_inspected_file_sets(self):

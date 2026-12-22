@@ -26,7 +26,7 @@ class ReportLayoutTests(ReportLayoutCase):
     def test_report_keeps_results_and_limits_visible(self):
         run = self.run_cli(AFTER)
         self.assertEqual(run.returncode, 2)
-        self.assertIn("4 findings, 2 things not checked.", run.stdout)
+        self.assertIn("5 findings, 2 things not checked.", run.stdout)
         for heading in HEADINGS:
             self.assertTrue(section(run.stdout, heading.removeprefix("## ")))
         limits = section(run.stdout, "What this report can't see")
@@ -38,8 +38,7 @@ class ReportLayoutTests(ReportLayoutCase):
         one = self.run_cli('approval_policy = "never"\nshell_environment_policy = { inherit = "none" }\n')
         self.assertEqual(one.returncode, 2)
         self.assertIn("1 finding, 1 thing not checked.", one.stdout.splitlines())
-        none = self.run_cli('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
-                            'shell_environment_policy = { inherit = "none" }\n')
+        none = self.run_cli("{}", filename="hooks.json")
         self.assertEqual(none.returncode, 0)
         self.assertIn("0 findings, 0 things not checked.", none.stdout.splitlines())
         self.assertEqual(section(none.stdout, "Findings"), EMPTY_FINDINGS)
@@ -51,7 +50,7 @@ class ReportLayoutTests(ReportLayoutCase):
         self.require_no_system_folder()
         findings_only = self.run_cli('approval_policy = "never"\nsandbox_mode = "read-only"\n'
                                      'shell_environment_policy = { inherit = "none" }\n')
-        self.assertIn("1 finding, 0 things not checked.", findings_only.stdout.splitlines())
+        self.assertIn("2 findings, 0 things not checked.", findings_only.stdout.splitlines())
         self.assertNotIn(EMPTY_FINDINGS, section(findings_only.stdout, "Findings"))
         self.assertEqual(section(findings_only.stdout, "Not checked"), EMPTY_GAPS)
         gaps_only = self.run_cli('approval_policy = "on-request"\nshell_environment_policy = { inherit = "none" }\n')
@@ -65,9 +64,9 @@ class ReportLayoutTests(ReportLayoutCase):
         (home / "hooks.json").write_text("{}")
         runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]
         self.assertEqual(json.loads(runs[0].stdout)["inspection_gaps"], [])
-        self.assertIn("0 findings, 0 things not checked.", runs[1].stdout.splitlines())
+        self.assertIn("1 finding, 0 things not checked.", runs[1].stdout.splitlines())
         (home / "hooks.json").write_text('{"hooks": {"PermissionRequest": []}}')
         runs = [run_home(self.root, "--format", f, CODEX_HOME=str(home)) for f in ("json", "markdown")]
         self.assertEqual(json.loads(runs[0].stdout)["inspection_gaps"],
                          ["config-2: Hook execution policy is outside reader coverage."])
-        self.assertIn("0 findings, 1 thing not checked.", runs[1].stdout.splitlines())
+        self.assertIn("1 finding, 1 thing not checked.", runs[1].stdout.splitlines())

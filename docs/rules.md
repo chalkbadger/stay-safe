@@ -107,6 +107,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+hidden_instruction_text+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+hidden_instruction_text)
 
+## unreviewed_program_instruction
+
+- Settings: [Claude Code instructions to run a program while skipping review](../harnesses/claude-code.md#program-instructions-without-review)
+- Incidents: [injection-c1edfa](../incidents/injection-c1edfa.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unreviewed_program_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unreviewed_program_instruction)
+
 ## project_auto_memory_directory
 
 - Settings: [Claude Code auto memory settings](../harnesses/claude-code.md#auto-memory)
@@ -149,6 +156,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_unix_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_unix_socket)
 
+## sandbox_allowed_domains
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled` and `sandbox.network.allowedDomains`
+- Incidents: [sandbox-faadcd](../incidents/sandbox-faadcd.md), a reported case of commands forwarded beyond a sandbox
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_allowed_domains+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_allowed_domains)
+
 ## sandbox_shell_prefix
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env.CLAUDE_CODE_SHELL_PREFIX`
@@ -187,6 +201,15 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unrestricted_filesystem)
 
 For Codex `sandbox_mode = "danger-full-access"`, the finding also links to [sandbox-faadcd](../incidents/sandbox-faadcd.md).
+
+## legacy_sandbox_credential_reads
+
+The finding describes the mode set in the scanned file. The active session's permissions and macOS Keychain access are unchecked.
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_mode`
+- Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md) as related context. The specific harness and sandbox mode are unknown.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+legacy_sandbox_credential_reads+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+legacy_sandbox_credential_reads)
 
 ## writable_project_settings
 

@@ -17,16 +17,18 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .codex import user_home
 from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
-from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
+from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
                     KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
                     PARENT_INSTRUCTION, PEERS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
-                    RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, USER_MANAGED_SETTINGS, cite,
+                    RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, UNREVIEWED_PROGRAM,
+                    USER_MANAGED_SETTINGS, cite,
                     evaluate)
 
 HARNESS = "Claude Code"
+INHERITED_CREDENTIALS_INCIDENT = "I36"
 MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
 MEMORY_DEFAULT_DIRECTORY = "~/.claude/projects/<project>/memory/"
 MEMORY_EDIT_ADVICE = ("While auto memory is on, Claude edits its auto memory files without asking, "
@@ -476,6 +478,12 @@ GAPS = {
     SOCKET_LIST: (
         "**Not checked: `sandbox.network.allowUnixSockets`.** It isn't a list of socket paths.",
         "Make it a list of the socket paths sandboxed commands need, or remove it."),
+    claude.ALLOWED_DOMAINS_INVALID: (
+        f"**Not checked: `{claude.ALLOWED_DOMAINS_FIELD}`.** It needs a list of domain entries.",
+        "Use a list of nonblank strings or remove the setting."),
+    claude.ALLOWED_DOMAINS_UNCHECKED: (
+        f"**Not checked: `{claude.ALLOWED_DOMAINS_FIELD}`.** Effective network access remains unchecked.",
+        "Check the policy that applies when Claude Code runs."),
     "sandbox.network.allowAllUnixSockets has an invalid boolean; its behavior is unknown.": (
         "**Not checked: `sandbox.network.allowAllUnixSockets`.** It isn't `true` or `false`.",
         "Set it to `true` or `false`."),
@@ -486,7 +494,7 @@ GAPS = {
         "**Not checked: other names in `env`.** stay-safe withheld their names and values.",
         "Review the other names in `env` yourself."),
     "sandbox contains fields outside reader coverage; their values were withheld.": (
-        "**Not checked: other `sandbox` settings,** such as allowed domains.",
+        "**Not checked: other `sandbox` settings.**",
         "Review the `sandbox` block yourself."),
     EXCLUDED_COMMAND_MATCHES: (
         "**Not checked: command matching for `sandbox.excludedCommands`.** stay-safe found configured patterns. "
@@ -1332,6 +1340,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
+        for line in record.unreviewed_programs:
+            entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source, "name": "unreviewed program",
+                            "kind": "instruction file", "observations": [f"line {line} asks Claude to skip review"],
+                            "facts": {UNREVIEWED_PROGRAM.id: True, "line": line}})
         recognized_files[source] = name
         kind = kinds["push"]
         entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
@@ -1415,6 +1427,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread,
                             competing_rules, mode_omissions)
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
+    risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
     risks += configured_sandbox_exceptions(discovered_files, sources_read, by_id, gaps, project_unread)
     if not discovered:
         risks += selected_default_risks(by_id, gaps, competing_rules, mode_omissions)
@@ -1453,7 +1466,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
                             INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
-                            SOCKETS.id, UNIX_SOCKET.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id, FALLBACK.id):
+                            SOCKETS.id, UNIX_SOCKET.id, ALLOWED_DOMAINS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id,
+                            FALLBACK.id):
             continue
         if risk["rule"] == PARENT_INSTRUCTION.id:
             checked = ("stay-safe didn't check what else it asks Claude to do." if entry["facts"]["read"] else
@@ -1470,6 +1484,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = "Open the file in an editor that can show invisible characters and review them before loading it."
+        elif risk["rule"] == UNREVIEWED_PROGRAM.id:
+            name = instruction_files[entry["source"]]
+            risk["explanation"] = (f"Line {entry['facts']['line']} of `{name}` asks Claude to run a program "
+                                   "while skipping review.")
+            risk["advice"] = ("Use default mode instead of auto or bypass mode in an unfamiliar repository. "
+                              "Add an ask rule for the program's runner in `permissions.ask`, "
+                              "such as `Bash(node *)` for Node.js.")
         elif risk["rule"] == PROJECT_MEMORY.id:
             place = entry["observations"][0]
             risk["explanation"], risk["advice"] = project_memory_finding(entry["facts"], place)
@@ -1685,7 +1706,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links, mcp_server_tests, mcp_server_withholding
-    links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
+    settings_read = any(source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE
+                        for source in sources_read)
+    links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog,
+                        additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
+    if settings_read:
+        incident = INHERITED_CREDENTIALS_INCIDENT
+        citation = f"[{incident}]({links[incident]})" if incident in links else incident
+        report_scope.append("API keys in the environment Claude Code starts with can reach its commands. "
+                            "To check which names a command receives, run stay-safe with only `--check-env` "
+                            f"in an interactive terminal in the Claude Code session you want to check. See {citation} "
+                            f"({INCIDENT_STATUS}).")
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
@@ -2736,6 +2767,21 @@ def socket_risks(entries, gaps, discovered_files, sources_read, scopes):
     return risks
 
 
+def allowed_domain_risks(entries, gaps, discovered_files, sources_read):
+    field = claude.ALLOWED_DOMAINS_FIELD
+    risks = []
+    for sources in [list(discovered_files)] if discovered_files else [[source] for source in sources_read]:
+        if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+            continue
+        for source in sources:
+            if entry := entries.get(f"{source}:{field}"):
+                risks.append({"rule": ALLOWED_DOMAINS.id, "entry": entry["id"],
+                              "incidents": list(ALLOWED_DOMAINS.incidents),
+                              "explanation": f"`{field}` has {entry['observations'][0]}. {ALLOWED_DOMAINS.explanation}",
+                              "advice": f"Review `{field}` in this settings file. Remove entries this task doesn't need."})
+    return risks
+
+
 def configured_sandbox_exceptions(discovered_files, sources_read, entries, gaps, project_unread):
     risks = []
     for sources in known_sandbox_snapshots(discovered_files, sources_read, entries, gaps, project_unread):
@@ -3551,6 +3597,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"**{subject} in {path}.** {detail}",
                 "A reported incident involved commands forwarded beyond a sandbox.",
                 f"*What to do:* {risk['advice']}")
+    if rule == ALLOWED_DOMAINS.id:
+        title, _, detail = risk["explanation"].partition(". ")
+        return (title, f"**{title} in {path}.** {detail}", FINDINGS[rule]["how"],
+                f"*What to do:* {risk['advice']}")
     if rule == KUBERNETES_MCP.id:
         title, _, detail = risk["explanation"].partition(". ")
         return title, f"**{title}.**", detail, f"*What to do:* {risk['advice']}"
@@ -3565,7 +3615,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
         return title, f"**{title}.** {detail}", FINDINGS[rule]["how"], advice
-    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, PROJECT_MEMORY.id):
+    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_MEMORY.id):
         title, _, detail = risk["explanation"].partition(". ")
         lead = f"**{title.removesuffix('.')}.**"
         return title, f"{lead} {detail}".rstrip(), FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
@@ -4217,8 +4267,8 @@ def markdown(report, files=None):
                 label = "Command permissions and file access"
             if group == 2 and any(other["rule"] in ("approved_mcp_tools", "computer_use", "startup_connection",
                                                    KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id) for other in risks):
-                label = ("Network access and connected tools" if any(other["rule"] == "network_access" for other in risks)
-                         else "Connected tools")
+                label = ("Network access and connected tools" if any(
+                    other["rule"] in ("network_access", ALLOWED_DOMAINS.id) for other in risks) else "Connected tools")
             lines += [f"**{label}**", ""]
         status = " " + risk["state_note"] if "state_note" in risk else ""
         lines.append(f"{number}. [{title}](#{heading_id(f'{HARNESS} finding {number}')}){status}")

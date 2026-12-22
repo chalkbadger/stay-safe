@@ -49,7 +49,7 @@ class CodexHomeTests(CodexHomeCase):
                 self.assertEqual(found['config-1:shell_environment_policy'],
                                  ['inherit: core (explicit)', 'ignore_default_excludes: true (default)'])
                 self.assertEqual(found['rules-1:prefix_rule.2'], ['program: git', 'tokens: 2'])
-                self.assertEqual([r['rule'] for r in report['risks']], ['saved_approval'])
+                self.assertEqual([r['rule'] for r in report['risks']], ['legacy_sandbox_credential_reads', 'saved_approval'])
 
     def test_set_codex_home_is_read_when_the_home_lookup_fails(self):
         status, report = self.in_process({'CODEX_HOME': str(self.home / '.codex')})
