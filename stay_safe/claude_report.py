@@ -4312,7 +4312,7 @@ def markdown(report, files=None):
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
     if note := report.get("project_settings_note"):
         message = note["message"].replace("~/.claude/settings.json", "`~/.claude/settings.json`")
-        groups.setdefault(note["source"], []).insert(0, f"- {message}")
+        groups.setdefault(note["source"], []).append(f"- {message}")
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
