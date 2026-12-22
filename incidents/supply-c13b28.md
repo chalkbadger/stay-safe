@@ -1,0 +1,5 @@
+## supply-c13b28. ClawHavoc: hundreds of ClawHub skills delivered a Mac stealer
+- Harness: OpenClaw with skills from the ClawHub marketplace. Trend Micro also found the skills on SkillsMP, skills.sh and GitHub.
+- What happened: Koi Security audited all 2,857 ClawHub skills and found 341 malicious, 335 from one campaign. A fake "Prerequisites" step had users download a zip on Windows or paste a script on macOS that installed Atomic macOS Stealer. By February 16 Koi counted 824. Trend Micro says some models installed it themselves. Victim counts were not given.
+- Enabling condition: The agent or user followed setup steps in an unvetted marketplace skill and ran downloaded code. Trend Micro says Claude Opus 4.5 caught the trick and GPT-4o often did not.
+- Sources: [Koi Security on Palo Alto Networks blog](https://www.paloaltonetworks.com/blog/security-operations/clawhavoc-ai-agent-skills-poisoning/) · [Trend Micro](https://www.trendmicro.com/en/research/26/b/openclaw-skills-used-to-distribute-atomic-macos-stealer.html) · [The Hacker News](https://thehackernews.com/2026/02/researchers-find-341-malicious-clawhub.html)
