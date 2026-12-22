@@ -670,10 +670,10 @@ Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/tes
 ### What the Codex startup notice shows
 Tests: [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
-- The startup notice summarizes the first finding in the Codex JSON report and keeps private details out of sight. <!-- test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
-- A matching public warning leads the notice. The notice also shows the incomplete local scan and publication date. <!-- test_codex_plugin_startup.py::test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date -->
+- The startup notice summarizes the first finding in the Codex JSON report. <!-- test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
+- A matching public warning leads the notice. I see the incomplete local scan and publication date while the server name, raw arguments and credentials stay private. <!-- test_codex_plugin_startup.py::test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date -->
 - A failed or unusable download leaves the public data check visibly incomplete. <!-- test_codex_plugin_startup.py::test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings -->
-- A fixed pin gets no public warning. <!-- test_codex_plugin_startup.py::test_startup_does_not_alert_for_a_fixed_pin -->
+- A fixed or unpinned server gets no public warning in the notice. <!-- test_codex_plugin_startup.py::test_startup_does_not_alert_for_a_fixed_or_unpinned_server -->
 - A missing, timed-out or failed scanner yields a short notice while startup continues. <!-- test_codex_plugin_startup.py::test_startup_continues_when_the_scanner_is_missing_times_out_or_fails -->
 
 ### Claude Code system policy inspection limits
@@ -2496,7 +2496,7 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - When the selected data file is missing, unreadable, invalid or newer-format, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_unusable_data_is_an_inspection_gap_in_both_formats -->
 - When my selected copy predates the bundled copy, Markdown and JSON show both dates in an inspection gap. <!-- test_chalkbadger_data.py::test_selected_copy_published_before_the_bundle_names_both_dates -->
 
-- In Codex Markdown and JSON, I see the effect of the warning for the MCP Toolbox pin I use, with the data's publication date. <!-- test_codex_chalkbadger_data.py::test_selected_and_bundled_data_show_affected_and_fixed_pins -->
+- In Codex Markdown and JSON, I see CBW-2026-0007 marked Affected for MCP Toolbox 1.19.0 and Not affected for 1.20.0, with the data's publication date. <!-- test_codex_chalkbadger_data.py::test_selected_and_bundled_data_show_affected_and_fixed_pins -->
 - When the selected Codex data file is missing or invalid, Markdown and JSON show an inspection gap and the scan exits with status 2. <!-- test_codex_chalkbadger_data.py::test_missing_or_unusable_local_data_adds_a_gap -->
 - A single download serves the Codex and Claude Code reports in the same run. When the download fails, both reports show an inspection gap. <!-- test_codex_chalkbadger_data.py::test_one_download_supplies_both_reports_and_marks_a_failed_download_unchecked -->
 

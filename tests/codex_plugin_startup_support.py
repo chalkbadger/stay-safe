@@ -60,9 +60,12 @@ class CodexStartupCase(ConfigCase):
                                    "cwd": str(self.root), "transcript_path": "/private/fixture-transcript"})
 
     def pin(self, version):
+        package = "@toolbox-sdk/server"
+        if version is not None:
+            package += f"@{version}"
         with self.config.open("a", encoding="utf-8") as config:
             config.write("\n[mcp_servers.fixture-server-name]\n" +
-                         command_server("npx", "-y", f"@toolbox-sdk/server@{version}", "fixture-raw-arg") +
+                         command_server("npx", "-y", package, "fixture-raw-arg") +
                          'env = { TOKEN = "fixture-secret" }\n')
 
     def cli(self):

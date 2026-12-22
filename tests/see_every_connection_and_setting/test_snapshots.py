@@ -10,7 +10,7 @@ class SnapshotTests(ReportRuns, ConfigCase):
                  "markdown": ["These files are read as separate snapshots, not combined: Codex may apply several of "
                               "them together, so a setting in one can change what another allows.",
                               "Whether connections work or what Codex allows at runtime. Stay-safe reads your settings "
-                              "from files. Watch what Codex asks before it acts."]}
+                              "from files and doesn't start Codex. Watch what Codex asks before it acts."]}
         approvals = {"json": (["config-1:approval_policy", "config-1:approvals_reviewer"],
                               ["config-2:approval_policy", "config-2:approvals_reviewer"]),
                      "markdown": (["Approval: `never` (doesn't ask before commands)",

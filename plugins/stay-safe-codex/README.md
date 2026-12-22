@@ -30,10 +30,12 @@ fails.
 ## Verify the plugin
 
 Send the first message in the new session and look for the **Stay Safe** hook
-notice. Find `check (stay-safe)` under `/skills` → **List skills**. A matching public warning appears first. The notice gives the
-publication date when the scan used the data and flags incomplete checks. Select
-the skill to insert `$stay-safe:check`, then send it to get the full report
-command. Run the command in a separate local terminal.
+notice. A matching public warning appears first. The notice gives the
+publication date when the scan used the data and flags incomplete checks.
+
+Find `check (stay-safe)` under `/skills` → **List skills**. Select the skill
+to insert `$stay-safe:check`, then send it to get the full report command. Run
+the command in a separate local terminal.
 
 Codex gives plugins no way to ask before a command runs, so this plugin has no
 worktree-removal prompt. Your usual Codex approval settings still apply.

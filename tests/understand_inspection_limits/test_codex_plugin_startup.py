@@ -39,11 +39,15 @@ class CodexPluginStartupTests(CodexStartupCase):
         self.assertIn("Local scan incomplete", message)
         self.assertIn("Public data check incomplete", message)
 
-    def test_startup_does_not_alert_for_a_fixed_pin(self):
-        self.pin("1.20.0")
-        message = self.startup(200)
-        self.assertNotIn("matches public warning", message)
-        self.assertIn("Public data published", message)
+    def test_startup_does_not_alert_for_a_fixed_or_unpinned_server(self):
+        settings = self.config.read_text(encoding="utf-8")
+        for version in ("1.20.0", None):
+            with self.subTest(version=version):
+                self.config.write_text(settings, encoding="utf-8")
+                self.pin(version)
+                message = self.startup(200)
+                self.assertNotIn("matches public warning", message)
+                self.assertIn("Public data published", message)
 
     def test_startup_continues_when_the_scanner_is_missing_times_out_or_fails(self):
         for response, expected in (("missing", "install"), ("timeout", "timed out"), ("failed", "Could not run")):
