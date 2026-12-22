@@ -41,12 +41,17 @@ run `git worktree remove <disposable-worktree>`. Listing uses your existing
 permissions. The removal prompt explains that ignored files may be lost. Cancel
 at the prompt and check that the worktree is still there.
 
-The guard covers a literal `git worktree remove` command on its own or joined
-to another simple command by `&&`, `||`, `;`, `&`, a pipe, or a line break. Quoted
-command text, nested shell expressions, and here-documents are outside that
-match. The guard leaves existing deny rules in force and blocks a
-matched call if the hook fails. Nested scripts, shell commands injected during
-skill loading, and sessions with hooks disabled are outside this scope. In an
+The hook matches command text for a directly typed Bash `git worktree remove`.
+It leaves existing deny rules in force. If Claude Code invokes the removal hook
+and it fails, Claude Code blocks the call. Scripts, aliases, and unusual shell
+syntax can be missed. Sessions with hooks disabled, quoted command text, and
+commands run during skill loading are outside this check.
+
+The interactive checks use a standalone removal and a removal after `&&` or
+`&`. The hook-only checks feed it those forms and a removal after `||`, `;`,
+`|`, `|&`, or a newline. See the [interactive results](https://github.com/chalkbadger/stay-safe/pull/1134).
+
+In an
 unattended `claude -p` run with nobody to answer permission prompts, Claude Code
 denies the call and provides the reason in the tool result.
 [Claude Code hook and permission behavior](https://code.claude.com/docs/en/hooks.md#pretooluse-decision-control)
@@ -56,4 +61,4 @@ denies the call and provides the reason in the tool result.
 Exit Claude Code and launch it again without this `--plugin-dir` argument.
 
 The Stay Safe project maintains this Claude Code plugin.
-See the [confirmation claim](../../contracts/claims.md#receive_claude_code_worktree_warning-i-can-confirm-before-claude-code-removes-a-git-worktree).
+See the [confirmation claim](../../contracts/claims.md#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active).

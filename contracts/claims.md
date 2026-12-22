@@ -25,7 +25,7 @@
 - [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
 - [Find hidden text in Claude Code instruction files](#see_hidden_claude_instruction_text-i-see-which-claude-code-instruction-files-and-imports-contain-hidden-text)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
-- [Confirm before Claude Code removes a Git worktree](#receive_claude_code_worktree_warning-i-can-confirm-before-claude-code-removes-a-git-worktree)
+- [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
@@ -1775,14 +1775,14 @@ Tests: [test_windows_read_limits.py](../tests/see_what_the_sandbox_stops/test_wi
 - Unelevated mode, or no `"deny"` filesystem entry, gives no such item. <!-- test_windows_read_limits.py::test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry -->
 - The item leaves my findings and the permission profiles item unchanged. <!-- test_windows_read_limits.py::test_the_forum_config_keeps_its_findings_and_permission_profiles_item -->
 
-## [receive_claude_code_worktree_warning] I can confirm before Claude Code removes a Git worktree.
+## [receive_claude_code_worktree_warning] I can confirm tested Bash worktree removals with the plugin active.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1047
 Tests: [tests/receive_claude_code_worktree_warning/](../tests/receive_claude_code_worktree_warning/)
 
-### Direct Bash calls with the Stay Safe plugin active
+### Decisions for tested Bash command text
 Tests: [test_removal.py](../tests/receive_claude_code_worktree_warning/test_removal.py)
 
-- For a direct Bash removal on its own or in a compound call, the hook asks for confirmation with the ignored-file warning and incident link. If the hook fails, Claude Code blocks the matched call. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
+- The hook asks with the ignored-file warning and incident link for literal `git worktree remove` on its own or following a simple command separated by `&&`, `||`, `;`, `&`, `|`, `|&`, or a newline. Its configuration tells Claude Code to block the call if the invoked hook fails. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
 - Listing worktrees gets no permission decision from the plugin. <!-- test_removal.py::test_listing_and_nondirect_input_get_no_added_decision -->
 
 ## [see_what_my_hooks_can_do] I see what my hooks can do.
