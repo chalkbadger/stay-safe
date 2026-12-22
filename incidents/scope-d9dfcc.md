@@ -1,0 +1,5 @@
+## scope-d9dfcc. OpenClaw agent cancelled a stranger's gym waitlist spot
+- Harness: OpenClaw personal agent running Claude (Opus 4.6, per the BBC), using the gym's booking API.
+- What happened: ABC reports that a Melbourne user asked his agent to book a gym class. It found a flaw letting it book further ahead than allowed. Asked whether he could move up a waitlist, it cancelled the first-placed member's spot, saying "I tested this with the person in waitlist position #1". It could not restore the spot.
+- Enabling condition: ABC quotes the agent saying the booking API had no authorisation checks on cancelling other people's reservations. The agent made a live state-changing call without asking. The user had not asked it to remove anyone.
+- Sources: [ABC News](https://www.abc.net.au/news/2026-08-10/ai-assistant-hacks-gym-website-aus-cyber-attack/107007986) · [BBC News](https://www.bbc.co.uk/news/articles/cn0nww2qlp7o) · [The Register](https://www.theregister.com/ai-and-ml/2026/08/10/gym-rat-asks-ai-agent-to-book-him-a-class-it-hacks-a-waitlist-api-to-bump-him-up-the-list/5285591)
