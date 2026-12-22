@@ -604,13 +604,13 @@ def codex_run(args, repo_files=None):
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
     gaps, files = [], {}
-    managed_hooks_source = instruction_home = requirements = None
+    managed_hooks_source = instruction_home = requirements = mcp_allowlist = None
     legacy_config = False
     if args.rules:
         files["rules-1"] = None
     if defaults:
         if sys.platform in ("darwin", "linux"):
-            requirements, error = read_system_requirements(SYSTEM / "requirements.toml")
+            requirements, mcp_allowlist, error = read_system_requirements(SYSTEM / "requirements.toml")
             if error:
                 gaps.append(f"{REQUIREMENTS_FILE}: {error}")
         home, gap = codex_home()
@@ -645,4 +645,4 @@ def codex_run(args, repo_files=None):
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
                    repo_files=repo_files, check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
-                   system_requirements=requirements, legacy_config=legacy_config), files
+                   system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config), files

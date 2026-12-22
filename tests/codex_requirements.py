@@ -11,6 +11,11 @@ HOST_SANDBOX = ('[[remote_sandbox_config]]\nhostname_patterns = ["*"]\n'
                 'allowed_sandbox_modes = ["read-only", "danger-full-access"]\n')
 BUILT_IN_PROFILES = f'[{PROFILES}]\n":workspace" = true\n":read-only" = true\n'
 PLUGINS = "features.plugins"
+MCP = "mcp_servers"
+CODEX_SOURCE = "https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/"
+MCP_POLICY = CODEX_SOURCE + "protocol/src/mcp_policy.rs"
+MCP_MATCHING = CODEX_SOURCE + "config/src/mcp_requirements.rs"
+MCP_FILTER_TESTS = CODEX_SOURCE + "core/src/config/mcp_config_tests.rs#L114-L367"
 FEATURE_REQUIREMENTS = ("https://github.com/openai/codex/blob/rust-v0.179.0/"
                         "codex-rs/config/src/config_requirements.rs#L1074-L1110")
 

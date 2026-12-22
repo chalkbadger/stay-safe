@@ -337,6 +337,9 @@ When it finds other configuration it leaves unchecked, the report gives an inspe
   A [matching host entry can replace the sandbox list][requirements-host-override].
   A [Boolean pin for `features.plugins`][requirements-feature-pins] [overrides the user's setting][requirements-feature-override]
   for [plugins, which default to on][plugins-default] ([plugin lock checks](../contracts/claims.md#codex-system-plugin-requirements)).
+  Codex [filters configured MCP servers by name and identity][requirements-mcp-filter]
+  using the [command and URL matchers][requirements-mcp-matcher]. See the
+  [MCP allowlist checks](../contracts/claims.md#codex-system-mcp-requirements).
   Stay-safe lists [the configured limits it can read](../contracts/claims.md#codex-system-sandbox-and-approval-requirements)
   and [the parts left unchecked](../contracts/claims.md#limits-on-checking-codex-system-requirements).
   See [how Codex falls back to an allowed value][requirement-fallback] and
@@ -641,6 +644,8 @@ observations, not source readings. The environment Check lists variable names wi
 [system-config]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L277-L292
 [system-managed]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/layer_io.rs#L223-L233
 [system-requirements]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/loader/mod.rs#L774-L777
+[requirements-mcp-filter]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/mod.rs#L2524-L2553
+[requirements-mcp-matcher]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/mcp_requirements.rs
 [requirements-precedence]: https://github.com/openai/codex/blob/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs/config/src/loader/mod.rs#L181-L193
 [requirement-constraints]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/config/src/config_requirements.rs#L2492-L2588
 [requirement-fallback]: https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/mod.rs#L2603-L2633

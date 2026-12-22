@@ -3,7 +3,8 @@ import os
 from unittest.mock import patch
 
 from tests.codex_requirements import APPROVAL, LISTS, PLUGINS, PROFILES, SANDBOX, SOURCE, SETTINGS, RequirementsCase
-from tests.support import section
+from tests.codex_requirements import MCP, MCP_FILTER_TESTS, MCP_MATCHING, MCP_POLICY
+from tests.support import finding_items, section
 
 MANAGED_DOCS = "https://developers.openai.com/codex/enterprise/managed-configuration"
 REFERENCE = "https://developers.openai.com/codex/config-file/config-reference#requirementstoml"
@@ -16,6 +17,129 @@ USER_FEATURES_GAP = "config-1: features contains fields outside reader coverage;
 
 
 class CodexRequirementsTests(RequirementsCase):
+    # Why: #1068
+    def test_mcp_allowlist_shows_names_and_source_with_identities_withheld(self):
+        self.requirements.write_text(
+            '[mcp_servers.docs]\nidentity = { command = "private-command" }\n'
+            '[mcp_servers.remote]\nidentity = { url = { match = "prefix", value = "https://private-endpoint.invalid/" } }\n',
+            encoding="utf-8")
+        with self.subTest(sources=(MANAGED_DOCS, MCP_POLICY)):
+            data = self.scan("json")
+            markdown = self.scan("markdown")
+            self.assertEqual(json.loads(data)["system_requirements"][MCP], {
+                "configured_allowed": ["docs", "remote"], "source": SOURCE,
+            })
+            setup = section(markdown, "Your setup")
+            line, = [line for line in setup.splitlines() if "MCP server allowlist" in line]
+            for value in (SOURCE, "docs", "remote"):
+                self.assertIn(f"`{value}`", line)
+            for output in (data, markdown):
+                self.assertNotIn("private-command", output)
+                self.assertNotIn("private-endpoint", output)
+            self.requirements.write_text(
+                '[mcp_servers.sk-private-server]\nidentity = { command = "private-command" }\n', encoding="utf-8")
+            data = self.scan("json")
+            markdown = self.scan("markdown")
+            self.assertEqual(json.loads(data)["system_requirements"][MCP], {
+                "configured_allowed": [], "source": SOURCE, "values_withheld": 1,
+            })
+            self.assertIn("1 value withheld", section(markdown, "Your setup"))
+            for output in (data, markdown):
+                self.assertNotIn("sk-private-server", output)
+
+    # Why: #1068
+    def test_empty_mcp_allowlist_shows_no_servers_allowed_and_keeps_codex_apps(self):
+        self.settings.write_text(
+            SETTINGS + '[mcp_servers.docs]\ncommand = "private-program"\n'
+            '[mcp_servers.codex_apps]\nenabled = false\nurl = "https://private-apps.invalid"\n', encoding="utf-8")
+        with self.subTest(sources=(MANAGED_DOCS, MCP_FILTER_TESTS)):
+            snapshot = json.loads(self.scan("json"))
+            before = section(self.scan("markdown"), "Your setup")
+            self.assertNotIn(MCP, snapshot["system_requirements"])
+            self.assertNotIn("MCP server allowlist", before)
+            self.assert_mcp_state("docs", snapshot, before, True)
+            self.requirements.write_text(LISTS, encoding="utf-8")
+            without_allowlist = json.loads(self.scan("json"))
+            self.assertNotIn(MCP, without_allowlist["system_requirements"])
+            self.assertEqual(without_allowlist["catalog"], snapshot["catalog"])
+            self.assertEqual(without_allowlist["risks"], snapshot["risks"])
+            self.assert_mcp_state("docs", without_allowlist, section(self.scan("markdown"), "Your setup"), True)
+            self.requirements.write_text("mcp_servers = {}\n", encoding="utf-8")
+            report = json.loads(self.scan("json"))
+            self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": [], "source": SOURCE})
+            setup = section(self.scan("markdown"), "Your setup")
+            self.assertIn(f"`{SOURCE}` allows no MCP servers", setup)
+            self.assert_mcp_state("docs", report, setup, False)
+            for name in ("mcp_servers.codex_apps", "features.apps"):
+                before, = [entry for entry in snapshot["catalog"] if entry["name"] == name]
+                after, = [entry for entry in report["catalog"] if entry["name"] == name]
+                self.assertEqual(after, before)
+
+    # Why: #1068
+    def test_mcp_requirements_filter_by_name_and_identity_in_both_reports(self):
+        positional = ('{ executable = "private-executable", args = '
+                      '[{ match = "exact", value = "private-first" }, { match = "prefix", value = "private-second" }] }')
+        endpoint = "https://private-host.invalid/mcp"
+        command = 'command = "private-executable"'
+        matching_args = '\nargs = ["private-first", "private-second-more"]'
+        url = f'url = "{endpoint}"'
+        fixtures = (
+            ("absent", command, None, False),
+            ("command-equal", command + matching_args, command, True),
+            ("command-longer", command.replace('executable"', 'executable-more"'), command, False),
+            ("url-equal", url, url, True),
+            ("url-longer", f'url = "{endpoint}/more"', url, False),
+            ("wrong-transport", command, url, False),
+            ("args-match", command + matching_args, f"command = {positional}", True),
+            ("args-wrong-executable", 'command = "private-other"' + matching_args, f"command = {positional}", False),
+            ("args-too-short", command + '\nargs = ["private-first"]', f"command = {positional}", False),
+            ("args-too-long", command + matching_args.replace('more"]', 'more", "private-extra"]'),
+             f"command = {positional}", False),
+            ("args-swapped", command + '\nargs = ["private-second-more", "private-first"]',
+             f"command = {positional}", False),
+            ("args-exact-mismatch", command + matching_args.replace("private-first", "private-first-more"),
+             f"command = {positional}", False),
+            ("args-prefix-mismatch", command + matching_args.replace("private-second", "private-other"),
+             f"command = {positional}", False),
+            ("url-exact-match", url, f'url = {{ match = "exact", value = "{endpoint}" }}', True),
+            ("url-exact-mismatch", f'url = "{endpoint}/more"', f'url = {{ match = "exact", value = "{endpoint}" }}', False),
+            ("url-prefix-match", f'url = "{endpoint}/more"', f'url = {{ match = "prefix", value = "{endpoint}" }}', True),
+            ("url-prefix-mismatch", url, f'url = {{ match = "prefix", value = "{endpoint}/more" }}', False),
+            ("url-prefix-inside", f'url = "https://other.invalid/?u={endpoint}"',
+             f'url = {{ match = "prefix", value = "{endpoint}" }}', False),
+        )
+        settings, requirements = [SETTINGS], []
+        for name, server, identity, _ in fixtures:
+            settings.append(f"[mcp_servers.{name}]\n{server}\n")
+            if identity is not None:
+                requirements.append(f"[mcp_servers.{name}]\nidentity = {{ {identity} }}\n")
+        self.settings.write_text("".join(settings), encoding="utf-8")
+        self.requirements.write_text("".join(requirements), encoding="utf-8")
+        report = json.loads(self.scan("json"))
+        markdown = self.scan("markdown")
+        setup = section(markdown, "Your setup")
+        findings = finding_items(markdown)
+        for name, server, _, enabled in fixtures:
+            with self.subTest(name=name, sources=(MCP_MATCHING, MCP_POLICY, MCP_FILTER_TESTS)):
+                self.assert_mcp_state(name, report, setup, enabled)
+                rules = [risk["rule"] for risk in report["risks"] if risk["entry"] == f"config-1:mcp_servers.{name}"]
+                expected_rules = ["self_described_tools"] if enabled else []
+                if enabled and server.startswith("command"):
+                    expected_rules.append("configured_program")
+                self.assertCountEqual(rules, expected_rules)
+                self.assertEqual(any(f"`{name}`" in item for item in findings), enabled)
+
+    def assert_mcp_state(self, name, report, setup, enabled):
+        entry, = [entry for entry in report["catalog"] if entry["name"] == f"mcp_servers.{name}"]
+        line, = [line for line in setup.splitlines() if f"MCP server `{name}`:" in line]
+        self.assertEqual("configured enabled" in entry["observations"], enabled)
+        if enabled:
+            self.assertIn(": on", line)
+            self.assertNotIn(SOURCE, line)
+        else:
+            self.assertTrue(any("disabled" in obs and SOURCE in obs for obs in entry["observations"]))
+            self.assertIn(f"off because `{SOURCE}`", line)
+
     # Why: #1063
     def test_plugins_pin_shows_the_lock_and_any_override_in_both_reports(self):
         for pin, enabled, state in (("false", False, "off"), ("true", True, "on")):

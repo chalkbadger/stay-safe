@@ -13,6 +13,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
+                    MCP_REQUIREMENT, MCP_REQUIREMENT_OFF,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
                     TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
@@ -128,7 +129,7 @@ def kubernetes_mcp_messages(entry):
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
-            legacy_config=False):
+            mcp_allowlist=None, legacy_config=False):
     entries, gaps, coverage = [], list(gaps), {}
     suppress_ruled_out = bool(gaps) or (discovered and len(paths) > 1)
     catalog = read_catalog()
@@ -147,7 +148,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
                                    blocked_settings=blocked_settings,
                                    discovery_settings=discovery_settings if home_config else None,
-                                   plugins_pinned=home_config and plugins is not None, read_only_catalog=read_only_catalog)
+                                   plugins_pinned=home_config and plugins is not None,
+                                   mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
+                                   read_only_catalog=read_only_catalog)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
@@ -1554,6 +1557,7 @@ SETUP_WORDS = {
     PROJECT_INHERIT_UNSET: "`inherit` unset in this project file (effective value unknown)",
     "app tool approval comes from [apps]": "app tool approval comes from `[apps]`",
     "configured enabled": "on", "disabled": "off", "enablement unknown": "on or off unknown",
+    MCP_REQUIREMENT_OFF: f"off because `{REQUIREMENTS_FILE}` does not allow it",
     "disabled or enablement unknown": "off or unknown", "enabled even if destructive": "even if it can change or delete data",
     "default tools disabled or unknown": "tools off unless turned on one by one (or unknown)",
     "stdio; command withheld": "starts a program on your computer (command left out)",
@@ -1958,7 +1962,14 @@ def system_requirements_markdown(requirements):
         withheld = requirement.get("values_withheld", 0)
         suffix = f"{count(withheld, 'value', 'values')} withheld" if withheld else ""
         choices = ", ".join(filter(None, (values, suffix))) or "no allowed values listed"
-        lines.append(f"- `{key}`, configured in `{requirement['source']}`: {choices}.")
+        source = requirement["source"]
+        if key == MCP_REQUIREMENT:
+            if values or withheld:
+                lines.append(f"- MCP server allowlist in `{source}`: {choices}.")
+            else:
+                lines.append(f"- MCP server allowlist. `{source}` allows no MCP servers.")
+        else:
+            lines.append(f"- `{key}`, configured in `{source}`: {choices}.")
     return [*lines, ""]
 
 
