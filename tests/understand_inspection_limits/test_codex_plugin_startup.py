@@ -1,0 +1,55 @@
+from datetime import date, timedelta
+import json
+
+from tests.codex_plugin_startup_support import CodexStartupCase
+
+
+class CodexPluginStartupTests(CodexStartupCase):
+    def test_startup_summarizes_the_same_first_finding_as_the_cli(self):
+        message = self.startup(200)
+        scan = self.cli()
+        self.assertEqual(scan.returncode, 0, scan.stderr)
+        self.assertEqual(json.loads(scan.stdout)["risks"][0]["rule"], "legacy_sandbox_credential_reads")
+        self.assertIn("Legacy sandbox credential reads finding in Codex settings.", message)
+
+    def test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date(self):
+        self.pin("1.19.0")
+        message = self.startup(200)
+        report = json.loads(self.cli().stdout)
+        entry, = [entry for entry in report["catalog"] if entry["name"] == "mcp_servers.fixture-server-name"]
+        self.assertEqual(entry["chalkbadger"]["warnings"][0]["id"], "CBW-2026-0007")
+        published = json.loads(self.fixture.read_bytes())["published"]
+        self.assertIn("Stay Safe. A configured MCP pin matches public warning CBW-2026-0007.", message)
+        self.assertIn("before v1.20.0. Local scan incomplete. Public data published " + published, message)
+
+    def test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings(self):
+        self.pin("1.19.0")
+        self.assertIn("Public data check incomplete", self.startup(503))
+        data = json.loads(self.fixture.read_bytes())
+        data["published"] = (date.fromisoformat(data["published"]) - timedelta(days=1)).isoformat()
+        self.fixture = self.root / "older.json"
+        self.fixture.write_text(json.dumps(data), encoding="utf-8")
+        message = self.startup(200)
+        self.assertIn("Public data check incomplete", message)
+        self.assertNotIn("Public data published", message)
+        self.assertNotIn("CBW-2026-0007", message)
+        self.config.write_text("[invalid fixture-secret", encoding="utf-8")
+        self.fixture.write_text("fixture-secret", encoding="utf-8")
+        message = self.startup(200)
+        self.assertIn("Local scan incomplete", message)
+        self.assertIn("Public data check incomplete", message)
+
+    def test_startup_does_not_alert_for_a_fixed_or_unpinned_server(self):
+        settings = self.config.read_text(encoding="utf-8")
+        for version in ("1.20.0", None):
+            with self.subTest(version=version):
+                self.config.write_text(settings, encoding="utf-8")
+                self.pin(version)
+                message = self.startup(200)
+                self.assertNotIn("matches public warning", message)
+                self.assertIn("Public data published", message)
+
+    def test_startup_continues_when_the_scanner_is_missing_times_out_or_fails(self):
+        for response, expected in (("missing", "install"), ("timeout", "timed out"), ("failed", "Could not run")):
+            with self.subTest(response=response):
+                self.assertIn(expected, self.startup(response))

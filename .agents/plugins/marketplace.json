@@ -1,0 +1,15 @@
+{
+  "name": "chalkbadger-stay-safe",
+  "interface": {
+    "displayName": "Chalkbadger Stay Safe"
+  },
+  "plugins": [
+    {
+      "name": "stay-safe",
+      "source": {
+        "source": "local",
+        "path": "./plugins/stay-safe-codex"
+      }
+    }
+  ]
+}

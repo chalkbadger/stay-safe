@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/startup.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

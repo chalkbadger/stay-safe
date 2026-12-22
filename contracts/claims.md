@@ -154,6 +154,11 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/nothing_in_my_setup_changes/](../tests/nothing_in_my_setup_changes/)
 
+### What the Codex plugin does at startup
+Tests: [test_codex_plugin_data_access.py](../tests/nothing_in_my_setup_changes/test_codex_plugin_data_access.py)
+
+- The startup scan makes one GET for the fixed public data file with no settings in the request and leaves my setup unchanged. <!-- test_codex_plugin_data_access.py::test_startup_fetches_only_the_public_file_and_leaves_setup_unchanged -->
+
 ### What a scan leaves untouched
 Tests: [test_inspected_setup.py](../tests/nothing_in_my_setup_changes/test_inspected_setup.py), [test_save.py](../tests/nothing_in_my_setup_changes/test_save.py)
 
@@ -174,7 +179,6 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 
 - I get matching results with the bundled data and a selected copy while networking is blocked. <!-- test_chalkbadger_data_access.py::test_bundled_and_selected_data_produce_the_same_matches_without_network -->
 - When I scan Claude Code with `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
-- With a Codex-only scan, either data flag leaves Markdown and JSON unchanged while networking is blocked. <!-- test_chalkbadger_data_access.py::test_codex_only_keeps_its_reports_with_data_flags_and_network_blocked -->
 
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -662,6 +666,15 @@ Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/tes
 - The title of a public warning ends before the rest of the notice. <!-- test_claude_plugin_startup.py::test_startup_ends_the_public_warning_title_before_the_next_sentence -->
 - A failed or unusable download leaves the public data check visibly incomplete. <!-- test_claude_plugin_startup.py::test_startup_says_when_public_data_is_missing_or_unusable -->
 - An unavailable scanner or a scan that times out yields a recovery notice and lets startup continue. <!-- test_claude_plugin_startup.py::test_startup_continues_when_the_scanner_is_unavailable_or_times_out -->
+
+### What the Codex startup notice shows
+Tests: [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
+
+- The startup notice summarizes the first finding in the Codex JSON report. <!-- test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
+- A matching public warning leads the notice. I see the incomplete local scan and publication date while the server name, raw arguments and credentials stay private. <!-- test_codex_plugin_startup.py::test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date -->
+- A failed or unusable download leaves the public data check visibly incomplete. <!-- test_codex_plugin_startup.py::test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings -->
+- A fixed or unpinned server gets no public warning in the notice. <!-- test_codex_plugin_startup.py::test_startup_does_not_alert_for_a_fixed_or_unpinned_server -->
+- A missing, timed-out or failed scanner yields a short notice while startup continues. <!-- test_codex_plugin_startup.py::test_startup_continues_when_the_scanner_is_missing_times_out_or_fails -->
 
 ### Claude Code system policy inspection limits
 Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py), [test_claude_managed_policy_access.py](../tests/understand_inspection_limits/test_claude_managed_policy_access.py)
@@ -2473,15 +2486,19 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - For a server in the current folder's `.mcp.json`, the Check step still gives `git log -p -- .mcp.json`. <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
 - I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->
 
-### Matching chalkbadger records for Claude Code MCP packages
-Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_chalkbadger_data.py)
+### Matching chalkbadger records for Codex and Claude Code MCP packages
+Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_chalkbadger_data.py), [test_codex_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_chalkbadger_data.py)
 
-- In Markdown and JSON, beside my Zotero MCP servers I see whether CBW-2026-0003 applies to the pins I configured, with the warning, linked incident and what to do. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
-- In Markdown and JSON I see the MySQL server's linked Guarded badge and tested version, plus the bundled date for the report. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
+- In Claude Code Markdown and JSON, beside my Zotero MCP servers I see whether CBW-2026-0003 applies to the pins I configured, with the warning, linked incident and what to do. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
+- In Claude Code Markdown and JSON I see the MySQL server's linked Guarded badge and tested version, plus the bundled date for the report. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
 - I see Enforced for a boundary badge in Markdown and JSON. <!-- test_chalkbadger_data.py::test_boundary_badge_is_enforced_in_both_formats -->
 - For MySQL MCP version 1.1.6, Markdown and JSON say the incomplete CBW-2026-0009 list leaves its status unknown. <!-- test_chalkbadger_data.py::test_pin_outside_partial_list_stays_unknown_in_both_formats -->
 - When the selected data file is missing, unreadable, invalid or newer-format, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_unusable_data_is_an_inspection_gap_in_both_formats -->
 - When my selected copy predates the bundled copy, Markdown and JSON show both dates in an inspection gap. <!-- test_chalkbadger_data.py::test_selected_copy_published_before_the_bundle_names_both_dates -->
+
+- In Codex Markdown and JSON, I see CBW-2026-0007 marked Affected for MCP Toolbox 1.19.0 and Not affected for 1.20.0, with the data's publication date. <!-- test_codex_chalkbadger_data.py::test_selected_and_bundled_data_show_affected_and_fixed_pins -->
+- When the selected Codex data file is missing or invalid, Markdown and JSON show an inspection gap and the scan exits with status 2. <!-- test_codex_chalkbadger_data.py::test_missing_or_unusable_local_data_adds_a_gap -->
+- A single download serves the Codex and Claude Code reports in the same run. When the download fails, both reports show an inspection gap. <!-- test_codex_chalkbadger_data.py::test_one_download_supplies_both_reports_and_marks_a_failed_download_unchecked -->
 
 ### Which package a Claude Code MCP server runs
 Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py), [test_mcp_lookalike_scopes.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_lookalike_scopes.py)
