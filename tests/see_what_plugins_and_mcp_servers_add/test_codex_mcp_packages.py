@@ -18,6 +18,9 @@ KUBERNETES = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
 DOCUMENTDB = "https://github.com/awslabs/mcp/security/advisories/GHSA-j694-4m5j-w8hc"
 GIT_ADVISORY = "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6hqx-gqrx-c5r2"
 GIT_PACKAGE = "mcp-server-git"
+GIT_SECURITY_MODEL = ("https://github.com/modelcontextprotocol/servers/blob/"
+                      "27190e142ff46b7795382ebdb54bff916d751726/src/git/README.md#security-model")
+GIT_ADVICE = "Point the server only at repositories you trust."
 
 BASE = ('approval_policy="on-request"\nsandbox_mode="read-only"\n'
         'shell_environment_policy.inherit="none"\nfeatures.apps=false\n')
@@ -481,31 +484,41 @@ class CodexMcpPackageTests(ConfigCase):
         self.assertEqual(markdown.count(DOCUMENTDB), 1)
 
     # Why: #1110
-    def test_git_advisory_explains_the_risk_and_version_in_both_agents_and_formats(self):
-        pins = {"affected": GIT_PACKAGE + "==2026.11.4", "unpinned": GIT_PACKAGE}
+    def test_git_warnings_show_the_advisory_and_trust_guidance_by_pin(self):
+        pins = {"affected": GIT_PACKAGE + "==2026.11.4", "unpinned": GIT_PACKAGE,
+                "december_first": GIT_PACKAGE + "==2026.12.11", "december_later": GIT_PACKAGE + "==2026.12.18"}
         codex_md, codex_json, claude_md, claude_json = self.reports(
             {name: command_server("uvx", package) for name, package in pins.items()},
             claude_servers={name: {"command": "uvx", "args": [package]} for name, package in pins.items()},
         )
         for prefix, markdown, report in (("mcp_servers", codex_md, codex_json),
                                          ("mcpServers", claude_md, claude_json)):
-            for name, version_text in (
-                ("affected", ("`2026.11.4`",)),
-                ("unpinned", ("Affected versions: `<2026.11.11`.",
-                              "The version that runs is the one the runner picks at start.")),
-            ):
+            for name, version_text in {
+                "affected": ("`2026.11.4`",),
+                "unpinned": ("Affected versions: `<2026.11.11`.",
+                             "This setting doesn't pin an exact version. The runner chooses which version starts."),
+                "december_first": ("`2026.12.11`", "The maintainers expect the server to work with trusted repositories."),
+                "december_later": ("`2026.12.18`", "The maintainers expect the server to work with trusted repositories."),
+            }.items():
                 entry = f":{prefix}.{name}"
                 markdown_findings = [item for item in markdown.split("\n\n---\n\n")
-                                     if f"{entry}`" in item and GIT_ADVISORY in item]
-                json_findings = [risk["explanation"] for risk in report["risks"]
+                                     if f"{entry}`" in item and "mcp_read_only_warning" in item]
+                json_findings = [risk["explanation"] + " " + risk["advice"] for risk in report["risks"]
                                  if risk["entry"].endswith(entry) and risk["rule"] == "mcp_read_only_warning"]
                 for format_name, findings in (("Markdown", markdown_findings), ("JSON", json_findings)):
                     with self.subTest(agent=prefix, server=name, format=format_name):
-                        self.assertEqual(len(findings), 1, f"Missing advisory {GIT_ADVISORY} for {entry}")
-                        for expected in (GIT_ADVISORY, GIT_PACKAGE,
-                                         "A repository can cause the server to run commands during read-only Git operations.",
-                                         "Fixed in `2026.11.11`.", *version_text):
-                            self.assertIn(expected, findings[0])
+                        self.assertEqual(len(findings), 1, f"Expected one MCP Git warning for {entry}")
+                        warning, = findings
+                        for expected in (GIT_PACKAGE, GIT_SECURITY_MODEL, GIT_ADVICE, *version_text):
+                            self.assertIn(expected, warning)
+                        if name in ("affected", "unpinned"):
+                            self.assertIn(f"[GHSA-6hqx-gqrx-c5r2]({GIT_ADVISORY})", warning)
+                            self.assertIn("A repository can cause the server to run commands during read-only Git operations.",
+                                          warning)
+                            self.assertIn("First patched release for this advisory: `2026.11.11`.", warning)
+                        else:
+                            self.assertNotIn("GHSA-6hqx-gqrx-c5r2", warning)
+                        self.assertNotIn("or later", warning)
 
     # Why: #1110
     def test_fixed_and_disabled_git_servers_keep_their_usual_reports(self):
@@ -534,4 +547,5 @@ class CodexMcpPackageTests(ConfigCase):
                 self.assertTrue(any(risk["rule"] == "configured_program" and risk["entry"].endswith(f":{prefix}.fixed")
                                     for risk in report["risks"]))
                 self.assertNotIn(GIT_ADVISORY, markdown)
+                self.assertNotIn(GIT_SECURITY_MODEL, markdown)
                 self.assertFalse(any(risk["rule"] == "mcp_read_only_warning" for risk in report["risks"]))

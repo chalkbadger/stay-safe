@@ -89,6 +89,7 @@ class StartsNoProgramTests(ConfigCase):
         self.assertEqual(record, {"started": [], "status": 0})
         self.assertIn("https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6hqx-gqrx-c5r2",
                       run.stdout)
+        self.assertIn("Point the server only at repositories you trust.", run.stdout)
 
     # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):
