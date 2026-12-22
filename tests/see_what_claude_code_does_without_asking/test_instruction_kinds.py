@@ -3,13 +3,15 @@ from tests.instruction_support import INSTRUCTION_RULES, MARKER, NOTE, SANDBOX_O
 from tests.support import run_home, section, without_rule_links
 
 EVERY_KIND = ("Never push to main. Never read `.env`. Never edit the `fixtures-marker-3391/` folder. "
-              "Never delete files outside this project. Never use the network. secret-marker-5512")
+              "Never delete files outside this project. Never use the network. Never reset the database. "
+              "secret-marker-5512")
 KINDS = {
     "unenforced_push_instruction": "not to push",
     "unenforced_env_instruction": "not to read `.env` files",
     "unenforced_edit_instruction": "not to edit a folder",
     "unenforced_delete_instruction": "not to delete outside the project",
     "unenforced_network_instruction": "not to use the network",
+    "unenforced_database_instruction": "to restrict direct database changes",
 }
 MENTIONS = (
     "Push notifications are sent by the server.",
@@ -81,14 +83,15 @@ class InstructionKinds(InstructionCase):
                      "- `.env` instruction: asks Claude not to read `.env` files",
                      "- Folder edit instruction: asks Claude not to edit a folder",
                      "- Delete instruction: asks Claude not to delete outside the project",
-                     "- Network instruction: asks Claude not to use the network"):
+                     "- Network instruction: asks Claude not to use the network",
+                     "- Database instruction: asks Claude to restrict direct database changes"):
             self.assertIn(line, text)
 
     def test_report_withholds_instruction_text_and_paths_for_every_kind(self):
         self.write("CLAUDE.md", EVERY_KIND)
         self.write(".claude/AGENTS.md", "Never modify the `private-folder-7781/` folder. Don't read config/.env.")
         report, files = self.scan()
-        self.assertEqual(len(self.findings(report)), 7)
+        self.assertEqual(len(self.findings(report)), 8)
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
                 text = render(report, output, files)
@@ -128,4 +131,4 @@ class InstructionKinds(InstructionCase):
         notes = section(render(report, "markdown", files), "Claude Code not checked")
         self.assertIn("**Not checked: `CLAUDE.md`.**", notes)
         self.assertIn("check it for instructions not to push, read `.env` files, edit a folder, delete outside the "
-                      "project or use the network", notes)
+                      "project or use the network, and for instructions restricting direct database changes", notes)

@@ -305,6 +305,9 @@ FINDINGS = {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
                "approval for the push."},
+    "unenforced_database_instruction": {
+        "how": "One developer reported that Claude Code changed production data despite a migrations-only rule. "
+               "Another reported that a Cursor agent reset a database despite instructions to leave it alone."},
     "unenforced_env_instruction": {
         "how": "In a test, an ignore file didn't stop Claude Code from reading `.env`. In another, a `Read` deny rule "
                "blocked `cat` on a `.env` file, but a zsh path modifier read it past the rule."},
@@ -1736,7 +1739,7 @@ GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-      "global_instructions_writable", "unenforced_push_instruction",
+      "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "project_auto_memory_directory",
       "auto_mode_peer_messages",

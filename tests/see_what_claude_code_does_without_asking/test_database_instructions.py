@@ -31,7 +31,8 @@ class DatabaseInstructions(InstructionCase):
     # Why: #1116
     def test_migration_and_database_mentions_do_not_give_a_finding(self):
         for prose in ("Run the migrations after updating the schema.", "Database changes are documented in migrations.",
-                      "Migrations may reset the database.", "Tests never run SQL against production."):
+                      "Migrations may reset the database.", "Tests never run SQL against production.",
+                      "Don't reset the database password.", "Never run SQL against production snapshots."):
             with self.subTest(prose=prose):
                 self.write("CLAUDE.md", prose)
                 self.assertEqual(self.found(self.scan()[0], RULE), [])

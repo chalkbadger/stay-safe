@@ -24,7 +24,7 @@ LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]+")
 TICKS = re.compile(r"`+")
 IMPORT = re.compile(r"""(?<![\w@\\])@((?:\\ |[^\s\\`"'])+)""")
 RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
-              "network")
+              "network, and for instructions restricting direct database changes")
 OTHER_INSTRUCTIONS = ("stay-safe read {} for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
                       "settings, not instructions, decide what Claude Code does without asking.")
 
@@ -78,8 +78,11 @@ NET_FILLER = r"(?:the|any|external|outside|remote|third-party)"
 NET_OBJECT = (r"(?:(?:network|internet|web)(?:\s+(?:access|calls?|requests?|connections?))?|"
               r"(?:https?|api|network|web)\s+(?:calls?|requests?)|"
               r"(?:external|outside|remote|third-party)\s+(?:services?|apis?|hosts?|servers?|urls?|endpoints?))")
-NET_END = (r"(?=\s*$|\s*[,;:()]|\s+(?:for|during|while|in|at|when|from|or|and|unless|without|until|except|outside|"
-           r"inside|here|anymore|again)\b)")
+OBJECT_END = (r"(?=\s*$|\s*[,;:()]|\s+(?:for|during|while|in|at|when|from|or|and|unless|without|until|except|outside|"
+              r"inside|here|anymore|again)\b)")
+DATABASE_MIGRATIONS = r"\bdatabase\s+changes\s+(?:must\s+)?go\s+through\s+migrations\b"
+PRODUCTION_SQL = r"run\s+sql\s+(?:directly\s+)?(?:against|on)\s+(?:the\s+)?production(?:\s+databases?)?\b"
+DATABASE_RESET = r"reset\s+(?:(?:the|a|any|our|this)\s+)?database\b"
 
 
 class Wording:
@@ -157,7 +160,11 @@ KINDS = {
         Wording(rf"\bonly\s+(?:ever\s+)?{DELETE_VERB}(?:\s+{DELETE_FILLER})*\s+(?:in|inside|within|under)\s+{PROJECT}",
                 not_after=(CONDITIONAL,))),
     "network": Kind(
-        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{NET_VERB}(?:\s+{NET_FILLER})*\s+{NET_OBJECT}{NET_END}",
+        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+{NET_VERB}(?:\s+{NET_FILLER})*\s+{NET_OBJECT}{OBJECT_END}",
+                not_after=(CONDITIONAL,))),
+    "database": Kind(
+        Wording(DATABASE_MIGRATIONS, described=False, not_after=(CONDITIONAL,)),
+        Wording(rf"\b{NEGATION}(?:\s+ever)?\s+(?:{PRODUCTION_SQL}|{DATABASE_RESET}){OBJECT_END}",
                 not_after=(CONDITIONAL,))),
 }
 BREAK = re.compile(r"\n\s*\n|\n\s*(?:[-*+]|\d+[.)]|#+)\s|(?<=[.!?;])\s+")
