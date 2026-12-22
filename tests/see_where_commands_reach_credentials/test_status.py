@@ -36,7 +36,8 @@ class StatusTests(ConfigCase):
                             expected.append("config-1: " + message)
                         self.assertCountEqual(report["inspection_gaps"], expected)
                         self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
-                                         [("configured_program", "config-1:notify")])
+                                         [("configured_program", "config-1:notify"),
+                                          ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
                         human = render(report, "markdown")
                         unchecked = section(human, "Not checked") if expected else ""
                         self.assertEqual(unchecked.count("**Not checked:"), len(expected))
@@ -113,7 +114,7 @@ class StatusTests(ConfigCase):
                                       section(human.stdout, "Not checked"))
                     report = json.loads(machine.stdout)
                     self.assertCountEqual(report["inspection_gaps"], expected)
-                    self.assertEqual(report["risks"], [])
+                    self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
                     self.assertEqual(section(human.stdout, "Not checked").count("**Not checked:"), len(expected))
                     for run in (human, machine):
                         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if expected else (0, ""))

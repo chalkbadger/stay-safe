@@ -38,7 +38,8 @@ class SelectedConfigFailureTests(ConfigCase, ReportRuns):
                                      (2, closing_line(out.getvalue()), [invalid]))
                     self.assertEqual(report["top_level_settings"], {"config-2": {
                         "interpreted": 3, "not_checked": 0, "not_recognized": 0}})
-                    self.assertEqual(report["risks"], [])
+                    self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
+                                     [("legacy_sandbox_credential_reads", "config-2:sandbox_mode")])
                     self.assertEqual({entry["source"] for entry in report["catalog"]}, {"config-2"})
         path = self.config(hook_prefix + 'NaN}]}]}}', "hooks.json")
         run = self.run_cli("--config", str(path), "--config", str(good), "--format", "markdown")
@@ -115,6 +116,7 @@ class SelectedConfigFailureTests(ConfigCase, ReportRuns):
                         self.assertEqual(report['inspection_gaps'], ['config-1: ' + expected])
                         self.assertEqual({(risk['rule'], risk['entry']) for risk in report['risks']}, {
                             ('commands_without_prompts', 'config-2:approval_policy'),
+                            ('legacy_sandbox_credential_reads', 'config-2:sandbox_mode'),
                             ('environment_inheritance', 'config-2:shell_environment_policy'),
                         })
                         self.assertEqual({e['source'] for e in report['catalog']}, {'config-2'})

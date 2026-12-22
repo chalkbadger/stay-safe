@@ -21,7 +21,8 @@ class ConfiguredConditionTests(ConfigCase):
 
     def assert_risks(self, text, expected):
         report = self.report(text)
-        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]
+                          if r["rule"] != "legacy_sandbox_credential_reads"],
                          [(rule, "config-1:" + entry) for rule, entry in expected]
                          + [("environment_inheritance", "config-1:shell_environment_policy")])
         return report

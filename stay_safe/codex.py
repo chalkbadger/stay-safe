@@ -470,7 +470,9 @@ class Reader:
             if not profile and "profile" not in data and mode in {"workspace-write", "danger-full-access"}:
                 details["plan_mode_guidance"] = PLAN_MODE_GUIDANCE
             self.add(["sandbox_mode"], "permission", observations,
-                     {"unrestricted_filesystem": not profile and mode == "danger-full-access"}, **details)
+                     {"unrestricted_filesystem": not profile and mode == "danger-full-access",
+                      "legacy_sandbox_credential_reads": not profile and mode in ("read-only", "workspace-write")},
+                     **details)
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:

@@ -61,7 +61,7 @@ class RuledOutTests(ConfigCase):
         for sandbox in ("read-only", "workspace-write"):
             with self.subTest(sandbox=sandbox):
                 report = self.report(f'approval_policy = "on-request"\nsandbox_mode = "{sandbox}"\n' + QUIET)
-                self.assertEqual(self.findings(report), [])
+                self.assertEqual(self.findings(report), [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
                 self.assertIn(line(COMMANDS.format(sandbox), "commands_without_prompts", "config-1:approval_policy"),
                               self.ruled_out(report))
         for approval, sandbox in (("never", "read-only"), ("on-request", "danger-full-access")):
@@ -85,7 +85,7 @@ class RuledOutTests(ConfigCase):
     def test_a_prompting_mcp_server_rules_out_automatic_tools(self):
         base = 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
         report = self.report(base + RELAY.format("prompt"))
-        self.assertEqual(self.findings(report), [])
+        self.assertEqual(self.findings(report), [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
         self.assertIn(line(TOOLS.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"),
                       self.ruled_out(report))
         for changed, entry in ((RELAY.format("approve"), "config-1:mcp_servers.relay"),
@@ -108,7 +108,8 @@ class RuledOutTests(ConfigCase):
         for reviewer in ("auto_review", "guardian_subagent"):
             with self.subTest(reviewer=reviewer):
                 report = self.report(base + f'approvals_reviewer = "{reviewer}"\n' + RELAY.format("prompt"))
-                self.assertEqual((report["inspection_gaps"], self.findings(report)), ([], []))
+                self.assertEqual((report["inspection_gaps"], self.findings(report)),
+                                 ([], [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")]))
                 self.assertEqual(self.ruled_out(report), [sandbox])
                 self.assertEqual([item["rule"] for item in report["ruled_out"]], ["unrestricted_filesystem"])
                 data = json.loads(render(report, "json"))
@@ -227,17 +228,23 @@ class RuledOutTests(ConfigCase):
 
     # Why: #312
     def test_a_clean_report_keeps_its_caution_and_scope(self):
-        path = self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n' + QUIET
-                           + RELAY.format("prompt"))
+        path = self.config("{}", "hooks.json")
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), "--format", "markdown"],
                              cwd=ROOT, text=True, capture_output=True, timeout=10)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertIn("0 findings, 0 things not checked.", run.stdout.splitlines())
         self.assertEqual(section(run.stdout, "Findings"), EMPTY_FINDINGS)
-        self.assertIn(line(TOOLS.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"),
-                      section(run.stdout, "Ruled out").splitlines())
         self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What this report can't see"))
         self.assertTrue(full_scope())
+
+    # Why: #312, #1133
+    def test_credential_read_warning_keeps_the_relay_approval_ruled_out(self):
+        report = self.report('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                             + QUIET + RELAY.format("prompt"))
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual(self.findings(report), [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
+        self.assertIn(line(TOOLS.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"),
+                      self.ruled_out(report))
 
     def discover(self, home):
         environment = {"HOME": str(home.parent), "CODEX_HOME": str(home)}
