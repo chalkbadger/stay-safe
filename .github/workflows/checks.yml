@@ -322,4 +322,4 @@ jobs:
           test "$status" = 0
           test ! -s "$RUNNER_TEMP/new.stderr"
           grep -Fx '# Codex configuration diagnostic' "$RUNNER_TEMP/new.stdout"
-          grep -Fx '1 finding, 0 things not checked.' "$RUNNER_TEMP/new.stdout"
+          grep -Fx '2 findings, 0 things not checked.' "$RUNNER_TEMP/new.stdout"
