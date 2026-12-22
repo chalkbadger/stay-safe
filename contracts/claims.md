@@ -792,6 +792,7 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With a `read-only` or `workspace-write` sandbox, "Ruled out" says the sandbox limits writes. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - With `danger-full-access`, I get the `unrestricted_filesystem` finding instead. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
+- When the legacy sandbox warns about credential reads, "Ruled out" still says my MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_credential_read_warning_keeps_the_relay_approval_ruled_out -->
 - Setting that server or one of its tools to `approve` gives the `automatic_tools` finding. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->

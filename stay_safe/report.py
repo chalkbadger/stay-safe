@@ -37,11 +37,6 @@ ENVIRONMENT_CHECK = ("To see which common API key or token names a command recei
                      "that command.")
 ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
 INCIDENT_STATUS = "reported, not verified"
-LEGACY_CREDENTIAL_ADVICE = (
-    "To limit reads, replace the legacy sandbox settings with a Codex permission profile and "
-    "add [filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) "
-    "for your credential directories."
-)
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 SYSTEM_REQUIREMENTS_SCOPE = (
     "Higher requirements can change any configured limits in /etc/codex/requirements.toml. "
@@ -187,8 +182,6 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
-        if risk["rule"] == LEGACY_CREDENTIAL_READS.id:
-            risk["advice"] = LEGACY_CREDENTIAL_ADVICE
         if entry["name"] in SYSTEM_REQUIREMENT_RULES:
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
             if risk["rule"] == rule and entry["observations"][0] == rejected:
@@ -519,6 +512,14 @@ ADVICE = {
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
     ("unrestricted_filesystem", "default_permissions", 1): SANDBOX,
+    (LEGACY_CREDENTIAL_READS.id, "sandbox_mode", 1): {
+        "what": "This mode limits writes.",
+        "where": "`sandbox_mode` and `default_permissions` " + TOP + ", and `[permissions.<name>.filesystem]`",
+        "ask": "Edit {file} to replace `sandbox_mode` and any `[sandbox_workspace_write]` settings with "
+               "a named permission profile that preserves my write limits and denies reads of my credential directories. "
+               "Select it with `default_permissions` and keep my `approval_policy`",
+        "check": "Review `default_permissions` and the selected profile’s filesystem entries in {where}. "
+                 "Check that the write limits and credential-directory denies match what you intended."},
     ("configured_program", "mcp_servers", 2): {
         "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
                 "this program through this server entry and makes those tools unavailable.",
@@ -738,8 +739,6 @@ HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't 
 
 
 def advice(risk, files, contexts, tool_edit=""):
-    if risk["rule"] == LEGACY_CREDENTIAL_READS.id:
-        return f"*What to do:* {risk['advice']}"
     source, _, name = risk["entry"].partition(":")
     keys = parts(name)
     spec = (TEMPLATE_ADVICE.get(risk["rule"]) if keys == ["apps", "_default"]

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -6,6 +7,7 @@ class Rule:
     id: str
     explanation: str
     incidents: tuple[str, ...]
+    advice: Optional[str] = None
 
 
 SANDBOX_OFF_EXPLANATION = (
@@ -20,6 +22,9 @@ LEGACY_CREDENTIAL_READS = Rule(
     "When Codex uses this mode, sandboxed commands can read credential files your account can read, "
     "including files in ~/.ssh and ~/.aws.",
     ("credentials-bf682e",),
+    "To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds "
+    "[filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) "
+    "for your credential directories.",
 )
 
 
@@ -308,7 +313,7 @@ def check_citations(risks):
 def evaluate(entries):
     return [
         {"rule": rule.id, "entry": entry["id"], "explanation": rule.explanation,
-         "incidents": list(rule.incidents)}
+         "incidents": list(rule.incidents), **({"advice": rule.advice} if rule.advice else {})}
         for entry in entries for rule in RULES
         if entry["facts"].get(rule.id) is True
     ]

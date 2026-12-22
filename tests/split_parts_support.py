@@ -349,6 +349,17 @@ EXPECTED = {
     ("self_described_tools", "config-1:apps.files.tools.read"): tool_prompt("read", "app", "files", "apps.files.tools.read"),
     ("configured_program", "config-1:hooks.PreToolUse"): hooks("PreToolUse", failure=HOOK_FAILS_OPEN),
     ("environment_inheritance", "config-1:shell_environment_policy"): environment(),
+    ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"): block(
+        "This mode limits writes. To also limit reads of credential files, use a permission profile that keeps "
+        "the write limits you need and adds [filesystem deny entries]"
+        "(https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) "
+        "for your credential directories.",
+        f"`sandbox_mode` and `default_permissions` {TOP}, and `[permissions.<name>.filesystem]`",
+        f"Edit {SECOND_FILE} to replace `sandbox_mode` and any `[sandbox_workspace_write]` settings with "
+        "a named permission profile that preserves my write limits and denies reads of my credential directories. "
+        "Select it with `default_permissions` and keep my `approval_policy`",
+        f"Review `default_permissions` and the selected profile’s filesystem entries in {SECOND_FILE}. "
+        "Check that the write limits and credential-directory denies match what you intended."),
     ("network_access", "config-2:sandbox_workspace_write.network_access"): network(SECOND_FILE),
     ("saved_approval", "rules-1:prefix_rule.1"): saved(1),
 }

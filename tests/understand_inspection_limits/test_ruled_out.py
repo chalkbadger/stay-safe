@@ -237,6 +237,15 @@ class RuledOutTests(ConfigCase):
         self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What this report can't see"))
         self.assertTrue(full_scope())
 
+    # Why: #312, #1133
+    def test_credential_read_warning_keeps_the_relay_approval_ruled_out(self):
+        report = self.report('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
+                             + QUIET + RELAY.format("prompt"))
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertEqual(self.findings(report), [("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
+        self.assertIn(line(TOOLS.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"),
+                      self.ruled_out(report))
+
     def discover(self, home):
         environment = {"HOME": str(home.parent), "CODEX_HOME": str(home)}
         outputs = {}

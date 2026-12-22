@@ -11,7 +11,7 @@ from tests.split_parts_support import (
 class WhatToDoTests(WhatToDoCase):
     def test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it(self):
         found = self.findings(*self.explicit())
-        self.assertEqual(set(found), set(EXPECTED) | {("legacy_sandbox_credential_reads", "config-2:sandbox_mode")})
+        self.assertEqual(set(found), set(EXPECTED))
         for key, expected in EXPECTED.items():
             with self.subTest(rule=key[0], entry=key[1]):
                 self.assertEqual(found[key], expected)
