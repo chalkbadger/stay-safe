@@ -44,7 +44,7 @@ class NamedAppValidationTests(ConfigCase):
                 rows = {e["id"]: e["observations"] for e in report["catalog"]}
                 self.assertIn("tool approval: prompt", rows["config-1:apps.notes.tools.archive"])
                 observed = {(r["entry"], r["rule"]) for r in report["risks"]}
-                self.assertEqual(observed, {notes_risk} | (calendar_risks if valid else set()))
+                self.assertEqual(observed, {notes_risk, ("config-1:sandbox_mode", "legacy_sandbox_credential_reads")} | (calendar_risks if valid else set()))
                 if valid:
                     self.assertEqual(report["inspection_gaps"], [])
                 else:
@@ -75,7 +75,8 @@ class NamedAppValidationTests(ConfigCase):
                     self.assertEqual(run.returncode, 2)
                     self.assertEqual(report["inspection_gaps"],
                                      [f"config-1: Codex cannot load this configuration file because apps.calendar.{field} is not a boolean."])
-                    self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]], expected_risks)
+                    self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]],
+                                     expected_risks + [("config-1:sandbox_mode", "legacy_sandbox_credential_reads")])
 
     # Why: #173
     def test_both_flags_reject_the_file_and_preserve_independent_app_settings(self):
@@ -96,7 +97,8 @@ class NamedAppValidationTests(ConfigCase):
                     entry = next(row for row in report["catalog"] if row["name"] == f"apps.{name}")
                     self.assertIn("Codex cannot load this configuration file", entry["observations"])
                     self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]],
-                                     [("config-1:apps.notes", "automatic_tools")])
+                                     [("config-1:apps.notes", "automatic_tools"),
+                                      ("config-1:sandbox_mode", "legacy_sandbox_credential_reads")])
 
     # Why: #184
     def test_app_tool_load_errors_name_the_field_in_both_formats(self):

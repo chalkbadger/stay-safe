@@ -32,14 +32,14 @@ class StatusTests(ConfigCase):
                     if transport == command:
                         self.assertEqual(report["inspection_gaps"], [
                             f"config-1: Codex cannot load this configuration because stdio MCP server demo sets {key}."])
-                        self.assertEqual(report["risks"], [])
+                        self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
                         self.assertEqual(run.returncode, 2)
                         human = run_checkout(checkout, *args, "markdown", cwd=self.root)
                         self.assertIn(f"remove `{key}`", section(human.stdout, "Not checked").lower())
                         self.assertNotIn("PRIVATE_FIXTURE", human.stdout)
                     else:
                         self.assertEqual(report["inspection_gaps"], [])
-                        self.assertEqual([risk["rule"] for risk in report["risks"]], ["self_described_tools"])
+                        self.assertEqual([risk["rule"] for risk in report["risks"]], ["self_described_tools", "legacy_sandbox_credential_reads"])
                         self.assertEqual(run.returncode, 0)
                     self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
 
@@ -53,7 +53,8 @@ class StatusTests(ConfigCase):
             "config-1: Codex cannot load this configuration because stdio MCP server demo sets auth."])
         self.assertCountEqual([(risk["entry"], risk["rule"]) for risk in report["risks"]], [
             ("config-1:mcp_servers.sibling", "configured_program"),
-            ("config-1:mcp_servers.sibling", "self_described_tools")])
+            ("config-1:mcp_servers.sibling", "self_described_tools"),
+            ("config-1:sandbox_mode", "legacy_sandbox_credential_reads")])
 
     # Why: #172
     def test_literal_mcp_bearer_token_is_rejected_on_both_transports(self):
@@ -69,7 +70,7 @@ class StatusTests(ConfigCase):
                 self.assertEqual(report["inspection_gaps"], [
                     "config-1: Codex cannot load this configuration because MCP server demo sets bearer_token."])
                 self.assertEqual(run.returncode, 2)
-                self.assertEqual(report["risks"], [])
+                self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
                 human = run_checkout(checkout, *args, "markdown", cwd=self.root)
                 self.assertIn("remove `bearer_token`", section(human.stdout, "Not checked").lower())
                 self.assertNotIn("PRIVATE_FIXTURE", run.stdout + human.stdout)
@@ -99,7 +100,7 @@ class StatusTests(ConfigCase):
                 run = run_checkout(checkout, *args, "json", cwd=self.root)
                 report = json.loads(run.stdout)
                 self.assertEqual(report["inspection_gaps"], gaps)
-                self.assertCountEqual([r["rule"] for r in report["risks"]], rules)
+                self.assertCountEqual([r["rule"] for r in report["risks"]], rules + ["legacy_sandbox_credential_reads"])
                 self.assertEqual(run.returncode, 2 if gaps else 0)
                 self.assertNotIn("private-header-value", run.stdout)
                 if settings == command + headers:

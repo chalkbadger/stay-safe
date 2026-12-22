@@ -60,7 +60,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                     'name': 'shell_environment_policy', 'kind': 'permission', 'observations': observations,
                 }])
                 self.assertEqual([(r['rule'], r['entry'], r['configured_evidence'], r['incidents'])
-                                  for r in report['risks']],
+                                  for r in report['risks'] if r['rule'] != 'legacy_sandbox_credential_reads'],
                                  [('environment_inheritance', 'config-1:shell_environment_policy', observations, ['I23'])])
                 self.assertEqual(report['inspection_gaps'], [])
 
@@ -73,7 +73,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                     expected = ['commands_without_prompts']
                     if inherit == 'all':
                         expected.append('environment_inheritance')
-                    self.assertEqual([r['rule'] for r in report['risks']], expected)
+                    self.assertEqual([r['rule'] for r in report['risks'] if r['rule'] != 'legacy_sandbox_credential_reads'], expected)
                     self.assertEqual(report['catalog'][-1]['observations'],
                                      [f'inherit: {inherit} (explicit)', f'ignore_default_excludes: {excludes} (explicit)'])
                     self.assertEqual(report['inspection_gaps'], [])
@@ -85,7 +85,7 @@ class EnvironmentInheritanceTests(ConfigCase):
         ]:
             with self.subTest(partial=policy):
                 report = inspect([self.config(BASE + '[shell_environment_policy]\n' + policy)])
-                self.assertEqual([r['rule'] for r in report['risks']], rules)
+                self.assertEqual([r['rule'] for r in report['risks'] if r['rule'] != 'legacy_sandbox_credential_reads'], rules)
                 self.assertEqual(report['catalog'][-1]['observations'], observations)
                 self.assertEqual(report['inspection_gaps'], [])
 
@@ -102,7 +102,7 @@ class EnvironmentInheritanceTests(ConfigCase):
         ]:
             with self.subTest(policy=policy):
                 report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"\n' + policy)])
-                self.assertEqual([r['rule'] for r in report['risks']], ['commands_without_prompts'])
+                self.assertEqual([r['rule'] for r in report['risks'] if r['rule'] != 'legacy_sandbox_credential_reads'], ['commands_without_prompts'])
                 self.assertEqual([e['name'] for e in report['catalog']], ['approval_policy', 'approvals_reviewer', 'features.apps', 'sandbox_mode'])
                 self.assertEqual(report['inspection_gaps'], [gap])
                 self.assertNotIn('PRIVATE_NAME', render(report))
@@ -127,11 +127,12 @@ class EnvironmentInheritanceTests(ConfigCase):
                     expected = ([f"inherit: {inherit} (explicit)", f"ignore_default_excludes: {excludes} (explicit)"]
                                 if inherit else DEFAULTS)
                     self.assertEqual(observations, expected + ["final environment not checked"])
-                    self.assertEqual([r["rule"] for r in report["risks"]],
+                    self.assertEqual([r["rule"] for r in report["risks"] if r["rule"] != "legacy_sandbox_credential_reads"],
                                      ["environment_inheritance"] if inherit in (None, "all") else [])
                     markdown = render(report)
-                    if report["risks"]:
-                        self.assertEqual(report["risks"][0]["explanation"], EXPLANATION + " " + scope)
+                    environment_risks = [r for r in report["risks"] if r["rule"] == "environment_inheritance"]
+                    if environment_risks:
+                        self.assertEqual(environment_risks[0]["explanation"], EXPLANATION + " " + scope)
                         title = EXPLICIT_TITLE if inherit else DEFAULT_TITLE
                         self.assertIn(f"**{title}** {TOKEN_EXAMPLE} {scope}", markdown)
                     self.assertIn("**Not checked: other fields under `[shell_environment_policy]`.** " + scope, markdown)
@@ -168,7 +169,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                     if format_name == 'json':
                         self.assertIn(EXPLANATION, run.stdout)
                         report = json.loads(run.stdout)
-                        risk, = report['risks']
+                        risk, = [risk for risk in report['risks'] if risk['rule'] == 'environment_inheritance']
                         self.assertEqual((risk['rule'], risk['entry'], risk['configured_evidence'], risk['incidents']),
                                          ('environment_inheritance', 'config-1:shell_environment_policy', DEFAULTS, ['I23']))
                         self.assertEqual(report['incident_status'], 'reported, not verified')

@@ -149,7 +149,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual({risk['rule'] for risk in report['risks']}, {
                     'saved_approval', 'commands_without_prompts', 'unrestricted_filesystem', 'configured_program',
                     'automatic_tools', 'destructive_tools', 'network_access', 'self_described_tools',
-                    'environment_inheritance'})
+                    'environment_inheritance', 'legacy_sandbox_credential_reads'})
                 before = copy.deepcopy(report)
                 for format_name in ('markdown', 'html', 'plain'):
                     output = render(report, format_name)

@@ -465,7 +465,8 @@ class Reader:
             elif profile:
                 observations.append("permission-profile selection is uninspected")
             self.add(["sandbox_mode"], "permission", observations,
-                     {"unrestricted_filesystem": not profile and mode == "danger-full-access"})
+                     {"unrestricted_filesystem": not profile and mode == "danger-full-access",
+                      "legacy_sandbox_credential_reads": not profile and mode in ("read-only", "workspace-write")})
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
