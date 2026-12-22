@@ -13,7 +13,7 @@ class SubagentsAndWorkflowsTests(ConfigCase):
     def selected(self, **fields):
         return {"permissions": {"defaultMode": "auto", **fields.pop("permissions", {})}, **fields}
 
-    def notes(self, home, args, count, cwd=None):
+    def notes(self, home, args, count, cwd=None, invalid_workflow_source=None):
         markdown = run_home(home, "--agent", "claude", *args, "--format", "markdown", cwd=cwd)
         encoded = run_home(home, "--agent", "claude", *args, "--format", "json", cwd=cwd)
         for result, heading in ((markdown, "Claude Code not checked"), (encoded, "inspection_gaps")):
@@ -21,10 +21,14 @@ class SubagentsAndWorkflowsTests(ConfigCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn(f"See {heading} in the report.", result.stderr)
                 self.assertEqual(result.stdout.count("can use your allowance quickly"), count)
-        rendered = [item for item in items(section(markdown.stdout, "Claude Code not checked"))
-                    if "Not checked: auto mode" in item]
-        decoded = [gap for gap in json.loads(encoded.stdout)["inspection_gaps"]
-                   if "permissions.defaultMode is auto." in gap]
+        blocks = items(section(markdown.stdout, "Claude Code not checked"))
+        gaps = json.loads(encoded.stdout)["inspection_gaps"]
+        if invalid_workflow_source:
+            message = "disableWorkflows has an invalid boolean; its behavior is unknown."
+            self.assertIn(f"{invalid_workflow_source}: {message}", gaps)
+            self.assertTrue(any(message in block and f"*File `{invalid_workflow_source}`*" in block for block in blocks))
+        rendered = [item for item in blocks if "Not checked: auto mode" in item]
+        decoded = [gap for gap in gaps if "permissions.defaultMode is auto." in gap]
         self.assertEqual((len(rendered), len(decoded)), (count, count))
         return rendered, decoded
 
@@ -67,7 +71,7 @@ class SubagentsAndWorkflowsTests(ConfigCase):
         for index, (config, _) in enumerate(cases):
             path = self.config(json.dumps(config), f"selected-{index}.json")
             args.extend(("--config", str(path)))
-        for notes in self.notes(home, args, len(cases)):
+        for notes in self.notes(home, args, len(cases), invalid_workflow_source="settings-6"):
             for index, (note, (_, configured)) in enumerate(zip(notes, cases), 1):
                 with self.subTest(snapshot=index, configured=configured):
                     self.assertIn(f"settings-{index}", note)
