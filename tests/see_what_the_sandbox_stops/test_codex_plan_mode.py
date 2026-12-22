@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import re
 from contextlib import redirect_stderr, redirect_stdout
 from html import unescape
@@ -81,3 +82,29 @@ class CodexPlanModeTests(ConfigCase):
 
         _, sarif, _ = self.scan(args, "--format", "sarif")
         self.assertNotIn("Plan mode can still", sarif)
+
+    # Why: #1111
+    def test_discovered_sandbox_advice_formats_the_flag_for_each_report(self):
+        home = self.root / "home"
+        codex = home / ".codex"
+        codex.mkdir(parents=True)
+        (codex / "config.toml").write_text('sandbox_mode = "workspace-write"\n', encoding="utf-8")
+        args = ["--agent", "codex"]
+        with patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home), "CODEX_HOME": ""}), \
+                patch("stay_safe.save.ROOT", self.root):
+            _, markdown, _ = self.scan(args, "--save")
+            _, terminal, _ = self.scan(args, terminal=True)
+            _, rendered, _ = self.scan(args, "--format", "json")
+        html = (self.root / REPORT).read_text(encoding="utf-8")
+        rows = {
+            "Markdown": next(line for line in section(markdown, "Your setup").splitlines() if line.startswith("- Sandbox:")),
+            "HTML": next(line for line in html.splitlines() if line.startswith("<li>Sandbox:")),
+            "terminal text": next(line for line in terminal.splitlines() if line.startswith("• Sandbox:")),
+            "JSON": next(json.dumps(entry) for entry in json.loads(rendered)["catalog"] if entry["name"] == "sandbox_mode"),
+        }
+        for format_name, flag in (("Markdown", "`--sandbox read-only`"), ("HTML", "<code>--sandbox read-only</code>"),
+                                  ("terminal text", "--sandbox read-only"), ("JSON", "--sandbox read-only")):
+            with self.subTest(format=format_name):
+                self.assertIn("workspace-write", rows[format_name])
+                self.assertIn(PLAN_LIMIT, rows[format_name])
+                self.assertIn(f"Start Codex with {flag} to limit writes during planning.", rows[format_name])

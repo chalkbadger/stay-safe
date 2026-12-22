@@ -450,7 +450,7 @@ class Reader:
                  ["selected workspace's .codex directory explicitly listed"],
                  {"writable_project_settings": True})
 
-    def sandbox(self, data, *, selected):
+    def sandbox(self, data):
         self.settings = ("sandbox_mode",)
         profile = "default_permissions" in data
         full_profile = full_access_profile(data)
@@ -467,8 +467,8 @@ class Reader:
             elif profile:
                 observations.append("permission-profile selection is uninspected")
             details = {}
-            if selected and not profile and "profile" not in data and mode in {"workspace-write", "danger-full-access"}:
-                details["guidance"] = PLAN_MODE_GUIDANCE
+            if not profile and "profile" not in data and mode in {"workspace-write", "danger-full-access"}:
+                details["plan_mode_guidance"] = PLAN_MODE_GUIDANCE
             self.add(["sandbox_mode"], "permission", observations,
                      {"unrestricted_filesystem": not profile and mode == "danger-full-access"}, **details)
         elif "sandbox_mode" in data:
@@ -904,7 +904,7 @@ class Reader:
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
-    def read(self, data, *, plugins_pinned=False, selected=False):
+    def read(self, data, *, plugins_pinned=False):
         for section in UNCHECKED_SECTIONS & data.keys():
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
         self.settings = ("projects",)
@@ -920,7 +920,7 @@ class Reader:
         self.approval(data)
         self.settings = ("approvals_reviewer",)
         self.reviewer(data)
-        self.sandbox(data, selected=selected)
+        self.sandbox(data)
         windows = self.windows_read_limits(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full_profile = full_access_profile(data)
@@ -1315,8 +1315,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         location.capture(info, content, "Codex")
     if discovery_settings is not None and not hooks_file:
         discovery_settings.update(data)
-    result = (reader.read_hooks_file(data) if hooks_file
-              else reader.read(data, plugins_pinned=plugins_pinned, selected=not discovered))
+    result = reader.read_hooks_file(data) if hooks_file else reader.read(data, plugins_pinned=plugins_pinned)
     if coverage is not None:
         coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)
     return result
