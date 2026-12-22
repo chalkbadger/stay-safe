@@ -81,15 +81,15 @@ The report warns when HKCU supplies the local policy or when the legacy `C:\Prog
 
 ## Check which credential names a command receives
 
-From this checkout, run `python3 -m stay_safe --check-env` in an interactive terminal. With an installed version that supports the check, run `stay-safe --check-env`. Use the same launcher that produced the warning, with only `--check-env`. A run in a separate terminal describes the command in that terminal.
+From this checkout, run `python3 -m stay_safe --check-env` in an interactive terminal. With an installed version that supports the check, run `stay-safe --check-env`. Use the same stay-safe launcher as for the report, with only `--check-env`. Run it as a command in the Codex or Claude Code session you want to check. A run in a separate terminal describes the command in that terminal.
 
-To check a command inside Codex, ask it:
+To check a command inside Codex or Claude Code, ask it:
 
-> Run the same stay-safe launcher with only `--check-env` in an interactive terminal in this Codex session. Show me the recipient notice and wait for my reply. Only type “Show matching names” if I choose it here. If you cannot pause for my reply, stop.
+> Run the same stay-safe launcher with only `--check-env` in an interactive terminal in this session. Show me the recipient notice and wait for my reply. Only type “Show matching names” if I choose it here. If you cannot pause for my reply, stop.
 
-Anyone who can read that terminal can see a reveal. In Codex, the names enter the conversation when you choose **Show matching names**. Press Enter to finish with the names withheld. The ordinary report, including saved HTML and exports, never starts this check.
+Anyone who can read that terminal can see the names you reveal. In an agent session, choosing **Show matching names** makes them visible to the agent. Press Enter to finish with the names withheld. The ordinary report, including saved HTML and exports, leaves the check to you.
 
-| Service | Exact names checked |
+| Service | Known names |
 | --- | --- |
 | [GitHub CLI](https://cli.github.com/manual/gh_help_environment) | `GH_TOKEN`, `GITHUB_TOKEN` |
 | [OpenAI API](https://developers.openai.com/api/docs/quickstart) | `OPENAI_API_KEY` |
@@ -97,9 +97,7 @@ Anyone who can read that terminal can see a reveal. In Codex, the names enter th
 | [Gemini API](https://ai.google.dev/gemini-api/docs/api-key) | `GEMINI_API_KEY`, `GOOGLE_API_KEY` |
 | [AWS](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html) | `AWS_SECRET_ACCESS_KEY` |
 
-An empty variable still counts as present. A match tells you which variable to remove from the environment you use to start Codex. The check reads only names. Credentials stored under other names go undetected.
-
-To see which of the names above your command receives, rerun stay-safe with only `--check-env` in the same Codex session or local terminal. When the prompt tells you who will see the result, choose **Show matching names**.
+The check matches each known name as written. It also matches shell variable names ending in an underscore and a known name, such as `PAID_GEMINI_API_KEY`. The full name starts with an ASCII letter or underscore and uses only ASCII letters, digits and underscores. An empty variable still counts as present. If your commands do not need access to a service, start your session without its listed variables and run the check again. The check reads only names. Credentials stored under other names go undetected.
 
 If you also need to inspect names outside that list, run the following Unix command in your own terminal. It prints every variable name that command receives. The names can identify private projects.
 

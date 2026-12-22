@@ -27,6 +27,7 @@ from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMAND
                     evaluate)
 
 HARNESS = "Claude Code"
+INHERITED_CREDENTIALS_INCIDENT = "I36"
 MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
 MEMORY_DEFAULT_DIRECTORY = "~/.claude/projects/<project>/memory/"
 MEMORY_EDIT_ADVICE = ("While auto memory is on, Claude edits its auto memory files without asking, "
@@ -1685,7 +1686,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if discovered_files is not None:
         discovered_files.update(instruction_files)
     from .report import INCIDENT_STATUS, cited_links, mcp_server_tests, mcp_server_withholding
-    links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog)
+    settings_read = any(source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE
+                        for source in sources_read)
+    links = cited_links([*risks, *(entry for entry in entries if "incidents" in entry)], revision, gaps, catalog,
+                        additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
+    if settings_read:
+        incident = INHERITED_CREDENTIALS_INCIDENT
+        citation = f"[{incident}]({links[incident]})" if incident in links else incident
+        report_scope.append("API keys in the environment Claude Code starts with can reach its commands. "
+                            "To check which names a command receives, run stay-safe with only `--check-env` "
+                            f"in an interactive terminal in the Claude Code session you want to check. See {citation} "
+                            f"({INCIDENT_STATUS}).")
     gaps.extend(f"Incomplete fingerprint: {name} could not be read." for name, value in hashes.items() if value is None)
     if revision is None:
         gaps.append(GAP)
