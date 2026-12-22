@@ -68,6 +68,12 @@ UNIX_SOCKET = Rule("sandbox_unix_socket",
                    ("sandbox-faadcd",))
 
 
+ALLOWED_DOMAINS = Rule("sandbox_allowed_domains",
+                       "An allowed service may store or forward data it receives. "
+                       "Effective network access remains unchecked.",
+                       ("sandbox-faadcd",))
+
+
 SHELL_PREFIX = Rule(
     "sandbox_shell_prefix",
     "Claude Code uses this setting to run a program outside the sandbox when starting command hooks "
@@ -222,6 +228,7 @@ RULES = (
     CREDENTIALS,
     SOCKETS,
     UNIX_SOCKET,
+    ALLOWED_DOMAINS,
     SHELL_PREFIX,
     EXCLUDED_COMMANDS,
     BROAD_WRITES,

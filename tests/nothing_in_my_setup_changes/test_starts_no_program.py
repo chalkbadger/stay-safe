@@ -2,7 +2,7 @@ import json
 import subprocess
 
 from tests.nothing_in_my_setup_changes.process_support import setup_with_programs, trapped_run
-from tests.support import FIRST, REPORT, ConfigCase
+from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home
 
 CODEX = ("Your `PreToolUse` hooks can start a program on your computer.",
          "Your `github` MCP server can start a program on your computer.",
@@ -77,6 +77,19 @@ class StartsNoProgramTests(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertEqual(record, {"started": [], "status": 0})
         self.assertIn("This config turns on read-only mode with `--read-only`.", run.stdout)
+
+    # Why: #1110
+    def test_default_scan_reports_the_bundled_git_advisory_without_a_network_lookup(self):
+        self.require_no_system_folder()
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        servers = {"git": {"command": "uvx", "args": ["mcp-server-git==2026.11.4"]}}
+        (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        run, record = trapped_run(ROOT, home, self.root, self.root / "git-record.json", forbid_network=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertEqual(record, {"started": [], "status": 0})
+        self.assertIn("https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6hqx-gqrx-c5r2",
+                      run.stdout)
+        self.assertIn("Point the server only at repositories you trust.", run.stdout)
 
     # Why: #937
     def test_selected_files_workspace_header_check_json_and_sarif_start_no_program(self):

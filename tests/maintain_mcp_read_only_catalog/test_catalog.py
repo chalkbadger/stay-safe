@@ -63,10 +63,10 @@ class CatalogTests(unittest.TestCase):
                 warning = next(warning for warning in catalog[key]['warnings'] if warning['source'] == advisory)
                 self.assertEqual((warning['affected'], warning['fixed']), (affected, fixed), advisory)
 
-    # Why: #1037, #1038
-    def test_missing_source_or_date_fails_the_build_and_names_the_entry(self):
-        for location in ('entry', 'warning 1', 'flag precedence'):
-            for field in ('source', 'checked'):
+    # Why: #1037, #1038, #1110
+    def test_missing_catalog_fields_fail_the_build_and_name_the_entry(self):
+        for location in ('entry', 'warning 1', 'flag precedence', 'warning 1 guidance'):
+            for field in ('source', 'checked', 'advice') if location == 'warning 1 guidance' else ('source', 'checked'):
                 with self.subTest(location=location, field=field), tempfile.TemporaryDirectory() as temp:
                     source = self.copy_source(Path(temp))
                     citation = {
@@ -79,13 +79,20 @@ class CatalogTests(unittest.TestCase):
                         'warnings': [{**citation, 'affected': '<1.0.12', 'fixed': '1.0.12'}],
                         'flag_over_env': citation,
                     }
-                    cited = {'entry': entry, 'warning 1': entry['warnings'][0], 'flag precedence': citation}
+                    warning = entry['warnings'][0]
+                    guidance = {**citation, 'since': '1.0.13', 'advice': 'Use only trusted inputs.'}
+                    if location == 'warning 1 guidance':
+                        warning['guidance'] = guidance
+                    cited = {'entry': entry, 'warning 1': warning, 'flag precedence': citation,
+                             'warning 1 guidance': guidance}
                     del cited[location][field]
                     (source / CATALOG).write_text(json.dumps({DOCUMENTDB: entry}), encoding='utf-8')
                     result = self.build(source)
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     subject = DOCUMENTDB if location == 'entry' else f'{DOCUMENTDB} {location}'
-                    self.assertIn(f'{subject}: missing {field}', result.stdout + result.stderr)
+                    expected = (f'{DOCUMENTDB} warning 1: guidance needs a fixed release, a numeric since release and advice'
+                                if field == 'advice' else f'{subject}: missing {field}')
+                    self.assertIn(expected, result.stdout + result.stderr)
                     self.assertEqual(list((source / 'dist').glob('*.whl')), [])
 
     # Why: #1037

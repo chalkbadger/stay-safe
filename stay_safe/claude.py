@@ -36,6 +36,9 @@ SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "f
            "excludedCommands"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+ALLOWED_DOMAINS_FIELD = "sandbox.network.allowedDomains"
+ALLOWED_DOMAINS_INVALID = f"{ALLOWED_DOMAINS_FIELD} needs a list of domain entries."
+ALLOWED_DOMAINS_UNCHECKED = f"{ALLOWED_DOMAINS_FIELD}: Effective network access remains unchecked."
 EXCLUDED_COMMAND_MATCHES = "sandbox.excludedCommands has configured patterns. Which commands match these patterns remains unchecked."
 SANDBOX_FILESYSTEM_OBJECT = "sandbox.filesystem needs a JSON object. stay-safe skipped it."
 ALLOW_WRITE = "sandbox.filesystem.allowWrite"
@@ -1946,7 +1949,7 @@ class SettingsReader(Reader):
             self.gap(SANDBOX_FILESYSTEM_OBJECT)
             other_fields.remove("filesystem")
         others = other_fields or not isinstance(network, dict) or set(network) - {
-            "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
+            "strictAllowlist", "allowedDomains", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
         if isinstance(strict, bool):
@@ -1973,6 +1976,15 @@ class SettingsReader(Reader):
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
+        if "allowedDomains" in network:
+            domains = network["allowedDomains"]
+            if not isinstance(domains, list) or not all(nonempty(domain) for domain in domains):
+                self.gap(ALLOWED_DOMAINS_INVALID)
+            elif domains:
+                count = len(domains)
+                entries = "entry" if count == 1 else "entries"
+                self.add(ALLOWED_DOMAINS_FIELD.split("."), "setting", [f"{count} configured {entries} (withheld)"])
+                self.gap(ALLOWED_DOMAINS_UNCHECKED)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
