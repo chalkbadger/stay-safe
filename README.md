@@ -99,7 +99,7 @@ claude plugin marketplace add chalkbadger/stay-safe
 claude plugin install stay-safe@chalkbadger
 ```
 
-Each new session downloads chalkbadger's public data once and sends nothing about your settings. [What the plugin checks and where it stops](plugins/stay-safe/README.md)
+Each new session tries one download of chalkbadger's public data, which carries none of your settings. [What the plugin checks and where it stops](plugins/stay-safe/README.md)
 
 ## Use it inside Codex
 
