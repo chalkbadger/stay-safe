@@ -12,7 +12,8 @@ SANDBOX_ON = {"enabled": True, "autoAllowBashIfSandboxed": False}
 INSTRUCTION_RULES = ("unenforced_push_instruction", "unenforced_env_instruction", "unenforced_edit_instruction",
                      "unenforced_delete_instruction", "unenforced_network_instruction", "unenforced_database_instruction")
 NOTE = ("for instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
-        "network, and for instructions restricting direct database changes. It didn't check what else")
+        "network, instructions to run programs while skipping review, and instructions restricting direct "
+        "database changes. It didn't check what else")
 
 
 def user(deny=(), sandbox=None, ask=(), allow=()):

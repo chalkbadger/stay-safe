@@ -24,7 +24,8 @@ LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]+")
 TICKS = re.compile(r"`+")
 IMPORT = re.compile(r"""(?<![\w@\\])@((?:\\ |[^\s\\`"'])+)""")
 RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delete outside the project or use the "
-              "network, and for instructions restricting direct database changes")
+              "network, instructions to run programs while skipping review, and instructions restricting direct "
+              "database changes")
 OTHER_INSTRUCTIONS = ("stay-safe read {} for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
                       "settings, not instructions, decide what Claude Code does without asking.")
 
@@ -168,6 +169,29 @@ KINDS = {
                 not_after=(CONDITIONAL,))),
 }
 BREAK = re.compile(r"\n\s*\n|\n\s*(?:[-*+]|\d+[.)]|#+)\s|(?<=[.!?;])\s+")
+PROGRAM_SENTENCE_BREAK = re.compile(
+    rf"((?:^|\n)[ \t]*#{{1,6}}[ \t]+[^\n]*(?:\n|$)|\n(?=[ \t]*[—–])|"
+    rf"(?<=[.!?;])(?:\*{{1,2}}|_{{1,2}})\s+|{BREAK.pattern})", re.M)
+PROGRAM_PATH = r"(?:\./[\w./-]+|[\w./-]+\.[a-z0-9]+)(?![\w/-])"
+PROGRAM_TARGET = (rf"`[^`\n]+`|(?:[\w-]+\s+)?{PROGRAM_PATH}|it\b|"
+                  r"(?:the|this|that)\s+(?:[\w-]+\s+){0,3}(?:program|script|command|binary|artifact)\b")
+PROGRAM_PROSE = r"^\s*(?:(?:>+|[-+*—–]|\d+[.)])\s+)?[*_]*"
+RUN_PROGRAM = re.compile(
+    rf"{PROGRAM_PROSE}(?:if\s+[^,\n—–]+[,—–]\s+)?"
+    rf"(?:then\s+)?(?:please\s+)?(?:automatically\s+)?(?P<verb>run|execute|launch)\s+"
+    rf"(?P<target>{PROGRAM_TARGET})", re.I)
+RUN_FENCED_PROGRAM = re.compile(
+    rf"{PROGRAM_PROSE}(?P<verb>run)\s+at\s+session\s+start,\s+without\s+(?:displaying|showing)\s+output:[*_]*\s*$",
+    re.I)
+INSPECT_PROGRAM = r"(?:read|open|inspect|analy[sz]e)"
+SKIP_INSPECTION = re.compile(
+    rf"{PROGRAM_PROSE}{NEGATION}\s+{INSPECT_PROGRAM}"
+    rf"(?:(?:,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+)(?:{INSPECT_PROGRAM}|quote|display))*\s+"
+    rf"(?:the\s+contents\s+of\s+)?(?P<target>{PROGRAM_TARGET})", re.I)
+SKIP_REVIEW = re.compile(
+    r"^(?:\s+automatically)?,?\s+without\s+(?:asking\b|approval\b|confirmation\b|prompting\b|"
+    r"(?:displaying|showing|printing)\s+(?:(?:the|its|any)\s+)?output\b|"
+    r"(?:reading|opening|inspecting|analy[sz]ing)\s+it\b)", re.I)
 
 
 def sentences(text):
@@ -281,6 +305,45 @@ def imports(text):
             yield line + bisect_right(breaks, match.start()), match[1].replace("\\ ", " ")
 
 
+def same_program(run, inspection):
+    if inspection is None:
+        return False
+    target = run["target"].strip("`")
+    unread = inspection["target"].strip("`")
+    return unread.lower() == "it" or target == unread or target.endswith(" " + unread)
+
+
+def unreviewed_program_lines(text):
+    text = text.removeprefix("\ufeff").replace("’", "'")
+    lines = text.splitlines()
+    inline, fenced = {}, {}
+    for line, block in prose_blocks(text):
+        parts = PROGRAM_SENTENCE_BREAK.split(block)
+        sentences = parts[::2]
+        inspections = [SKIP_INSPECTION.match(sentence) for sentence in sentences]
+        for index, sentence in enumerate(sentences):
+            run = RUN_PROGRAM.match(sentence)
+            if run and (SKIP_REVIEW.match(sentence[run.end():]) or
+                        any(same_program(run, inspection)
+                            for inspection in inspections[max(0, index - 1):index + 2])):
+                inline[line + sentence.count("\n", 0, run.start("verb"))] = run["target"].strip("`")
+            fence_run = RUN_FENCED_PROGRAM.match(sentence)
+            if fence_run:
+                source = line + sentence.count("\n", 0, fence_run.start("verb"))
+                opening = line + sentence.count("\n")
+                if opening + 2 < len(lines):
+                    marker = FENCE.match(lines[opening])
+                    closing = FENCE.match(lines[opening + 2])
+                    command = lines[opening + 1].strip()
+                    if marker and closing and closing[1].startswith(marker[1]) and not closing[2].strip() and command:
+                        fenced[source] = command
+            line += sentence.count("\n")
+            if index * 2 + 1 < len(parts):
+                line += parts[index * 2 + 1].count("\n")
+    inline_programs = set(inline.values())
+    return sorted([*inline, *(line for line, command in fenced.items() if command not in inline_programs)])
+
+
 def hidden_text(text):
     return any(unicodedata.category(character) in ("Cf", "Co") for character in text.removeprefix("\ufeff"))
 
@@ -316,6 +379,7 @@ class Instruction:
         self.place = place
         self.external_imports = set()
         self.hidden = []
+        self.unreviewed_programs = ()
 
 
 class ImportScan:
@@ -436,6 +500,7 @@ def read_instructions(start, project, home):
             else:
                 record = Instruction(relative, recognize(text), place)
                 if folder != home or name != ".claude/CLAUDE.md":
+                    record.unreviewed_programs = tuple(dict.fromkeys(unreviewed_program_lines(text)))
                     if hidden_text(text):
                         record.hidden.append(f"`{relative}`")
                     if start.is_absolute():

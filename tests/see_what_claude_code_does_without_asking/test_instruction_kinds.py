@@ -131,4 +131,5 @@ class InstructionKinds(InstructionCase):
         notes = section(render(report, "markdown", files), "Claude Code not checked")
         self.assertIn("**Not checked: `CLAUDE.md`.**", notes)
         self.assertIn("check it for instructions not to push, read `.env` files, edit a folder, delete outside the "
-                      "project or use the network, and for instructions restricting direct database changes", notes)
+                      "project or use the network, instructions to run programs while skipping review, and instructions "
+                      "restricting direct database changes", notes)

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
+from tests.instruction_support import NOTE
 from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
 
 RULE = "unenforced_push_instruction"
@@ -48,8 +49,6 @@ OTHER_TEXT = (
     "Don't be afraid to push changes often.",
     "Don't wait to push your work.",
 )
-NOTE = ("for instructions not to push, read `.env` files, edit a folder, delete outside the project or use "
-        "the network, and for instructions restricting direct database changes. It didn't check what else")
 SCOPE = "What the Claude Code report can't see"
 NOT_CHECKED = "Claude Code not checked"
 
