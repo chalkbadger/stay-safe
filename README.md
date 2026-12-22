@@ -86,19 +86,17 @@ python3 -I -B "$HOME/Downloads/stay-safe-0.3.5/stay_safe"
 
 ## Use it inside Claude Code
 
-An opt-in plugin shows a short Stay Safe notice when you start Claude Code and asks you to confirm before Claude removes a Git worktree with Bash. You need Claude Code 2.1.295 or later and Python 3.9+. On macOS or Linux, get the plugin and install the scanner beside it:
+An opt-in plugin shows a short Stay Safe notice when you start Claude Code and asks you to confirm before Claude removes a Git worktree with Bash. You need Claude Code 2.1.295 or later. First install the scanner, as above:
 
 ```sh
-git clone --depth 1 --branch v0.3.5 https://github.com/chalkbadger/stay-safe.git ~/stay-safe-plugin
-python3 -m venv ~/.stay-safe-env
-. ~/.stay-safe-env/bin/activate
-python3 -m pip install ~/stay-safe-plugin
+pipx install stay-safe==0.3.5
 ```
 
-Then, in the project you want to check, with that environment still active, start Claude Code with the plugin:
+Then install the plugin:
 
 ```sh
-claude --plugin-dir ~/stay-safe-plugin/plugins/stay-safe
+claude plugin marketplace add chalkbadger/stay-safe
+claude plugin install stay-safe@chalkbadger
 ```
 
 Each new session downloads chalkbadger's public data once and sends nothing about your settings. [What the plugin checks and where it stops](plugins/stay-safe/README.md)

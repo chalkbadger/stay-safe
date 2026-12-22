@@ -1,0 +1,17 @@
+{
+  "name": "chalkbadger",
+  "owner": {"name": "chalkbadger", "url": "https://chalkbadger.com"},
+  "metadata": {"description": "Stay Safe for Claude Code, from chalkbadger."},
+  "plugins": [
+    {
+      "name": "stay-safe",
+      "description": "See a Stay Safe check at startup and confirm before removing a Git worktree.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/chalkbadger/stay-safe.git",
+        "path": "plugins/stay-safe",
+        "ref": "v0.3.5"
+      }
+    }
+  ]
+}
