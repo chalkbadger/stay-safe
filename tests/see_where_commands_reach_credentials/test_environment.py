@@ -70,7 +70,7 @@ class EnvironmentCheckTests(ConfigCase):
             self.assertIn(f"{name} — {service}", out)
         for private in ("PRIVATE_PROJECT", "OPENAI_API_KEY_EXTRA"):
             self.assertNotIn(private, out)
-        for text in ("only the names", "start Codex without", "run the check again"):
+        for text in ("only the names", "start your session without", "run the check again"):
             self.assertIn(text, out)
 
     def test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name(self):

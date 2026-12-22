@@ -1,6 +1,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import stat
 import sys
 
@@ -456,32 +457,43 @@ def discover_runs(args, agents, *, check_local_hooks=False):
     return runs
 
 
+def credential_service(name):
+    if name in CREDENTIAL_SERVICES:
+        return CREDENTIAL_SERVICES[name]
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        for known_name, service in CREDENTIAL_SERVICES.items():
+            if name.endswith("_" + known_name):
+                return service
+    return None
+
+
 def check_environment_names():
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.stderr.write("Run --check-env in an interactive terminal so you can choose who sees the names.\n")
         return 1
-    matches = sorted(name for name in os.environ if name in CREDENTIAL_SERVICES)
+    matches = sorted((name, service) for name in os.environ if (service := credential_service(name)))
     print("We checked this command’s environment for variable names commonly used to store API keys and tokens.")
     if not matches:
         print("No matching names found. Credentials stored under other names would go undetected.")
         return 0
     print("Anyone who can read this terminal can see the names you reveal.")
     print("Using Codex? These names will be visible to Codex in this conversation.")
+    print("Using Claude Code? These names will be visible to Claude Code in this conversation.")
     print("Type Show matching names to reveal them, or press Enter to stop: ", end="", flush=True)
     if sys.stdin.readline().rstrip("\r\n") != "Show matching names":
         print("Names withheld.")
         return 0
     if len(matches) == 1:
-        name = matches[0]
+        name, service = matches[0]
         print(f"This command received {name}. Stay-safe checked only the name. "
-              f"If your Codex commands don’t need {CREDENTIAL_SERVICES[name]} access, "
-              "start Codex without that variable and run the check again.")
+              f"If your commands don’t need {service} access, "
+              "start your session without that variable and run the check again.")
     else:
         print("This command received these variables:")
-        for name in matches:
-            print(f"  {name} — {CREDENTIAL_SERVICES[name]}")
-        print("Stay-safe checked only the names. For each service your Codex commands don’t need, "
-              "start Codex without its listed variables and run the check again.")
+        for name, service in matches:
+            print(f"  {name} — {service}")
+        print("Stay-safe checked only the names. For each service your commands don’t need, "
+              "start your session without its listed variables and run the check again.")
     return 0
 
 
