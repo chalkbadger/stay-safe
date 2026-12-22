@@ -52,10 +52,11 @@ def incident_links(path=INCIDENTS, revision=None, catalog=None):
     return {identifier: source_link(revision, target) for identifier, target in catalog.targets().items()}
 
 
-def cited_links(risks, revision, gaps, catalog):
+def cited_links(risks, revision, gaps, catalog, *, additional=()):
     check_citations(risks)
     links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
+    cited.update(additional)
     if cited.difference(links):
         gaps.append("Committed incident citations are incomplete; source links are unavailable.")
     ordered_ids = sorted(cited, key=lambda i: (0, int(i[1:])) if re.fullmatch(r"I[0-9]+", i) else (1, i))
@@ -327,6 +328,9 @@ FINDINGS = {
     "hidden_instruction_text": {
         "how": "Researchers reported demonstrations of coding agents following invisible text in rule files and a "
                "Claude Code skill."},
+    "unreviewed_program_instruction": {
+        "how": "SafeDep reported forged commits with project instructions that directed assistants to run a "
+               "program that stole credentials."},
     "project_auto_memory_directory": {
         "how": "The finding comes from the project's directory setting. In a related report, Claude Code saved auto "
                "memory despite a project instruction. The report did not show a directory override."},
@@ -1740,7 +1744,8 @@ GROUPS = (
      ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "global_instructions_writable", "unenforced_push_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
-      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "project_auto_memory_directory",
+      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
+      "project_auto_memory_directory",
       "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
       "sandbox_shell_prefix", "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",

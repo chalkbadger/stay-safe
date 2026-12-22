@@ -142,6 +142,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `parent_instruction_file` | [injection-72cc18](../incidents/injection-72cc18.md) |
 | 2 | Command approvals and file access | `external_instruction_import` | [injection-72cc18](../incidents/injection-72cc18.md) |
 | 2 | Command approvals and file access | `hidden_instruction_text` | [injection-e4c3b9](../incidents/injection-e4c3b9.md), [injection-65b4d8](../incidents/injection-65b4d8.md) |
+| 2 | Command approvals and file access | `unreviewed_program_instruction` | [injection-c1edfa](../incidents/injection-c1edfa.md) |
 | 2 | Command approvals and file access | `project_auto_memory_directory` | [memory-67d832](../incidents/memory-67d832.md) |
 | 2 | Command approvals and file access | `auto_mode_peer_messages` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist) |
 | 2 | Command approvals and file access | `sandbox_docker_socket` | [I16](../incidents.md#i16-sandbox-escape-through-the-docker-socket) |
