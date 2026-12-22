@@ -25,8 +25,8 @@
 - [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
 - [Find hidden text in Claude Code instruction files](#see_hidden_claude_instruction_text-i-see-which-claude-code-instruction-files-and-imports-contain-hidden-text)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
-- [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [Confirm before Claude Code removes a Git worktree](#receive_claude_code_worktree_warning-i-can-confirm-before-claude-code-removes-a-git-worktree)
+- [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
 - [See when Codex won't load your settings](#see_when_codex_skips_my_settings-i-see-when-codex-wont-load-my-settings)
@@ -175,10 +175,6 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - When I scan Claude Code with `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
 - With a Codex-only scan, either data flag leaves Markdown and JSON unchanged while networking is blocked. <!-- test_chalkbadger_data_access.py::test_codex_only_keeps_its_reports_with_data_flags_and_network_blocked -->
 
-Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
-
-- Starting Claude Code with the plugin uses the scanner's fixed public GET and writes no data or report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap -->
-
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
@@ -187,6 +183,11 @@ Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/tes
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning with `--config`, `--workspace`, `--check-header-credentials`, `--format json` or `--format sarif --sarif-repo-locations` starts no program. <!-- test_starts_no_program.py::test_selected_files_workspace_header_check_json_and_sarif_start_no_program -->
+
+### Claude Code plugin startup
+Tests: [test_claude_plugin_data_access.py](../tests/nothing_in_my_setup_changes/test_claude_plugin_data_access.py)
+
+- The startup hook uses the scanner's fixed public GET, leaves settings unchanged, and writes no data or report. <!-- test_claude_plugin_data_access.py::test_startup_fetches_public_data_without_writing_to_the_project_or_home -->
 
 ## [overview_lists_findings_first] I can scan the report and reach each finding's details.
 Issue: https://github.com/chalkbadger/stay-safe/issues/82

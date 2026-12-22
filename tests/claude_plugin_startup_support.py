@@ -1,0 +1,78 @@
+import json
+import subprocess
+import sys
+
+from tests.claude_plugin_support import handler, python_args
+from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP, FILE
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
+
+WRAPPER = """
+import json
+import runpy
+import subprocess
+import sys
+from unittest.mock import patch
+
+script, fixture, response, trace = sys.argv[1:]
+with open(0, encoding="utf-8") as hook_input:
+    sys.stdin = hook_input
+    run = subprocess.run
+
+    def launch(command, **options):
+        assert command == [sys.executable, "-I", "-B", "-m", "stay_safe",
+                           "--agent", "claude", "--fetch-data", "--format", "json"], command
+        if response == "missing":
+            raise FileNotFoundError("/private/missing-scanner")
+        if response == "timeout":
+            return run([sys.executable, "-c", "import time; time.sleep(10)"],
+                       timeout=0.1, capture_output=True)
+        fixture_code = %r
+        result = run([sys.executable, "-B", "-c", fixture_code, fixture, response],
+                     timeout=options["timeout"], capture_output=True)
+        with open(trace, "wb") as evidence:
+            evidence.write(result.stderr)
+        return result
+
+    def audit(event, args):
+        if event.startswith("socket."):
+            raise AssertionError(event)
+        if event == "open" and args[2] & 3 and isinstance(args[0], str) and args[0] != trace:
+            raise AssertionError("Unexpected startup hook write")
+
+    sys.addaudithook(audit)
+    with patch("subprocess.run", launch):
+        runpy.run_path(script, run_name="__main__")
+""" % FETCH_TRAP
+
+
+class StartupCase(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.fixture = ROOT / "stay_safe" / FILE
+        self.trace = self.root / "fixture-trace"
+        home = agent_home(self.root, claude=json.dumps({"permissions": {
+            "allow": ["Bash(fixture-private-command *)"],
+        }}))
+        self.env = {"HOME": str(home), "USERPROFILE": str(home), "PYTHONPATH": fixture_pythonpath()}
+        self.payload = json.dumps({"source": "startup", "hook_event_name": "SessionStart",
+                                   "cwd": str(self.root), "transcript_path": "/private/fixture-transcript"})
+
+    def startup(self, response):
+        hook = handler(self, "SessionStart", "startup")
+        self.assertEqual(hook["onFailure"], "continue")
+        self.assertTrue(0 < hook["timeout"] <= 12)
+        script = python_args(hook)[-1]
+        run = subprocess.run([sys.executable, "-B", "-c", WRAPPER, script, str(self.fixture),
+                              str(response), str(self.trace)], cwd=self.root, env=self.env,
+                             input=self.payload, capture_output=True, text=True, encoding="utf-8", timeout=12)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stderr, "")
+        result = json.loads(run.stdout)
+        self.assertEqual(set(result), {"systemMessage"})
+        message = result["systemMessage"]
+        self.assertIn("/stay-safe:check", message)
+        for private in ("fixture-private-command", "fixture-server-name", "fixture-secret", "fixture-transcript",
+                        "fixture-local-secret", str(self.root)):
+            self.assertNotIn(private, message)
+        return message
+
