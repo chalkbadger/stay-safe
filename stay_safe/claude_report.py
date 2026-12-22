@@ -1414,9 +1414,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         auto, _ = sandbox_setting("autoAllowBashIfSandboxed", discovered_files, by_id, gaps)
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if enabled == "true" and auto == "unset" else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
+    usage_asks = {}
+    for entry in entries:
+        if tool := entry["facts"].get("usage_ask"):
+            usage_asks.setdefault(entry["source"], set()).add(tool)
     for index, item in enumerate(gaps):
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
+            sources = (discovered_files if discovered else None) or (source,)
+            gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
     risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread,
                             competing_rules, mode_omissions)
@@ -3301,6 +3307,32 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
             risks += global_instruction_risks(entry["id"], sources, competing_rules, version_reported=bool(state))
     return risks
+
+
+def subagent_workflow_advice(sources, entries, usage_asks):
+    configured = set().union(*(usage_asks.get(source, ()) for source in sources))
+    disabled = any(entries.get(f"{source}:{claude.DISABLE_WORKFLOWS}", {}).get("observations") == ["true"]
+                   for source in sources)
+    advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."]
+    for tool in claude.USAGE_ASK_TOOLS:
+        if tool in configured:
+            advice.append(f"The scan found `{tool}` in `permissions.ask`.")
+        elif tool == "Agent":
+            advice.append("Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
+        elif not disabled:
+            advice.append("Add `Workflow` to `permissions.ask`.")
+    if disabled:
+        advice.append("The scan found `disableWorkflows: true`.")
+    else:
+        advice.append("Claude Code evaluates the Workflow ask rule in `claude -p` and the Agent SDK. "
+                      "The interactive workflow approval is separate. In the CLI, auto mode can skip it after "
+                      "the first approval or when ultracode is on, and bypass mode skips it.")
+        advice.append("Set `disableWorkflows` to `true` to turn off workflows, including `/deep-research`.")
+    advice.append("In Claude Code 2.1.257 or later, set `CLAUDE_CODE_SUBAGENT_MODEL` to a lower-cost model and "
+                  "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` in `env`. "
+                  "Forks and skills set to inherit the model still use the parent model. "
+                  "Live approvals depend on the session and its other controls.")
+    return " " + " ".join(advice)
 
 
 def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):

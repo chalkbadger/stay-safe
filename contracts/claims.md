@@ -1369,6 +1369,13 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - When my shared project settings can't be inspected, the advice says to check them first. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first -->
 - With my project's `sandbox` invalid, stay-safe says it can't tell whether Bash still skips prompts. <!-- test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
 
+### Subagent and workflow usage in Claude Code auto mode
+Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_without_asking/test_subagents_and_workflows.py)
+
+- When my settings select auto mode, Markdown and JSON show how subagents and workflows can use my allowance and what controls I can set. <!-- test_subagents_and_workflows.py::test_auto_mode_explains_the_risk_and_controls_in_markdown_and_json -->
+- In Markdown and JSON, each selected auto-mode file's guidance reports its configured controls in place of the corresponding suggestions. <!-- test_subagents_and_workflows.py::test_each_selected_snapshot_reports_its_own_controls_in_markdown_and_json -->
+- When my user settings select auto mode, the guidance in Markdown and JSON takes the Agent ask rule and workflow switch in my discovered project settings into account. <!-- test_subagents_and_workflows.py::test_discovery_reports_controls_from_the_other_settings_file_in_both_formats -->
+
 ### A project that relies on prompts my bypass mode turns off
 Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_asking/test_project_reliance.py)
 

@@ -1,5 +1,11 @@
 # Rule evidence and challenges
 
+### Claude Code subagent and workflow usage
+
+The allowance risk in the auto-mode note comes from [usage-7e53df](../incidents/usage-7e53df.md). In the [upstream report](https://github.com/anthropics/claude-code/issues/119320), a user said one research request used about 98% of their weekly Fable allowance in 48 minutes.
+
+Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/permissions.md#match-all-uses-of-a-tool), [ask rules and their exceptions](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/settings-reference.md#permissionsask), [workflow approval by session type](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/workflows.md#approve-the-plan-before-it-runs), [disabling workflows](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/settings-reference.md#disableworkflows), and the [subagent model override and its exceptions](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/sub-agents.md#run-every-subagent-on-one-model).
+
 ## saved_approval
 
 - Settings: [Saved approval records](../harnesses/codex.md#saved-approval-records)

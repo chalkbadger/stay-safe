@@ -1367,6 +1367,8 @@ TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever
                     "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
+DISABLE_WORKFLOWS = "disableWorkflows"
+USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
@@ -1399,6 +1401,10 @@ class SettingsReader(Reader):
         self.mcp_approvals(data)
         self.peer_messages(data)
         self.auto_continue(data)
+        if DISABLE_WORKFLOWS in data:
+            value = self.boolean(data, DISABLE_WORKFLOWS, None, DISABLE_WORKFLOWS)
+            if value is not None:
+                self.add([DISABLE_WORKFLOWS], "setting", [str(value).lower()])
         self.auto_memory(data)
         env_read = self.environment(data)
         skip_read = self.scope == "user" and "skipDangerousModePermissionPrompt" in data
@@ -1410,7 +1416,8 @@ class SettingsReader(Reader):
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY} - ({"env"} if env_read else set())
+                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
+                  - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
@@ -1583,6 +1590,8 @@ class SettingsReader(Reader):
                     if found[2] is None and (tool.startswith("mcp__") or
                                              "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
                         self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
+                    if key == "ask" and item in USAGE_ASK_TOOLS:
+                        self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
                         covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
