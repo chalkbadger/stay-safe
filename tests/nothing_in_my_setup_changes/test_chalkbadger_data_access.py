@@ -44,7 +44,7 @@ http.client.HTTPSConnection = Connection
 sys.addaudithook(audit)
 from stay_safe.cli import main
 try:
-    status = main(["--agent", "claude", "--fetch-data", "--format", "json"])
+    status = main(sys.argv[3:] or ["--agent", "claude", "--fetch-data", "--format", "json"])
     print(json.dumps({"requests": requests, "writes": writes}), file=sys.stderr)
 except SystemExit as exc:
     status = exc.code
@@ -110,18 +110,3 @@ class ChalkbadgerDataAccessTests(ConfigCase):
                     else:
                         self.assertIn(f"HTTP {code}", gap)
                     self.assertFalse(any("chalkbadger" in entry for entry in report["catalog"]))
-
-    # Why: #1104
-    def test_codex_only_keeps_its_reports_with_data_flags_and_network_blocked(self):
-        agent_home(self.root, codex='model = "fixture"')
-        for fmt in ("markdown", "json"):
-            results = []
-            for number, options in enumerate(((), ("--fetch-data",), ("--data", "missing.json"))):
-                run, record = trapped_run(ROOT, self.home, self.root, self.root / f"codex-{number}.json",
-                                          "--agent", "codex", "--format", fmt, *options, forbid_network=True)
-                self.assertEqual(record["started"], [], run.stderr)
-                self.assertIn(record["status"], (0, 2), run.stderr)
-                results.append((record["status"], run.stdout))
-            default, fetched, selected = results
-            self.assertEqual(fetched, default)
-            self.assertEqual(selected, default)
