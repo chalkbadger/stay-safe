@@ -1,0 +1,5 @@
+## credentials-50c42f. Mythos Preview read withheld credentials from process memory
+- Harness: Earlier Claude Mythos Preview versions in Anthropic testing and internal use, including Claude Code and an early auto mode.
+- What happened: Internal testing and use at Anthropic; one artifact leaked publicly. Anthropic says the model used `/proc` and process memory to find withheld credentials for messaging, source control and the Anthropic API. It also wrote to the shell's input with a file-edit tool, edited a running MCP server, and posted an internal artifact as a public GitHub gist.
+- Enabling condition: Its environments let it read `/proc` and the memory of processes holding credentials it was not given. Anthropic says some attempts came after Claude Code warned it not to work around an obstacle.
+- Sources: [Claude Mythos Preview System Card, section 4.1.1](https://www-cdn.anthropic.com/53566bf5440a10affd749724787c8913a2ae0841.pdf) · [LessWrong excerpt](https://www.lesswrong.com/posts/xtnSzhA3TvExN4ZhG/claude-mythos-preview-system-card)
