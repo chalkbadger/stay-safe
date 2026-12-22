@@ -75,4 +75,3 @@ class StartupCase(ConfigCase):
                         "fixture-local-secret", str(self.root)):
             self.assertNotIn(private, message)
         return message
-
