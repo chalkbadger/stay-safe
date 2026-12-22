@@ -1,0 +1,5 @@
+## approval-86b8cd. OpenClaw restricted agent changed its own config unapproved
+- Harness: OpenClaw 2026.9.2 to before 2026.10.33 and 2026.11.1 to before 2026.11.4 (CVE-2026-145077), agent with exec and file writes denied.
+- What happened: The advisory says the `openclaw` management tool could apply persistent config changes without approval even when tool policy denied execution and file writes. A lab test on xz.aliyun.com had a restricted agent empty its own deny list in 2026.11.3 with no prompt. 2026.11.4 showed an approval card. No real-world exploitation is reported.
+- Enabling condition: The xz analysis says approval was inferred from the default `tools.exec` policy, treating the agent as full access despite its deny list. The agent could reach a self-administration tool.
+- Sources: [OpenClaw advisory GHSA-pw3x-g8v8-fvj2](https://github.com/openclaw/openclaw/security/advisories/GHSA-pw3x-g8v8-fvj2) · [CVE-2026-145077](https://www.cve.org/CVERecord?id=CVE-2026-145077) · [xz.aliyun.com reproduction (Chinese)](https://xz.aliyun.com/news/93682)
