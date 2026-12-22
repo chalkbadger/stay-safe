@@ -508,7 +508,7 @@ class CodexMcpPackageTests(ConfigCase):
                 with self.subTest(agent=prefix, server=name, format="JSON"):
                     self.assertEqual(risk["explanation"].partition(". ")[0] + ".", headline)
 
-    # Why: #1110
+    # Why: #1110, #1168
     def test_git_warnings_show_the_advisory_and_trust_guidance_by_pin(self):
         pins = {"affected": GIT_PACKAGE + "==2026.11.4", "unpinned": GIT_PACKAGE,
                 "range": GIT_PACKAGE + ">=2026.11.4",
@@ -537,6 +537,16 @@ class CodexMcpPackageTests(ConfigCase):
                     with self.subTest(agent=prefix, server=name, format=format_name):
                         self.assertEqual(len(findings), 1, f"Expected one MCP Git warning for {entry}")
                         warning, = findings
+                        headline = f"For the `{name}` MCP server, `{GIT_PACKAGE}`"
+                        if name in ("unpinned", "range"):
+                            headline += " has a public read-only report for some versions."
+                        if name in ("december_first", "december_later"):
+                            headline += f" {version_text[0]} has upstream security guidance."
+                        if name != "affected":
+                            if format_name == "Markdown":
+                                self.assertIn(f"\n\n**{headline}**", warning)
+                            else:
+                                self.assertTrue(warning.startswith(headline + " "), warning)
                         for expected in (GIT_PACKAGE, GIT_SECURITY_MODEL, GIT_ADVICE, *version_text):
                             self.assertIn(expected, warning)
                         if name in ("affected", "unpinned", "range"):
