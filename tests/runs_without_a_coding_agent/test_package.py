@@ -36,6 +36,15 @@ def write_session_start_hook(project):
 
 
 class PackageTests(unittest.TestCase):
+    # Why: #1104
+    def test_wheel_keeps_the_bundled_matching_data_byte_for_byte(self):
+        path = "stay_safe/stay-safe-v1.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = build_wheel(self, Path(tmp))
+            with zipfile.ZipFile(wheel) as archive:
+                self.assertIn(path, archive.namelist())
+                self.assertEqual(archive.read(path), (ROOT / path).read_bytes())
+
     # Why: #517
     def test_usage_guide_virtual_environment_commands_run_the_installed_scanner(self):
         usage = (ROOT / "docs/usage.md").read_text(encoding="utf-8")

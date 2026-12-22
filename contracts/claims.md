@@ -66,6 +66,7 @@ Tests: [test_package.py](../tests/runs_without_a_coding_agent/test_package.py)
 - The full-path command after a pip `--user` install ignores my project's own `stay_safe` folder. <!-- test_package.py::test_usage_guide_full_path_command_runs_the_user_install_not_project_code -->
 - The installed package prints the same report as the checkout for my Codex settings. <!-- test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save -->
 - `--save` with the installed package writes `stay-safe-report.html` in the folder where I ran it. <!-- test_package.py::test_wheel_and_sdist_keep_report_resources_revision_and_safe_current_directory_save -->
+- The wheel includes the same chalkbadger data bytes as the checkout. <!-- test_package.py::test_wheel_keeps_the_bundled_matching_data_byte_for_byte -->
 - Installing with pip for Python 3.8 prints the two error lines the usage guide quotes. <!-- test_package.py::test_pip_prints_the_quoted_error_for_a_python_older_than_the_package_supports -->
 
 ### Supported and unsupported Python versions
@@ -167,7 +168,10 @@ Tests: [test_save.py](../tests/nothing_in_my_setup_changes/test_save.py), [test_
 - The saved report has no scripts and loads nothing from outside the file. <!-- test_page.py::test_saved_page_has_no_script_and_loads_nothing_from_outside_the_file -->
 
 ### Programs a run starts
-Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_starts_no_program.py)
+Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_starts_no_program.py), [test_chalkbadger_data_access.py](../tests/nothing_in_my_setup_changes/test_chalkbadger_data_access.py)
+
+- I get matching results with the bundled data and a selected copy while networking is blocked. <!-- test_chalkbadger_data_access.py::test_bundled_and_selected_data_produce_the_same_matches_without_network -->
+- When I use `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
 
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -2344,6 +2348,14 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - For a server in a parent `.mcp.json`, the finding's Check step leaves out `git log`. <!-- test_project_mcp_servers.py::test_a_parent_mcp_json_one_and_three_levels_up_is_listed_by_relative_path_in_every_format -->
 - For a server in the current folder's `.mcp.json`, the Check step still gives `git log -p -- .mcp.json`. <!-- test_project_mcp_servers.py::test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers -->
 - I scan after my current folder is deleted, and a JSON gap says the folders above weren't checked, with exit status 2. <!-- test_project_mcp_servers.py::test_a_deleted_current_folder_is_named_under_not_checked -->
+
+### Matching chalkbadger records for Claude Code MCP packages
+Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/test_chalkbadger_data.py)
+
+- In Markdown and JSON, beside my Zotero MCP servers I see whether CBW-2026-0003 applies to the pins I configured, with the warning, linked incident and what to do. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
+- In Markdown and JSON I see the MySQL server's linked Guarded badge and tested version, plus the bundled date for the report. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
+- I see Enforced for a boundary badge in Markdown and JSON. <!-- test_chalkbadger_data.py::test_boundary_badge_is_enforced_in_both_formats -->
+- When the selected data file is missing, unreadable, invalid, newer-format or stale, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_broken_or_stale_data_is_an_inspection_gap_in_both_formats -->
 
 ### Which package a Claude Code MCP server runs
 Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py), [test_mcp_lookalike_scopes.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_lookalike_scopes.py)

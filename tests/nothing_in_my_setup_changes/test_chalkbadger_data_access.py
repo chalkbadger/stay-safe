@@ -87,7 +87,7 @@ class ChalkbadgerDataAccessTests(ConfigCase):
                     capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(run.returncode, 0 if code == 200 else 2, run.stderr)
-                self.assertEqual(json.loads(run.stderr), {
+                self.assertEqual(json.loads(run.stderr.splitlines()[-1]), {
                     "requests": [["chalkbadger.com", "GET", "/data/" + FILE, None, {}]], "writes": [],
                 })
                 report = json.loads(run.stdout)

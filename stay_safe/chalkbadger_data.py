@@ -1,0 +1,258 @@
+from datetime import date, datetime, timezone
+from html import escape
+import http.client
+import json
+from pathlib import Path
+import re
+import stat
+
+from .mcp_read_only import catalog_key
+from .mcp_warning_versions import RELEASE
+
+FILENAME = "stay-safe-v1.json"
+HOST = "chalkbadger.com"
+ROUTE = "/data/" + FILENAME
+URL = "https://" + HOST + ROUTE
+LIMIT = 1_000_000
+KIND = {"boundary": "Enforced", "pattern": "Guarded"}
+GAP_PREFIX = "Chalkbadger data: "
+
+
+class DataError(ValueError):
+    pass
+
+
+def fetch():
+    connection = http.client.HTTPSConnection(HOST, timeout=5)
+    try:
+        connection.request("GET", ROUTE)
+        with connection.getresponse() as response:
+            if response.status != 200:
+                raise DataError(f"download returned HTTP {response.status}")
+            return response.read(LIMIT + 1)
+    except (OSError, http.client.HTTPException) as error:
+        raise DataError("could not download the file") from error
+    finally:
+        connection.close()
+
+
+def read(path):
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise DataError("could not read the file")
+        with path.open("rb") as stream:
+            return stream.read(LIMIT + 1)
+    except FileNotFoundError as error:
+        raise DataError("file is missing") from error
+    except (OSError, ValueError) as error:
+        raise DataError("could not read the file") from error
+
+
+def text(value):
+    return isinstance(value, str) and bool(value.strip()) and value.isprintable()
+
+
+def records(value, fields):
+    return isinstance(value, list) and all(
+        isinstance(row, dict) and all(text(row.get(key)) for key in fields.split()) for row in value)
+
+
+def string_list(value):
+    return isinstance(value, list) and all(text(item) for item in value)
+
+
+def package_key(identifier):
+    return catalog_key(*identifier.split(":", 1))
+
+
+def parse(raw):
+    if len(raw) > LIMIT:
+        raise DataError("file exceeds 1 MB")
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError) as error:
+        raise DataError("invalid JSON") from error
+    if not isinstance(data, dict) or "format_version" not in data:
+        raise DataError("invalid structure")
+    if type(data["format_version"]) is not int or data["format_version"] != 1:
+        raise DataError("unsupported format version")
+    try:
+        published = date.fromisoformat(data["published"])
+        if published.isoformat() != data["published"]:
+            raise ValueError
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", data["revision"]):
+            raise ValueError
+        packages = validate_records(data)
+    except (KeyError, TypeError, ValueError) as error:
+        raise DataError("invalid structure") from error
+    return data, published, packages
+
+
+def validate_records(data):
+    tools, warnings, badges, incidents = (data[key] for key in ("tools", "warnings", "assays", "incidents"))
+    if not isinstance(tools, dict) or not isinstance(incidents, dict):
+        raise ValueError
+    packages = {}
+    for tool, row in tools.items():
+        if not isinstance(row, dict) or not string_list(row.get("packages")):
+            raise ValueError
+        for package in row["packages"]:
+            if not re.fullmatch(r"(?:pypi|npm|docker):[a-z0-9@][a-z0-9_.@/:-]*", package):
+                raise ValueError
+            key = package_key(package)
+            if key in packages:
+                raise ValueError
+            packages[key] = tool
+    if not records(list(incidents.values()), "title url") or any(
+            not re.fullmatch(r"https://chalkbadger\.com/#questions/[a-z0-9-]+", row["url"])
+            for row in incidents.values()):
+        raise ValueError
+    if not records(warnings, "package id title scope status action url") or not records(
+            badges, "tool id tested kind message status url"):
+        raise ValueError
+    for warning in warnings:
+        versions, fixed, complete, links = (warning[key] for key in ("versions", "fixed", "complete", "incidents"))
+        if (package_key(warning["package"]) not in packages
+                or not re.fullmatch(r"CBW-\d{4}-\d{4}", warning["id"])
+                or warning["url"] != "https://chalkbadger.com/#warnings/" + warning["id"]
+                or not string_list(versions) or not versions or (fixed is not None and not text(fixed))
+                or type(complete) is not bool or not string_list(links) or any(link not in incidents for link in links)):
+            raise ValueError
+    for badge in badges:
+        if (badge["tool"] not in tools or badge["kind"] not in KIND
+                or not re.fullmatch(r"ASSAY-\d{4}-\d{4}", badge["id"])
+                or badge["url"] != f"https://assay.chalkbadger.com/assays/{badge['id']}/"):
+            raise ValueError
+    return packages
+
+
+def package_servers(report):
+    return [entry for entry in report["catalog"]
+            if entry["kind"] == "MCP server" and not entry["source"].startswith("plugin-")
+            and (entry.get("tool") or {}).get("id")]
+
+
+def version_key(ecosystem, version):
+    if ecosystem == "pypi":
+        version = version.lower().removeprefix("v").removeprefix("0!")
+        if RELEASE.fullmatch(version):
+            parts = version.split(".")
+            while len(parts) > 1 and not parts[-1].strip("0"):
+                parts.pop()
+            return tuple(part.lstrip("0") or "0" for part in parts)
+    if ecosystem == "npm":
+        return version.removeprefix("=").removeprefix("v")
+    return version
+
+
+def warning_state(warning, tool):
+    if tool["pin"] != "exact" or not tool["version"]:
+        return "unknown"
+    ecosystem = tool["ecosystem"]
+    found = version_key(ecosystem, tool["version"])
+    if found in [version_key(ecosystem, version) for version in warning["versions"]]:
+        return "affected"
+    fixed = warning["fixed"]
+    if warning["complete"] or (fixed and found == version_key(ecosystem, fixed)):
+        return "not affected"
+    return "unknown"
+
+
+def match(entry, data, packages):
+    tool = entry["tool"]
+    package = catalog_key(tool["ecosystem"], tool["package"])
+    tool_id = packages.get(package)
+    if tool_id is None:
+        return
+    warnings = [
+        {**{key: warning[key] for key in ("id", "title", "scope", "status", "action", "url", "versions", "fixed")},
+         "state": warning_state(warning, tool),
+         "incidents": [{"id": incident, "title": data["incidents"][incident]["title"],
+                        "url": data["incidents"][incident]["url"]} for incident in warning["incidents"]]}
+        for warning in data["warnings"] if package_key(warning["package"]) == package
+    ]
+    badges = [
+        {**{key: badge[key] for key in ("id", "tested", "message", "status", "url")}, "kind": KIND[badge["kind"]]}
+        for badge in data["assays"] if badge["tool"] == tool_id
+    ]
+    if warnings or badges:
+        entry["chalkbadger"] = {"warnings": warnings, "assays": badges}
+
+
+def check(runs, claude, *, selected=None, download=False):
+    report = next((report for report, _ in runs if report["harness"] == claude), None)
+    entries = package_servers(report) if report is not None else []
+    if not (entries or selected is not None or download):
+        return
+    if report is None:
+        report = runs[0][0]
+    path = Path(selected) if selected is not None else Path(__file__).with_name(FILENAME)
+    metadata = {
+        "source": "download" if download else "file" if selected is not None else "bundled",
+        "location": URL if download else "".join(
+            character if character.isprintable() else ascii(character)[1:-1] for character in path.name),
+    }
+    report["chalkbadger_data"] = metadata
+    try:
+        data, published, packages = parse(fetch() if download else read(path))
+        metadata.update(published=published.isoformat(), revision=data["revision"])
+        age = (datetime.now(timezone.utc).date() - published).days
+        if age > 30:
+            raise DataError(f"published {published.isoformat()}, more than 30 days ago")
+        if age < 0:
+            raise DataError(f"publication date {published.isoformat()} is in the future")
+    except DataError as error:
+        report["inspection_gaps"].append(
+            f"{GAP_PREFIX}{metadata['location']}: {error}. Package matches were not checked.")
+        return
+    for entry in entries:
+        match(entry, data, packages)
+
+
+def markdown_text(value):
+    return escape(value, quote=False).replace("[", "&#91;").replace("]", "&#93;").replace(
+        "`", "&#96;").replace("*", "&#42;")
+
+
+def server_lines(entry):
+    details = entry.get("chalkbadger")
+    if details is None:
+        return []
+    lines = []
+    for warning in details["warnings"]:
+        state = warning["state"]
+        if state == "affected":
+            state = "Affected: " + ", ".join(warning["versions"])
+        elif state == "not affected":
+            state = "Not affected"
+        elif entry["tool"]["pin"] != "exact":
+            state = "Can't tell because the version isn't pinned"
+        else:
+            state = "Can't tell from the listed releases"
+        fixed = f" First fixed release: {warning['fixed']}." if warning["fixed"] else ""
+        lines.append(f"  - chalkbadger warning [{warning['id']}]({warning['url']}): "
+                     f"{markdown_text(warning['title'])}. {markdown_text(state)}.{markdown_text(fixed)} "
+                     f"Scope: {markdown_text(warning['scope'])}. {markdown_text(warning['action'])}")
+        for incident in warning["incidents"]:
+            lines.append(f"  - Incident [{markdown_text(incident['id'])}]({incident['url']}): "
+                         f"{markdown_text(incident['title'])}")
+    for badge in details["assays"]:
+        lines.append(f"  - Assay badge [{badge['id']}]({badge['url']}): {badge['kind']}, "
+                     f"tested on {markdown_text(badge['tested'])} ({markdown_text(badge['status'])}). "
+                     f"{markdown_text(badge['message'])}")
+    return lines
+
+
+def provenance_lines(report):
+    metadata = report.get("chalkbadger_data")
+    if not metadata or "published" not in metadata or any(
+            gap.startswith(GAP_PREFIX) for gap in report["inspection_gaps"]):
+        return []
+    if metadata["source"] == "bundled":
+        source = "bundled with this release"
+    elif metadata["source"] == "download":
+        source = f"downloaded from [{FILENAME}]({URL}) for this run"
+    else:
+        source = f"from {markdown_text(metadata['location'])}"
+    text = "Matched against" if report["harness"] == "Claude Code" else "Read"
+    return [f"{text} chalkbadger data published {metadata['published']}, {source}.", ""]

@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ROOT, ConfigCase, agent_home, run_home
 
 WARNING = "CBW-2026-0003"
 BADGE = "ASSAY-2026-0012"
@@ -44,7 +44,7 @@ class ChalkbadgerDataTests(ConfigCase):
             self.assertEqual(warning["incidents"][0]["url"], INCIDENT)
         badge, = servers["badged"]["chalkbadger"]["assays"]
         self.assertEqual((badge["id"], badge["tested"], badge["kind"], badge["url"]),
-                         (BADGE, "1.1.8", "Enforced", BADGE_URL))
+                         (BADGE, "1.1.8", "Guarded", BADGE_URL))
         self.assertTrue(badge["message"])
         self.assertNotIn("chalkbadger", servers["other"])
         self.assertEqual(report["chalkbadger_data"]["source"], "bundled")
@@ -58,9 +58,23 @@ class ChalkbadgerDataTests(ConfigCase):
             for expected in (WARNING_URL, state, "Stop the server", INCIDENT):
                 self.assertIn(expected, block)
         block = result.stdout.split("- MCP server `badged`:", 1)[1].split("\n- ", 1)[0]
-        for expected in (BADGE_URL, "Enforced", "tested on 1.1.8"):
+        for expected in (BADGE_URL, "Guarded", "tested on 1.1.8"):
             self.assertIn(expected, block)
         self.assertIn("bundled with this release", result.stdout)
+
+    # Why: #1104
+    def test_boundary_badge_is_enforced_in_both_formats(self):
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_text(encoding="utf-8"))
+        pattern = next(assay for assay in data["assays"] if assay["id"] == BADGE)
+        pattern["kind"] = "boundary"
+        path = self.root / "boundary.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        markdown = self.scan("markdown", "--data", str(path))
+        self.assertEqual(markdown.returncode, 0, markdown.stderr)
+        self.assertIn("Enforced", markdown.stdout)
+        report = json.loads(self.scan("json", "--data", str(path)).stdout)
+        server, = [entry for entry in report["catalog"] if entry["name"] == "mcpServers.badged"]
+        self.assertEqual(server["chalkbadger"]["assays"][0]["kind"], "Enforced")
 
     # Why: #1104
     def test_broken_or_stale_data_is_an_inspection_gap_in_both_formats(self):
@@ -70,7 +84,7 @@ class ChalkbadgerDataTests(ConfigCase):
             ("bad JSON", "invalid JSON"),
             ('{"format_version":2}', "unsupported format version"),
             ('{"format_version":1}', "invalid structure"),
-            ('{"format_version":1,"revision":"seed","published":"2000-01-01",'
+            ('{"format_version":1,"revision":"sha256:0000000000000000000000000000000000000000000000000000000000000000","published":"2000-01-01",'
              '"tools":{},"warnings":[],"assays":[],"incidents":{}}', "published 2000-01-01"),
         )
         for number, (contents, fragment) in enumerate(cases):

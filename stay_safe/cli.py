@@ -4,7 +4,7 @@ from pathlib import Path
 import stat
 import sys
 
-from . import claude_report
+from . import chalkbadger_data, claude_report
 from .claude import read_local_hook_switch
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
@@ -506,6 +506,10 @@ def main(argv=None):
                         help="Choose the report format.")
     parser.add_argument("--sarif-repo-locations", action="store_true",
                         help="Include verified HEAD paths and setting lines for explicitly selected configs in SARIF.")
+    data = parser.add_mutually_exclusive_group()
+    data.add_argument("--data", metavar="FILE", help="Match Claude Code MCP packages against a local chalkbadger data file.")
+    data.add_argument("--fetch-data", action="store_true",
+                      help="Download the public chalkbadger data once for this run.")
     parser.add_argument("--save", action="store_true",
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")
@@ -550,6 +554,7 @@ def main(argv=None):
             runs = [codex_run(args, repo_files=selected)]
     else:
         runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
+    chalkbadger_data.check(runs, claude_report.HARNESS, selected=args.data, download=args.fetch_data)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
     path = save(render_all(runs, "html")) if args.save else None
     if args.save and path is None:
