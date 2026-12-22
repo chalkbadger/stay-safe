@@ -222,8 +222,17 @@ class ReadmeTests(unittest.TestCase):
         _, heading, example = guide.partition("\n## Example finding\n")
         self.assertTrue(heading)
         full = COMMIT_LINK.sub("<commit>/", first_quote(example))
-        approval_finding, = [item for item in finding_items(run.stdout) if "Rule `commands_without_prompts`" in item]
+        findings = finding_items(run.stdout)
+        approval_finding, = [item for item in findings if "Rule `commands_without_prompts`" in item]
         self.assertEqual(full, COMMIT_LINK.sub("<commit>/", approval_finding))
         readme_finding = COMMIT_LINK.sub("<commit>/", first_quote(readme))
         self.assertEqual(readme_finding, full)
         self.assertIn("(docs/example-report.md)", readme)
+        credential_finding, = [item for item in findings if "Rule `legacy_sandbox_credential_reads`" in item]
+        what, change, check = credential_finding.split("\n\n")[2:-1]
+        self.assertIn("To also limit reads of credential files", what)
+        self.assertTrue(change.startswith("*Change it:* if you also want to restrict credential reads,"))
+        self.assertTrue(check.startswith("*Check:* If you switched to a profile to restrict credential reads,"))
+        saved = (ROOT / "docs" / "example-report.md").read_text(encoding="utf-8")
+        self.assertEqual([COMMIT_LINK.sub("<commit>/", item) for item in finding_items(saved)],
+                         [COMMIT_LINK.sub("<commit>/", item) for item in findings])

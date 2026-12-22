@@ -515,12 +515,14 @@ ADVICE = {
     ("unrestricted_filesystem", "default_permissions", 1): SANDBOX,
     (LEGACY_CREDENTIAL_READS.id, "sandbox_mode", 1): {
         "what": "This mode limits writes.",
-        "where": "`sandbox_mode` and `default_permissions` " + TOP + ", and `[permissions.<name>.filesystem]`",
+        "where": "if you also want to restrict credential reads, replace `sandbox_mode` with `default_permissions` "
+                 + TOP + " and define the profile's write limits and read denies in `[permissions.<name>.filesystem]`",
         "ask": "Edit {file} to replace `sandbox_mode` and any `[sandbox_workspace_write]` settings with "
                "a named permission profile that preserves my write limits and denies reads of my credential directories. "
                "Select it with `default_permissions` and keep my `approval_policy`",
-        "check": "Review `default_permissions` and the selected profile’s filesystem entries in {where}. "
-                 "Check that the write limits and credential-directory denies match what you intended."},
+        "check": "If you switched to a profile to restrict credential reads, review `default_permissions` and "
+                 "the selected profile’s filesystem entries in {where}. Check that the write limits and "
+                 "credential-directory denies match what you intended."},
     ("configured_program", "mcp_servers", 2): {
         "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
                 "this program through this server entry and makes those tools unavailable.",
