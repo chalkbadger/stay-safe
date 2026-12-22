@@ -519,7 +519,7 @@ def main(argv=None):
     parser.add_argument("--sarif-repo-locations", action="store_true",
                         help="Include verified HEAD paths and setting lines for explicitly selected configs in SARIF.")
     data = parser.add_mutually_exclusive_group()
-    data.add_argument("--data", metavar="FILE", help="Match Claude Code MCP packages against a local chalkbadger data file.")
+    data.add_argument("--data", metavar="FILE", help="Match MCP packages against a local chalkbadger data file.")
     data.add_argument("--fetch-data", action="store_true",
                       help="Download the public chalkbadger data once for this run.")
     parser.add_argument("--save", action="store_true",
@@ -566,7 +566,7 @@ def main(argv=None):
             runs = [codex_run(args, repo_files=selected)]
     else:
         runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
-    chalkbadger_data.check(runs, claude_report.HARNESS, selected=args.data, download=args.fetch_data)
+    chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
     path = save(render_all(runs, "html")) if args.save else None
     if args.save and path is None:

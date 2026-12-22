@@ -9,8 +9,8 @@ class CodexPluginStartupTests(CodexStartupCase):
         message = self.startup(200)
         scan = self.cli()
         self.assertEqual(scan.returncode, 0, scan.stderr)
-        self.assertEqual(json.loads(scan.stdout)["risks"][0]["rule"], "environment_inheritance")
-        self.assertIn("Environment inheritance finding in Codex settings.", message)
+        self.assertEqual(json.loads(scan.stdout)["risks"][0]["rule"], "legacy_sandbox_credential_reads")
+        self.assertIn("Legacy sandbox credential reads finding in Codex settings.", message)
 
     def test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date(self):
         self.pin("1.19.0")
@@ -20,7 +20,7 @@ class CodexPluginStartupTests(CodexStartupCase):
         self.assertEqual(entry["chalkbadger"]["warnings"][0]["id"], "CBW-2026-0007")
         published = json.loads(self.fixture.read_bytes())["published"]
         self.assertIn("Stay Safe. A configured MCP pin matches public warning CBW-2026-0007.", message)
-        self.assertIn("before v1.20.0. Public data published " + published, message)
+        self.assertIn("before v1.20.0. Local scan incomplete. Public data published " + published, message)
 
     def test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings(self):
         self.pin("1.19.0")

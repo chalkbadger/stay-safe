@@ -20,7 +20,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from . import codex_instructions
+from . import chalkbadger_data, codex_instructions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE
@@ -2091,7 +2091,7 @@ def markdown(report, files=None):
                   "What this report can't see, below, still applies.", ""]
     if SYSTEM_REQUIREMENTS_SCOPE in report["scope"]:
         lines += ["### System requirements scope", "", SYSTEM_REQUIREMENTS_SCOPE, ""]
-    lines += ["## Your setup", ""]
+    lines += ["## Your setup", "", *chalkbadger_data.provenance_lines(report)]
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
@@ -2101,7 +2101,9 @@ def markdown(report, files=None):
         if (entry["name"] == "sandbox_workspace_write.network_access"
                 and entry["observations"] == ["false", "workspace-write option"]):
             line += network_scope.get(entry["source"], "")
-        groups.setdefault(entry["source"], []).append(line)
+        group = groups.setdefault(entry["source"], [])
+        group.append(line)
+        group.extend(chalkbadger_data.server_lines(entry))
     if any("left out" in line for entries in groups.values() for line in entries) \
             or any(entry["kind"] == "saved approval" for entry in report["catalog"]):
         withheld_note = WITHHELD_NOTE
@@ -2140,7 +2142,7 @@ def markdown(report, files=None):
               "that file can override your main config. Run stay-safe with `--config` and the path "
               "to that file to inspect it separately.",
               "- Whether connections work, or what Codex actually allows when it runs: stay-safe only reads files; it "
-              "doesn't start Codex or contact any service. Watch what Codex asks before it acts.",
+              "doesn't start Codex or connect to your configured services. Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
     if MANAGED_POLICY_SCOPE in report["scope"]:

@@ -184,12 +184,13 @@ def match(entry, data, packages):
         entry["chalkbadger"] = {"warnings": warnings, "assays": badges}
 
 
-def check(runs, claude, *, selected=None, download=False):
-    report = next((report for report, _ in runs if report["harness"] == claude), None)
-    if report is None:
-        return
-    entries = package_servers(report)
-    if not (entries or selected is not None or download):
+def check(runs, *, selected=None, download=False):
+    targets = []
+    for report, _ in runs:
+        entries = package_servers(report)
+        if entries or selected is not None or download:
+            targets.append((report, entries))
+    if not targets:
         return
     bundled = Path(__file__).parent / FILENAME
     path = Path(selected) if selected is not None else bundled
@@ -198,7 +199,8 @@ def check(runs, claude, *, selected=None, download=False):
         "location": URL if download else "".join(
             character if character.isprintable() else ascii(character)[1:-1] for character in path.name),
     }
-    report["chalkbadger_data"] = metadata
+    for report, _ in targets:
+        report["chalkbadger_data"] = metadata
     try:
         data, published, packages = parse(fetch() if download else read(path))
         metadata.update(published=published.isoformat(), revision=data["revision"])
@@ -210,11 +212,13 @@ def check(runs, claude, *, selected=None, download=False):
             if published < bundled_date:
                 raise DataError(f"published {published.isoformat()}, before the bundled copy ({bundled_date.isoformat()})")
     except DataError as error:
-        report["inspection_gaps"].append(
-            f"{GAP_PREFIX}{metadata['location']}: {error}. Package matches were not checked.")
+        gap = f"{GAP_PREFIX}{metadata['location']}: {error}. Package matches were not checked."
+        for report, _ in targets:
+            report["inspection_gaps"].append(gap)
         return
-    for entry in entries:
-        match(entry, data, packages)
+    for _, entries in targets:
+        for entry in entries:
+            match(entry, data, packages)
 
 
 def markdown_text(value):

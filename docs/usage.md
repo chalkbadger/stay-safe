@@ -31,10 +31,10 @@ stay-safe reads Git metadata without running Git, opening local settings or prin
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
-### Match Claude Code MCP packages with chalkbadger records
+### Match MCP packages with chalkbadger records
 
 Markdown and JSON show linked warnings, related incidents and Assay badges
-beside supported Claude Code MCP packages. A warning compares the configured
+beside supported Codex and Claude Code MCP packages. A warning compares the configured
 version with the releases the published data names. Its scope and advice explain
 which setups it concerns. A badge names its tested release and displays
 Enforced for a boundary badge or Guarded for a pattern badge.
@@ -47,8 +47,13 @@ information from your setup. The scanner keeps the download in memory.
 The report names the data source and publication date. If the data cannot be
 read, the report lists the failed check under **Not checked**. If a supplied or
 downloaded copy was published before the bundled one, the gap shows both dates.
-Use the bundled copy or choose a newer file. These options apply to Claude Code
-reports.
+Use the bundled copy or choose a newer file.
+
+### Load the Codex plugin
+
+The [Stay Safe plugin for Codex](../plugins/stay-safe-codex/README.md) shows a
+short settings notice when a new session starts. It downloads the public data at
+startup and bundles a `check` skill with the full local report command.
 
 ### Check your private hook switch
 
