@@ -1,12 +1,14 @@
 from datetime import date
+import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
 
 SCAN_TIMEOUT = 8
 HELP = "See /stay-safe:check for the full report command."
-UNAVAILABLE = "Could not run the local scan. Check that you installed stay-safe for Claude Code's python3."
+UNAVAILABLE = "Could not run the local scan. Install the scanner with pipx install stay-safe, then start Claude Code again."
 PUBLIC_GAP = "Chalkbadger data: "
 
 
@@ -52,10 +54,17 @@ def summary(report):
     return " ".join(parts)
 
 
+def scanner():
+    if importlib.util.find_spec("stay_safe") is None:
+        command = shutil.which("stay-safe")
+        if command:
+            return [command]
+    return [sys.executable, "-I", "-B", "-m", "stay_safe"]
+
+
 def scan():
     try:
-        run = subprocess.run([sys.executable, "-I", "-B", "-m", "stay_safe",
-                              "--agent", "claude", "--fetch-data", "--format", "json"],
+        run = subprocess.run(scanner() + ["--agent", "claude", "--fetch-data", "--format", "json"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                              timeout=SCAN_TIMEOUT)
     except subprocess.TimeoutExpired:

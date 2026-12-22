@@ -3,22 +3,27 @@
 Load this opt-in plugin to see a short settings check when you start Claude Code
 and get a confirmation prompt before removing a Git worktree with Bash.
 
-## Install and load
+## Install
 
-Use Claude Code 2.1.295 or later and Python 3.9 or later. Keep the plugin checkout
-and the scanner at the same revision. From a clean Stay Safe checkout, use an
-active virtual environment outside the checkout and install the scanner into it.
+Use Claude Code 2.1.295 or later. Install the scanner first, with Python 3.9 or later:
 
 ```sh
-python3 -m pip install .
+pipx install stay-safe==0.3.5
 ```
 
-From the project you want to check, with that environment still active, launch
-Claude Code with the plugin folder from that checkout.
+Then add the chalkbadger marketplace and install the plugin:
 
 ```sh
-claude --plugin-dir /absolute/path/to/stay-safe/plugins/stay-safe
+claude plugin marketplace add chalkbadger/stay-safe
+claude plugin install stay-safe@chalkbadger
 ```
+
+The plugin version matches the scanner: the marketplace installs the plugin from
+the release tag. Start a new Claude Code session in the project you want to check.
+
+To work from a checkout instead, install the scanner from it into an active
+virtual environment and start Claude Code with
+`claude --plugin-dir /absolute/path/to/stay-safe/plugins/stay-safe`.
 
 Each new session runs the local Claude Code scan and makes one HTTPS GET to
 [the public chalkbadger data file](https://chalkbadger.com/data/stay-safe-v1.json).
@@ -56,9 +61,10 @@ unattended `claude -p` run with nobody to answer permission prompts, Claude Code
 denies the call and provides the reason in the tool result.
 [Claude Code hook and permission behavior](https://code.claude.com/docs/en/hooks.md#pretooluse-decision-control)
 
-## Unload
+## Remove
 
-Exit Claude Code and launch it again without this `--plugin-dir` argument.
+Run `claude plugin uninstall stay-safe@chalkbadger`. If you loaded it with
+`--plugin-dir`, start Claude Code again without that argument.
 
 The Stay Safe project maintains this Claude Code plugin.
 See the [confirmation claim](../../contracts/claims.md#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active).

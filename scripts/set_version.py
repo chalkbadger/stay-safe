@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NUMBER = r"(\d+\.\d+\.\d+)"
 VERSION = re.compile(NUMBER + r"\Z")
 PROJECT = re.compile(r'^version = "' + NUMBER + r'"$', re.MULTILINE)
+PLUGIN = re.compile(r'"version": "' + NUMBER + r'"')
 PINS = (
     re.compile(r"(?<!blob/)\bv" + NUMBER + r"\b"),
     re.compile(r"\bstay-safe(?:[-@/]|==)" + NUMBER + r"\b"),
@@ -16,9 +17,13 @@ PINS = (
 GUIDE = re.compile(r"github\.com/chalkbadger/stay-safe/blob/v" + NUMBER +
                   r"/docs/(?:usage\.md#local-scan-recovery|claude-cloud-prompt\.txt)\b")
 FILES = {"pyproject.toml": (PROJECT,), "README.md": (*PINS, GUIDE), "docs/usage.md": (*PINS, GUIDE),
-         "docs/claude-cloud-prompt.txt": PINS, "docs/local-scan-prompt.txt": (*PINS, GUIDE)}
-EXPECTED = {"pyproject.toml": 1, "README.md": 4, "docs/usage.md": 9,
-            "docs/claude-cloud-prompt.txt": 1, "docs/local-scan-prompt.txt": 2}
+         "docs/claude-cloud-prompt.txt": PINS, "docs/local-scan-prompt.txt": (*PINS, GUIDE),
+         "plugins/stay-safe/README.md": PINS, ".claude-plugin/marketplace.json": PINS,
+         "plugins/stay-safe-codex/README.md": PINS, "plugins/stay-safe-codex/.codex-plugin/plugin.json": (PLUGIN,)}
+EXPECTED = {"pyproject.toml": 1, "README.md": 7, "docs/usage.md": 9,
+            "docs/claude-cloud-prompt.txt": 1, "docs/local-scan-prompt.txt": 2,
+            "plugins/stay-safe/README.md": 1, ".claude-plugin/marketplace.json": 1,
+            "plugins/stay-safe-codex/README.md": 2, "plugins/stay-safe-codex/.codex-plugin/plugin.json": 1}
 
 
 def pins(root=ROOT):
