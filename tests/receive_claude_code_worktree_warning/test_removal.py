@@ -12,9 +12,11 @@ class RemovalTests(ConfigCase):
         self.assertGreater(hook["timeout"], 0)
         for command in (
             "git worktree remove '../private target'",
+            "git worktree list & git worktree remove '../private target'",
             "cd /repo && git worktree remove '../private target'",
             "git worktree list || git worktree remove '../private target'",
             "git worktree list; git worktree remove '../private target'",
+            "printf '%s' ok |& git worktree remove '../private target'",
             "printf '%s' ok | git worktree remove '../private target'",
             "git worktree list\ngit worktree remove '../private target'",
             """printf '%s' "a && b"; git worktree remove '../private target'""",
@@ -50,6 +52,12 @@ class RemovalTests(ConfigCase):
             "echo `printf ok; git worktree remove ../worktree`",
             "echo text # ; git worktree remove ../worktree",
             "echo >| git worktree remove ../worktree",
+            "echo 'word & git worktree remove ../worktree'",
+            r"echo word\& git worktree remove ../worktree",
+            "echo 2>& git worktree remove ../worktree",
+            "read <& git worktree remove ../worktree",
+            "echo &> git worktree remove ../worktree",
+            "echo &>> git worktree remove ../worktree",
         ):
             with self.subTest(command=command):
                 payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}
