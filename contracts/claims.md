@@ -2676,6 +2676,7 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 - After I prepare a release, the bundle in my checkout contains the validated download. `test_release_data.py::test_preparation_saves_the_validated_download_in_the_checkout`
 - When I check a release against a public file that changed, the check fails even for a same-day update. `test_release_data.py::test_check_rejects_an_older_or_different_same_day_bundle`
 - When I prepare or check a release and the download has an unsupported format version, the command fails and leaves the bundle unchanged. `test_release_data.py::test_invalid_public_data_leaves_the_bundle_unchanged`
+- When I prepare or check a release and the public file is unreachable, the command reports a download failure and leaves the bundle unchanged. `test_release_data.py::test_unreachable_public_data_leaves_the_bundle_unchanged`
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

@@ -16,10 +16,15 @@ import runpy
 import sys
 from unittest.mock import patch
 
+from stay_safe import chalkbadger_data
+
 script, data = sys.argv[1:3]
 sys.argv = [script, *sys.argv[3:]]
+response = {"return_value": Path(data).read_bytes()} if data else {
+    "side_effect": chalkbadger_data.DataError("could not download the file"),
+}
 with patch("socket.socket", side_effect=AssertionError("Unexpected network access")), patch(
-        "stay_safe.chalkbadger_data.fetch", return_value=Path(data).read_bytes()):
+        "stay_safe.chalkbadger_data.fetch", **response):
     runpy.run_path(script, run_name="__main__")
 """
 
@@ -49,10 +54,11 @@ class ReleaseDataTests(unittest.TestCase):
 
     def release_command(self, public, *options):
         download = self.root / "public.json"
-        download.write_bytes(public)
+        if public is not None:
+            download.write_bytes(public)
         return subprocess.run(
             [sys.executable, "-B", "-c", RUN_RELEASE_COMMAND, str(self.root / "scripts/set_version.py"),
-             str(download), self.version, "--with-data", *options],
+             str(download) if public is not None else "", self.version, "--with-data", *options],
             cwd=ROOT, capture_output=True, text=True, timeout=10,
         )
 
@@ -86,4 +92,13 @@ class ReleaseDataTests(unittest.TestCase):
                 result = self.release_command(unsupported, *options)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("unsupported format version", result.stderr)
+                self.assertEqual(self.bundle.read_bytes(), self.original)
+
+    # Why: #1167
+    def test_unreachable_public_data_leaves_the_bundle_unchanged(self):
+        for options in ((), ("--check",)):
+            with self.subTest(options=options):
+                result = self.release_command(None, *options)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("could not download the file", result.stderr)
                 self.assertEqual(self.bundle.read_bytes(), self.original)
