@@ -352,6 +352,12 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - My user settings and project `.claude/settings.json` are each read once. <!-- test_claude_programs.py::test_discovery_reads_the_project_file_in_the_current_folder_once -->
 - If my project's `.claude` folder can't be opened, its settings are marked not checked. <!-- test_claude_programs.py::test_unreadable_project_folder_is_a_named_gap -->
 
+### When Claude Code project settings load
+Tests: [test_claude_project_settings_note.py](../tests/see_every_connection_and_setting/test_claude_project_settings_note.py)
+
+- When my discovered project settings contain hooks or permission rules, the report gives one informational note on loading the project's settings and placing guards for local projects in user settings. <!-- test_claude_project_settings_note.py::test_discovered_project_hooks_and_rules_get_one_setup_note_in_each_format -->
+- When my discovered project has no hooks or permission rules, or I select a settings file, the report omits the project settings note. <!-- test_claude_project_settings_note.py::test_notes_are_absent_for_user_settings_empty_project_guards_and_selected_snapshots -->
+
 ### The Claude Code permission mode in my settings
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 

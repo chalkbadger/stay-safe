@@ -1531,6 +1531,7 @@ class SettingsReader(Reader):
 
     def permissions(self, value):
         table = self.table(value, "permissions")
+        self.has_permission_rules = False
         self.unknown(table, PERMISSIONS, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
@@ -1573,6 +1574,7 @@ class SettingsReader(Reader):
                     self.gap(f"Rule {position} in permissions.{key} must use Tool or Tool(specifier).")
                 else:
                     has_rule = True
+                    self.has_permission_rules = True
                     tool = found[1]
                     if item in global_instruction_rules:
                         covered.add(item)
@@ -1653,6 +1655,7 @@ class SettingsReader(Reader):
         if found is None:
             self.gap(f"Rule {number} in permissions.allow must use Tool or Tool(specifier).")
             return
+        self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
         if found[1] == "Bash":
             if uncertain_bash_pattern(found[2]):
@@ -2511,7 +2514,8 @@ def resolve(entries, discovered, local=False):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
-              marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None):
+              marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
+              project_guard_sources=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -2556,6 +2560,9 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if location:
         location.capture(info, content, "Claude Code")
     result = reader.read(data, remote_control_overrides)
+    if project_guard_sources is not None and discovered and scope == "project" and (
+            reader.has_permission_rules or any(entry["kind"] == "hook" for entry in reader.entries)):
+        project_guard_sources.append(source)
     permissions = data.get("permissions", {})
     if (mode_omissions is not None and scope != "project"
             and isinstance(permissions, dict) and "defaultMode" not in permissions):
