@@ -24,7 +24,7 @@ class SizeLimitTests(ConfigCase):
             ('sandbox_mode', ['read-only']),
             ('shell_environment_policy', ['inherit: all (default)', 'ignore_default_excludes: true (default)']),
         ])
-        self.assertEqual([r['rule'] for r in report['risks']], ['commands_without_prompts', 'environment_inheritance'])
+        self.assertEqual([r['rule'] for r in report['risks']], ['commands_without_prompts', 'legacy_sandbox_credential_reads', 'environment_inheritance'])
 
     def test_configuration_one_byte_over_is_a_size_gap_without_partial_assessment(self):
         report = inspect([self.padded('config.toml', CONFIG + b'#', LIMIT + 1, 'é'.encode())])

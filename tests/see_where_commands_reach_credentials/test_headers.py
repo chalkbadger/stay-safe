@@ -38,7 +38,7 @@ class HeaderCredentialTests(ConfigCase):
             self.assertIn(wording, finding)
         fixed = self.scan('bearer_token_env_var="EXAMPLE_TOKEN"', CHECK, format_name="json")
         self.assertEqual((fixed.returncode, fixed.stderr), (0, ""))
-        self.assertEqual(json.loads(fixed.stdout)["risks"], [])
+        self.assertEqual([r["rule"] for r in json.loads(fixed.stdout)["risks"]], ["legacy_sandbox_credential_reads"])
 
     # Why: #358
     def test_only_the_known_accept_value_clears_review(self):
@@ -53,7 +53,7 @@ class HeaderCredentialTests(ConfigCase):
                                     "preference", "leave it as it is"):
                         self.assertIn(wording, gap)
                 else:
-                    self.assertIn("0 findings, 0 things not checked.", run.stdout)
+                    self.assertIn("1 finding, 0 things not checked.", run.stdout)
 
     # Why: #358
     def test_only_authorization_with_a_complete_bearer_value_is_a_finding(self):
@@ -65,7 +65,7 @@ class HeaderCredentialTests(ConfigCase):
                 run = self.scan("http_headers={" + entry + "}", CHECK, format_name="json")
                 self.assertEqual(run.stderr, "" if recognized else closing_line(run.stdout))
                 report = json.loads(run.stdout)
-                self.assertEqual([r["rule"] for r in report["risks"]], ["inline_bearer_token"] if recognized else [])
+                self.assertEqual([r["rule"] for r in report["risks"]], (["inline_bearer_token"] if recognized else []) + ["legacy_sandbox_credential_reads"])
                 self.assertEqual(len(report["inspection_gaps"]), 0 if recognized else 1)
 
     # Why: #358
@@ -79,6 +79,8 @@ class HeaderCredentialTests(ConfigCase):
         report = json.loads(run.stdout)
         self.assertCountEqual([(r["rule"], r["entry"]) for r in report["risks"]], [
             ("inline_bearer_token", "config-1:mcp_servers.example.http_headers"),
+            ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+            ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"),
             ("inline_bearer_token", 'config-2:mcp_servers."team.api".http_headers'),
             ("automatic_tools", 'config-2:mcp_servers."team.api"')])
         gaps = report["inspection_gaps"]

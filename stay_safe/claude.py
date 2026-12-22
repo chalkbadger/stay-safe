@@ -30,12 +30,20 @@ MEMORY_READ_BLOCK = "blockReadsOutsideWorkingDirectories"
 MEMORY_ENV_GAP = f"{MEMORY_DISABLE_ENV} has an unrecognized value. stay-safe withheld it."
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode",
                MEMORY_READ_BLOCK}
+OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", "blockWritesOutsideWorkingDirectories",
+                                "denyInsteadOfPrompting"}
+PERMISSION_RULE_PLACEMENT = ("Claude Code ignores rules here, so they have no effect. Put rules in "
+                             "`permissions.allow`, `permissions.ask` or `permissions.deny` as `Tool(pattern)`, "
+                             "for example `Read(./.env.local)`.")
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
            "excludedCommands"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+ALLOWED_DOMAINS_FIELD = "sandbox.network.allowedDomains"
+ALLOWED_DOMAINS_INVALID = f"{ALLOWED_DOMAINS_FIELD} needs a list of domain entries."
+ALLOWED_DOMAINS_UNCHECKED = f"{ALLOWED_DOMAINS_FIELD}: Effective network access remains unchecked."
 EXCLUDED_COMMAND_MATCHES = "sandbox.excludedCommands has configured patterns. Which commands match these patterns remains unchecked."
 SANDBOX_FILESYSTEM_OBJECT = "sandbox.filesystem needs a JSON object. stay-safe skipped it."
 ALLOW_WRITE = "sandbox.filesystem.allowWrite"
@@ -1150,7 +1158,9 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 PR_COMMAND = "gh pr create"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND)
+DATABASE_CLIENTS = ("psql", "mysql", "sqlite3")
+DATABASE_MCP_TOOL = "execute_sql"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND, *DATABASE_CLIENTS)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -1367,6 +1377,8 @@ TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever
                     "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
+DISABLE_WORKFLOWS = "disableWorkflows"
+USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
@@ -1399,6 +1411,10 @@ class SettingsReader(Reader):
         self.mcp_approvals(data)
         self.peer_messages(data)
         self.auto_continue(data)
+        if DISABLE_WORKFLOWS in data:
+            value = self.boolean(data, DISABLE_WORKFLOWS, None, DISABLE_WORKFLOWS)
+            if value is not None:
+                self.add([DISABLE_WORKFLOWS], "setting", [str(value).lower()])
         self.auto_memory(data)
         env_read = self.environment(data)
         skip_read = self.scope == "user" and "skipDangerousModePermissionPrompt" in data
@@ -1410,7 +1426,8 @@ class SettingsReader(Reader):
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False)
         others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
-                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY} - ({"env"} if env_read else set())
+                  - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
+                  - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
                   - ({"skipDangerousModePermissionPrompt"} if skip_read else set()))
         if remote_control_overrides is not None and REMOTE_CONTROL in others:
@@ -1531,7 +1548,12 @@ class SettingsReader(Reader):
 
     def permissions(self, value):
         table = self.table(value, "permissions")
-        self.unknown(table, PERMISSIONS, "permissions")
+        self.has_permission_rules = False
+        misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
+                     if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
+        for key in sorted(misplaced):
+            self.add(["permissions", key], "permission placement", [PERMISSION_RULE_PLACEMENT])
+        self.unknown(table, PERMISSIONS | misplaced, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
         self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
@@ -1573,6 +1595,7 @@ class SettingsReader(Reader):
                     self.gap(f"Rule {position} in permissions.{key} must use Tool or Tool(specifier).")
                 else:
                     has_rule = True
+                    self.has_permission_rules = True
                     tool = found[1]
                     if item in global_instruction_rules:
                         covered.add(item)
@@ -1582,7 +1605,12 @@ class SettingsReader(Reader):
                         covered.add(marker)
                     if found[2] is None and (tool.startswith("mcp__") or
                                              "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
-                        self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
+                        mcp_parts = mcp_rule(tool)
+                        self.mcp_competing.append((key, position, tool, mcp_parts))
+                        if mcp_parts and mcp_parts[1] == DATABASE_MCP_TOOL:
+                            unchecked_covered.add(DATABASE_MCP_TOOL)
+                    if key == "ask" and item in USAGE_ASK_TOOLS:
+                        self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
                         covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
@@ -1607,7 +1635,8 @@ class SettingsReader(Reader):
             self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
                 kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
-                                                       ("opening pull requests", (PR_COMMAND,)))
+                                                       ("opening pull requests", (PR_COMMAND,)),
+                                                       ("direct database tools", (*DATABASE_CLIENTS, DATABASE_MCP_TOOL)))
                          if unchecked_covered.intersection(commands)]
                 listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
                 if covered.intersection(GLOBAL_INSTRUCTION_RULES):
@@ -1653,6 +1682,7 @@ class SettingsReader(Reader):
         if found is None:
             self.gap(f"Rule {number} in permissions.allow must use Tool or Tool(specifier).")
             return
+        self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
         if found[1] == "Bash":
             if uncertain_bash_pattern(found[2]):
@@ -1943,7 +1973,7 @@ class SettingsReader(Reader):
             self.gap(SANDBOX_FILESYSTEM_OBJECT)
             other_fields.remove("filesystem")
         others = other_fields or not isinstance(network, dict) or set(network) - {
-            "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
+            "strictAllowlist", "allowedDomains", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
         if isinstance(strict, bool):
@@ -1970,6 +2000,15 @@ class SettingsReader(Reader):
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
+        if "allowedDomains" in network:
+            domains = network["allowedDomains"]
+            if not isinstance(domains, list) or not all(nonempty(domain) for domain in domains):
+                self.gap(ALLOWED_DOMAINS_INVALID)
+            elif domains:
+                count = len(domains)
+                entries = "entry" if count == 1 else "entries"
+                self.add(ALLOWED_DOMAINS_FIELD.split("."), "setting", [f"{count} configured {entries} (withheld)"])
+                self.gap(ALLOWED_DOMAINS_UNCHECKED)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")
@@ -2511,7 +2550,8 @@ def resolve(entries, discovered, local=False):
 
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
-              marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None):
+              marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
+              project_guard_sources=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -2556,6 +2596,9 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if location:
         location.capture(info, content, "Claude Code")
     result = reader.read(data, remote_control_overrides)
+    if project_guard_sources is not None and discovered and not cloud and scope == "project" and (
+            reader.has_permission_rules or any(entry["kind"] == "hook" for entry in reader.entries)):
+        project_guard_sources.append(source)
     permissions = data.get("permissions", {})
     if (mode_omissions is not None and scope != "project"
             and isinstance(permissions, dict) and "defaultMode" not in permissions):

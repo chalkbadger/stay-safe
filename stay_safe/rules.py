@@ -6,6 +6,7 @@ class Rule:
     id: str
     explanation: str
     incidents: tuple[str, ...]
+    advice: str = ""
 
 
 SANDBOX_OFF_EXPLANATION = (
@@ -13,6 +14,16 @@ SANDBOX_OFF_EXPLANATION = (
     "A command could also change Codex’s own settings, saved approvals, or instructions if your account can edit "
     "those files. A later Codex run could then follow different instructions or run a command without "
     "the approval it would otherwise need."
+)
+
+LEGACY_CREDENTIAL_READS = Rule(
+    "legacy_sandbox_credential_reads",
+    "When Codex uses this mode, sandboxed commands can read credential files your account can read, "
+    "including files in ~/.ssh and ~/.aws.",
+    ("credentials-bf682e",),
+    "To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds "
+    "[filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) "
+    "for your credential directories.",
 )
 
 
@@ -56,16 +67,23 @@ CREDENTIALS = Rule("environment_credentials",
                    ("I36", "I23"))
 
 
+DOCKER_SOCKET_INCIDENT = "I16"
 SOCKETS = Rule("sandbox_docker_socket",
                "Sandboxed commands can connect to the Docker socket, so they can control the Docker daemon and, "
                "through it, reach your whole machine.",
-               ("I16",))
+               (DOCKER_SOCKET_INCIDENT,))
 
 
 UNIX_SOCKET = Rule("sandbox_unix_socket",
                    "On macOS, `sandbox.network.allowUnixSockets` {access} sandboxed commands reach the listening program, "
                    "which runs outside the sandbox. Claude Code ignores this list on Linux and WSL2.",
                    ("sandbox-faadcd",))
+
+
+ALLOWED_DOMAINS = Rule("sandbox_allowed_domains",
+                       "An allowed service may store or forward data it receives. "
+                       "Effective network access remains unchecked.",
+                       ("sandbox-faadcd",))
 
 
 SHELL_PREFIX = Rule(
@@ -94,6 +112,11 @@ INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
                          "Claude Code treats instructions as context, not enforced rules.",
                          ("I67",))
+
+
+INSTRUCTED_DATABASE = Rule("unenforced_database_instruction",
+                           "An instruction file asks Claude to restrict direct database changes.",
+                           ("production-cfb9bd", "I22"))
 
 
 INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
@@ -134,7 +157,12 @@ EXTERNAL_IMPORT = Rule("external_instruction_import",
 
 
 HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
-                          "A Claude Code instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
+                          "An instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
+
+
+UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
+                          "A Claude Code instruction file asks Claude to run a program while skipping review.",
+                          ("injection-c1edfa",))
 
 
 PROJECT_MEMORY = Rule("project_auto_memory_directory",
@@ -203,6 +231,7 @@ RULES = (
     PUSHES,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
+    INSTRUCTED_DATABASE,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,
     INSTRUCTED_DELETES,
@@ -210,17 +239,20 @@ RULES = (
     PARENT_INSTRUCTION,
     EXTERNAL_IMPORT,
     HIDDEN_INSTRUCTION,
+    UNREVIEWED_PROGRAM,
     PROJECT_MEMORY,
     PEERS,
     HOSTS,
     CREDENTIALS,
     SOCKETS,
     UNIX_SOCKET,
+    ALLOWED_DOMAINS,
     SHELL_PREFIX,
     EXCLUDED_COMMANDS,
     BROAD_WRITES,
     FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
+    LEGACY_CREDENTIAL_READS,
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
          "A command could change project settings that a later trusted Codex run uses.",
@@ -276,7 +308,7 @@ SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
 CONDITIONAL_INCIDENTS = {
     "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
     "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
-    "network_access": (GOAL_INCIDENT,),
+    "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT),
     "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
 }
 
@@ -300,7 +332,7 @@ def check_citations(risks):
 def evaluate(entries):
     return [
         {"rule": rule.id, "entry": entry["id"], "explanation": rule.explanation,
-         "incidents": list(rule.incidents)}
+         "incidents": list(rule.incidents), **({"advice": rule.advice} if rule.advice else {})}
         for entry in entries for rule in RULES
         if entry["facts"].get(rule.id) is True
     ]

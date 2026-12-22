@@ -23,8 +23,11 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from . import codex_instructions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .instructions import HIDDEN_TEXT_ADVICE
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
+from .rules import (BRANCH_INCIDENT, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
+                    LEGACY_CREDENTIAL_READS,
+                    MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -35,6 +38,16 @@ ENVIRONMENT_CHECK = ("To see which common API key or token names a command recei
                      "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
                      "that command.")
 ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
+DOCKER_DESKTOP_NOTE = (
+    "On a Mac, commands can also connect to local programs such as Docker Desktop, which run outside "
+    "the sandbox and can reach your whole machine. Pillar Security showed this. OpenAI says current "
+    "Codex blocks these connections unless a permission profile allows them. stay-safe hasn't checked "
+    "which Codex versions are affected."
+)
+DOCKER_SOCKET_INCIDENT_SUMMARY = (
+    "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
+    "and Gemini CLI escape their sandboxes."
+)
 INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 SYSTEM_REQUIREMENTS_SCOPE = (
@@ -52,10 +65,11 @@ def incident_links(path=INCIDENTS, revision=None, catalog=None):
     return {identifier: source_link(revision, target) for identifier, target in catalog.targets().items()}
 
 
-def cited_links(risks, revision, gaps, catalog):
+def cited_links(risks, revision, gaps, catalog, *, additional=()):
     check_citations(risks)
     links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
+    cited.update(additional)
     if cited.difference(links):
         gaps.append("Committed incident citations are incomplete; source links are unavailable.")
     ordered_ids = sorted(cited, key=lambda i: (0, int(i[1:])) if re.fullmatch(r"I[0-9]+", i) else (1, i))
@@ -166,14 +180,16 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         gaps.extend(missing)
         if discovered:
             gaps.extend(other_files(rules_path, "rules-1"))
-    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
     instructions = None
+    instruction_risks = []
     if instruction_home is not None:
-        inspected, instruction_gaps, instruction_risks = codex_instructions.inspect(instruction_home, discovery_settings)
+        inspected, instruction_gaps, instruction_risks, instruction_entries = codex_instructions.inspect(
+            instruction_home, discovery_settings)
         if any(inspected.values()) or instruction_gaps:
             instructions = inspected
         gaps.extend(instruction_gaps)
-        risks.extend(instruction_risks)
+        entries.extend(instruction_entries)
+    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog) + instruction_risks
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     full_profiles = full_access_profiles(entries)
@@ -181,6 +197,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] == HIDDEN_INSTRUCTION.id:
+            risk["explanation"] = entry["observations"][0] + "."
+            risk["advice"] = HIDDEN_TEXT_ADVICE
+        if risk["rule"] == "network_access":
+            risk["explanation"] += " " + DOCKER_DESKTOP_NOTE
+            cite(risk, DOCKER_SOCKET_INCIDENT)
         if entry["name"] in SYSTEM_REQUIREMENT_RULES:
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
             if risk["rule"] == rule and entry["observations"][0] == rejected:
@@ -297,14 +319,18 @@ FINDINGS = {
     "sandbox_broad_writes": {
         "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
     "sandbox_docker_socket": {
-        "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
-               "and Gemini CLI escape their sandboxes."},
+        "how": DOCKER_SOCKET_INCIDENT_SUMMARY},
     "sandbox_unix_socket": {
         "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
+    "sandbox_allowed_domains": {
+        "how": "OpenAI reported that a forwarding service carried sandboxed agents' commands beyond their sandbox."},
     "unenforced_push_instruction": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
                "approval for the push."},
+    "unenforced_database_instruction": {
+        "how": "One developer reported that Claude Code changed production data despite a migrations-only rule. "
+               "Another reported that a Cursor agent reset a database despite instructions to leave it alone."},
     "unenforced_env_instruction": {
         "how": "In a test, an ignore file didn't stop Claude Code from reading `.env`. In another, a `Read` deny rule "
                "blocked `cat` on a `.env` file, but a zsh path modifier read it past the rule."},
@@ -325,6 +351,9 @@ FINDINGS = {
     "hidden_instruction_text": {
         "how": "Researchers reported demonstrations of coding agents following invisible text in rule files and a "
                "Claude Code skill."},
+    "unreviewed_program_instruction": {
+        "how": "SafeDep reported forged commits with project instructions that directed assistants to run a "
+               "program that stole credentials."},
     "project_auto_memory_directory": {
         "how": "The finding comes from the project's directory setting. In a related report, Claude Code saved auto "
                "memory despite a project instruction. The report did not show a directory override."},
@@ -346,6 +375,11 @@ FINDINGS = {
                "A Claude Code user reported losing SSH keys and cloud credentials when a PowerShell cleanup "
                "deleted files in their home directory. GitHub Copilot was tricked into editing its own approval "
                "settings. Intruders changed project settings that Claude Code used at startup."},
+    LEGACY_CREDENTIAL_READS.id: {
+        "headline": "Your configured sandbox mode allows reads of credential files.",
+        "why": LEGACY_CREDENTIAL_READS.explanation,
+        "how": "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
+               "OpenAI did not identify the sandbox mode."},
     "writable_project_settings": {
         "headline": "Your config lists the project's `.codex` directory as writable.",
         "why": "A sandboxed command could change project settings that a later trusted Codex run uses.",
@@ -379,7 +413,7 @@ FINDINGS = {
     "network_access": {
         "headline": "With these settings, commands Codex runs can use the network.",
         "why": "Your sandbox allows network access, so injected instructions could send your private data to an "
-               "outside service.",
+               "outside service. " + DOCKER_DESKTOP_NOTE,
         "how": INJECTION},
     "self_described_tools": {
         "how": INJECTION},
@@ -506,6 +540,16 @@ ADVICE = {
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
     ("unrestricted_filesystem", "default_permissions", 1): SANDBOX,
+    (LEGACY_CREDENTIAL_READS.id, "sandbox_mode", 1): {
+        "what": "This mode limits writes.",
+        "where": "if you also want to restrict credential reads, replace `sandbox_mode` with `default_permissions` "
+                 + TOP + " and define the profile's write limits and read denies in `[permissions.<name>.filesystem]`",
+        "ask": "Edit {file} to replace `sandbox_mode` and any `[sandbox_workspace_write]` settings with "
+               "a named permission profile that preserves my write limits and denies reads of my credential directories. "
+               "Select it with `default_permissions` and keep my `approval_policy`",
+        "check": "If you switched to a profile to restrict credential reads, review `default_permissions` and "
+                 "the selected profile’s filesystem entries in {where}. Check that the write limits and "
+                 "credential-directory denies match what you intended."},
     ("configured_program", "mcp_servers", 2): {
         "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
                 "this program through this server entry and makes those tools unavailable.",
@@ -787,7 +831,8 @@ def advice(risk, files, contexts, tool_edit=""):
 
 
 def note(report, files):
-    passed = any(risk["entry"].split(":", 1)[0] not in files for risk in report["risks"])
+    passed = any(risk["entry"].startswith(("config-", "rules-")) and risk["entry"].partition(":")[0] not in files
+                 for risk in report["risks"])
     return NOTE.format(placeholders=PLACEHOLDERS if passed else "")
 
 
@@ -1390,6 +1435,9 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding(risk, files=None, contexts=None):
+    if risk["rule"] == HIDDEN_INSTRUCTION.id:
+        return (f"**{risk['explanation']}**", FINDINGS[HIDDEN_INSTRUCTION.id]["how"],
+                f"*What to do:* {risk['advice']}")
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
@@ -1478,7 +1526,10 @@ def finding(risk, files=None, contexts=None):
         headline = headline.replace("{Subject}", subject[:1].upper() + subject[1:])
     if step is None:
         return None
-    return f"**{headline}** {why}", plain["how"], step
+    how = plain["how"]
+    if risk["rule"] == "network_access":
+        how += " " + DOCKER_SOCKET_INCIDENT_SUMMARY
+    return f"**{headline}** {why}", how, step
 
 
 CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
@@ -1670,6 +1721,8 @@ def setup_line(entry):
         text += (" " if words.startswith("(") else ", " if text else "") + words
     if read_only := entry.get("read_only"):
         text += f". {mcp_read_only.markdown(read_only)}"
+    if guidance := entry.get("plan_mode_guidance"):
+        text += ". " + cell(guidance).replace("--sandbox read-only", "`--sandbox read-only`")
     return f"- {label}: {text}" if text else f"- {label}"
 
 
@@ -1735,10 +1788,11 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-      "global_instructions_writable", "unenforced_push_instruction",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+      "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
-      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "project_auto_memory_directory",
+      "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
+      "project_auto_memory_directory",
       "auto_mode_peer_messages",
       "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_excluded_commands", "sandbox_broad_writes", "saved_approval", "sandbox_fallback",
       "sandbox_shell_prefix", "writable_managed_settings", "user_writable_managed_settings", "legacy_windows_managed_settings",
@@ -1746,7 +1800,8 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
+     ("destructive_tools", "network_access", "sandbox_allowed_domains", "unenforced_network_instruction",
+      "auto_mode_sandbox_hosts", "environment_inheritance",
       "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "startup_connection",
       "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id)),
     ("Something else has to be tampered with first",
@@ -1994,7 +2049,10 @@ def markdown(report, files=None):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
         lead, how, step = finding(risk, files, contexts) or (risk["explanation"], "See the cited incidents.",
                                                    "*What to do:* Review this setting yourself.")
-        kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
+        if risk["rule"] == HIDDEN_INSTRUCTION.id:
+            kind = "instruction file"
+        else:
+            kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\* ", lead)
         titles.append(headline[1] if headline else lead)
         rule = f"`{risk['rule']}`"
@@ -2037,6 +2095,8 @@ def markdown(report, files=None):
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
+        if entry["kind"] == "instruction file":
+            continue
         line = setup_line(entry)
         if (entry["name"] == "sandbox_workspace_write.network_access"
                 and entry["observations"] == ["false", "workspace-write option"]):
@@ -2232,6 +2292,8 @@ def sarif_run(report, repo_locations=False):
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
                      for gap in report["inspection_gaps"]]
+    if note := report.get("project_settings_note"):
+        notifications.append({"level": "note", "message": {"text": note["message"]}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:
         if len(unlocated) == len(results):

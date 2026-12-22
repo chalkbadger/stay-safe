@@ -1,0 +1,98 @@
+import json
+
+from tests.support import ConfigCase, agent_home, items, run_home, section
+
+
+AGENT_ADVICE = "Add `Agent` to `permissions.ask`"
+WORKFLOW_ADVICE = "Add `Workflow` to `permissions.ask`"
+DISABLE_ADVICE = "Set `disableWorkflows` to `true`"
+DISABLE_CONFIGURED = "The scan found `disableWorkflows: true`"
+
+
+class SubagentsAndWorkflowsTests(ConfigCase):
+    def selected(self, **fields):
+        return {"permissions": {"defaultMode": "auto", **fields.pop("permissions", {})}, **fields}
+
+    def notes(self, home, args, count, cwd=None, invalid_workflow_source=None):
+        markdown = run_home(home, "--agent", "claude", *args, "--format", "markdown", cwd=cwd)
+        encoded = run_home(home, "--agent", "claude", *args, "--format", "json", cwd=cwd)
+        for result, heading in ((markdown, "Claude Code not checked"), (encoded, "inspection_gaps")):
+            with self.subTest(output=heading):
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f"See {heading} in the report.", result.stderr)
+                self.assertEqual(result.stdout.count("can use your allowance quickly"), count)
+        blocks = items(section(markdown.stdout, "Claude Code not checked"))
+        gaps = json.loads(encoded.stdout)["inspection_gaps"]
+        if invalid_workflow_source:
+            message = "disableWorkflows has an invalid boolean; its behavior is unknown."
+            self.assertIn(f"{invalid_workflow_source}: {message}", gaps)
+            self.assertTrue(any(message in block and f"*File `{invalid_workflow_source}`*" in block for block in blocks))
+        rendered = [item for item in blocks if "Not checked: auto mode" in item]
+        decoded = [gap for gap in gaps if "permissions.defaultMode is auto." in gap]
+        self.assertEqual((len(rendered), len(decoded)), (count, count))
+        return rendered, decoded
+
+    # Why: #1139
+    def test_auto_mode_explains_the_risk_and_controls_in_markdown_and_json(self):
+        home = agent_home(self.root, claude=json.dumps(self.selected()))
+        for note, in self.notes(home, (), 1):
+            for detail in (
+                "Subagents and dynamic workflows can use your allowance quickly",
+                AGENT_ADVICE,
+                WORKFLOW_ADVICE,
+                DISABLE_ADVICE,
+                "/deep-research",
+                "`claude -p` and the Agent SDK",
+                "interactive workflow approval is separate",
+                "auto mode can skip it after the first approval or when ultracode is on",
+                "`CLAUDE_CODE_SUBAGENT_MODEL`",
+                "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1`",
+                "2.1.257 or later",
+                "Forks and skills set to inherit the model still use the parent model",
+                "Live approvals depend on the session and its other controls",
+            ):
+                self.assertIn(detail, note)
+
+    # Why: #1139
+    def test_each_selected_snapshot_reports_its_own_controls_in_markdown_and_json(self):
+        home = agent_home(self.root)
+        cases = (
+            (self.selected(), ()),
+            (self.selected(permissions={"ask": ["Agent"]}), ("Agent",)),
+            (self.selected(permissions={"ask": ["Workflow"]}), ("Workflow",)),
+            (self.selected(disableWorkflows=True), ("disable",)),
+            (self.selected(permissions={"ask": ["Agent", "Workflow"]}, disableWorkflows=True),
+             ("Agent", "Workflow", "disable")),
+            (self.selected(permissions={"ask": ["Agent(Explore)", "Workflow(deep-research)"],
+                                        "allow": ["Agent"], "deny": ["Workflow"]}, disableWorkflows="true"), ()),
+            (self.selected(disableWorkflows=False), ()),
+        )
+        args = []
+        for index, (config, _) in enumerate(cases):
+            path = self.config(json.dumps(config), f"selected-{index}.json")
+            args.extend(("--config", str(path)))
+        for notes in self.notes(home, args, len(cases), invalid_workflow_source="settings-6"):
+            for index, (note, (_, configured)) in enumerate(zip(notes, cases), 1):
+                with self.subTest(snapshot=index, configured=configured):
+                    self.assertIn(f"settings-{index}", note)
+                    for tool, advice in (("Agent", AGENT_ADVICE), ("Workflow", WORKFLOW_ADVICE)):
+                        self.assertEqual(f"The scan found `{tool}` in `permissions.ask`" in note,
+                                         tool in configured, note)
+                        visible = tool not in configured and (tool == "Agent" or "disable" not in configured)
+                        self.assertEqual(advice in note, visible, note)
+                    self.assertEqual(DISABLE_CONFIGURED in note, "disable" in configured, note)
+                    self.assertEqual(DISABLE_ADVICE in note, "disable" not in configured, note)
+
+    # Why: #1139
+    def test_discovery_reports_controls_from_the_other_settings_file_in_both_formats(self):
+        home = agent_home(self.root, claude=json.dumps(self.selected()))
+        project = self.root / "project"
+        settings = project / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({"permissions": {"ask": ["Agent"]}, "disableWorkflows": True}),
+                            encoding="utf-8")
+        for note, in self.notes(home, (), 1, cwd=project):
+            self.assertIn("The scan found `Agent` in `permissions.ask`", note)
+            self.assertIn(DISABLE_CONFIGURED, note)
+            for advice in (AGENT_ADVICE, WORKFLOW_ADVICE, DISABLE_ADVICE):
+                self.assertNotIn(advice, note)

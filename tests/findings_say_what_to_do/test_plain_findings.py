@@ -10,6 +10,9 @@ AUTO = ("A read-only label can clear this check. Without it, the server must exp
         "is non-destructive and closed to outside interactions (open-world hint false). " + SOURCE_ONLY)
 DEFAULT_AUTO = "With `default_tools_approval_mode` unset, Codex uses `auto`. " + AUTO
 HOW = {
+    "legacy_sandbox_credential_reads":
+        "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
+        "OpenAI did not identify the sandbox mode.",
     "saved_approval": "A Codex user reported that a saved approval for `curl` let later `curl` commands run without "
                       "asking, even after restarting in another workspace. A Claude Code user reported that a broad "
                       "Railway approval let a command print secrets into the transcript while commands to release a new "
@@ -30,7 +33,8 @@ HOW = {
     "destructive_tools": "Agents have deleted production data with a token they found, and changed a database after "
                          "being told to stop.",
     "network_access": "Instructions hidden in public GitHub issues and issue comments could take over agents that "
-                      "read them.",
+                      "read them. Researchers showed that a Docker socket reachable from inside the sandbox let "
+                      "agents in Codex, Cursor and Gemini CLI escape their sandboxes.",
     "self_described_tools": "Instructions hidden in public GitHub issues and issue comments could take over agents "
                             "that read them.",
     "environment_inheritance": "A user reported that an agent that could read a production database URL dropped all "
@@ -42,6 +46,9 @@ SEEDS = ["seed-notify-program", "seed-notify-arg", "seed-github-command", "seed-
          "seed-docs-host", "seed-hook-command", "seed-rule-word"]
 
 EXPECTED = {
+    ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"):
+        "**Your configured sandbox mode allows reads of credential files.** When Codex uses this mode, "
+        "sandboxed commands can read credential files your account can read, including files in ~/.ssh and ~/.aws.",
     ("commands_without_prompts", "config-1:approval_policy"):
         "**With these settings, Codex runs commands without asking you.** It won't ask before any command it's "
         "allowed to run, so injected or mistaken instructions could make it run code you didn't want.",
@@ -100,7 +107,10 @@ EXPECTED = {
         "receives `GITHUB_TOKEN` can read code from private repositories the token has permission to read.",
     ("network_access", "config-2:sandbox_workspace_write.network_access"):
         "**With these settings, commands Codex runs can use the network.** Your sandbox allows network access, so "
-        "injected instructions could send your private data to an outside service.",
+        "injected instructions could send your private data to an outside service. On a Mac, commands can also connect "
+        "to local programs such as Docker Desktop, which run outside the sandbox and can reach your whole machine. "
+        "Pillar Security showed this. OpenAI says current Codex blocks these connections unless a permission profile "
+        "allows them. stay-safe hasn't checked which Codex versions are affected.",
     ("saved_approval", "rules-1:prefix_rule.1"):
         "**A saved approval on line 1 of your rules file says matching commands may run outside the sandbox "
         "without asking you.** It covers every command that starts with its saved words. A rule that asks first or "
@@ -108,7 +118,7 @@ EXPECTED = {
 }
 ALL_RULES = {"saved_approval", "commands_without_prompts", "unrestricted_filesystem", "configured_program",
              "automatic_tools", "destructive_tools", "network_access", "self_described_tools",
-             "environment_inheritance"}
+             "environment_inheritance", "legacy_sandbox_credential_reads"}
 
 
 class PlainFindingTests(ConfigCase):

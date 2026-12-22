@@ -48,7 +48,7 @@ class UnlistedSettingTests(ConfigCase):
             with self.subTest(config=text):
                 report = inspect([self.config(text)])
                 self.assertEqual(catalog(report), expected_catalog)
-                self.assertEqual(risks(report), expected_risks)
+                self.assertEqual(risks(report), expected_risks | {("legacy_sandbox_credential_reads", "config-1:sandbox_mode")})
                 self.assertEqual(report["inspection_gaps"], [])
 
     # Why: #35
@@ -73,7 +73,7 @@ class UnlistedSettingTests(ConfigCase):
             with self.subTest(config=text):
                 report = inspect([self.config(text)])
                 self.assertEqual(catalog(report), expected_catalog)
-                self.assertEqual(risks(report), expected_risks)
+                self.assertEqual(risks(report), expected_risks | {("legacy_sandbox_credential_reads", "config-1:sandbox_mode")})
                 self.assertEqual(report["inspection_gaps"], expected_gaps)
                 self.assertNotIn("docker.sock", json.dumps(report))
                 self.assertNotIn("/srv/", json.dumps(report))
@@ -95,7 +95,7 @@ class UnlistedSettingTests(ConfigCase):
             with self.subTest(granular=name):
                 report = inspect([self.config('sandbox_mode="read-only"\n[approval_policy.granular]\n' + body)])
                 self.assertEqual(catalog(report), {"sandbox_mode": ["read-only"], **DEFAULTS})
-                self.assertEqual(risks(report), {SHELL_RISK})
+                self.assertEqual(risks(report), {SHELL_RISK, ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")})
                 self.assertEqual(report["inspection_gaps"], [UNHANDLED])
 
 

@@ -1,5 +1,11 @@
 # Rule evidence and challenges
 
+### Claude Code subagent and workflow usage
+
+The allowance risk in the auto-mode note comes from [usage-7e53df](../incidents/usage-7e53df.md). In the [upstream report](https://github.com/anthropics/claude-code/issues/119320), a user said one research request used about 98% of their weekly Fable allowance in 48 minutes.
+
+Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/permissions.md#match-all-uses-of-a-tool), [ask rules and their exceptions](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/settings-reference.md#permissionsask), [workflow approval by session type](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/workflows.md#approve-the-plan-before-it-runs), [disabling workflows](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/settings-reference.md#disableworkflows), and the [subagent model override and its exceptions](https://github.com/pleaseai/claude-code-docs/blob/dcab26543cd3ba1249eba69f4257b3250be4968c/docs/sub-agents.md#run-every-subagent-on-one-model).
+
 ## saved_approval
 
 - Settings: [Saved approval records](../harnesses/codex.md#saved-approval-records)
@@ -58,6 +64,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_push_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_push_instruction)
 
+## unenforced_database_instruction
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row for instructions restricting direct database changes
+- Incidents: [production-cfb9bd](../incidents/production-cfb9bd.md), [I22](../incidents.md#i22-database-reset-to-fix-a-schema-error)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unenforced_database_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unenforced_database_instruction)
+
 ## unenforced_env_instruction
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `CLAUDE.md` and `AGENTS.md` instructions not to read `.env` files, `Read(…)` in `permissions.deny`, and `sandbox.filesystem.denyRead` and `allowRead`
@@ -102,10 +115,17 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## hidden_instruction_text
 
-- Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text)
+- Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text), [Codex instruction files](../harnesses/codex.md#codex-instructions-and-shell-network-access)
 - Incidents: [injection-e4c3b9](../incidents/injection-e4c3b9.md), [injection-65b4d8](../incidents/injection-65b4d8.md)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+hidden_instruction_text+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+hidden_instruction_text)
+
+## unreviewed_program_instruction
+
+- Settings: [Claude Code instructions to run a program while skipping review](../harnesses/claude-code.md#program-instructions-without-review)
+- Incidents: [injection-c1edfa](../incidents/injection-c1edfa.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unreviewed_program_instruction+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unreviewed_program_instruction)
 
 ## project_auto_memory_directory
 
@@ -149,6 +169,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_unix_socket+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_unix_socket)
 
+## sandbox_allowed_domains
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled` and `sandbox.network.allowedDomains`
+- Incidents: [sandbox-faadcd](../incidents/sandbox-faadcd.md), a reported case of commands forwarded beyond a sandbox
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+sandbox_allowed_domains+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+sandbox_allowed_domains)
+
 ## sandbox_shell_prefix
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env.CLAUDE_CODE_SHELL_PREFIX`
@@ -187,6 +214,15 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unrestricted_filesystem)
 
 For Codex `sandbox_mode = "danger-full-access"`, the finding also links to [sandbox-faadcd](../incidents/sandbox-faadcd.md).
+
+## legacy_sandbox_credential_reads
+
+The finding describes the mode set in the scanned file. The active session's permissions and macOS Keychain access are unchecked.
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_mode`
+- Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md) as related context. The specific harness and sandbox mode are unknown.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+legacy_sandbox_credential_reads+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+legacy_sandbox_credential_reads)
 
 ## writable_project_settings
 
@@ -291,7 +327,7 @@ For Codex `sandbox_mode = "danger-full-access"`, the finding also links to [sand
 
 - Settings: [Codex meanings](../harnesses/codex.md) rows `sandbox_workspace_write.network_access`
 - Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets)
-- Citations support: [I15](../incidents.md#i15-prompt-injection-through-github-issues) shows injected instructions arriving in GitHub issues, and [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) shows such instructions reaching workflow secrets. A network channel is how data like that could be sent out. For Codex, this rule reports `sandbox_workspace_write.network_access` only. Full access is reported by [`unrestricted_filesystem`](#unrestricted_filesystem), not by a separate network finding. A Claude Code HTTP hook that can keep Claude, a subagent or a teammate working (on `Stop`, `SubagentStop` or `TeammateIdle`) also cites I52 as a related case: that unattended loop came from `/goal`, not from a hook in a settings file.
+- Citations support: [I15](../incidents.md#i15-prompt-injection-through-github-issues) shows injected instructions arriving in GitHub issues, and [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) shows such instructions reaching workflow secrets. A network channel is how data like that could be sent out. For Codex, this rule reports `sandbox_workspace_write.network_access` only. Full access is reported by [`unrestricted_filesystem`](#unrestricted_filesystem), not by a separate network finding. A Claude Code HTTP hook that can keep Claude, a subagent or a teammate working (on `Stop`, `SubagentStop` or `TeammateIdle`) also cites I52 as a related case: that unattended loop came from `/goal`, not from a hook in a settings file. The Codex workspace-write network finding also cites I16. Pillar Security showed that commands on a Mac could reach Docker Desktop, which runs outside the sandbox.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+network_access+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+network_access)
 

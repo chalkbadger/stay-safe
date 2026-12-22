@@ -6,7 +6,7 @@ from tests.support import CHATGPT_APPS, REVIEWER_UNSET, ConfigCase
 TOP = 'approval_policy="on-request"\nsandbox_mode="read-only"\n'
 BASELINE = {"approval_policy": ["on-request"], "approvals_reviewer": REVIEWER_UNSET, "sandbox_mode": ["read-only"], "features.apps": CHATGPT_APPS,
             "shell_environment_policy": ["inherit: all (default)", "ignore_default_excludes: true (default)"]}
-BASELINE_RISKS = [("environment_inheritance", "shell_environment_policy")]
+BASELINE_RISKS = [("legacy_sandbox_credential_reads", "sandbox_mode"), ("environment_inheritance", "shell_environment_policy")]
 HTTP_APPROVE = ["configured enabled", "HTTP; endpoint withheld", "tool approval: approve"]
 APP_APPROVE = ["configured enabled", "destructive tools enabled by Codex default", "tool approval: approve"]
 APP_APPROVE_RISKS = [("automatic_tools", "apps.drive"), ("destructive_tools", "apps.drive")]
