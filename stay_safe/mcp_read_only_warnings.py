@@ -55,22 +55,22 @@ def applies(tool, warning):
 
 
 def findings(entries, catalog):
-    servers = [(entry["id"], tool) for entry in entries if entry["facts"].get("configured_program")
+    servers = [(entry, tool) for entry in entries if entry["facts"].get("configured_program")
                and (tool := entry["facts"].get("mcp_tool"))
                and tool["id"] and tool["ecosystem"] in ("npm", "pypi")]
     risks = []
-    for entry_id, tool in servers:
+    for entry, tool in servers:
         key = catalog_key(tool["ecosystem"], tool["package"])
         warnings = catalog.get(key, {}).get("warnings", [])
         for warning in warnings:
             guidance = warning.get("guidance")
             if applies(tool, warning):
-                risks.append(finding(entry_id, tool, warning))
+                risks.append(finding(entry, tool, warning))
             elif guidance and compare_with_release(tool["ecosystem"], tool["version"], guidance["since"]) in (0, 1):
                 explanation = (f"`{tool['package']}` `{tool['version']}` has upstream security guidance. "
                                "The maintainers expect the server to work with trusted repositories. "
                                + guidance_link(guidance))
-                risks.append(warning_finding(entry_id, explanation, guidance["advice"], ()))
+                risks.append(warning_finding(entry, explanation, guidance["advice"], ()))
     return risks
 
 
@@ -78,12 +78,15 @@ def guidance_link(guidance):
     return f"[Upstream security model]({guidance['source']})."
 
 
-def warning_finding(entry_id, explanation, advice, incidents):
-    return {"rule": MCP_READ_ONLY_WARNING.id, "entry": entry_id, "incidents": list(incidents),
+def warning_finding(entry, explanation, advice, incidents):
+    facts = entry["facts"]
+    if facts.get("mcp_named"):
+        explanation = f"For the `{facts['mcp_label']}` MCP server, {explanation}"
+    return {"rule": MCP_READ_ONLY_WARNING.id, "entry": entry["id"], "incidents": list(incidents),
             "advice": advice, "explanation": explanation}
 
 
-def finding(entry_id, tool, warning):
+def finding(entry, tool, warning):
     package, version = tool["package"], tool["version"]
     guidance = warning.get("guidance")
     if tool["pin"] == "exact":
@@ -105,4 +108,4 @@ def finding(entry_id, tool, warning):
         advice = guidance["advice"]
         evidence += " " + guidance_link(guidance)
     explanation = f"{title} {warning['summary']}{selection} {status} {evidence}"
-    return warning_finding(entry_id, explanation, advice, () if guidance else MCP_READ_ONLY_WARNING.incidents)
+    return warning_finding(entry, explanation, advice, () if guidance else MCP_READ_ONLY_WARNING.incidents)
