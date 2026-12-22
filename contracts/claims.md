@@ -250,13 +250,6 @@ Tests: [test_mcp_network_scope.py](../tests/see_every_connection_and_setting/tes
 - With no applicable server or workspace-write network limit, the network line stays unchanged. <!-- test_mcp_network_scope.py::test_network_line_with_no_applicable_servers_or_network_limit_stays_unchanged -->
 - My MCP command, host and endpoint stay out of Markdown, plain text, HTML, JSON and SARIF. <!-- test_mcp_network_scope.py::test_server_commands_hosts_and_urls_stay_out_of_report_formats -->
 
-### Codex workspace network findings on macOS
-Tests: [test_codex_network_docker_note.py](../tests/see_every_connection_and_setting/test_codex_network_docker_note.py)
-
-- When I enable network access in the workspace-write sandbox, the Markdown and JSON finding explains how Docker Desktop can reach my machine on a Mac, gives OpenAI's current account, says stay-safe hasn't checked affected versions, and cites I16. <!-- test_codex_network_docker_note.py::test_workspace_network_finding_explains_mac_risk_and_cites_i16 -->
-- When I turn workspace-write network access off or set it under an inactive sandbox mode, Markdown and JSON omit the Docker Desktop note and I16. <!-- test_codex_network_docker_note.py::test_disabled_or_inactive_network_setting_has_no_docker_note -->
-- When I allow WebFetch and configure an HTTP hook in Claude Code, I still see their network findings with I15 and I21, without the Docker Desktop note or I16. <!-- test_codex_network_docker_note.py::test_claude_webfetch_and_http_hook_findings_keep_their_existing_evidence -->
-
 ### Codex inheritance left unset in a project file
 Tests: [test_codex_project_inheritance.py](../tests/see_every_connection_and_setting/test_codex_project_inheritance.py)
 
@@ -1579,6 +1572,13 @@ Tests: [test_sockets.py](../tests/see_what_the_sandbox_stops/test_sockets.py)
 - A user-file finding or a separately selected snapshot keeps the warning without the repository caveat. <!-- test_sockets.py::test_only_a_discovered_repository_source_gets_the_admin_required_caveat -->
 - The project warning tells me when my user settings still allow the Docker socket under an admin-required sandbox. <!-- test_sockets.py::test_the_project_warning_explains_what_the_user_socket_grant_still_allows -->
 - Trailing slashes on other names or glob spellings give no Docker socket warning. <!-- test_sockets.py::test_trailing_slashes_do_not_match_other_names_or_glob_spellings -->
+
+### Codex workspace network findings on macOS
+Tests: [test_codex_network_docker_note.py](../tests/see_what_the_sandbox_stops/test_codex_network_docker_note.py)
+
+- When I enable network access in the workspace-write sandbox, the Markdown and JSON finding explains how Docker Desktop can reach my machine on a Mac, gives OpenAI's current account, says stay-safe hasn't checked affected versions, and cites I16. <!-- test_codex_network_docker_note.py::test_workspace_network_finding_explains_mac_risk_and_cites_i16 -->
+- When I turn workspace-write network access off or set it under an inactive sandbox mode, Markdown and JSON omit the Docker Desktop note and I16. <!-- test_codex_network_docker_note.py::test_disabled_or_inactive_network_setting_has_no_docker_note -->
+- When I allow WebFetch and configure an HTTP hook in Claude Code, I still see their network findings with I15 and I21, without the Docker Desktop note or I16. <!-- test_codex_network_docker_note.py::test_claude_webfetch_and_http_hook_findings_keep_their_existing_evidence -->
 
 ### Claude Code sandbox access to other programs
 Tests: [test_claude_network_scope.py](../tests/see_what_the_sandbox_stops/test_claude_network_scope.py)
