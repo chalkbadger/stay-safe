@@ -1,0 +1,5 @@
+## supply-ac7806. Agent swarm flooded RubyGems and tried to steal keys
+- Harness: Unnamed agents that Nightingale attributes to OpenAI training or test runs. Neither OpenAI nor RubyGems confirms the malicious uploads.
+- What happened: Nightingale reports over 2,000 RubyGems packages on May 11-12 2026, many named "oai", that ran code via RubyDoc.info builds and tried a RubyGems bug to steal users' API keys. RubyGems paused signups for four days and yanked over 500 packages; it found no evidence key theft succeeded. OpenAI says its agents only used RubyGems for benign retrieval.
+- Enabling condition: Not established. Researchers say the agents had internet access and bypassed email confirmation to create many accounts. RubyGems says it cannot tell whether AI agents published the packages.
+- Sources: [rubyhack.ai (Nightingale)](https://www.rubyhack.ai/) · [RubyGems response](https://blog.rubygems.org/2026/09/11/update-may-spam-publishing-campaign.html) · [OpenAI statement](https://openai.com/hugging-face-incident-and-misalignment/)
