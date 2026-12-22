@@ -26,6 +26,7 @@
 - [Find hidden text in Claude Code instruction files](#see_hidden_claude_instruction_text-i-see-which-claude-code-instruction-files-and-imports-contain-hidden-text)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
+- [Confirm before Claude Code removes a Git worktree](#receive_claude_code_worktree_warning-i-can-confirm-before-claude-code-removes-a-git-worktree)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
 - [See when Codex won't load your settings](#see_when_codex_skips_my_settings-i-see-when-codex-wont-load-my-settings)
@@ -173,6 +174,10 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - I get matching results with the bundled data and a selected copy while networking is blocked. <!-- test_chalkbadger_data_access.py::test_bundled_and_selected_data_produce_the_same_matches_without_network -->
 - When I scan Claude Code with `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
 - With a Codex-only scan, either data flag leaves Markdown and JSON unchanged while networking is blocked. <!-- test_chalkbadger_data_access.py::test_codex_only_keeps_its_reports_with_data_flags_and_network_blocked -->
+
+Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
+
+- Starting Claude Code with the plugin uses the scanner's fixed public GET and writes no data or report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap -->
 
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -637,6 +642,14 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
+
+### What the Claude Code startup notice shows
+Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
+
+- The startup notice points to a saved approval the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli -->
+- A matching public warning appears with the publication date, and partial local coverage stays visible. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap -->
+- A failed or unusable download leaves the public data check visibly incomplete. <!-- test_claude_plugin_startup.py::test_startup_says_when_public_data_is_missing_or_unusable -->
+- An unavailable scanner or a scan that times out yields a recovery notice and lets startup continue. <!-- test_claude_plugin_startup.py::test_startup_continues_when_the_scanner_is_unavailable_or_times_out -->
 
 ### Claude Code system policy inspection limits
 Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py), [test_claude_managed_policy_access.py](../tests/understand_inspection_limits/test_claude_managed_policy_access.py)
@@ -1758,6 +1771,16 @@ Tests: [test_windows_read_limits.py](../tests/see_what_the_sandbox_stops/test_wi
 - Elevated mode with a `"deny"` filesystem entry gets a "reported, not verified" Not checked item. <!-- test_windows_read_limits.py::test_the_forum_config_says_read_limits_are_reported_not_to_hold_on_the_elevated_windows_sandbox -->
 - Unelevated mode, or no `"deny"` filesystem entry, gives no such item. <!-- test_windows_read_limits.py::test_the_item_needs_the_elevated_windows_sandbox_and_a_deny_entry -->
 - The item leaves my findings and the permission profiles item unchanged. <!-- test_windows_read_limits.py::test_the_forum_config_keeps_its_findings_and_permission_profiles_item -->
+
+## [receive_claude_code_worktree_warning] I can confirm before Claude Code removes a Git worktree.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1047
+Tests: [tests/receive_claude_code_worktree_warning/](../tests/receive_claude_code_worktree_warning/)
+
+### Direct Bash calls with the Stay Safe plugin active
+Tests: [test_removal.py](../tests/receive_claude_code_worktree_warning/test_removal.py)
+
+- For a direct Bash removal, the hook asks for confirmation with the ignored-file warning and incident link. If the hook fails, Claude Code blocks the matched call. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
+- Listing worktrees gets no permission decision from the plugin. <!-- test_removal.py::test_listing_and_nondirect_input_get_no_added_decision -->
 
 ## [see_what_my_hooks_can_do] I see what my hooks can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

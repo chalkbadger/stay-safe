@@ -89,6 +89,7 @@ class ClaudePluginStartupTests(ConfigCase):
         self.assertIn("CBW-2026-0003", message)
         self.assertIn(json.loads(self.fixture.read_bytes())["published"], message)
         self.assertIn("Local scan incomplete", message)
+        self.assertIn("Private local settings are unchecked", message)
         self.assertLess(message.index("CBW-2026-0003"), message.index("Local scan incomplete"))
         self.assertNotIn("Saved approval", message)
         self.assertEqual(json.loads(self.trace.read_text(encoding="utf-8").splitlines()[-1]), {
