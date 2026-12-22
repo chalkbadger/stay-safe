@@ -483,6 +483,31 @@ class CodexMcpPackageTests(ConfigCase):
                                  for risk in report["risks"]))
         self.assertEqual(markdown.count(DOCUMENTDB), 1)
 
+    # Why: #1168
+    def test_read_only_report_headlines_name_each_server_with_the_same_pin(self):
+        names = ("documents-east", "documents-west", "documents.archive")
+        package = "awslabs.documentdb-mcp-server"
+        pin = package + "==1.0.9"
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {json.dumps(name): command_server("uvx", pin) for name in names},
+            claude_servers={name: {"command": "uvx", "args": [pin]} for name in names},
+        )
+        for prefix, markdown, report in (("mcp_servers", codex_md, codex_json),
+                                         ("mcpServers", claude_md, claude_json)):
+            risks = [risk for risk in report["risks"] if risk["rule"] == "mcp_read_only_warning"]
+            self.assertEqual(len(risks), len(names))
+            for name in names:
+                key = json.dumps(name) if prefix == "mcp_servers" and "." in name else name
+                setting = f":{prefix}.{key}"
+                risk, = [risk for risk in risks if risk["entry"].endswith(setting)]
+                block, = [block for block in markdown.split("\n\n---\n\n")
+                          if f"{setting}`" in block and DOCUMENTDB in block]
+                headline = f"For the `{name}` MCP server, `{package}` `1.0.9` has a public read-only report."
+                with self.subTest(agent=prefix, server=name, format="Markdown"):
+                    self.assertIn(f"\n\n**{headline}**", block)
+                with self.subTest(agent=prefix, server=name, format="JSON"):
+                    self.assertEqual(risk["explanation"].partition(". ")[0] + ".", headline)
+
     # Why: #1110
     def test_git_warnings_show_the_advisory_and_trust_guidance_by_pin(self):
         pins = {"affected": GIT_PACKAGE + "==2026.11.4", "unpinned": GIT_PACKAGE,
