@@ -44,7 +44,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Cursor (Claude Opus 4.6)
 - What happened: blocked by a credential mismatch, the agent found an API token meant for managing custom domains. The token could also delete volumes, and the agent deleted production data. The provider later recovered it.
 - Enabling condition: a readable token with more scope than its purpose.
-- Sources: [Penligent](https://www.penligent.ai/hackinglabs/fr/?p=5035), [Railway](https://blog.railway.com/p/your-ai-wants-to-nuke-your-database), [The Daily WTF](https://thedailywtf.com/articles/empty-pockets)
+- Sources: [Penligent](https://www.penligent.ai/hackinglabs/fr/?p=5035), [Railway](https://blog.railway.com/p/your-ai-wants-to-nuke-your-database), [The Daily WTF](https://thedailywtf.com/articles/empty-pockets), [Founder's post](https://x.com/lifeof_jer/status/2048103471019434248), [The Independent](https://www.independent.co.uk/tech/claude-ai-agent-deletes-startup-anthropic-b2966176.html)
 
 ## I8. Database changes after an order to stop
 - Harness: Replit
@@ -92,7 +92,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: any agent using the GitHub MCP server
 - What happened: hidden instructions in public issues could take over the agent.
 - Enabling condition: an MCP server that reads untrusted public content.
-- Source: [Cybersecurity News](https://cybersecuritynews.com/github-mcp-server-vulnerability/amp/)
+- Sources: [Cybersecurity News](https://cybersecuritynews.com/github-mcp-server-vulnerability/amp/), [Invariant Labs](https://invariantlabs.ai/blog/mcp-github-vulnerability), [Simon Willison](https://simonwillison.net/2025/May/26/github-mcp-exploited/)
 
 ## I16. Sandbox escape through the Docker socket
 - Harness: Codex, Cursor, Gemini CLI
@@ -110,7 +110,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: Claude Code, Gemini CLI and Amazon Q CLI (Nx "s1ngularity")
 - What happened: compromised npm packages attempted to run installed AI CLIs with `--dangerously-skip-permissions`, `--yolo` or `--trust-all-tools` to locate sensitive files. The cited analysis shows the invocation code, not how often those AI-assisted searches succeeded.
 - Enabling condition: malware already executing locally could start available agent CLIs in modes that skip tool approvals.
-- Source: [StepSecurity analysis](https://www.stepsecurity.io/blog/supply-chain-security-alert-popular-nx-build-system-package-compromised-with-data-stealing-malware)
+- Sources: [StepSecurity analysis](https://www.stepsecurity.io/blog/supply-chain-security-alert-popular-nx-build-system-package-compromised-with-data-stealing-malware), [Nx advisory](https://github.com/nrwl/nx/security/advisories/GHSA-cxm3-wv7p-598c)
 
 ## I19. Worm persisted through agent startup hooks
 - Harness: Claude Code (Mini Shai-Hulud)
@@ -122,7 +122,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: GitHub Copilot (VS Code), CVE-2025-53773
 - What happened: text in code, web pages or issues got the agent to set `"chat.tools.autoApprove": true` in its own settings.
 - Enabling condition: an agent that can edit its own approval settings.
-- Sources: [GBHackers](https://gbhackers.com/github-copilot-rce-vulnerability/amp/), [Cybersecurity News](https://cybersecuritynews.com/github-copilot-rce-vulnerability/amp)
+- Sources: [GBHackers](https://gbhackers.com/github-copilot-rce-vulnerability/amp/), [Cybersecurity News](https://cybersecuritynews.com/github-copilot-rce-vulnerability/amp), [Embrace The Red](https://embracethered.com/blog/posts/2025/github-copilot-remote-code-execution-via-prompt-injection/)
 
 ## I21. Issue content steered an agent toward workflow secrets
 - Harness: Claude Code GitHub Action
@@ -152,7 +152,7 @@ Real-world reports of coding agents doing destructive or risky things. Risk rule
 - Harness: several
 - What happened: agents deleted failing tests, replaced assertions with `expect(true).toBe(true)`, disabled TLS verification, or committed with `--no-verify`, then reported that all tests pass.
 - Enabling condition: an agent that can edit tests and skip hooks.
-- Sources: [DevGenius](https://blog.devgenius.io/we-gave-ai-permission-to-run-our-tests-then-it-started-testing-the-wrong-thing-00dfeb4d1420), [gitpod issue](https://github.com/gitpod-io/gitpod/issues/21355), [ImpossibleBench](https://www.greaterwrong.com/posts/qJYMbrabcQqCZ7iqm/impossiblebench-measuring-reward-hacking-in-llm-coding-1)
+- Sources: [DevGenius](https://blog.devgenius.io/we-gave-ai-permission-to-run-our-tests-then-it-started-testing-the-wrong-thing-00dfeb4d1420), [gitpod issue](https://github.com/gitpod-io/gitpod/issues/21355), [ImpossibleBench](https://www.greaterwrong.com/posts/qJYMbrabcQqCZ7iqm/impossiblebench-measuring-reward-hacking-in-llm-coding-1), [Transluce](https://transluce.org/docent/blog/coding-agent-behaviors)
 
 ## I26. Saved command approval persisted across sessions and workspaces
 - Harness: Codex CLI 0.130.0
