@@ -57,7 +57,7 @@ https://github.com/chalkbadger/stay-safe/blob/a51dba5a66b7ac162d0d94a1ae539b21fc
 
 <a name="get-the-scanner-through-a-github-connection"></a>
 
-**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.4.zip) and reply in the same chat with its full path. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
+**Download blocked?** [Get the ZIP in your browser](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.5.zip) and reply in the same chat with its full path. [GitHub connection help](docs/usage.md#local-scan-recovery) · [Claude Code Cloud](docs/usage.md#claude-code-cloud)
 
 Exit `0` means the scan ran and read every setting it supports in your files. Exit `2` means the scan ran and the report lists what it couldn’t check. Exit `1` means no report was printed; read the error. See [exit status](docs/usage.md#exit-status).
 
@@ -66,11 +66,11 @@ Exit `0` means the scan ran and read every setting it supports in your files. Ex
 On macOS or Linux with Python 3.9+, install it with pipx, then run `stay-safe` in the project you want to check:
 
 ```sh
-pipx install stay-safe==0.3.4
+pipx install stay-safe==0.3.5
 stay-safe
 ```
 
-With uv, run `uvx --python 3.11 stay-safe@0.3.4` instead. Without pipx or uv, or if `pip install` stops with `externally-managed-environment`, see [From PyPI](docs/usage.md#from-pypi).
+With uv, run `uvx --python 3.11 stay-safe@0.3.5` instead. Without pipx or uv, or if `pip install` stops with `externally-managed-environment`, see [From PyPI](docs/usage.md#from-pypi).
 
 <a name="run-it-yourself"></a>
 
@@ -79,10 +79,29 @@ With uv, run `uvx --python 3.11 stay-safe@0.3.4` instead. Without pipx or uv, or
 On macOS or Linux with Python 3.9+, extract the ZIP in Downloads. In the project you want to check, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.4/stay_safe"
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.5/stay_safe"
 ```
 
 [Other ways to run, including PyPI, Git and uv](docs/usage.md#other-ways-to-run)
+
+## Use it inside Claude Code
+
+An opt-in plugin shows a short Stay Safe notice when you start Claude Code and asks you to confirm before Claude removes a Git worktree with Bash. You need Claude Code 2.1.295 or later and Python 3.9+. On macOS or Linux, get the plugin and install the scanner beside it:
+
+```sh
+git clone --depth 1 --branch v0.3.5 https://github.com/chalkbadger/stay-safe.git ~/stay-safe-plugin
+python3 -m venv ~/.stay-safe-env
+. ~/.stay-safe-env/bin/activate
+python3 -m pip install ~/stay-safe-plugin
+```
+
+Then, in the project you want to check, with that environment still active, start Claude Code with the plugin:
+
+```sh
+claude --plugin-dir ~/stay-safe-plugin/plugins/stay-safe
+```
+
+Each new session downloads chalkbadger's public data once and sends nothing about your settings. [What the plugin checks and where it stops](plugins/stay-safe/README.md)
 
 ## For agent builders
 
