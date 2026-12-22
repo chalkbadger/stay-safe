@@ -24,7 +24,8 @@ from . import codex_instructions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
+from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
+                    MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -302,6 +303,8 @@ FINDINGS = {
                "and Gemini CLI escape their sandboxes."},
     "sandbox_unix_socket": {
         "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
+    "sandbox_allowed_domains": {
+        "how": "OpenAI reported that a forwarding service carried sandboxed agents' commands beyond their sandbox."},
     "unenforced_push_instruction": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
@@ -350,6 +353,11 @@ FINDINGS = {
                "A Claude Code user reported losing SSH keys and cloud credentials when a PowerShell cleanup "
                "deleted files in their home directory. GitHub Copilot was tricked into editing its own approval "
                "settings. Intruders changed project settings that Claude Code used at startup."},
+    LEGACY_CREDENTIAL_READS.id: {
+        "headline": "Your configured sandbox mode allows reads of credential files.",
+        "why": LEGACY_CREDENTIAL_READS.explanation,
+        "how": "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
+               "OpenAI did not identify the sandbox mode."},
     "writable_project_settings": {
         "headline": "Your config lists the project's `.codex` directory as writable.",
         "why": "A sandboxed command could change project settings that a later trusted Codex run uses.",
@@ -510,6 +518,16 @@ ADVICE = {
     ("automatic_tools", "approval_policy", 1): FULL_ACCESS_TOOLS,
     ("unrestricted_filesystem", "sandbox_mode", 1): SANDBOX,
     ("unrestricted_filesystem", "default_permissions", 1): SANDBOX,
+    (LEGACY_CREDENTIAL_READS.id, "sandbox_mode", 1): {
+        "what": "This mode limits writes.",
+        "where": "if you also want to restrict credential reads, replace `sandbox_mode` with `default_permissions` "
+                 + TOP + " and define the profile's write limits and read denies in `[permissions.<name>.filesystem]`",
+        "ask": "Edit {file} to replace `sandbox_mode` and any `[sandbox_workspace_write]` settings with "
+               "a named permission profile that preserves my write limits and denies reads of my credential directories. "
+               "Select it with `default_permissions` and keep my `approval_policy`",
+        "check": "If you switched to a profile to restrict credential reads, review `default_permissions` and "
+                 "the selected profile’s filesystem entries in {where}. Check that the write limits and "
+                 "credential-directory denies match what you intended."},
     ("configured_program", "mcp_servers", 2): {
         "what": "Keep it if you use tools from this server. Setting `enabled = false` stops Codex from starting "
                 "this program through this server entry and makes those tools unavailable.",
@@ -1739,7 +1757,7 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "global_instructions_writable", "unenforced_push_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
@@ -1751,7 +1769,8 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
+     ("destructive_tools", "network_access", "sandbox_allowed_domains", "unenforced_network_instruction",
+      "auto_mode_sandbox_hosts", "environment_inheritance",
       "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "startup_connection",
       "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id)),
     ("Something else has to be tampered with first",

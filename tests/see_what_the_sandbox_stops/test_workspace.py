@@ -12,6 +12,10 @@ from stay_safe.cli import main
 from tests.support import ConfigCase, closing_line, ROOT, finding_items, section
 
 
+def other_risks(report):
+    return [risk for risk in report["risks"] if risk["rule"] != "legacy_sandbox_credential_reads"]
+
+
 class WorkspaceSettingsTests(ConfigCase):
     def setUp(self):
         super().setUp()
@@ -50,14 +54,14 @@ class WorkspaceSettingsTests(ConfigCase):
     def test_direct_grant_warns_once_and_keeps_the_unchecked_effects_visible(self):
         path = self.settings([str(self.target), str(self.target)])
         report = self.run_report(path)
-        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+        self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)],
                          [("writable_project_settings", "config-1:sandbox_workspace_write.writable_roots")])
-        risk = report["risks"][0]
+        risk = other_risks(report)[0]
         self.assertIn("later trusted", risk["explanation"])
         self.assertEqual(len(report["inspection_gaps"]), 1)
         self.assertIn("other effects of extra folders", report["inspection_gaps"][0])
         markdown = self.run_report(path, fmt="markdown")
-        finding, = finding_items(markdown)
+        finding, = [item for item in finding_items(markdown) if "Rule `writable_project_settings`" in item]
         self.assertIn("later trusted", finding)
         self.assertIn("writable_roots", finding)
         edit_prompt = finding.split("or ask Codex: ", 1)[1].splitlines()[0]
@@ -68,10 +72,10 @@ class WorkspaceSettingsTests(ConfigCase):
     def test_removing_direct_grant_leaves_parent_sibling_lookalike_and_narrower_roots_without_a_warning(self):
         roots = [self.workspace, self.workspace.parent / "sibling", self.workspace / ".codex-backup",
                  self.target / "narrower"]
-        self.assertEqual(self.run_report(self.settings([str(p) for p in roots] + [str(self.target)]))
-                         ["risks"][0]["rule"], "writable_project_settings")
+        direct = self.settings([str(path) for path in roots] + [str(self.target)])
+        self.assertEqual(other_risks(self.run_report(direct))[0]["rule"], "writable_project_settings")
         report = self.run_report(self.settings([str(p) for p in roots]))
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertIn("writable_roots", " ".join(report["inspection_gaps"]))
 
     # Why: #35
@@ -93,7 +97,7 @@ class WorkspaceSettingsTests(ConfigCase):
                     "HOME": str(selected_home), "CODEX_HOME": str(self.root.resolve() / "private-codex-home")}):
                 path = self.settings(["relative-unknown", root])
                 report = self.run_report(path)
-                self.assertEqual([r["entry"] for r in report["risks"]],
+                self.assertEqual([r["entry"] for r in other_risks(report)],
                                  ["config-1:sandbox_workspace_write.writable_roots"] if expected else [])
 
     # Why: #35
@@ -115,7 +119,7 @@ class WorkspaceSettingsTests(ConfigCase):
                         self.assertEqual(len(named), int(needs_home and not known))
                         self.assertTrue(any("outside the workspace" in g for g in report["inspection_gaps"]))
                         self.assertNotIn("private-relative-home", json.dumps(report))
-                        self.assertEqual([r["entry"] for r in report["risks"]],
+                        self.assertEqual([r["entry"] for r in other_risks(report)],
                                          ["config-1:sandbox_workspace_write.writable_roots"]
                                          if direct in roots or tilde in roots and known else [])
                 if not known:
@@ -136,7 +140,7 @@ class WorkspaceSettingsTests(ConfigCase):
         for workspace in (alias, file):
             with self.subTest(workspace=workspace.name), patch.object(self, "workspace", workspace):
                 report = self.run_report(path)
-                self.assertEqual(report["risks"], [])
+                self.assertEqual(other_risks(report), [])
                 self.assertTrue(any(g.startswith("config-1: The project .codex comparison") for g in
                                     report["inspection_gaps"]), report["inspection_gaps"])
                 self.assertEqual(self.run_report(self.settings([], name="empty.toml"), status=0)["inspection_gaps"], [])
@@ -170,10 +174,10 @@ class WorkspaceSettingsTests(ConfigCase):
         eligible = self.settings()
         roots = self.settings([str(self.target)], mode="", name="roots.toml")
         report = self.run_report(eligible, roots)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertIn("config-2: sandbox_mode is absent", " ".join(report["inspection_gaps"]))
         eligible = self.settings([str(self.target)], name="eligible.toml")
-        self.assertEqual([r["entry"] for r in self.run_report(roots, eligible)["risks"]],
+        self.assertEqual([r["entry"] for r in other_risks(self.run_report(roots, eligible))],
                          ["config-2:sandbox_workspace_write.writable_roots"])
 
     # Why: #35
@@ -188,7 +192,7 @@ class WorkspaceSettingsTests(ConfigCase):
                                  ('sandbox_mode="workspace-write"\nprofile="private-profile"', root, "profile")]:
             with self.subTest(mode=mode, roots=roots):
                 report = self.run_report(self.settings(roots, mode=mode), status=2 if gap else 0)
-                self.assertEqual(report["risks"], [])
+                self.assertEqual(other_risks(report), [])
                 if gap:
                     self.assertIn(gap, " ".join(report["inspection_gaps"]).lower())
 
@@ -201,14 +205,14 @@ class WorkspaceSettingsTests(ConfigCase):
                 with self.subTest(selector=selector, tables=tables):
                     self.settings([target], name=project, extra=selector + "\n" + tables)
                     report = self.run_report(project)
-                    self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+                    self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)],
                                      [("writable_project_settings", "config-1:sandbox_workspace_write.writable_roots")])
                     self.assertTrue(any("other effects of extra folders" in gap for gap in report["inspection_gaps"]))
                     if selector:
                         self.assertTrue(any("ignores this setting in project configuration" in gap
                                             for gap in report["inspection_gaps"]))
         self.settings([str(self.workspace)], name=project, extra='profile="work"')
-        self.assertEqual(self.run_report(project)["risks"], [])
+        self.assertEqual(other_risks(self.run_report(project)), [])
 
     # Why: #35
     def test_only_the_selected_workspace_config_ignores_its_legacy_selector(self):
@@ -221,11 +225,11 @@ class WorkspaceSettingsTests(ConfigCase):
             for path in paths[:2]:
                 os.link(project, path)
             report = self.run_report(*paths)
-            self.assertEqual([r["entry"] for r in report["risks"]], ["config-3:sandbox_workspace_write.writable_roots"])
+            self.assertEqual([r["entry"] for r in other_risks(report)], ["config-3:sandbox_workspace_write.writable_roots"])
             self.assertTrue(any(g.startswith("config-1:") and "rejects a top-level profile selector" in g
                                 for g in report["inspection_gaps"]))
         with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
-            self.assertEqual(self.run_report(project)["risks"], [])
+            self.assertEqual(other_risks(self.run_report(project)), [])
 
     # Why: #35
     def test_missing_project_settings_directory_preserves_the_user_selector_gaps(self):
@@ -236,7 +240,7 @@ class WorkspaceSettingsTests(ConfigCase):
             reference = self.run_report(selected)
             self.target.rmdir()
             report = self.run_report(selected)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertEqual(report["inspection_gaps"], reference["inspection_gaps"])
 
     # Why: #35
@@ -251,7 +255,7 @@ class WorkspaceSettingsTests(ConfigCase):
 
         with patch.object(Path, "lstat", lstat):
             report = self.run_report(selected)
-            self.assertEqual(report["risks"], [])
+            self.assertEqual(other_risks(report), [])
             self.assertTrue(any("could not tell whether the selected file is the project's settings file" in gap
                                 for gap in report["inspection_gaps"]))
             markdown = self.run_report(selected, fmt="markdown")
@@ -266,7 +270,7 @@ class WorkspaceSettingsTests(ConfigCase):
             with chdir(self.workspace):
                 report = self.run_report(path, workspace=False, fmt=fmt)
             if fmt == "json":
-                self.assertEqual(report["risks"], [])
+                self.assertEqual(other_risks(report), [])
             gap = " ".join(report["inspection_gaps"]) if fmt == "json" else section(report, "Not checked")
             self.assertIn("--workspace", gap)
         err = io.StringIO()
@@ -280,7 +284,7 @@ class WorkspaceSettingsTests(ConfigCase):
         ordinary = self.run_report(self.settings([str(self.workspace)]))
         for candidate in [str(alias), "../private-project-name/.codex"]:
             report = self.run_report(self.settings([candidate]))
-            self.assertEqual(report["risks"], [])
+            self.assertEqual(other_risks(report), [])
             self.assertEqual(report["inspection_gaps"], ordinary["inspection_gaps"])
 
     # Why: #35
@@ -297,7 +301,7 @@ class WorkspaceSettingsTests(ConfigCase):
                 path = self.settings([str(workspace / ".codex")])
                 report = self.run_report(path)
                 self.assertIn(expected, report["inspection_gaps"])
-                self.assertEqual(report["risks"], [])
+                self.assertEqual(other_risks(report), [])
 
     # Why: #35
     def test_settings_folder_message_names_the_list_entry_and_its_edit(self):
@@ -349,20 +353,20 @@ class WorkspaceSettingsTests(ConfigCase):
         path = self.settings([str(self.target)])
         with patch.dict(os.environ, {"CODEX_HOME": str(self.target)}):
             report = self.run_report(path)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertIn("Codex home", " ".join(report["inspection_gaps"]))
         alias = self.root / "private-home-alias"
         alias.symlink_to(self.target, target_is_directory=True)
         with patch.dict(os.environ, {"CODEX_HOME": str(alias)}):
             report = self.run_report(path)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertIn("Codex home", " ".join(report["inspection_gaps"]))
 
     def test_invalid_codex_home_keeps_the_default_home_out_of_project_findings(self):
         path = self.settings([str(self.target)])
         with patch.dict(os.environ, {"HOME": str(self.workspace), "CODEX_HOME": os.fsdecode(b"invalid-\xff")}):
             report = self.run_report(path)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertIn("is the user Codex home", " ".join(report["inspection_gaps"]))
 
     # Why: #35
@@ -373,16 +377,16 @@ class WorkspaceSettingsTests(ConfigCase):
         with patch.dict(os.environ, {"CODEX_HOME": str(candidate)}):
             report = self.run_report(path)
         if candidate.samefile(self.target):
-            self.assertEqual(report["risks"], [])
+            self.assertEqual(other_risks(report), [])
             self.assertIn("user Codex home", " ".join(report["inspection_gaps"]))
         else:
-            self.assertEqual([r["rule"] for r in report["risks"]], ["writable_project_settings"])
+            self.assertEqual([r["rule"] for r in other_risks(report)], ["writable_project_settings"])
         distinct = self.workspace / "other-home"
         distinct.mkdir()
         with patch.dict(os.environ, {"CODEX_HOME": str(distinct)}):
-            self.assertEqual([r["rule"] for r in self.run_report(path)["risks"]], ["writable_project_settings"])
+            self.assertEqual([r["rule"] for r in other_risks(self.run_report(path))], ["writable_project_settings"])
             alternate = self.run_report(self.settings([str(candidate)]))
-            self.assertEqual(alternate["risks"], [])
+            self.assertEqual(other_risks(alternate), [])
 
     # Why: #35
     def test_missing_settings_directory_preserves_the_existing_parent_identity(self):
@@ -396,22 +400,22 @@ class WorkspaceSettingsTests(ConfigCase):
             with self.subTest(home=home.name), patch.dict(os.environ, {"HOME": str(home), "CODEX_HOME": ""}):
                 report = self.run_report(path)
                 if home.samefile(self.workspace):
-                    self.assertEqual(report["risks"], [])
+                    self.assertEqual(other_risks(report), [])
                     self.assertIn("user Codex home", " ".join(report["inspection_gaps"]))
                 else:
-                    self.assertEqual([r["rule"] for r in report["risks"]], ["writable_project_settings"])
+                    self.assertEqual([r["rule"] for r in other_risks(report)], ["writable_project_settings"])
         with patch.dict(os.environ, {"CODEX_HOME": str(self.workspace / ".CODEX")}):
             report = self.run_report(path)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertIn("could not be distinguished", " ".join(report["inspection_gaps"]))
         with patch.dict(os.environ, {"CODEX_HOME": str(self.workspace / "separate-missing-home")}):
-            self.assertEqual([r["rule"] for r in self.run_report(path)["risks"]], ["writable_project_settings"])
+            self.assertEqual([r["rule"] for r in other_risks(self.run_report(path))], ["writable_project_settings"])
         selected = self.workspace / "caf\u00e9"
         possible_home = self.workspace / "cafe\u0301" / ".codex"
         path = self.settings([str(selected / ".codex")])
         with patch.object(self, "workspace", selected), patch.dict(os.environ, {"CODEX_HOME": str(possible_home)}):
             report = self.run_report(path)
-        self.assertEqual(report["risks"], [])
+        self.assertEqual(other_risks(report), [])
         self.assertIn("could not be distinguished", " ".join(report["inspection_gaps"]))
 
     # Why: #35
@@ -440,4 +444,4 @@ raise SystemExit(main(["--agent", "codex", "--workspace", str(workspace), "--for
                              capture_output=True, text=True, timeout=10)
         self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
         self.assertNotIn("private-", run.stdout)
-        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]], ["writable_project_settings"])
+        self.assertEqual([r["rule"] for r in other_risks(json.loads(run.stdout))], ["writable_project_settings"])

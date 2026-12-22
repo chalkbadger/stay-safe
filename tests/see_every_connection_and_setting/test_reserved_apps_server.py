@@ -20,8 +20,9 @@ class ReservedAppsTests(ConfigCase):
         entries = {e["id"]: " ".join(e["observations"]) for e in report["catalog"]}
         for entry in ("features.apps", "apps._default", "apps.alpha", "apps.alpha.tools.edit"):
             self.assertIn("disabled by mcp_servers.codex_apps.enabled = false", entries["config-1:" + entry])
-        self.assertFalse([r for r in report["risks"] if r["entry"].startswith("config-1:")])
         self.assertEqual({(r["rule"], r["entry"]) for r in report["risks"]}, {
+            ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+            ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"),
             ("automatic_tools", "config-2:apps._default"),
             ("automatic_tools", "config-2:apps.alpha"), ("destructive_tools", "config-2:apps.alpha"),
             ("automatic_tools", "config-2:apps.alpha.tools.edit"), ("destructive_tools", "config-2:apps.alpha.tools.edit")})

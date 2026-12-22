@@ -30,12 +30,20 @@ MEMORY_READ_BLOCK = "blockReadsOutsideWorkingDirectories"
 MEMORY_ENV_GAP = f"{MEMORY_DISABLE_ENV} has an unrecognized value. stay-safe withheld it."
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode",
                MEMORY_READ_BLOCK}
+OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", "blockWritesOutsideWorkingDirectories",
+                                "denyInsteadOfPrompting"}
+PERMISSION_RULE_PLACEMENT = ("Claude Code ignores rules here, so they have no effect. Put rules in "
+                             "`permissions.allow`, `permissions.ask` or `permissions.deny` as `Tool(pattern)`, "
+                             "for example `Read(./.env.local)`.")
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
            "excludedCommands"}
 SOCKETS = ("allowUnixSockets", "allowAllUnixSockets")
 EXCLUDED_COMMANDS_FIELD = "sandbox.excludedCommands"
+ALLOWED_DOMAINS_FIELD = "sandbox.network.allowedDomains"
+ALLOWED_DOMAINS_INVALID = f"{ALLOWED_DOMAINS_FIELD} needs a list of domain entries."
+ALLOWED_DOMAINS_UNCHECKED = f"{ALLOWED_DOMAINS_FIELD}: Effective network access remains unchecked."
 EXCLUDED_COMMAND_MATCHES = "sandbox.excludedCommands has configured patterns. Which commands match these patterns remains unchecked."
 SANDBOX_FILESYSTEM_OBJECT = "sandbox.filesystem needs a JSON object. stay-safe skipped it."
 ALLOW_WRITE = "sandbox.filesystem.allowWrite"
@@ -1538,7 +1546,11 @@ class SettingsReader(Reader):
 
     def permissions(self, value):
         table = self.table(value, "permissions")
-        self.unknown(table, PERMISSIONS, "permissions")
+        misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
+                     if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
+        for key in sorted(misplaced):
+            self.add(["permissions", key], "permission placement", [PERMISSION_RULE_PLACEMENT])
+        self.unknown(table, PERMISSIONS | misplaced, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
         self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
@@ -1952,7 +1964,7 @@ class SettingsReader(Reader):
             self.gap(SANDBOX_FILESYSTEM_OBJECT)
             other_fields.remove("filesystem")
         others = other_fields or not isinstance(network, dict) or set(network) - {
-            "strictAllowlist", *SOCKETS} or strict is not None and not isinstance(strict, bool)
+            "strictAllowlist", "allowedDomains", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
             self.gap("sandbox contains fields outside reader coverage; their values were withheld.")
         if isinstance(strict, bool):
@@ -1979,6 +1991,15 @@ class SettingsReader(Reader):
         elif enabled:
             self.gap(AUTO_APPROVAL_UNSET)
         self.sandbox_exception_list(value, EXCLUDED_COMMANDS_FIELD, bool)
+        if "allowedDomains" in network:
+            domains = network["allowedDomains"]
+            if not isinstance(domains, list) or not all(nonempty(domain) for domain in domains):
+                self.gap(ALLOWED_DOMAINS_INVALID)
+            elif domains:
+                count = len(domains)
+                entries = "entry" if count == 1 else "entries"
+                self.add(ALLOWED_DOMAINS_FIELD.split("."), "setting", [f"{count} configured {entries} (withheld)"])
+                self.gap(ALLOWED_DOMAINS_UNCHECKED)
         opened = self.sockets(network)
         if enabled and opened:
             state.append(f"with exceptions in {' and '.join(f'sandbox.network.{key}' for key in opened)}")

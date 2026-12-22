@@ -106,6 +106,12 @@ def check_mcp_catalog():
             fixed = warning.get('fixed')
             if 'fixed' not in warning or (fixed is not None and parse_boundary(fixed) is None):
                 raise SetupError(f'{subject}: invalid fixed field, expected a numeric release or null')
+            if 'guidance' in warning:
+                guidance = warning['guidance']
+                if (not isinstance(guidance, dict) or fixed is None or parse_boundary(guidance.get('since')) is None
+                        or not isinstance(guidance.get('advice'), str) or not guidance['advice'].strip()):
+                    raise SetupError(f'{subject}: guidance needs a fixed release, a numeric since release and advice')
+                check_catalog_citation(f'{subject} guidance', guidance)
 
 
 class Package(build_py):

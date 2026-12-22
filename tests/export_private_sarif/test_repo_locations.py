@@ -141,18 +141,18 @@ class RepoLocationTests(ConfigCase):
         self.assertEqual(self.export("--config", self.sample)[APPROVAL], LOCATION)
 
     # Why: #206
-    def test_one_of_two_findings_without_a_line_is_identified_in_the_warning(self):
+    def test_one_of_three_findings_without_a_line_is_identified_in_the_warning(self):
         self.sample.write_text('approval_policy="never"\nsandbox_mode="read-only"\n')
         self.git("add", "--", self.sample.name)
         self.commit()
         result, run = self.run_export("--config", self.sample)
         self.assertEqual((result.returncode, result.stderr), (0, ""))
-        self.assertEqual(len(run["results"]), 2)
+        self.assertEqual(len(run["results"]), 3)
         invocation, = run["invocations"]
         self.assertTrue(invocation["executionSuccessful"])
         warning, = invocation["toolExecutionNotifications"]
         self.assertEqual(warning["descriptor"]["id"], "partial-repository-locations")
-        self.assertIn("1 of 2 findings", warning["message"]["text"])
+        self.assertIn("1 of 3 findings", warning["message"]["text"])
         self.assertEqual(warning["properties"]["unlocatedFindings"],
                          [{"ruleId": "environment_inheritance", "logicalId": "config-1:shell_environment_policy"}])
         locations = self.export("--config", self.sample)
@@ -168,8 +168,8 @@ class RepoLocationTests(ConfigCase):
         located, run = self.run_export("--config", self.sample)
         self.assertIn("physicalLocation", located.stdout)
         self.assertEqual(run["invocations"][0]["toolExecutionNotifications"], [])
-        quiet = self.root / "private.toml"
-        quiet.write_text('approval_policy="on-request"\nsandbox_mode="read-only"\nshell_environment_policy={inherit="none"}')
+        quiet = self.root / "hooks.json"
+        quiet.write_text("{}")
         _, run = self.run_export("--config", quiet)
         self.assertEqual(run["results"], [])
         self.assertEqual(run["invocations"][0]["toolExecutionNotifications"], [])

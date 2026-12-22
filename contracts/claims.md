@@ -179,6 +179,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - When I scan an MCP server with an unpinned lookalike package scope, the scan starts no program and makes no network lookup. <!-- test_starts_no_program.py::test_scanning_an_unpinned_lookalike_package_starts_no_program_or_network_lookup -->
 - When I scan a Supabase MCP server with read-only mode configured, I see the read-only result without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_catalog_read_only_check_starts_no_program_and_makes_no_network_lookup -->
+- When I run an ordinary scan with an affected MCP Git server pin, I see the bundled advisory and the maintainers' trust guidance without starting a program or making a network lookup. <!-- test_starts_no_program.py::test_default_scan_reports_the_bundled_git_advisory_without_a_network_lookup -->
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -670,6 +671,15 @@ Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/tes
 - I have a private local settings file and see that it was left unread and could turn off the reported Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional -->
 - When my global config is the sole readable file, an unread project-local file still qualifies the Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_settings_qualify_the_fallback_when_global_config_is_the_only_source -->
 
+### Claude Code permission rules under another key
+Tests: [test_claude_permission_placement.py](../tests/understand_inspection_limits/test_claude_permission_placement.py)
+
+- In Markdown and JSON setup, I see where to move misplaced rules without seeing their values. <!-- test_claude_permission_placement.py::test_misplaced_rules_get_a_setup_note_with_a_fixed_example_in_both_reports -->
+- When setup explains the misplaced rules and no other permission key is unchecked, the scan exits 0. <!-- test_claude_permission_placement.py::test_misplaced_rules_get_a_setup_note_with_a_fixed_example_in_both_reports -->
+- When another unknown permission key is present, it still leaves a Not checked item. <!-- test_claude_permission_placement.py::test_other_unknown_permissions_keep_the_gap_with_or_without_a_placement_note -->
+- A documented permission key holding a rule object stays under Not checked and the scan exits 2. <!-- test_claude_permission_placement.py::test_documented_permission_keys_with_rule_objects_keep_the_gap -->
+- When I move my deny rule to `permissions.deny`, the placement note clears. <!-- test_claude_permission_placement.py::test_moving_the_deny_rule_to_permissions_deny_clears_the_note -->
+
 ### Claude Code sandbox inspection limits
 Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_claude_sandbox_gaps.py)
 
@@ -793,6 +803,7 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With a `read-only` or `workspace-write` sandbox, "Ruled out" says the sandbox limits writes. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - With `danger-full-access`, I get the `unrestricted_filesystem` finding instead. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
+- When the legacy sandbox warns about credential reads, "Ruled out" still says my MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_credential_read_warning_keeps_the_relay_approval_ruled_out -->
 - Setting that server or one of its tools to `approve` gives the `automatic_tools` finding. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
@@ -912,6 +923,15 @@ Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands_reach_credentials/)
+
+### Credential files readable in legacy Codex sandbox modes
+Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credentials/test_codex_legacy_reads.py)
+
+- With legacy `read-only` or `workspace-write` set, I see a warning about credential reads at the configured setting in the structured report and Markdown. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
+- Both reports point me to filesystem deny entries to restrict reads. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
+- With the mode unset or a named profile selected, I see no legacy credential-read warning. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
+- With a named profile selected, I still see my permission profiles under Not checked. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
+- With `danger-full-access` set, I still see the warning that the sandbox is off. <!-- test_codex_legacy_reads.py::test_full_access_still_warns_that_the_sandbox_is_off -->
 
 ### Showing the credential names a command received with `--check-env`
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
@@ -1660,9 +1680,20 @@ Tests: [test_sandbox_hosts.py](../tests/see_what_the_sandbox_stops/test_sandbox_
 - A file with no mode set and the sandbox on still gets the note. <!-- test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note -->
 - `strictAllowlist: true`, `default` mode or turning the sandbox off removes the note. <!-- test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note -->
 - A selected file's `strictAllowlist: true` counts only as user settings or with `--settings`. <!-- test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag -->
-- Other `sandbox.network` fields, such as `allowedDomains`, are listed under Not checked. <!-- test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked -->
+- Other `sandbox.network` fields, such as `deniedDomains`, are listed under Not checked. <!-- test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked -->
 - During discovery, `strictAllowlist: true` in my project settings leaves the note in place. <!-- test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings -->
 - Adding `strictAllowlist: true` to my user settings removes the note. <!-- test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note -->
+
+### Claude Code sandbox network entries
+Tests: [test_claude_allowed_domains.py](../tests/see_what_the_sandbox_stops/test_claude_allowed_domains.py)
+
+- With the sandbox on, a list that includes a wildcard gives me a configured entry count and a warning about services storing or forwarding data. <!-- test_claude_allowed_domains.py::test_count_warns_without_an_instruction_and_withholds_hosts -->
+- The finding cites `sandbox-faadcd` and tells me to remove entries the task doesn't need. <!-- test_claude_allowed_domains.py::test_count_warns_without_an_instruction_and_withholds_hosts -->
+- My host values stay private and effective network access stays unchecked. <!-- test_claude_allowed_domains.py::test_count_warns_without_an_instruction_and_withholds_hosts -->
+- A discovery scan points each count to the settings file that lists the entries. <!-- test_claude_allowed_domains.py::test_discovery_attributes_each_count_to_the_file_that_lists_it -->
+- When I select multiple settings files, each count describes its own snapshot. <!-- test_claude_allowed_domains.py::test_explicit_configs_report_separate_snapshots -->
+- I see no count when my sandbox is off or the list is absent or empty. <!-- test_claude_allowed_domains.py::test_off_absent_and_empty_omit_the_notice -->
+- A malformed list gets an inspection gap with its values withheld, and other unsupported settings keep their gap. <!-- test_claude_allowed_domains.py::test_malformed_lists_and_other_fields_remain_unchecked -->
 
 ### What each Codex sandbox mode allows with approvals set to `never`
 Tests: [test_sandbox_overview.py](../tests/see_what_the_sandbox_stops/test_sandbox_overview.py)
@@ -1678,7 +1709,7 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 
 - With `danger-full-access`, the warning says commands could change Codex's settings, saved approvals and instructions. <!-- test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions -->
 - With full access, I see how changed settings could bypass approval on a later run. <!-- test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions -->
-- `never` with `read-only` warns, but `on-request` with `read-only` or `workspace-write` doesn't. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
+- With `read-only` and `never` I see the command-approval warning. With `on-request` in either legacy write-restricted mode, I see neither the command-approval nor the sandbox-off warning. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
 - With `danger-full-access`, `on-request` lets ordinary commands run without asking, and `never` lets tool calls. <!-- test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking -->
 
 ### Codex `default_permissions = ":danger-full-access"`
@@ -2451,6 +2482,8 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When my Codex or Claude Code Docker command passes `--read-only false` as two arguments to GitHub MCP Server, Markdown and JSON say the bare flag turns read-only mode on. <!-- test_codex_mcp_packages.py::test_github_docker_read_only_values_are_reported_in_both_agents_and_formats -->
 - When my Codex or Claude Code Docker command uses `--read_only` on its own or ends repeated read-only flags with `--read_only=false`, Markdown and JSON say stay-safe can't determine whether read-only mode is on. <!-- test_codex_mcp_packages.py::test_github_docker_read_only_values_are_reported_in_both_agents_and_formats -->
 - When I pin an affected DocumentDB server in Codex, Markdown and JSON show the advisory and fixed version, while a fixed pin or a server I turn off gets no advisory. <!-- test_codex_mcp_packages.py::test_public_read_only_warning_shows_the_advisory_and_fixed_version -->
+- When I configure MCP Git without an exact pin or pin 2026.11.4, 2026.12.11 or 2026.12.18, my Claude Code and Codex reports show the trust guidance and the relevant advisory details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_git_warnings_show_the_advisory_and_trust_guidance_by_pin -->
+- When I pin the first patched MCP Git version or turn the server off, my Claude Code and Codex reports still show the configured package in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_fixed_and_disabled_git_servers_keep_their_usual_reports -->
 
 ### Hosted MCP servers in Claude Code and Codex
 Tests: [test_remote_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_remote_mcp.py)
@@ -2542,7 +2575,8 @@ Tests: [test_known_server_list.py](../tests/maintain_mcp_read_only_catalog/test_
 Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
 
 - When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
-- When I build a wheel with a missing source link or checked date on a server entry, warning, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
+- When I build a wheel with a missing source link or checked date on a server entry, warning, warning guidance, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_catalog_fields_fail_the_build_and_name_the_entry -->
+- When I leave the advice out of a warning's guidance, the wheel build fails and names the warning. <!-- test_catalog.py::test_missing_catalog_fields_fail_the_build_and_name_the_entry -->
 - When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
 - When I build a wheel with an unsupported affected or fixed version in a catalog warning, the build fails and names the warning and field. <!-- test_catalog.py::test_unsupported_warning_versions_fail_the_build_and_name_the_field -->
 - When I build a wheel with an unsourced flag, inline flag value, environment setting, ignored-value rule, default, or ignored rule, the build fails and names the package and record. <!-- test_catalog.py::test_an_unsourced_setting_fails_the_wheel_build_and_identifies_the_record -->
@@ -2717,7 +2751,7 @@ Tests: [test_repo_locations.py](../tests/export_private_sarif/test_repo_location
 
 - A selected config matching the index and HEAD shows its path and `approval_policy` line. <!-- test_repo_locations.py::test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line -->
 - A newly staged file or staged edit gets logical IDs only until I commit. <!-- test_repo_locations.py::test_head_verification_is_per_path_and_rejects_staged_additions_and_edits -->
-- When some findings lack lines, a warning names them by rule and logical entry ID. <!-- test_repo_locations.py::test_one_of_two_findings_without_a_line_is_identified_in_the_warning -->
+- When some findings lack lines, a warning names them by rule and logical entry ID. <!-- test_repo_locations.py::test_one_of_three_findings_without_a_line_is_identified_in_the_warning -->
 - If my file differs from its staged contents, I get a warning without its filename. <!-- test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line -->
 - Files found automatically or outside the checkout or index get no file path. <!-- test_repo_locations.py::test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private -->
 

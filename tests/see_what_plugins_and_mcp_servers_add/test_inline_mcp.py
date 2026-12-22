@@ -23,11 +23,12 @@ class InlineMcpTests(ConfigCase):
                 report = json.loads(run.stdout)
                 self.assertEqual(report["inspection_gaps"], gaps)
                 self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
-                                 [("configured_program", "config-1:mcp_servers.example")])
+                                 [("configured_program", "config-1:mcp_servers.example"),
+                                  ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
                 self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)) if gaps else (0, ""))
 
         human = run_checkout(ROOT, "--config", str(FIXTURE), "--format", "markdown", cwd=self.root)
-        self.assertIn("1 finding, 1 thing not checked.", human.stdout)
+        self.assertIn("2 findings, 1 thing not checked.", human.stdout)
         advice = section(human.stdout, "Not checked")
         self.assertIn("`mcp_servers.example.env`", advice)
         self.assertIn("Review the entries for credentials", advice)
@@ -93,4 +94,5 @@ class InlineMcpTests(ConfigCase):
                     self.assertEqual(report["inspection_gaps"], [
                         f"config-1: Codex cannot load this configuration because mcp_servers.bad.{field} must be a table of strings."])
                     self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
-                                     [("configured_program", "config-1:mcp_servers.good")])
+                                     [("configured_program", "config-1:mcp_servers.good"),
+                                      ("legacy_sandbox_credential_reads", "config-1:sandbox_mode")])
