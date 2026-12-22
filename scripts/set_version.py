@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER = r"(\d+\.\d+\.\d+)"
@@ -56,10 +57,35 @@ def write(version, root=ROOT):
         path.write_text(text, encoding="utf-8")
 
 
+def release_data(check):
+    from stay_safe import chalkbadger_data
+
+    bundle = ROOT / "stay_safe" / chalkbadger_data.FILENAME
+    try:
+        raw = chalkbadger_data.fetch()
+        public, published, _ = chalkbadger_data.parse(raw)
+        if check:
+            bundled, _, _ = chalkbadger_data.parse(chalkbadger_data.read(bundle))
+            if bundled != public:
+                raise chalkbadger_data.DataError(
+                    "Bundled chalkbadger data does not match the public file. See docs/publishing.md to refresh it")
+        else:
+            with TemporaryDirectory(dir=bundle.parent) as folder:
+                staged = Path(folder) / bundle.name
+                staged.write_bytes(raw)
+                staged.replace(bundle)
+    except (chalkbadger_data.DataError, OSError) as error:
+        print(f"Chalkbadger release data: {error}", file=sys.stderr)
+        return 1
+    print(f"Chalkbadger data matches the public file ({published}, {public['revision']}).")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Set or check the stay-safe version in every file that names it.")
     parser.add_argument("version", help="the version, such as 0.3.2")
     parser.add_argument("--check", action="store_true", help="report mismatches and change nothing")
+    parser.add_argument("--with-data", action="store_true", help="also refresh or check the published chalkbadger data")
     args = parser.parse_args(argv)
     if not VERSION.match(args.version):
         print(f"Not a version: {args.version}", file=sys.stderr)
@@ -69,8 +95,11 @@ def main(argv=None):
     wrong = problems(args.version)
     for line in wrong:
         print(line, file=sys.stderr)
-    return 1 if wrong else 0
+    if wrong:
+        return 1
+    return release_data(args.check) if args.with_data else 0
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
     sys.exit(main())
