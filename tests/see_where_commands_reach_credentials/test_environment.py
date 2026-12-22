@@ -91,6 +91,60 @@ class EnvironmentCheckTests(ConfigCase):
         for unlisted in ("GEMINI_PROJECT", "AWS_ACCESS_KEY_ID"):
             self.assertNotIn(unlisted, out)
 
+    # Why: #1109
+    def test_check_env_reveals_only_safe_prefixed_credential_names_after_consent(self):
+        services = {"PAID_GEMINI_API_KEY": "Gemini API", "team_2_OPENAI_API_KEY": "OpenAI"}
+        hidden = ("GEMINI_API_KEY_BACKUP", "PAIDGEMINI_API_KEY", "PAID-GEMINI_API_KEY",
+                  "PAID\n_GEMINI_API_KEY", "2PAID_GEMINI_API_KEY", "ΠAID_GEMINI_API_KEY")
+        value = "fixture-value\nsecond line"
+        names = (*services, *hidden)
+        env = dict.fromkeys(names, value)
+
+        status, out, err = self.check(env, "\n")
+        self.assertEqual((status, err), (0, ""))
+        self.assertNotIn(value, out)
+        for name in names:
+            self.assertNotIn(name, out)
+        self.assertIn("Names withheld.", out)
+
+        for input_env in (env, NamesOnly(names)):
+            with self.subTest(environment=type(input_env).__name__):
+                status, out, err = self.check(input_env, REVEAL + "\n")
+                self.assertEqual((status, err), (0, ""))
+                notice = out.index("Anyone who can read this terminal can see the names you reveal.")
+                choice = out.index(REVEAL)
+                self.assertLess(notice, choice)
+                for name, service in services.items():
+                    self.assertEqual(out.count(name), 1)
+                    self.assertGreater(out.index(f"  {name} — {service}\n"), choice)
+                for private in (*hidden, "fixture-value", "second line"):
+                    self.assertNotIn(private, out)
+
+    # Why: #1109
+    def test_claude_report_points_to_private_check_without_inspecting_credential_names(self):
+        name, value = "PAID_GEMINI_API_KEY", "gemini-fixture-value"
+        config = self.config('{"permissions": {"defaultMode": "default"}}', "settings.json")
+
+        class ReportEnvironment(NamesOnly):
+            def __iter__(self):
+                raise AssertionError("ordinary report inventoried its environment")
+
+        args = ("--agent", "claude", "--config", str(config), "--format", "markdown")
+        plain = self.check({}, "", args)
+        for env in ({name: value}, ReportEnvironment([name])):
+            with self.subTest(environment=type(env).__name__):
+                status, out, err = self.check(env, "", args)
+                self.assertEqual((status, out, err), plain)
+                self.assertEqual((status, err), (0, ""))
+                self.assertIn("# Claude Code configuration diagnostic", out)
+                self.assertEqual(out.count("`--check-env`"), 1)
+                self.assertRegex(out, r"API keys.*Claude Code starts with can reach its commands\.")
+                self.assertRegex(out, r"`--check-env`.*Claude Code session you want to check")
+                self.assertRegex(out, r"\[I36\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/"
+                                      r"incidents\.md#i36-paid-api-key-in-the-environment-used-without-asking\)")
+                for private in (name, value, REVEAL):
+                    self.assertNotIn(private, out)
+
     # Why: #58
     def test_names_are_withheld_until_the_recipient_notice_and_exact_choice(self):
         for answer in ("", "\n", "no\n", "yes\n"):
