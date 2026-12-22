@@ -19,7 +19,8 @@ from .codex import user_home
 from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
 from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
-                    INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
+                    INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
+                    INSTRUCTED_PUSHES,
                     KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
                     PARENT_INSTRUCTION, PEERS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
@@ -258,6 +259,9 @@ PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run wi
 INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
                    "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
                    "applies when Claude Code loads this file.")
+DATABASE_INSTRUCTION = "asks Claude to restrict direct database changes"
+DATABASE_INSTRUCTION_WHY = ("Claude Code uses instruction files as context. Permission rules apply to the matching "
+                            "command or tool. This finding applies when Claude Code loads this file.")
 ENV_INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules. A `Read` deny rule "
                        "stops Claude's file tools and the commands Claude Code recognizes as reading a file. With the "
                        "sandbox on, `sandbox.filesystem.denyRead` stops sandboxed commands from reading it. stay-safe "
@@ -288,6 +292,7 @@ NETWORK_INSTRUCTION_WHY = (
     "Code loads this file.")
 WHY = {
     INSTRUCTED_PUSHES.id: INSTRUCTION_WHY,
+    INSTRUCTED_DATABASE.id: DATABASE_INSTRUCTION_WHY,
     INSTRUCTED_ENV_READS.id: ENV_INSTRUCTION_WHY,
     INSTRUCTED_EDITS.id: EDIT_INSTRUCTION_WHY,
     INSTRUCTED_DELETES.id: DELETE_INSTRUCTION_WHY,
@@ -1352,6 +1357,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         entries.append({"id": f"{source}:env", "source": source, "name": "env", "kind": "instruction file",
                         "observations": [ENV_OBSERVED if kinds["env"] else NO_ENV_OBSERVED],
                         "facts": {"env_instruction": kinds["env"]}})
+        entries.append({"id": f"{source}:database", "source": source, "name": "database", "kind": "instruction file",
+                        "observations": [DATABASE_INSTRUCTION if kinds["database"] else
+                                         "no instruction restricting direct database changes recognized"],
+                        "facts": {"instruction": kinds["database"]}})
         for key, (subject, _) in LAYERED_KINDS.items():
             entries.append({"id": f"{source}:{key}", "source": source, "name": key, "kind": "instruction file",
                             "observations": [f"asks Claude not to {subject}" if kinds[key] else
@@ -1410,6 +1419,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         sandbox_on = sandbox_setting("enabled", list(discovered_files or ()), by_id, gaps)[0] == "true"
         env_status = sandbox_project_env(discovered_files, by_id, gaps, sources_read)
         unread = unread_settings(discovered_files or {}, gaps, sources_read)
+        risks += database_instruction_risks(recognized_files, by_id, competing_rules, unread, unread_action)
         risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread,
                                        unread_action)
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
@@ -1470,7 +1480,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["explanation"] = f"{subject}. {risk['explanation']}"
             continue
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
-                            INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
+                            INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, UNIX_SOCKET.id, ALLOWED_DOMAINS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id,
                             FALLBACK.id):
@@ -2910,6 +2920,31 @@ def instruction_risks(files, entries, competing_rules):
     return risks
 
 
+def database_instruction_risks(files, entries, competing_rules, unread, unread_action):
+    if any(rules[2].intersection((*claude.DATABASE_CLIENTS, claude.DATABASE_MCP_TOOL))
+           for rules in competing_rules.values()):
+        return []
+    tools = series([f"`{client}`" for client in claude.DATABASE_CLIENTS], " or ")
+    scope = f"direct {tools} commands in Bash or an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"
+    permission_lists = "`permissions.ask` and `permissions.deny`"
+    if unread:
+        names = series([f"`{name}`" for name in unread], " and ")
+        detail = (f"stay-safe couldn't confirm whether there is an ask or deny rule for {scope}, "
+                  f"because it {unread_action} {names}.")
+        advice = f"Check {permission_lists} in {names} yourself."
+    else:
+        detail = f"stay-safe recognized no `permissions.ask` or `permissions.deny` rule for {scope} in the settings it read."
+        advice = ("If your project uses psql, add `Bash(psql *)` to `permissions.ask` to ask before direct psql "
+                  "commands. For mysql or sqlite3, use `Bash(mysql *)` or `Bash(sqlite3 *)` for that client. "
+                  "For an MCP tool named `execute_sql`, use its full tool name, `mcp__<server>__execute_sql`. "
+                  "Each rule covers calls that match it. The scan leaves your project's other database tools "
+                  "and connections unchecked.")
+    return [{"rule": INSTRUCTED_DATABASE.id, "entry": f"{source}:database",
+             "incidents": list(INSTRUCTED_DATABASE.incidents),
+             "explanation": f"`{name}` {DATABASE_INSTRUCTION}. {detail}", "advice": advice}
+            for source, name in files.items() if entries[f"{source}:database"]["facts"]["instruction"]]
+
+
 ENV_INSTRUCTION = "asks Claude not to read `.env` files"
 ENV_UNSURE = "couldn't confirm"
 ENV_OBSERVED = "asks Claude not to read .env files"
@@ -3798,12 +3833,17 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         change = "*Change it:* Add one of these settings. Keep any existing entries."
         check = ("*Check:* Run `claude --version`. Managed settings and `--settings` can also set "
                  "`crossSessionInbound` and `autoMode.classifyAllShell`, and stay-safe can't see them.")
-    elif rule == INSTRUCTED_PUSHES.id:
+    elif rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id):
         change = ("*Change it:* Add the rule to `permissions.ask` in `.claude/settings.json` to cover everyone who uses "
                   "this project, or in your user settings to cover every project. Keep any existing entries.")
         check = ("*Check:* Review `permissions.ask` and `permissions.deny` in your settings files, then scan again. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also hold rules stay-safe "
                  "doesn't read.")
+        if rule == INSTRUCTED_DATABASE.id:
+            title, _, detail = risk["explanation"].partition(". ")
+            lead = f"**{title}.** {detail}"
+            if ENV_UNSURE in detail:
+                change = "*Change it:* Edit a settings file only when your check finds a rule missing."
     elif rule == INSTRUCTED_ENV_READS.id:
         change = ("*Change it:* Add the settings to `.claude/settings.json` to cover everyone who uses this project. "
                   "Keep any existing entries.")
@@ -4101,7 +4141,8 @@ def setup_line(entry, files, cloud=False, report=None):
             return f"- `.env` instruction: {ENV_LINES[entry['observations'][0]]}"
         if entry["name"] in ("imports", "hidden text"):
             return f"- {entry['name'].capitalize()}: {entry['observations'][0]}"
-        label = {"edit": "Folder edit", "delete": "Delete", "network": "Network"}.get(entry["name"], "Push")
+        label = {"edit": "Folder edit", "delete": "Delete", "network": "Network",
+                 "database": "Database"}.get(entry["name"], "Push")
         return f"- {label} instruction: {entry['observations'][0]}"
     if entry["kind"] == "monitor":
         first, *rest = entry["observations"]

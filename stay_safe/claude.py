@@ -1158,7 +1158,9 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 PR_COMMAND = "gh pr create"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND)
+DATABASE_CLIENTS = ("psql", "mysql", "sqlite3")
+DATABASE_MCP_TOOL = "execute_sql"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND, *DATABASE_CLIENTS)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -1601,7 +1603,10 @@ class SettingsReader(Reader):
                         covered.add(marker)
                     if found[2] is None and (tool.startswith("mcp__") or
                                              "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
-                        self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
+                        mcp_parts = mcp_rule(tool)
+                        self.mcp_competing.append((key, position, tool, mcp_parts))
+                        if mcp_parts and mcp_parts[1] == DATABASE_MCP_TOOL:
+                            unchecked_covered.add(DATABASE_MCP_TOOL)
                     if key == "ask" and item in USAGE_ASK_TOOLS:
                         self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
@@ -1628,7 +1633,8 @@ class SettingsReader(Reader):
             self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
                 kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
-                                                       ("opening pull requests", (PR_COMMAND,)))
+                                                       ("opening pull requests", (PR_COMMAND,)),
+                                                       ("direct database tools", (*DATABASE_CLIENTS, DATABASE_MCP_TOOL)))
                          if unchecked_covered.intersection(commands)]
                 listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
                 if covered.intersection(GLOBAL_INSTRUCTION_RULES):

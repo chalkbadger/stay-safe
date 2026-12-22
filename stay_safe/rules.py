@@ -67,10 +67,11 @@ CREDENTIALS = Rule("environment_credentials",
                    ("I36", "I23"))
 
 
+DOCKER_SOCKET_INCIDENT = "I16"
 SOCKETS = Rule("sandbox_docker_socket",
                "Sandboxed commands can connect to the Docker socket, so they can control the Docker daemon and, "
                "through it, reach your whole machine.",
-               ("I16",))
+               (DOCKER_SOCKET_INCIDENT,))
 
 
 UNIX_SOCKET = Rule("sandbox_unix_socket",
@@ -111,6 +112,11 @@ INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          "An instruction file asks Claude not to push, but stay-safe recognized no ask or deny rule covering `git push`; "
                          "Claude Code treats instructions as context, not enforced rules.",
                          ("I67",))
+
+
+INSTRUCTED_DATABASE = Rule("unenforced_database_instruction",
+                           "An instruction file asks Claude to restrict direct database changes.",
+                           ("production-cfb9bd", "I22"))
 
 
 INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
@@ -225,6 +231,7 @@ RULES = (
     PUSHES,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
+    INSTRUCTED_DATABASE,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,
     INSTRUCTED_DELETES,
@@ -301,7 +308,7 @@ SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
 CONDITIONAL_INCIDENTS = {
     "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
     "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
-    "network_access": (GOAL_INCIDENT,),
+    "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT),
     "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
 }
 
