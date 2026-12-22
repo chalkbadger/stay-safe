@@ -19,8 +19,6 @@ HINT = "Use --save to save a formatted HTML report.\n"
 class TerminalTests(ConfigCase):
     def terminal(self, *args, cwd=ROOT):
         master, slave = pty.openpty()
-        # Turn off the terminal's newline translation so the bytes match piped output.
-        # macOS can emit an extra carriage return when a long report fills the terminal buffer.
         attrs = termios.tcgetattr(slave)
         attrs[1] &= ~termios.ONLCR
         termios.tcsetattr(slave, termios.TCSANOW, attrs)
