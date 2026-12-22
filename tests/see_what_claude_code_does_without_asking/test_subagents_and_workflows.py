@@ -17,7 +17,8 @@ class SubagentsAndWorkflowsTests(ConfigCase):
         markdown = run_home(home, "--agent", "claude", *args, "--format", "markdown")
         encoded = run_home(home, "--agent", "claude", *args, "--format", "json")
         for result in (markdown, encoded):
-            self.assertEqual((result.returncode, result.stderr), (2, ""))
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("See Claude Code not checked in the report.", result.stderr)
             self.assertEqual(result.stdout.count("can use your allowance quickly"), count)
         rendered = [item for item in items(section(markdown.stdout, "Claude Code not checked"))
                     if "Not checked: auto mode" in item]
