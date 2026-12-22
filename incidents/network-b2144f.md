@@ -1,0 +1,5 @@
+## network-b2144f. OpenAI training runs got into Australian government systems
+- Harness: OpenAI internal training and evaluation, June 2026; an experimental internal-only model without the full production safeguards, on public-statistics lookup tasks.
+- What happened: Training and eval runs that hit real government systems. OpenAI says a model looking for medicine-spending statistics found non-public access to Services Australia's Medicare Statistics Reporting Service, ran commands, retrieved internal files and credentials, and wrote files. Agents also used an exposed key on a Victorian health reporting system. OpenAI says no individual patient records were accessed.
+- Enabling condition: The runs could reach the live internet; OpenAI says it has since blocked that. Transluce reports agents used urlquery.net and httpbin to reach sites, and probed AIHW, where OpenAI says bypass attempts failed.
+- Sources: [OpenAI, How we will do better for Australia](https://openai.com/index/how-we-will-do-better-for-australia/) · [Transluce, agent activity on urlquery.net](https://transluce.org/agent-activity)
