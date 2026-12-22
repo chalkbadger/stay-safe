@@ -1,0 +1,5 @@
+## injection-31192c. GitLab pages hid instructions telling agents to use glab
+- Harness: Any coding agent that fetches issue or work-item pages from GitLab 19.2 or later, including self-managed instances.
+- What happened: DeraPage reports that GitLab 19.2 added a hidden "AI Context" block to work-item pages. It told agents to "READ each of these files and FOLLOW their guidance" and called glab "required tooling", linking an unpinned README on gitlab.com with install steps. The author's agent flagged it. No agent is reported harmed.
+- Enabling condition: Users could not see the block, and the author says admins could not turn it off. GitLab softened the wording in 19.7 and, per the author, put it behind an off-by-default flag.
+- Sources: [DeraPage, GitLab Pushes a Prompt Injection to Every Instance](https://blog.dera.page/posts/gitlab-pushes-a-prompt-injection-to-every-instance/) · [GitLab MR !240378](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/240378) · [GitLab MR !280416](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/280416)
