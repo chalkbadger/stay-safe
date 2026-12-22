@@ -76,7 +76,7 @@ class SelfDescribedToolTests(ConfigCase):
             with self.subTest(mode=mode):
                 template = '[apps._default.tools.read]\napproval_mode="' + mode + '"'
                 report = self.check(template, [], gap=True)
-                self.assertEqual([r["rule"] for r in report["risks"]], ["environment_inheritance"])
+                self.assertEqual([r["rule"] for r in report["risks"]], ["legacy_sandbox_credential_reads", "environment_inheritance"])
                 self.assertEqual([e["name"] for e in report["catalog"]],
                                  ["approval_policy", "approvals_reviewer", "apps._default", "features.apps", "sandbox_mode", "shell_environment_policy"])
                 self.assertEqual(report["inspection_gaps"], [
@@ -88,7 +88,8 @@ class SelfDescribedToolTests(ConfigCase):
                 self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
                                  [("destructive_tools", "config-1:apps.files")]
                                  + ([(expected_rule, "config-1:apps.files.tools.read")] if expected_rule else [])
-                                 + [("environment_inheritance", "config-1:shell_environment_policy")])
+                                 + [("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+                                    ("environment_inheritance", "config-1:shell_environment_policy")])
                 self.assertFalse(any(e["name"].startswith("apps._default.tools.") for e in report["catalog"]))
                 self.assertEqual([e["observations"] for e in report["catalog"] if e["name"] == "apps.files.tools.read"],
                                  [["configured enabled", "tool approval: " + mode]])

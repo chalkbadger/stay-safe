@@ -9,7 +9,7 @@ BASELINE = {"approval_policy": ["on-request"], "approvals_reviewer": REVIEWER_UN
             "mcp_servers.anchor": ["configured enabled", "stdio; command withheld", "tool approval: auto (default)"],
             "shell_environment_policy": ["inherit: all (default)", "ignore_default_excludes: true (default)"],
             "features.apps": CHATGPT_APPS}
-BASELINE_RISKS = [("configured_program", "mcp_servers.anchor"), ("self_described_tools", "mcp_servers.anchor"),
+BASELINE_RISKS = [("legacy_sandbox_credential_reads", "sandbox_mode"), ("configured_program", "mcp_servers.anchor"), ("self_described_tools", "mcp_servers.anchor"),
                   ("environment_inheritance", "shell_environment_policy")]
 BOOLEAN_GAP = "{} has an invalid boolean; its behavior is unknown."
 HOOKS_GAP = "Hook execution policy is outside reader coverage."
@@ -25,7 +25,8 @@ CASES = {
                      ["sandbox_mode is unsupported or invalid; its value was withheld."], {"sandbox_mode": None}, []),
     "sandbox_workspace_write.network_access": ({"sandbox_mode": '"workspace-write"'}, '[sandbox_workspace_write]\nnetwork_access="yes"\n',
                                                [BOOLEAN_GAP.format("sandbox_workspace_write")],
-                                               {"sandbox_mode": ["workspace-write"], "sandbox_workspace_write.network_access": None}, []),
+                                               {"sandbox_mode": ["workspace-write"], "sandbox_workspace_write.network_access": None},
+                                               [("legacy_sandbox_credential_reads", "sandbox_mode")]),
     "shell_environment_policy.inherit": ({}, '[shell_environment_policy]\ninherit="yes"\n',
                                          ["shell_environment_policy.inherit is unsupported or invalid; its value was withheld."],
                                          {"shell_environment_policy": None}, []),

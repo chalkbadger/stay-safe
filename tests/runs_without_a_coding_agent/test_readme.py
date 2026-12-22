@@ -222,7 +222,8 @@ class ReadmeTests(unittest.TestCase):
         _, heading, example = guide.partition("\n## Example finding\n")
         self.assertTrue(heading)
         full = COMMIT_LINK.sub("<commit>/", first_quote(example))
-        self.assertEqual([full], [COMMIT_LINK.sub("<commit>/", item) for item in finding_items(run.stdout)])
+        approval_finding, = [item for item in finding_items(run.stdout) if "Rule `commands_without_prompts`" in item]
+        self.assertEqual(full, COMMIT_LINK.sub("<commit>/", approval_finding))
         readme_finding = COMMIT_LINK.sub("<commit>/", first_quote(readme))
         self.assertEqual(readme_finding, full)
         self.assertIn("(docs/example-report.md)", readme)

@@ -15,6 +15,13 @@ SANDBOX_OFF_EXPLANATION = (
     "the approval it would otherwise need."
 )
 
+LEGACY_CREDENTIAL_READS = Rule(
+    "legacy_sandbox_credential_reads",
+    "When Codex uses this mode, sandboxed commands can read credential files your account can read, "
+    "including files in ~/.ssh and ~/.aws.",
+    ("credentials-bf682e",),
+)
+
 
 PROCESSES = Rule("unsandboxed_processes",
                  "In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
@@ -221,6 +228,7 @@ RULES = (
     BROAD_WRITES,
     FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
+    LEGACY_CREDENTIAL_READS,
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
          "A command could change project settings that a later trusted Codex run uses.",

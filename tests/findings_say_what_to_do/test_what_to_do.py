@@ -11,7 +11,7 @@ from tests.split_parts_support import (
 class WhatToDoTests(WhatToDoCase):
     def test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it(self):
         found = self.findings(*self.explicit())
-        self.assertEqual(set(found), set(EXPECTED))
+        self.assertEqual(set(found), set(EXPECTED) | {("legacy_sandbox_credential_reads", "config-2:sandbox_mode")})
         for key, expected in EXPECTED.items():
             with self.subTest(rule=key[0], entry=key[1]):
                 self.assertEqual(found[key], expected)
@@ -52,9 +52,7 @@ class WhatToDoTests(WhatToDoCase):
                 self.assertEqual(section(markdown, "Findings").split("\n\n", 1)[0].split(),
                                  NOTE.format(placeholders=PLACEHOLDERS).split())
                 self.assertEqual(markdown.count(NOTE_LABEL), 1)
-        clean = self.run_cli("--config", str(self.config('approval_policy = "on-request"\nsandbox_mode = "read-only"\n'
-                                                            'shell_environment_policy = { inherit = "core" }\n'
-                                                            'features = { apps = false }\n'))).stdout
+        clean = self.run_cli("--config", str(self.config("{}", "hooks.json"))).stdout
         self.assertNotIn(NOTE_LABEL, clean)
 
     def test_advice_never_loosens_a_sandbox_another_inspected_file_sets(self):

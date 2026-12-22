@@ -24,7 +24,8 @@ from . import codex_instructions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
+from .rules import (BRANCH_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
+                    MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -36,6 +37,11 @@ ENVIRONMENT_CHECK = ("To see which common API key or token names a command recei
                      "that command.")
 ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
 INCIDENT_STATUS = "reported, not verified"
+LEGACY_CREDENTIAL_ADVICE = (
+    "To limit reads, replace the legacy sandbox settings with a Codex permission profile and "
+    "add [filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) "
+    "for your credential directories."
+)
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 SYSTEM_REQUIREMENTS_SCOPE = (
     "Higher requirements can change any configured limits in /etc/codex/requirements.toml. "
@@ -181,6 +187,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] == LEGACY_CREDENTIAL_READS.id:
+            risk["advice"] = LEGACY_CREDENTIAL_ADVICE
         if entry["name"] in SYSTEM_REQUIREMENT_RULES:
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
             if risk["rule"] == rule and entry["observations"][0] == rejected:
@@ -346,6 +354,11 @@ FINDINGS = {
                "A Claude Code user reported losing SSH keys and cloud credentials when a PowerShell cleanup "
                "deleted files in their home directory. GitHub Copilot was tricked into editing its own approval "
                "settings. Intruders changed project settings that Claude Code used at startup."},
+    LEGACY_CREDENTIAL_READS.id: {
+        "headline": "Your configured sandbox mode allows reads of credential files.",
+        "why": LEGACY_CREDENTIAL_READS.explanation,
+        "how": "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
+               "OpenAI did not identify the sandbox mode."},
     "writable_project_settings": {
         "headline": "Your config lists the project's `.codex` directory as writable.",
         "why": "A sandboxed command could change project settings that a later trusted Codex run uses.",
@@ -725,6 +738,8 @@ HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't 
 
 
 def advice(risk, files, contexts, tool_edit=""):
+    if risk["rule"] == LEGACY_CREDENTIAL_READS.id:
+        return f"*What to do:* {risk['advice']}"
     source, _, name = risk["entry"].partition(":")
     keys = parts(name)
     spec = (TEMPLATE_ADVICE.get(risk["rule"]) if keys == ["apps", "_default"]
@@ -1735,7 +1750,7 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "global_instructions_writable", "unenforced_push_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "project_auto_memory_directory",

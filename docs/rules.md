@@ -188,6 +188,15 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 For Codex `sandbox_mode = "danger-full-access"`, the finding also links to [sandbox-faadcd](../incidents/sandbox-faadcd.md).
 
+## legacy_sandbox_credential_reads
+
+The finding describes the mode set in the scanned file. The active session's permissions and macOS Keychain access are unchecked.
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_mode`
+- Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md) as related context. The specific harness and sandbox mode are unknown.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+legacy_sandbox_credential_reads+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+legacy_sandbox_credential_reads)
+
 ## writable_project_settings
 
 - Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_workspace_write.writable_roots`
