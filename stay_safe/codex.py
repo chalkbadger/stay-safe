@@ -694,6 +694,7 @@ class Reader:
                 if program:
                     self.gap(APPS_LAUNCH_GAP)
             facts["configured_program"] = program and not reserved
+            facts.update(mcp_label=name, mcp_named=True)
             facts["asks_each_call"] = (enabled is True and not reserved
                                        and server.get("default_tools_approval_mode") == "prompt"
                                        and all(config.get("approval_mode", "prompt") == "prompt"
