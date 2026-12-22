@@ -1241,6 +1241,11 @@ def project_memory_finding(facts, place):
     return f"{title} {detail}", advice
 
 
+PROJECT_SETTINGS_NOTE = ("Start Claude Code in this project to load its settings. "
+                         "Working here from a session started elsewhere does not load them by itself. "
+                         "Use ~/.claude/settings.json for guards you need across local projects.")
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             local_hook_state=None, memory_project=None):
@@ -1257,6 +1262,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     marketplaces = {}
     remote_control_overrides = set()
     mode_omissions = {}
+    project_guard_sources = []
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
@@ -1266,7 +1272,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
                                    scope=file_scope, location=selected, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces, remote_control_overrides=overrides,
-                                   mode_omissions=mode_omissions, mcp_denies=mcp_denies)
+                                   mode_omissions=mode_omissions, mcp_denies=mcp_denies,
+                                   project_guard_sources=project_guard_sources)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
@@ -1747,6 +1754,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
             "auto_memory": memory,
+            **({"project_settings_note": {"source": project_guard_sources[0], "message": PROJECT_SETTINGS_NOTE}}
+               if project_guard_sources else {}),
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries
                         if entry["kind"] != "sandbox reads"],
@@ -4401,6 +4410,9 @@ def markdown(report, files=None):
         if "state_note" in entry:
             group.append(f"  - {entry['state_note']}")
         groups[entry["source"]] += effect_entries(entry, report.get("_hooks", {}), files, report)
+    if note := report.get("project_settings_note"):
+        message = note["message"].replace("~/.claude/settings.json", "`~/.claude/settings.json`")
+        groups.setdefault(note["source"], []).append(f"- {message}")
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))

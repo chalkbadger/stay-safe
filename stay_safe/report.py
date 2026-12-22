@@ -2276,6 +2276,8 @@ def sarif_run(report, repo_locations=False):
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
                      for gap in report["inspection_gaps"]]
+    if note := report.get("project_settings_note"):
+        notifications.append({"level": "note", "message": {"text": note["message"]}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:
         if len(unlocated) == len(results):
