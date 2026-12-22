@@ -10,6 +10,10 @@ from tests.support import CHATGPT_APPS, REVIEWER_UNSET, REVIEWER_UNSET_NEVER, Co
 FIXTURE = Path(__file__).with_name("known.toml")
 
 
+def other_risks(report):
+    return [risk for risk in report["risks"] if risk["rule"] != "legacy_sandbox_credential_reads"]
+
+
 class CatalogTests(ConfigCase):
     # Why: #116
     def test_named_apps_respect_the_apps_switch_in_each_file(self):
@@ -105,6 +109,7 @@ class CatalogTests(ConfigCase):
             ("self_described_tools", "config-1:apps.calendar", ["I15", "I21"]),
             ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19", "I33"]),
             ("configured_program", "config-1:notify", ["I13", "I14", "I19", "I33"]),
+            ("legacy_sandbox_credential_reads", "config-1:sandbox_mode", ["credentials-bf682e"]),
             ("environment_inheritance", "config-1:shell_environment_policy", ["I23"]),
         ])
         self.assertEqual(report["inspection_gaps"], [
@@ -145,7 +150,7 @@ class CatalogTests(ConfigCase):
                     'config-1: ' + expected,
                 ])
                 self.assertEqual(report['file_inspection'], 'incomplete')
-                self.assertEqual([(r['rule'], r['entry']) for r in report['risks']],
+                self.assertEqual([(r['rule'], r['entry']) for r in other_risks(report)],
                                  [('environment_inheritance', 'config-1:shell_environment_policy')])
                 self.assertEqual(report['catalog'][-1]['observations'],
                                  ['inherit: all (default)', 'ignore_default_excludes: true (default)'])
@@ -153,8 +158,8 @@ class CatalogTests(ConfigCase):
 
     def test_never_is_not_sandbox_bypass(self):
         report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"')])
-        self.assertEqual([r["rule"] for r in report["risks"]], ["commands_without_prompts", "environment_inheritance"])
-        self.assertEqual(report["risks"][0]["explanation"],
+        self.assertEqual([r["rule"] for r in other_risks(report)], ["commands_without_prompts", "environment_inheritance"])
+        self.assertEqual(other_risks(report)[0]["explanation"],
                          "Permitted commands run without asking; injected or mistaken instructions could execute code.")
 
     def test_disabled_tools_and_deny_over_allow_do_not_add_active_risks(self):
@@ -178,7 +183,7 @@ disabled_tools=["delete"]
 approval_mode="approve"
 ''')
         report = inspect([path])
-        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]],
+        self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)],
                          [("destructive_tools", "config-1:apps.calendar.tools.lookup"),
                           ("environment_inheritance", "config-1:shell_environment_policy")])
         self.assertEqual(report["inspection_gaps"], [])
@@ -198,7 +203,7 @@ sandbox_mode="read-only"
 [apps.files]
 default_tools_approval_mode="approve"
 ''')])
-                self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], [("automatic_tools", "config-1:apps.files"),
+                self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)], [("automatic_tools", "config-1:apps.files"),
                                  ("destructive_tools", "config-1:apps.files"),
                                  ("environment_inheritance", "config-1:shell_environment_policy")])
                 self.assertEqual(report["inspection_gaps"], ["config-1: apps._default contains fields outside reader coverage; their values were withheld."])
@@ -229,7 +234,7 @@ default_tools_approval_mode="approve"
 [mcp_servers.open.tools.read]
 approval_mode="prompt"
 ''')])
-        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], [
+        self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)], [
             ("automatic_tools", "config-1:mcp_servers.open"),
             ("automatic_tools", "config-1:mcp_servers.remaining"),
             ("environment_inheritance", "config-1:shell_environment_policy"),
@@ -245,7 +250,7 @@ url="https://example.com"
 enabled=false
 approval_mode="approve"
 ''')])
-        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], [
+        self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)], [
             ("self_described_tools", "config-1:mcp_servers.a"),
             ("automatic_tools", "config-1:mcp_servers.a.tools.write"),
             ("environment_inheritance", "config-1:shell_environment_policy"),
@@ -278,7 +283,7 @@ approval_mode="approve"
 approval_mode="prompt"
 ''')
         report = inspect([path])
-        self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], [
+        self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)], [
             ("destructive_tools", "config-1:apps.files"),
             ("self_described_tools", "config-1:apps.files"),
             ("automatic_tools", 'config-1:apps.files.tools."files/delete"'),
@@ -310,7 +315,7 @@ approval_mode="prompt"
             ("sandbox_mode", ["read-only"]),
             ("shell_environment_policy", ["inherit: all (default)", "ignore_default_excludes: true (default)"]),
         ])
-        self.assertEqual([r["rule"] for r in unknown["risks"]], ["environment_inheritance"])
+        self.assertEqual([r["rule"] for r in other_risks(unknown)], ["environment_inheritance"])
         in_server = inspect([self.config('approval_policy="on-request"\nsandbox_mode="read-only"\n[mcp_servers.remote]\nurl="https://example.com"\nfuture_field=1')])
         self.assertEqual(in_server["inspection_gaps"], ["config-1: mcp_servers contains fields outside reader coverage; their values were withheld."])
         self.assertEqual([(e["name"], e["observations"]) for e in in_server["catalog"]], [
@@ -321,7 +326,7 @@ approval_mode="prompt"
             ("sandbox_mode", ["read-only"]),
             ("shell_environment_policy", ["inherit: all (default)", "ignore_default_excludes: true (default)"]),
         ])
-        self.assertEqual([(r["rule"], r["entry"]) for r in in_server["risks"]], [
+        self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(in_server)], [
             ("self_described_tools", "config-1:mcp_servers.remote"),
             ("environment_inheritance", "config-1:shell_environment_policy"),
         ])
@@ -368,7 +373,7 @@ approval_mode="prompt"
                 self.assertEqual(report["inspection_gaps"], [])
                 self.assertEqual([e["observations"] for e in report["catalog"] if e["name"] == "mcp_servers.remote"],
                                  [["configured enabled", "HTTP; endpoint withheld", "tool approval: approve"]])
-                self.assertEqual([(r["rule"], r["entry"]) for r in report["risks"]], [
+                self.assertEqual([(r["rule"], r["entry"]) for r in other_risks(report)], [
                     ("automatic_tools", "config-1:mcp_servers.remote"),
                     ("environment_inheritance", "config-1:shell_environment_policy"),
                 ])

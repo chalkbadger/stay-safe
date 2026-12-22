@@ -1,8 +1,12 @@
 import json
 
 from stay_safe.report import render
-from tests.support import finding_items
+from tests.support import finding_items as report_findings
 from tests.split_parts_support import BASE, BUNDLE, KeepOrChangeCase, NOTIFY, SERVER
+
+
+def finding_items(markdown):
+    return [item for item in report_findings(markdown) if "Rule `legacy_sandbox_credential_reads`" not in item]
 
 
 class KeepOrChangeTests(KeepOrChangeCase):
@@ -37,7 +41,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
                 (NOTIFY, 'enabled=false\n', {'notify'}),
                 ('', 'enabled=false\n', set())):
             report = self.codex(notify + BASE + SERVER.format(BUNDLE) + server)
-            actual = [(r['rule'], r['entry'].split(':')[1]) for r in report['risks']]
+            actual = [(r['rule'], r['entry'].split(':')[1]) for r in report['risks'] if r['rule'] != 'legacy_sandbox_credential_reads']
             self.assertCountEqual(actual, [(rule, key) for key in expected for rule in (
                 ('configured_program', 'self_described_tools') if key.startswith('mcp') else ('configured_program',))])
             blocks = finding_items(render(report)) if actual else []
@@ -54,7 +58,7 @@ class KeepOrChangeTests(KeepOrChangeCase):
         for field, found in [('http_headers={Authorization="Bearer private-token"}', True),
                              ('bearer_token_env_var="EXAMPLE_TOKEN"', False)]:
             report = self.codex(table+field, check_header_credentials=True)
-            self.assertEqual([r['rule'] for r in report['risks']], ['inline_bearer_token'] if found else [])
+            self.assertEqual([r['rule'] for r in report['risks'] if r['rule'] != 'legacy_sandbox_credential_reads'], ['inline_bearer_token'] if found else [])
             if found:
                 block, = finding_items(render(report))
                 for phrase in ('Future copies', 'does not revoke', 'earlier copies'):
@@ -66,8 +70,8 @@ class KeepOrChangeTests(KeepOrChangeCase):
         server = BASE + '[mcp_servers.docs]\nurl="https://example.invalid"\ndefault_tools_approval_mode="prompt"\n'
         before = self.codex(server + 'http_headers_helper="private-helper"\n')
         after = self.codex(server)
-        self.assertEqual([r['rule'] for r in before['risks']], ['configured_program'])
-        self.assertEqual(after['risks'], [])
+        self.assertEqual([r['rule'] for r in before['risks']], ['configured_program', 'legacy_sandbox_credential_reads'])
+        self.assertEqual([r['rule'] for r in after['risks']], ['legacy_sandbox_credential_reads'])
         block, = finding_items(render(before))
         for phrase in ('supplies HTTP headers', 'server stays enabled', 'may stop authenticating',
                        'remove `http_headers_helper` from `[mcp_servers.docs]`'):
@@ -84,7 +88,8 @@ class KeepOrChangeTests(KeepOrChangeCase):
                       and 'config-1:mcp_servers.node_repl' in block)
         self.assertIn("through this server entry", server)
         after = self.codex(cfg + 'enabled=false\n')
-        self.assertEqual([(r['rule'], r['entry']) for r in after['risks']], [('configured_program', 'config-1:notify')])
+        self.assertEqual([(r['rule'], r['entry']) for r in after['risks']], [('configured_program', 'config-1:notify'),
+                          ('legacy_sandbox_credential_reads', 'config-1:sandbox_mode')])
         notice, = finding_items(render(after))
         self.assertIn("last reply", notice)
         self.assertNotIn(shared, notice)

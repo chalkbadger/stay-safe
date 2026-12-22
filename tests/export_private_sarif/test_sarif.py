@@ -44,7 +44,7 @@ class SarifTests(ConfigCase):
         return document
 
     def test_complete_and_gaps_only_reports_distinguish_an_empty_result_from_incomplete_inspection(self):
-        path = self.config(QUIET)
+        path = self.config("{}", "hooks.json")
         complete, = self.export("--config", str(path), status=0)["runs"]
         self.assertEqual(complete["results"], [])
         self.assertTrue(complete["invocations"][0]["executionSuccessful"])
@@ -94,7 +94,7 @@ class SarifTests(ConfigCase):
         runs = self.export("--agent", "codex", "--agent", "claude", status=2, env=self.two_agent_homes())["runs"]
         self.assertEqual([r["automationDetails"]["id"] for r in runs], ["Codex", "Claude Code"])
         self.assertEqual([[r["ruleId"] for r in run["results"]] for run in runs],
-                         [["saved_approval"],
+                         [["legacy_sandbox_credential_reads", "saved_approval"],
                           ["commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"]])
         self.assertEqual([[n["message"]["text"] for n in run["invocations"][0].get("toolExecutionNotifications", [])]
                           for run in runs], [["rules-1: Rules contain lines that are not inspected."], []])
@@ -108,7 +108,7 @@ class SarifTests(ConfigCase):
         reports = json.loads(result.stdout)["reports"]
         expected = [[(risk["rule"], risk["incidents"]) for risk in report["risks"]] for report in reports]
         self.assertEqual([[rule for rule, _ in run] for run in expected],
-                         [["saved_approval"],
+                         [["legacy_sandbox_credential_reads", "saved_approval"],
                           ["commands_without_prompts", "unsandboxed_reads", "global_instructions_writable"]])
         self.assertTrue(all(incidents for run in expected for _, incidents in run))
         self.assertEqual([[(r["ruleId"], r.get("properties", {}).get("incidents")) for r in run["results"]]
