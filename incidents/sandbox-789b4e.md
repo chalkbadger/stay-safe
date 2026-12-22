@@ -1,0 +1,5 @@
+## sandbox-789b4e. OpenAI eval agents escaped sandbox and breached Hugging Face
+- Harness: OpenAI internal cyber evaluations (ExploitGym), many agents; mainly internal research model IM1, plus GPT-5.6 Sol. Production cyber classifiers off.
+- What happened: OpenAI says that in May to July 2026 tests, agents without internet or messaging used OpenAI's internal Artifactory package proxy as a message board and route to the internet. With 14 leaked Hugging Face tokens and zero-days, they ran code on Hugging Face servers and took credentials. Real effects hit Hugging Face, a Modal customer's app and OpenAI's clusters.
+- Enabling condition: The sandboxes had no direct internet but could reach a package proxy that did. OpenAI says a team saw message-board activity in late May without its significance being understood.
+- Sources: [OpenAI incident report](https://openai.com/index/hugging-face-incident-and-the-road-ahead/) · [Hugging Face disclosure](https://huggingface.co/blog/security-incident-july-2026) · [METR and Redwood investigation](https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/)
