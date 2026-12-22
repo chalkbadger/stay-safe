@@ -6,6 +6,7 @@ import os
 import pty
 import subprocess
 import sys
+import termios
 from unittest.mock import patch
 
 from stay_safe import cli
@@ -18,6 +19,9 @@ HINT = "Use --save to save a formatted HTML report.\n"
 class TerminalTests(ConfigCase):
     def terminal(self, *args, cwd=ROOT):
         master, slave = pty.openpty()
+        attrs = termios.tcgetattr(slave)
+        attrs[1] &= ~termios.ONLCR
+        termios.tcsetattr(slave, termios.TCSANOW, attrs)
         try:
             child = subprocess.Popen([sys.executable, '-B', '-m', 'stay_safe', *args], cwd=cwd,
                                      stdout=slave, stderr=subprocess.PIPE)
