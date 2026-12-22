@@ -55,8 +55,6 @@ def summary(report):
 
 
 def scanner():
-    # Prefer the scanner installed for this Python; else the stay-safe command,
-    # such as one installed with pipx, on Claude Code's PATH.
     if importlib.util.find_spec("stay_safe") is None:
         command = shutil.which("stay-safe")
         if command:
