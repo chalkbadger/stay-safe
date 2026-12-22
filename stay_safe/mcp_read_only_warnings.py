@@ -62,26 +62,48 @@ def findings(entries, catalog):
     for entry_id, tool in servers:
         key = catalog_key(tool["ecosystem"], tool["package"])
         warnings = catalog.get(key, {}).get("warnings", [])
-        risks.extend(finding(entry_id, tool, warning) for warning in warnings if applies(tool, warning))
+        for warning in warnings:
+            guidance = warning.get("guidance")
+            if applies(tool, warning):
+                risks.append(finding(entry_id, tool, warning))
+            elif guidance and compare_with_release(tool["ecosystem"], tool["version"], guidance["since"]) in (0, 1):
+                explanation = (f"`{tool['package']}` `{tool['version']}` has upstream security guidance. "
+                               "The maintainers expect the server to work with trusted repositories. "
+                               + guidance_link(guidance))
+                risks.append(warning_finding(entry_id, explanation, guidance["advice"], ()))
     return risks
+
+
+def guidance_link(guidance):
+    return f"[Upstream security model]({guidance['source']})."
+
+
+def warning_finding(entry_id, explanation, advice, incidents):
+    return {"rule": MCP_READ_ONLY_WARNING.id, "entry": entry_id, "incidents": list(incidents),
+            "advice": advice, "explanation": explanation}
 
 
 def finding(entry_id, tool, warning):
     package, version = tool["package"], tool["version"]
+    guidance = warning.get("guidance")
     if tool["pin"] == "exact":
         title = f"`{package}` `{version}` has a public read-only report."
         selection = ""
     else:
         title = f"`{package}` has a public read-only report for some versions."
-        selection = (f" Affected versions: `{warning['affected']}`. "
-                     "The version that runs is the one the runner picks at start.")
+        selection = f" Affected versions: `{warning['affected']}`. "
+        selection += ("This setting doesn't pin an exact version. The runner chooses which version starts."
+                      if guidance else "The version that runs is the one the runner picks at start.")
     if fixed := warning["fixed"]:
         status = f"Fixed in `{fixed}`."
         advice = f"Pin `{fixed}` or later in the server's configuration."
     else:
         status = "No fixed release yet."
         advice = "Review the public report for workarounds before relying on the server's read-only mode."
-    evidence = f"[Public report]({warning['source']}) (checked `{warning['checked']}`)."
-    return {"rule": MCP_READ_ONLY_WARNING.id, "entry": entry_id, "incidents": list(MCP_READ_ONLY_WARNING.incidents),
-            "advice": advice,
-            "explanation": f"{title} {warning['summary']}{selection} {status} {evidence}"}
+    evidence = f"[{warning.get('id', 'Public report')}]({warning['source']}) (checked `{warning['checked']}`)."
+    if guidance:
+        status = f"First patched release for this advisory: `{fixed}`."
+        advice = guidance["advice"]
+        evidence += " " + guidance_link(guidance)
+    explanation = f"{title} {warning['summary']}{selection} {status} {evidence}"
+    return warning_finding(entry_id, explanation, advice, () if guidance else MCP_READ_ONLY_WARNING.incidents)
