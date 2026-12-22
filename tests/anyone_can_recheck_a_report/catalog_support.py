@@ -92,7 +92,8 @@ def inventory_digest(code, data):
     paths = {}
     for path in sorted((code / "stay_safe").rglob("*.py")):
         paths[path.relative_to(code).as_posix()] = path
-    paths["stay_safe/mcp_read_only.json"] = code / "stay_safe/mcp_read_only.json"
+    for path in ("stay_safe/mcp_read_only.json", "stay_safe/stay-safe-v1.json"):
+        paths[path] = code / path
     for name in ("harnesses/codex.md", "harnesses/claude-code.md", "incidents.md"):
         paths[name] = data / name
     folder = data / "incidents"

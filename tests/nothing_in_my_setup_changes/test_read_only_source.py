@@ -22,6 +22,8 @@ WINDOWS_MODULE_ATTRIBUTES = {
 }
 WINDOWS_IMPORTS = {"contextlib": {"ExitStack", "contextmanager"}, "ctypes": {"wintypes"}}
 WINDOWS_ACCESS = {"FILE_READ_ATTRIBUTES": 0x80, "GENERIC_READ": 0x80000000, "OPEN_EXISTING": 3}
+CHALKBADGER_READER = "stay_safe/chalkbadger_data.py"
+CHALKBADGER_HTTP_NAMES = {"HTTPSConnection", "HTTPException"}
 CLAUDE_READER = "stay_safe/claude.py"
 CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
                          "grp": {"getgrnam"},
@@ -66,10 +68,14 @@ def violations(source, filename):
     writer = filename == WRITER
     modules = MODULES | WRITER_MODULES if writer else MODULES
     used_names = USED_NAMES
+    if filename == "stay_safe/cli.py":
+        used_names = used_names | {"add_mutually_exclusive_group"}
     if filename in ("stay_safe/_tomli/_parser.py", "stay_safe/_tomli/_re.py", "stay_safe/_tomli/_types.py"):
         used_names = used_names | {"__init__", "group"}
         modules = modules | {"__future__", "collections.abc", "datetime", "functools", "types", "typing", "warnings"}
     os_names = OS_NAMES | WRITER_OS_NAMES if writer else OS_NAMES
+    if filename == CHALKBADGER_READER:
+        os_names = os_names | {"O_BINARY"}
     if filename == CLAUDE_READER:
         os_names = os_names | CLAUDE_METADATA_NAMES
     if windows:
@@ -89,6 +95,8 @@ def violations(source, filename):
                 exempt.add(id(alias))
                 if windows and alias.name in {"ctypes", "msvcrt"} and alias.asname is None:
                     continue
+                if filename == CHALKBADGER_READER and alias.name == "http.client" and alias.asname is None:
+                    continue
                 if alias.name not in modules and not own_module(alias.name):
                     report(node, f"import {alias.name} is outside the allowed modules")
                 elif alias.name == "os" and alias.asname not in (None, "os"):
@@ -100,12 +108,18 @@ def violations(source, filename):
             if filename == CLAUDE_READER and node.level == 0 and all(
                     alias.name in CLAUDE_READER_IMPORTS.get(node.module, ()) for alias in node.names):
                 continue
+            if filename == CHALKBADGER_READER and node.level == 0 and node.module == "datetime" and all(
+                    alias.name == "date" and alias.asname is None for alias in node.names):
+                continue
             if node.level == 0 and node.module not in modules:
                 report(node, f"import from {node.module} is outside the allowed modules")
             elif node.level > 1:
                 report(node, "import from outside the package")
             elif node.module == "os":
                 report(node, "from os import is not allowed; use os.<name>")
+        elif filename == CHALKBADGER_READER and isinstance(node, ast.Attribute) and ast.unparse(node.value) == "http.client":
+            if node.attr not in CHALKBADGER_HTTP_NAMES:
+                report(node, f"http.client.{node.attr} is outside the allowed publish-data client names")
         elif windows and isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in WINDOWS_MODULE_ATTRIBUTES:
             if node.attr not in WINDOWS_MODULE_ATTRIBUTES[node.value.id]:
                 report(node, f"{node.value.id}.{node.attr} is outside the allowed Windows reader names")
@@ -143,7 +157,8 @@ def violations(source, filename):
                     argument(node, 1, "flags"), {"O_RDONLY", "O_BINARY"}):
                 report(node, "open_osfhandle flags must be read-only")
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and is_os(node.func.value):
-            if node.func.attr == "open" and not read_only_flags(argument(node, 1, "flags")):
+            read_flags = OS_READ_FLAGS | {"O_BINARY"} if filename == CHALKBADGER_READER else OS_READ_FLAGS
+            if node.func.attr == "open" and not read_only_flags(argument(node, 1, "flags"), read_flags):
                 report(node, "os.open flags must be read-only")
             elif node.func.attr == "fdopen" and not writer:
                 mode = argument(node, 1, "mode")
@@ -216,6 +231,17 @@ class ReadOnlySourceTests(unittest.TestCase):
         for source, messages in claude_cases.items():
             with self.subTest(source=source):
                 self.assertEqual(violations(source, CLAUDE_READER), [f"{CLAUDE_READER}:1: {m}" for m in messages])
+
+    # Why: #1104
+    def test_only_the_chalkbadger_reader_may_use_the_https_client(self):
+        source = "import http.client\nhttp.client.HTTPSConnection(host)"
+        self.assertEqual(violations(source, CHALKBADGER_READER), [])
+        self.assertEqual(violations(source, "stay_safe/planted.py"),
+                         ["stay_safe/planted.py:1: import http.client is outside the allowed modules"])
+        for source in ("import http.client as http", "import socket", "http.client.HTTPConnection(host)",
+                       "path.open('wb')", "os.open(path, os.O_RDWR)"):
+            with self.subTest(source=source):
+                self.assertTrue(violations(source, CHALKBADGER_READER))
 
     # Why: #989
     def test_windows_native_calls_accept_read_access_only(self):

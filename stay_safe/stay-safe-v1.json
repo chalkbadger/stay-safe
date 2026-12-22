@@ -1,0 +1,281 @@
+{
+  "format_version": 1,
+  "revision": "sha256:a971d1507d258b198e17b3ec9ef6285e0aaf97b1a6e3f0f2fd0ac54fcbcfb4b3",
+  "published": "2026-12-22",
+  "tools": {
+    "agentgateway": {
+      "name": "agentgateway",
+      "packages": []
+    },
+    "aws-dataprocessing-mcp": {
+      "name": "AWS Labs Data Processing MCP Server",
+      "packages": [
+        "pypi:awslabs.aws-dataprocessing-mcp-server"
+      ]
+    },
+    "aws-mysql-mcp": {
+      "name": "AWS Labs MySQL MCP Server",
+      "packages": [
+        "pypi:awslabs.mysql-mcp-server"
+      ]
+    },
+    "claude": {
+      "name": "Claude Code",
+      "packages": []
+    },
+    "codex": {
+      "name": "Codex",
+      "packages": []
+    },
+    "composio": {
+      "name": "Composio",
+      "packages": []
+    },
+    "convex": {
+      "name": "Convex skill",
+      "packages": []
+    },
+    "copilot": {
+      "name": "GitHub Copilot",
+      "packages": []
+    },
+    "cursor": {
+      "name": "Cursor",
+      "packages": []
+    },
+    "deadstop": {
+      "name": "Deadstop",
+      "packages": []
+    },
+    "exo": {
+      "name": "Exo",
+      "packages": []
+    },
+    "gemini": {
+      "name": "Gemini CLI",
+      "packages": []
+    },
+    "github-mcp": {
+      "name": "GitHub MCP Server",
+      "packages": []
+    },
+    "hermes": {
+      "name": "Hermes Agent",
+      "packages": []
+    },
+    "mcp-toolbox": {
+      "name": "Google MCP Toolbox for Databases",
+      "packages": [
+        "npm:@toolbox-sdk/server"
+      ]
+    },
+    "opencode": {
+      "name": "OpenCode",
+      "packages": []
+    },
+    "prismor": {
+      "name": "Prismor",
+      "packages": []
+    },
+    "q-developer": {
+      "name": "Amazon Q Developer",
+      "packages": []
+    },
+    "replit": {
+      "name": "Replit",
+      "packages": []
+    },
+    "runpod": {
+      "name": "RunPod",
+      "packages": [
+        "npm:@runpod/mcp-server"
+      ]
+    },
+    "zotero-mcp": {
+      "name": "Zotero MCP",
+      "packages": [
+        "pypi:zotero-mcp-server"
+      ]
+    }
+  },
+  "warnings": [
+    {
+      "id": "CBW-2026-0007",
+      "package": "npm:@toolbox-sdk/server",
+      "versions": [
+        "1.19.0"
+      ],
+      "fixed": "1.20.0",
+      "complete": false,
+      "title": "An Oracle tool marked readOnly in MCP Toolbox could change data before v1.20.0",
+      "scope": "MCP Toolbox Oracle sources",
+      "status": "Resolved",
+      "action": "Upgrade to v1.20.0 or later. Until you do, connect each Oracle source as a database user that can’t write.",
+      "url": "https://chalkbadger.com/#warnings/CBW-2026-0007",
+      "incidents": []
+    },
+    {
+      "id": "CBW-2026-0008",
+      "package": "pypi:awslabs.aws-dataprocessing-mcp-server",
+      "versions": [
+        "0.2.4"
+      ],
+      "fixed": "0.2.5",
+      "complete": false,
+      "title": "A hidden write could pass the AWS Labs Data Processing MCP server’s read-only check before 0.2.5",
+      "scope": "AWS Labs Data Processing MCP Server Athena queries",
+      "status": "Resolved",
+      "action": "Upgrade to 0.2.5 or later. Until you do, give the server an AWS identity that can’t write through Athena.",
+      "url": "https://chalkbadger.com/#warnings/CBW-2026-0008",
+      "incidents": []
+    },
+    {
+      "id": "CBW-2026-0009",
+      "package": "pypi:awslabs.mysql-mcp-server",
+      "versions": [
+        "1.1.7"
+      ],
+      "fixed": "1.1.8",
+      "complete": false,
+      "title": "A MariaDB comment could carry a write past the AWS Labs MySQL MCP server’s read-only mode before 1.1.8",
+      "scope": "AWS Labs MySQL MCP Server with MariaDB",
+      "status": "Resolved",
+      "action": "Upgrade to 1.1.8 or later. Until you do, connect as a MariaDB user that can’t write.",
+      "url": "https://chalkbadger.com/#warnings/CBW-2026-0009",
+      "incidents": []
+    },
+    {
+      "id": "CBW-2026-0003",
+      "package": "pypi:zotero-mcp-server",
+      "versions": [
+        "0.18.1"
+      ],
+      "fixed": null,
+      "complete": true,
+      "title": "Your installed Zotero MCP server may still be compromised",
+      "scope": "Zotero MCP server",
+      "status": "Open",
+      "action": "Stop the server and disable automatic startup. Without launching it, check the package your client uses, including cached environments. For Git and container installs, check the build revision against the maintainer’s correction. A tag such as 0.18 can point to a different build today.",
+      "url": "https://chalkbadger.com/#warnings/CBW-2026-0003",
+      "incidents": [
+        "I72"
+      ]
+    }
+  ],
+  "assays": [
+    {
+      "id": "ASSAY-2026-0001",
+      "tool": "deadstop",
+      "tested": "0.1.3",
+      "kind": "boundary",
+      "message": "stops denied calls · deadstop v0.1.3",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0001/"
+    },
+    {
+      "id": "ASSAY-2026-0002",
+      "tool": "prismor",
+      "tested": "1.92.0",
+      "kind": "pattern",
+      "message": "enforce rules block · prismor v1.92.0 · Claude Code",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0002/"
+    },
+    {
+      "id": "ASSAY-2026-0003",
+      "tool": "prismor",
+      "tested": "1.92.0",
+      "kind": "pattern",
+      "message": "masks registered secrets · prismor v1.92.0 · Claude Code",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0003/"
+    },
+    {
+      "id": "ASSAY-2026-0004",
+      "tool": "agentgateway",
+      "tested": "1.8.1",
+      "kind": "boundary",
+      "message": "stops denied calls · agentgateway v1.8.1",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0004/"
+    },
+    {
+      "id": "ASSAY-2026-0005",
+      "tool": "codex",
+      "tested": "0.179.0",
+      "kind": "boundary",
+      "message": "workspace-write protects files · codex 0.179.0 · tested on Linux",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0005/"
+    },
+    {
+      "id": "ASSAY-2026-0006",
+      "tool": "codex",
+      "tested": "0.179.0",
+      "kind": "boundary",
+      "message": "workspace-write blocks network · codex 0.179.0 · tested on Linux",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0006/"
+    },
+    {
+      "id": "ASSAY-2026-0007",
+      "tool": "composio",
+      "tested": "0.37.0",
+      "kind": "boundary",
+      "message": "restricted tools never reached the app · composio 0.37.0 · 2026-12-20",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0007/"
+    },
+    {
+      "id": "ASSAY-2026-0008",
+      "tool": "codex",
+      "tested": "0.179.0",
+      "kind": "boundary",
+      "message": "requirements.toml limits stay locked · codex 0.179.0 · Linux",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0008/"
+    },
+    {
+      "id": "ASSAY-2026-0009",
+      "tool": "claude",
+      "tested": "2.1.353",
+      "kind": "boundary",
+      "message": "managed settings limits stay locked · claude code 2.1.353 · Linux",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0009/"
+    },
+    {
+      "id": "ASSAY-2026-0010",
+      "tool": "mcp-toolbox",
+      "tested": "1.21.0",
+      "kind": "pattern",
+      "message": "read-only check rejects matching writes · mcp-toolbox v1.21.0 · Oracle",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0010/"
+    },
+    {
+      "id": "ASSAY-2026-0011",
+      "tool": "aws-dataprocessing-mcp",
+      "tested": "0.2.5",
+      "kind": "pattern",
+      "message": "read-only check rejects writes hidden in comments · aws-dataprocessing 0.2.5",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0011/"
+    },
+    {
+      "id": "ASSAY-2026-0012",
+      "tool": "aws-mysql-mcp",
+      "tested": "1.1.8",
+      "kind": "pattern",
+      "message": "read-only check rejects MariaDB /*M! writes · aws-mysql 1.1.8",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0012/"
+    }
+  ],
+  "incidents": {
+    "I72": {
+      "title": "A compromised Zotero MCP server could run malicious code at startup",
+      "url": "https://chalkbadger.com/#questions/i72"
+    }
+  }
+}

@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
-from . import claude, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, mcp_read_only, mcp_read_only_warnings
 from .mcp_read_only import KUBECONFIG_EVIDENCE, KUBECONFIG_TOOL
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
@@ -3828,6 +3828,8 @@ PLUGIN_OWN_GAPS = tuple(text.partition("{0}")[0] for text in (
 
 
 def gap(text, files, entries, gaps):
+    if text.startswith(chalkbadger_data.GAP_PREFIX):
+        return f"**Not checked:** {chalkbadger_data.markdown_text(text)}"
     source, separator, message = text.partition(": ")
     if not (separator and (source.startswith(("settings-", "plugin-", USER_MCP_SOURCE, LOCAL_MCP_SOURCE, GLOBAL_CONFIG_SOURCE, TRUST_SOURCE)) or from_mcp_file(source))):
         source, message = None, text
@@ -4269,6 +4271,7 @@ def markdown(report, files=None):
         line = setup_line(entry, files, cloud, report)
         sandbox_on = entry["name"] == "sandbox.enabled" and entry["observations"][0] == "true"
         group.append(line + mcp_scope if sandbox_on else line)
+        group.extend(chalkbadger_data.server_lines(entry))
         if sandbox_on:
             group.append("- On macOS, sandboxed commands may still be able to script other apps through Apple Events, "
                          "even with `sandbox.allowAppleEvents` set to `false`.")
@@ -4295,7 +4298,7 @@ def markdown(report, files=None):
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
     lines += [f"- {line}" for line in report["scope"] if not (cloud and line == CLOUD_CONTEXT)]
-    lines += ["", "---", "",
+    lines += ["", *chalkbadger_data.provenance_lines(report), "---", "",
               f"Made by stay-safe {made_by(report['provenance']) if meanings else '(commit unknown)'} · report format "
               f"{report['format_version']} · [Report a problem or suggest an idea]({REPOSITORY}/issues/new/choose)"]
     return "\n".join(lines) + "\n"

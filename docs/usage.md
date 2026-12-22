@@ -24,6 +24,25 @@ stay-safe reads Git metadata without running Git, opening local settings or prin
 
 With `--format json`, a single report is an object with a `harness` field. For two agents the outer object contains a `reports` array, with Codex first and Claude Code second.
 
+### Match Claude Code MCP packages with chalkbadger records
+
+Markdown and JSON show linked warnings, related incidents and Assay badges
+beside supported Claude Code MCP packages. A warning compares the configured
+version with the releases the published data names. Its scope and advice explain
+which setups it concerns. A badge names its tested release and displays
+Enforced for a boundary badge or Guarded for a pattern badge.
+
+A plain run checks the copy bundled with stay-safe offline. Use `--data FILE` to
+select another copy, or `--fetch-data` to use one public download for this run.
+The download is a single HTTPS GET to the [versioned data file](https://chalkbadger.com/data/stay-safe-v1.json) and includes no
+information from your setup. The scanner keeps the download in memory.
+
+The report names the data source and publication date. If the data cannot be
+read, the report lists the failed check under **Not checked**. If a supplied or
+downloaded copy was published before the bundled one, the gap shows both dates.
+Use the bundled copy or choose a newer file. These options apply to Claude Code
+reports.
+
 ### Check your private hook switch
 
 In the project you want to check, run this with the path to a Stay Safe source checkout that supports the flag:
