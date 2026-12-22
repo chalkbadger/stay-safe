@@ -7,8 +7,7 @@ from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK
 OVERRIDE = "AGENTS.override.md"
 DEFAULT = "AGENTS.md"
 PROJECT_BUDGET = 32 * 1024
-SCOPE = ("Stay-safe checks the listed files for hidden text. "
-         "The instruction comparison covers configured network access for shell commands. "
+SCOPE = ("The instruction comparison covers configured network access for shell commands. "
          "Web search, MCP servers and apps were not compared.")
 
 

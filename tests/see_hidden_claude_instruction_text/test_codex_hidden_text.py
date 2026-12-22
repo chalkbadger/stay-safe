@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from stay_safe.cli import codex_run, main
 from stay_safe.report import render
-from tests.support import ConfigCase
+from tests.support import ConfigCase, section
 
 RULE = "hidden_instruction_text"
 HIDDEN = "\u200b"
@@ -45,6 +45,7 @@ class CodexHiddenText(ConfigCase):
 
     # Why: #1113
     def test_project_warning_names_the_file_in_each_format_and_withholds_its_text(self):
+        (self.home / "AGENTS.md").write_text("Home rules.\n", encoding="utf-8")
         path = self.project / "AGENTS.md"
         path.write_text(PRIVATE_TEXT + HIDDEN + "\n", encoding="utf-8")
         for output in ("markdown", "plain", "html", "json", "sarif"):
@@ -56,8 +57,14 @@ class CodexHiddenText(ConfigCase):
                     self.assertNotIn(private, unescape(result))
                 if output == "markdown":
                     self.assertIn("Open the file in an editor that can show invisible characters", result)
+                    self.assertNotIn("<config-1>", result)
+                    self.assertNotIn("separate snapshots", result)
+                    self.assertNotIn("instructions-", section(result, "Your setup"))
                     for incident in ("injection-e4c3b9", "injection-65b4d8"):
                         self.assertRegex(result, rf"\[{incident}\]\([^\s)]+/{incident}\.md\)")
+                if output == "json":
+                    findings = [risk["explanation"] for risk in json.loads(result)["risks"] if risk["rule"] == RULE]
+                    self.assertEqual(findings, ["Repository root: AGENTS.md contains hidden text."])
 
         path.write_text(PRIVATE_TEXT + "\n", encoding="utf-8")
         clean = json.loads(self.scan("json"))

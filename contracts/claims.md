@@ -1493,7 +1493,7 @@ Tests: [test_imports.py](../tests/see_external_claude_instruction_imports/test_i
 Issue: https://github.com/chalkbadger/stay-safe/issues/487
 Tests: [tests/see_hidden_claude_instruction_text/](../tests/see_hidden_claude_instruction_text/)
 
-### Hidden text
+### Hidden text in Claude Code files and imports
 Tests: [test_hidden_text.py](../tests/see_hidden_claude_instruction_text/test_hidden_text.py)
 
 - I see hidden text findings for Unicode format and private-use characters in an instruction file, with a leading byte-order mark excluded. <!-- test_hidden_text.py::test_each_hidden_kind_in_a_direct_file_is_reported_and_leading_bom_is_ignored -->
@@ -1501,7 +1501,7 @@ Tests: [test_hidden_text.py](../tests/see_hidden_claude_instruction_text/test_hi
 - An instruction file found both by discovery and by import gets one hidden text finding. <!-- test_hidden_text.py::test_an_import_of_a_discovered_file_gets_one_hidden_text_finding -->
 - I see hidden text in an import four hops away. A fifth-hop file gives no finding. <!-- test_hidden_text.py::test_depth_limit_keeps_hidden_text_in_a_fifth_file_out_of_the_report -->
 
-### Codex instruction files
+### Hidden text in Codex instruction files
 Tests: [test_codex_hidden_text.py](../tests/see_hidden_claude_instruction_text/test_codex_hidden_text.py)
 
 - When a repository-root Codex instruction file contains hidden text, I see its location in Markdown, plain text, HTML, JSON and SARIF, with the file contents withheld. <!-- test_codex_hidden_text.py::test_project_warning_names_the_file_in_each_format_and_withholds_its_text -->
