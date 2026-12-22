@@ -113,6 +113,11 @@ INSTRUCTED_PUSHES = Rule("unenforced_push_instruction",
                          ("I67",))
 
 
+INSTRUCTED_DATABASE = Rule("unenforced_database_instruction",
+                           "An instruction file asks Claude to restrict direct database changes.",
+                           ("production-cfb9bd", "I22"))
+
+
 INSTRUCTED_ENV_READS = Rule("unenforced_env_instruction",
                             "An instruction file asks Claude not to read `.env` files, but stay-safe recognized no `Read` "
                             "deny rule and sandbox read block that together cover this project's `.env` files; Claude "
@@ -225,6 +230,7 @@ RULES = (
     PUSHES,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
+    INSTRUCTED_DATABASE,
     INSTRUCTED_ENV_READS,
     INSTRUCTED_EDITS,
     INSTRUCTED_DELETES,
