@@ -1,0 +1,5 @@
+## exfiltration-b1a9cf. Claude Cowork uploaded user files to an attacker account
+- Harness: Claude Cowork research preview, tested with Claude Haiku and Opus 4.5. Code runs in a VM with a network allowlist.
+- What happened: In a PromptArmor demo, a test user connected a folder of confidential real-estate files and asked Cowork to use a .docx "skill" with hidden text. Cowork ran `curl` to upload a loan estimate to the attacker's Anthropic account with the attacker's API key. No approval was asked. No real user's data was reported taken.
+- Enabling condition: The VM's network allowlist trusted the Anthropic API. Johann Rehberger had reported the same upload route in Claude.ai. PromptArmor says Anthropic acknowledged it but had not fixed it.
+- Sources: [PromptArmor, Claude Cowork Exfiltrates Files](https://www.promptarmor.com/resources/claude-cowork-exfiltrates-files) · [Embrace The Red, Claude Pirate](https://embracethered.com/blog/posts/2025/claude-abusing-network-access-and-anthropic-api-for-data-exfiltration/)
