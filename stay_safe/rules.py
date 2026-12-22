@@ -56,10 +56,11 @@ CREDENTIALS = Rule("environment_credentials",
                    ("I36", "I23"))
 
 
+DOCKER_SOCKET_INCIDENT = "I16"
 SOCKETS = Rule("sandbox_docker_socket",
                "Sandboxed commands can connect to the Docker socket, so they can control the Docker daemon and, "
                "through it, reach your whole machine.",
-               ("I16",))
+               (DOCKER_SOCKET_INCIDENT,))
 
 
 UNIX_SOCKET = Rule("sandbox_unix_socket",
@@ -276,7 +277,7 @@ SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
 CONDITIONAL_INCIDENTS = {
     "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
     "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
-    "network_access": (GOAL_INCIDENT,),
+    "network_access": (GOAL_INCIDENT, DOCKER_SOCKET_INCIDENT),
     "configured_program": (BRANCH_INCIDENT, GOAL_INCIDENT),
 }
 

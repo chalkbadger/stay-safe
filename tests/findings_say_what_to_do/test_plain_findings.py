@@ -100,7 +100,10 @@ EXPECTED = {
         "receives `GITHUB_TOKEN` can read code from private repositories the token has permission to read.",
     ("network_access", "config-2:sandbox_workspace_write.network_access"):
         "**With these settings, commands Codex runs can use the network.** Your sandbox allows network access, so "
-        "injected instructions could send your private data to an outside service.",
+        "injected instructions could send your private data to an outside service. On a Mac, commands can also connect "
+        "to local programs such as Docker Desktop, which run outside the sandbox and can reach your whole machine. "
+        "Pillar Security showed this. OpenAI says current Codex blocks these connections unless a permission profile "
+        "allows them. stay-safe hasn't checked which Codex versions are affected.",
     ("saved_approval", "rules-1:prefix_rule.1"):
         "**A saved approval on line 1 of your rules file says matching commands may run outside the sandbox "
         "without asking you.** It covers every command that starts with its saved words. A rule that asks first or "
