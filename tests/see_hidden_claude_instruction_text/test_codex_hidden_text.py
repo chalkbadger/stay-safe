@@ -1,3 +1,4 @@
+from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
 from html import unescape
 import io
@@ -5,7 +6,8 @@ import json
 import os
 from unittest.mock import patch
 
-from stay_safe.cli import main
+from stay_safe.cli import codex_run, main
+from stay_safe.report import render
 from tests.support import ConfigCase
 
 RULE = "hidden_instruction_text"
@@ -22,13 +24,18 @@ class CodexHiddenText(ConfigCase):
         self.home.mkdir()
         current.mkdir(parents=True)
         (self.project / ".git").mkdir()
-        (self.home / "config.toml").write_text('sandbox_mode = "read-only"\n', encoding="utf-8")
+        self.home.joinpath("config.toml").write_text(
+            'approval_policy = "on-request"\nsandbox_mode = "read-only"\n', encoding="utf-8"
+        )
         os.chdir(current)
         environment = patch.dict(os.environ, {"CODEX_HOME": str(self.home)})
         environment.start()
         self.addCleanup(environment.stop)
 
     def scan(self, output):
+        if output in ("plain", "html"):
+            report, files = codex_run(Namespace(config=None, rules=None, workspace=None, check_header_credentials=False))
+            return render(report, output, files)
         stdout, stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
             status = main(["--agent", "codex", "--format", output])
