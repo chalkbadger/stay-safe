@@ -922,17 +922,26 @@ Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credential
 - With a named profile selected, I still see my permission profiles under Not checked. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
 - With `danger-full-access` set, I still see the warning that the sandbox is off. <!-- test_codex_legacy_reads.py::test_full_access_still_warns_that_the_sandbox_is_off -->
 
-### Showing the credential names a Codex command received with `--check-env`
+### Showing the credential names a command received with `--check-env`
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
 
 - Choosing `Show matching names` lists each recognized name with its service, without reading values. <!-- test_environment.py::test_only_names_are_compared_and_each_match_names_the_service -->
 - I set `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY`, choose `Show matching names`, and see it listed with Gemini API or AWS. <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
+- I choose `Show matching names` and see safe underscore-prefixed credential names with their services. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
+- A name with an unsafe character or a partial match stays hidden, even when I choose to see matching names. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
+- The private check leaves prefixed names hidden until I consent and leaves their values unread. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
 - An empty answer, `no` or `yes` keeps names and values out of the output. <!-- test_environment.py::test_names_are_withheld_until_the_recipient_notice_and_exact_choice -->
 - Each of two commands shows only the credential names it received. <!-- test_environment.py::test_two_processes_report_only_the_names_each_received -->
 - With only unlisted names, I'm told credentials under other names would go undetected. <!-- test_environment.py::test_unlisted_names_give_the_limit_of_a_zero_match -->
 - Redirecting input or output, or adding a report option, gives an error naming `--check-env`. <!-- test_environment.py::test_redirected_streams_and_report_options_cannot_reveal_names -->
 - Redirecting input or output, or adding a report option, exits 1 with empty standard output. <!-- test_environment.py::test_redirected_streams_and_report_options_cannot_reveal_names -->
 - A report printed, saved or exported after revealing names holds none of my variables. <!-- test_environment.py::test_revealing_then_saving_and_exporting_keeps_the_inventory_private -->
+
+### Credential names Claude Code commands may inherit at startup
+Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
+
+- When a readable Claude Code settings file leaves out `env`, the report gives one reminder about inherited keys, points to `--check-env` in the session I want to check and cites I36. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
+- Adding a credential to the scanner's environment leaves that Claude Code report unchanged. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
 
 ### Codex environment variables passed to commands
 Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_credentials/test_codex_environment_risks.py), [test_what_to_do.py](../tests/see_where_commands_reach_credentials/test_what_to_do.py)

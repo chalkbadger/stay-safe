@@ -53,10 +53,11 @@ def incident_links(path=INCIDENTS, revision=None, catalog=None):
     return {identifier: source_link(revision, target) for identifier, target in catalog.targets().items()}
 
 
-def cited_links(risks, revision, gaps, catalog):
+def cited_links(risks, revision, gaps, catalog, *, additional=()):
     check_citations(risks)
     links = incident_links(revision=revision, catalog=catalog)
     cited = {identifier for risk in risks for identifier in risk["incidents"]}
+    cited.update(additional)
     if cited.difference(links):
         gaps.append("Committed incident citations are incomplete; source links are unavailable.")
     ordered_ids = sorted(cited, key=lambda i: (0, int(i[1:])) if re.fullmatch(r"I[0-9]+", i) else (1, i))
