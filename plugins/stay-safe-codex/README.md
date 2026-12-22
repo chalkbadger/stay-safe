@@ -4,7 +4,8 @@ Load this opt-in plugin to see a short settings check when you start Codex.
 
 ## Install and trust
 
-Use Python 3.9 or later. Keep the plugin checkout and scanner at the same
+The interactive steps below were checked on Linux with Codex CLI 0.179.0.
+Use Python 3.9 or later and keep the plugin checkout and scanner at the same
 revision. From a clean committed Stay Safe checkout, activate a Python virtual
 environment outside the checkout and install the scanner.
 
@@ -28,10 +29,11 @@ fails.
 
 ## Verify the plugin
 
-Look for a **Stay Safe** startup notice and find the plugin's `check` skill in
-`/skills`. A matching public warning appears first. The notice gives the
-publication date when the scan used the data and flags incomplete checks. Choose
-the skill to see the full report command, then run it in a separate local terminal.
+Send the first message in the new session and look for the **Stay Safe** hook
+notice. Find `check (stay-safe)` under `/skills` → **List skills**. A matching public warning appears first. The notice gives the
+publication date when the scan used the data and flags incomplete checks. Select
+the skill to insert `$stay-safe:check`, then send it to get the full report
+command. Run the command in a separate local terminal.
 
 Codex gives plugins no way to ask before a command runs, so this plugin has no
 worktree-removal prompt. Your usual Codex approval settings still apply.

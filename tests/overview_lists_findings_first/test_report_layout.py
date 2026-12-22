@@ -15,8 +15,8 @@ CANT_SEE = [
     "Check how you start Codex. If you select a separate profile file with `--profile`, "
     "that file can override your main config. Run stay-safe with `--config` and the path "
     "to that file to inspect it separately.",
-    "- Whether connections work, or what Codex actually allows when it runs: stay-safe only reads files; it doesn't "
-    "start Codex or contact any service. Watch what Codex asks before it acts.",
+    "- Whether connections work or what Codex allows at runtime. Stay-safe reads your settings from files. "
+    "Watch what Codex asks before it acts.",
     "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as "
     "written: names can identify a project or a person, so check them before sharing.",
 ]
