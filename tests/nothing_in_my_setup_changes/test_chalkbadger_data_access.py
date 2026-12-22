@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import json
 import subprocess
 import sys
@@ -79,22 +80,48 @@ class ChalkbadgerDataAccessTests(ConfigCase):
 
     # Why: #1104
     def test_opt_in_makes_one_fixed_get_without_setup_data_or_writes(self):
-        for code in (200, 302, 503):
-            with self.subTest(status=code):
+        data = ROOT / "stay_safe" / FILE
+        older = self.root / "older.json"
+        contents = json.loads(data.read_text(encoding="utf-8"))
+        bundled = date.fromisoformat(contents["published"])
+        contents["published"] = (bundled - timedelta(days=1)).isoformat()
+        older.write_text(json.dumps(contents), encoding="utf-8")
+        for code, path, status in ((200, data, 0), (302, data, 2), (503, data, 2), (200, older, 2)):
+            with self.subTest(http_status=code, source=path.name):
                 run = subprocess.run(
-                    [sys.executable, "-B", "-c", FETCH_TRAP, str(ROOT / "stay_safe" / FILE), str(code)],
+                    [sys.executable, "-B", "-c", FETCH_TRAP, str(path), str(code)],
                     cwd=self.root, env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
                     capture_output=True, text=True, timeout=10,
                 )
-                self.assertEqual(run.returncode, 0 if code == 200 else 2, run.stderr)
+                self.assertEqual(run.returncode, status, run.stderr)
                 self.assertEqual(json.loads(run.stderr.splitlines()[-1]), {
                     "requests": [["chalkbadger.com", "GET", "/data/" + FILE, None, {}]], "writes": [],
                 })
                 report = json.loads(run.stdout)
-                if code == 200:
+                if status == 0:
                     self.assertEqual(report["chalkbadger_data"]["location"], URL)
                     entry, = [entry for entry in report["catalog"] if entry["name"] == "mcpServers.private-fixture"]
                     self.assertEqual(entry["chalkbadger"]["warnings"][0]["state"], "affected")
                 else:
-                    self.assertTrue(any(f"HTTP {code}" in gap for gap in report["inspection_gaps"]))
+                    gap, = [gap for gap in report["inspection_gaps"] if gap.startswith("Chalkbadger data:")]
+                    if code == 200:
+                        self.assertIn(contents["published"], gap)
+                        self.assertIn(bundled.isoformat(), gap)
+                    else:
+                        self.assertIn(f"HTTP {code}", gap)
                     self.assertFalse(any("chalkbadger" in entry for entry in report["catalog"]))
+
+    # Why: #1104
+    def test_codex_only_keeps_its_reports_with_data_flags_and_network_blocked(self):
+        agent_home(self.root, codex='model = "fixture"')
+        for fmt in ("markdown", "json"):
+            results = []
+            for number, options in enumerate(((), ("--fetch-data",), ("--data", "missing.json"))):
+                run, record = trapped_run(ROOT, self.home, self.root, self.root / f"codex-{number}.json",
+                                          "--agent", "codex", "--format", fmt, *options, forbid_network=True)
+                self.assertEqual(record["started"], [], run.stderr)
+                self.assertIn(record["status"], (0, 2), run.stderr)
+                results.append((record["status"], run.stdout))
+            default, fetched, selected = results
+            self.assertEqual(fetched, default)
+            self.assertEqual(selected, default)

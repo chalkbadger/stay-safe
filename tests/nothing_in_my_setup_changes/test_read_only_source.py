@@ -109,7 +109,7 @@ def violations(source, filename):
                     alias.name in CLAUDE_READER_IMPORTS.get(node.module, ()) for alias in node.names):
                 continue
             if filename == CHALKBADGER_READER and node.level == 0 and node.module == "datetime" and all(
-                    alias.name in {"date", "datetime", "timezone"} and alias.asname is None for alias in node.names):
+                    alias.name == "date" and alias.asname is None for alias in node.names):
                 continue
             if node.level == 0 and node.module not in modules:
                 report(node, f"import from {node.module} is outside the allowed modules")

@@ -38,8 +38,10 @@ The download is a single HTTPS GET to the [versioned data file](https://chalkbad
 information from your setup. The scanner keeps the download in memory.
 
 The report names the data source and publication date. If the data cannot be
-read or is more than 30 days old, the report lists the failed check under
-**Not checked**. Use a recent release, a newer local copy, or `--fetch-data`.
+read, the report lists the failed check under **Not checked**. If a supplied or
+downloaded copy was published before the bundled one, the gap shows both dates.
+Use the bundled copy or choose a newer file. These options apply to Claude Code
+reports.
 
 ### Check your private hook switch
 

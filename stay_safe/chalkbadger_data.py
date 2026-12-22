@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date
 from html import escape
 import http.client
 import json
@@ -186,12 +186,13 @@ def match(entry, data, packages):
 
 def check(runs, claude, *, selected=None, download=False):
     report = next((report for report, _ in runs if report["harness"] == claude), None)
-    entries = package_servers(report) if report is not None else []
+    if report is None:
+        return
+    entries = package_servers(report)
     if not (entries or selected is not None or download):
         return
-    if report is None:
-        report = runs[0][0]
-    path = Path(selected) if selected is not None else (Path(__file__).parent / FILENAME)
+    bundled = Path(__file__).parent / FILENAME
+    path = Path(selected) if selected is not None else bundled
     metadata = {
         "source": "download" if download else "file" if selected is not None else "bundled",
         "location": URL if download else "".join(
@@ -201,11 +202,13 @@ def check(runs, claude, *, selected=None, download=False):
     try:
         data, published, packages = parse(fetch() if download else read(path))
         metadata.update(published=published.isoformat(), revision=data["revision"])
-        age = (datetime.now(timezone.utc).date() - published).days
-        if age > 30:
-            raise DataError(f"published {published.isoformat()}, more than 30 days ago")
-        if age < 0:
-            raise DataError(f"publication date {published.isoformat()} is in the future")
+        if selected is not None or download:
+            try:
+                _, bundled_date, _ = parse(read(bundled))
+            except DataError as error:
+                raise DataError(f"could not check the bundled copy's publication date ({error})") from error
+            if published < bundled_date:
+                raise DataError(f"published {published.isoformat()}, before the bundled copy ({bundled_date.isoformat()})")
     except DataError as error:
         report["inspection_gaps"].append(
             f"{GAP_PREFIX}{metadata['location']}: {error}. Package matches were not checked.")
@@ -259,5 +262,4 @@ def provenance_lines(report):
         source = f"downloaded from [{FILENAME}]({URL}) for this run"
     else:
         source = f"from {markdown_text(metadata['location'])}"
-    text = "Matched against" if report["harness"] == "Claude Code" else "Read"
-    return [f"{text} chalkbadger data published {metadata['published']}, {source}.", ""]
+    return [f"Matched against chalkbadger data published {metadata['published']}, {source}.", ""]

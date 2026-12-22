@@ -171,7 +171,8 @@ Tests: [test_save.py](../tests/nothing_in_my_setup_changes/test_save.py), [test_
 Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_starts_no_program.py), [test_chalkbadger_data_access.py](../tests/nothing_in_my_setup_changes/test_chalkbadger_data_access.py)
 
 - I get matching results with the bundled data and a selected copy while networking is blocked. <!-- test_chalkbadger_data_access.py::test_bundled_and_selected_data_produce_the_same_matches_without_network -->
-- When I use `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
+- When I scan Claude Code with `--fetch-data`, the scanner makes one GET to the fixed chalkbadger.com address with no setup data and writes nothing. <!-- test_chalkbadger_data_access.py::test_opt_in_makes_one_fixed_get_without_setup_data_or_writes -->
+- With a Codex-only scan, either data flag leaves Markdown and JSON unchanged while networking is blocked. <!-- test_chalkbadger_data_access.py::test_codex_only_keeps_its_reports_with_data_flags_and_network_blocked -->
 
 - Scanning Codex settings that configure hooks, `notify` and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Scanning Claude Code settings that configure hooks, a status line and an MCP server starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
@@ -2355,7 +2356,9 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - In Markdown and JSON, beside my Zotero MCP servers I see whether CBW-2026-0003 applies to the pins I configured, with the warning, linked incident and what to do. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
 - In Markdown and JSON I see the MySQL server's linked Guarded badge and tested version, plus the bundled date for the report. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
 - I see Enforced for a boundary badge in Markdown and JSON. <!-- test_chalkbadger_data.py::test_boundary_badge_is_enforced_in_both_formats -->
-- When the selected data file is missing, unreadable, invalid, newer-format or stale, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_broken_or_stale_data_is_an_inspection_gap_in_both_formats -->
+- For MySQL MCP version 1.1.6, Markdown and JSON say the incomplete CBW-2026-0009 list leaves its status unknown. <!-- test_chalkbadger_data.py::test_pin_outside_partial_list_stays_unknown_in_both_formats -->
+- When the selected data file is missing, unreadable, invalid or newer-format, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_unusable_data_is_an_inspection_gap_in_both_formats -->
+- When my selected copy predates the bundled copy, Markdown and JSON show both dates in an inspection gap. <!-- test_chalkbadger_data.py::test_selected_copy_published_before_the_bundle_names_both_dates -->
 
 ### Which package a Claude Code MCP server runs
 Tests: [test_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_packages.py), [test_mcp_lookalike_scopes.py](../tests/see_what_plugins_and_mcp_servers_add/test_mcp_lookalike_scopes.py)

@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import json
 
 from tests.support import ROOT, ConfigCase, agent_home, run_home
@@ -19,6 +20,7 @@ class ChalkbadgerDataTests(ConfigCase):
             "outside": "zotero-mcp-server==0.17.0",
             "unpinned": "zotero-mcp-server",
             "badged": "awslabs.mysql-mcp-server==1.1.8",
+            "older_mysql": "awslabs.mysql-mcp-server==1.1.6",
             "other": "example-server",
         }
         self.config = self.root / ".mcp.json"
@@ -63,6 +65,20 @@ class ChalkbadgerDataTests(ConfigCase):
         self.assertIn("bundled with this release", result.stdout)
 
     # Why: #1104
+    def test_pin_outside_partial_list_stays_unknown_in_both_formats(self):
+        result = self.scan("json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entries = {entry["name"]: entry for entry in json.loads(result.stdout)["catalog"]}
+        for server, state in (("older_mysql", "unknown"), ("badged", "not affected")):
+            warning, = entries[f"mcpServers.{server}"]["chalkbadger"]["warnings"]
+            self.assertEqual((warning["id"], warning["state"], warning["fixed"]), ("CBW-2026-0009", state, "1.1.8"))
+        result = self.scan("markdown")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        block = result.stdout.split("- MCP server `older_mysql`:", 1)[1].split("\n- ", 1)[0]
+        self.assertIn("CBW-2026-0009", block)
+        self.assertIn("Can't tell from the listed releases", block)
+
+    # Why: #1104
     def test_boundary_badge_is_enforced_in_both_formats(self):
         data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_text(encoding="utf-8"))
         pattern = next(assay for assay in data["assays"] if assay["id"] == BADGE)
@@ -77,15 +93,13 @@ class ChalkbadgerDataTests(ConfigCase):
         self.assertEqual(server["chalkbadger"]["assays"][0]["kind"], "Enforced")
 
     # Why: #1104
-    def test_broken_or_stale_data_is_an_inspection_gap_in_both_formats(self):
+    def test_unusable_data_is_an_inspection_gap_in_both_formats(self):
         cases = (
             (None, "file is missing"),
             ("<directory>", "could not read"),
             ("bad JSON", "invalid JSON"),
             ('{"format_version":2}', "unsupported format version"),
             ('{"format_version":1}', "invalid structure"),
-            ('{"format_version":1,"revision":"sha256:0000000000000000000000000000000000000000000000000000000000000000","published":"2000-01-01",'
-             '"tools":{},"warnings":[],"assays":[],"incidents":{}}', "published 2000-01-01"),
         )
         for number, (contents, fragment) in enumerate(cases):
             path = self.root / f"data-{number}.json"
@@ -105,3 +119,24 @@ class ChalkbadgerDataTests(ConfigCase):
                     self.assertIn("matches were not checked", result.stdout)
                     self.assertIn(path.name, result.stdout)
                     self.assertIn(fragment, result.stdout)
+
+    # Why: #1104
+    def test_selected_copy_published_before_the_bundle_names_both_dates(self):
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_text(encoding="utf-8"))
+        bundled = date.fromisoformat(data["published"])
+        path = self.root / "selected.json"
+        for offset, status in ((-1, 2), (0, 0), (1, 0)):
+            selected = (bundled + timedelta(days=offset)).isoformat()
+            data["published"] = selected
+            path.write_text(json.dumps(data), encoding="utf-8")
+            for fmt in ("markdown", "json"):
+                with self.subTest(offset=offset, format=fmt):
+                    result = self.scan(fmt, "--data", str(path))
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertIn(selected, result.stdout)
+                    if status == 2:
+                        self.assertIn(bundled.isoformat(), result.stdout)
+                        self.assertIn("matches were not checked", result.stdout)
+                        self.assertNotIn(WARNING, result.stdout)
+                    else:
+                        self.assertIn(WARNING, result.stdout)
