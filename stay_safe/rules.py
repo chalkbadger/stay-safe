@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -7,7 +6,7 @@ class Rule:
     id: str
     explanation: str
     incidents: tuple[str, ...]
-    advice: Optional[str] = None
+    advice: str = ""
 
 
 SANDBOX_OFF_EXPLANATION = (
