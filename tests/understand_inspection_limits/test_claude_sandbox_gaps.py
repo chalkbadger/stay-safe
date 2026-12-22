@@ -15,7 +15,7 @@ class ClaudeSandboxGapTests(ConfigCase):
     def test_configured_exclusions_warn_and_leave_command_matching_unchecked(self):
         sandbox = {"enabled": True, "excludedCommands": ["docker *"],
                    "filesystem": {"allowWrite": ["~", "/private-sandbox-write"]},
-                   "network": {"allowedDomains": ["private-sandbox-host.example"]}}
+                   "network": {"deniedDomains": ["private-sandbox-host.example"]}}
         for commands in (["docker *"], []):
             with self.subTest(commands=commands):
                 sandbox["excludedCommands"] = commands
@@ -32,7 +32,7 @@ class ClaudeSandboxGapTests(ConfigCase):
                                      for gap in report["inspection_gaps"]), bool(commands))
                 if commands:
                     self.assertIn("Review the patterns in `sandbox.excludedCommands` in your settings file.", gaps)
-                self.assertIn("**Not checked: other `sandbox` settings,** such as allowed domains.", gaps)
+                self.assertIn("**Not checked: other `sandbox` settings.**", gaps)
                 self.assertIn("settings-1: sandbox contains fields outside reader coverage; their values were withheld.",
                               report["inspection_gaps"])
                 for private in ("docker *", "/private-sandbox-write", "private-sandbox-host.example"):

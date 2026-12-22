@@ -1664,9 +1664,20 @@ Tests: [test_sandbox_hosts.py](../tests/see_what_the_sandbox_stops/test_sandbox_
 - A file with no mode set and the sandbox on still gets the note. <!-- test_sandbox_hosts.py::test_a_file_with_no_mode_and_the_sandbox_on_gets_the_note -->
 - `strictAllowlist: true`, `default` mode or turning the sandbox off removes the note. <!-- test_sandbox_hosts.py::test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note -->
 - A selected file's `strictAllowlist: true` counts only as user settings or with `--settings`. <!-- test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag -->
-- Other `sandbox.network` fields, such as `allowedDomains`, are listed under Not checked. <!-- test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked -->
+- Other `sandbox.network` fields, such as `deniedDomains`, are listed under Not checked. <!-- test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked -->
 - During discovery, `strictAllowlist: true` in my project settings leaves the note in place. <!-- test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings -->
 - Adding `strictAllowlist: true` to my user settings removes the note. <!-- test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note -->
+
+### Claude Code sandbox network entries
+Tests: [test_claude_allowed_domains.py](../tests/see_what_the_sandbox_stops/test_claude_allowed_domains.py)
+
+- With the sandbox on, a list that includes a wildcard gives me a configured entry count and a warning about services storing or forwarding data. <!-- test_claude_allowed_domains.py::test_count_warns_without_an_instruction_and_withholds_hosts -->
+- The finding cites `sandbox-faadcd` and tells me to remove entries the task doesn't need. <!-- test_claude_allowed_domains.py::test_count_warns_without_an_instruction_and_withholds_hosts -->
+- My host values stay private and effective network access stays unchecked. <!-- test_claude_allowed_domains.py::test_count_warns_without_an_instruction_and_withholds_hosts -->
+- A discovery scan points each count to the settings file that lists the entries. <!-- test_claude_allowed_domains.py::test_discovery_attributes_each_count_to_the_file_that_lists_it -->
+- When I select multiple settings files, each count describes its own snapshot. <!-- test_claude_allowed_domains.py::test_explicit_configs_report_separate_snapshots -->
+- I see no count when my sandbox is off or the list is absent or empty. <!-- test_claude_allowed_domains.py::test_off_absent_and_empty_omit_the_notice -->
+- A malformed list gets an inspection gap with its values withheld, and other unsupported settings keep their gap. <!-- test_claude_allowed_domains.py::test_malformed_lists_and_other_fields_remain_unchecked -->
 
 ### What each Codex sandbox mode allows with approvals set to `never`
 Tests: [test_sandbox_overview.py](../tests/see_what_the_sandbox_stops/test_sandbox_overview.py)

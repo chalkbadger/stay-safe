@@ -159,6 +159,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `broad_workspace_trust` | [trust-6a07b4](../incidents/trust-6a07b4.md) |
 | 3 | Network access, credentials, and connected tools | `destructive_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop) |
 | 3 | Network access, credentials, and connected tools | `network_access` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets); [I52](../incidents.md#i52-unattended-goal-loop-used-most-of-a-days-usage) when a Claude Code HTTP hook can keep Claude, a subagent or a teammate working |
+| 3 | Network access, credentials, and connected tools | `sandbox_allowed_domains` | [sandbox-faadcd](../incidents/sandbox-faadcd.md) |
 | 3 | Network access, credentials, and connected tools | `unenforced_network_instruction` | [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I63](../incidents.md#i63-malware-campaign-ran-opencode-to-upload-browser-cookies) |
 | 3 | Network access, credentials, and connected tools | `auto_mode_sandbox_hosts` | [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies) |
 | 3 | Network access, credentials, and connected tools | `environment_inheritance` | [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |

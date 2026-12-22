@@ -86,12 +86,19 @@ class McpAllowRules(ConfigCase):
                     for private in PRIVATE:
                         self.assertNotIn(private, output)
 
-    # Why: #727
+    # Why: #727, #1122
     def test_the_summary_heading_says_connected_tools(self):
         _, _, text = self.scan({"allow": ["mcp__github"]})
         self.assertIn("**Connected tools**\n\n1. [", text)
         self.assertNotIn("**Network access**", text)
         _, _, text = self.scan({"allow": ["mcp__github", "WebFetch"]})
+        self.assertIn("**Network access and connected tools**\n\n1. [", text)
+        path = self.config(json.dumps({
+            "permissions": {"defaultMode": "default", "allow": ["mcp__github"]},
+            "sandbox": {"enabled": True, "failIfUnavailable": True,
+                        "network": {"allowedDomains": ["private-host.invalid"]}},
+        }), "settings.json")
+        text = render(inspect([path]), "markdown")
         self.assertIn("**Network access and connected tools**\n\n1. [", text)
 
     # Why: #727
