@@ -157,7 +157,7 @@ EXTERNAL_IMPORT = Rule("external_instruction_import",
 
 
 HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
-                          "A Claude Code instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
+                          "An instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
 
 
 UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",

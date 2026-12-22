@@ -23,8 +23,10 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from . import codex_instructions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
+from .instructions import HIDDEN_TEXT_ADVICE
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, DOCKER_SOCKET_INCIDENT, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
+from .rules import (BRANCH_INCIDENT, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
+                    LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT,
                     check_citations, cite, evaluate, ruled_out)
@@ -178,14 +180,16 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         gaps.extend(missing)
         if discovered:
             gaps.extend(other_files(rules_path, "rules-1"))
-    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
     instructions = None
+    instruction_risks = []
     if instruction_home is not None:
-        inspected, instruction_gaps, instruction_risks = codex_instructions.inspect(instruction_home, discovery_settings)
+        inspected, instruction_gaps, instruction_risks, instruction_entries = codex_instructions.inspect(
+            instruction_home, discovery_settings)
         if any(inspected.values()) or instruction_gaps:
             instructions = inspected
         gaps.extend(instruction_gaps)
-        risks.extend(instruction_risks)
+        entries.extend(instruction_entries)
+    risks = evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog) + instruction_risks
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     full_profiles = full_access_profiles(entries)
@@ -193,6 +197,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] == HIDDEN_INSTRUCTION.id:
+            risk["explanation"] = entry["observations"][0] + "."
+            risk["advice"] = HIDDEN_TEXT_ADVICE
         if risk["rule"] == "network_access":
             risk["explanation"] += " " + DOCKER_DESKTOP_NOTE
             cite(risk, DOCKER_SOCKET_INCIDENT)
@@ -824,7 +831,8 @@ def advice(risk, files, contexts, tool_edit=""):
 
 
 def note(report, files):
-    passed = any(risk["entry"].split(":", 1)[0] not in files for risk in report["risks"])
+    passed = any(risk["entry"].startswith(("config-", "rules-")) and risk["entry"].partition(":")[0] not in files
+                 for risk in report["risks"])
     return NOTE.format(placeholders=PLACEHOLDERS if passed else "")
 
 
@@ -1427,6 +1435,9 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding(risk, files=None, contexts=None):
+    if risk["rule"] == HIDDEN_INSTRUCTION.id:
+        return (f"**{risk['explanation']}**", FINDINGS[HIDDEN_INSTRUCTION.id]["how"],
+                f"*What to do:* {risk['advice']}")
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
@@ -2038,7 +2049,10 @@ def markdown(report, files=None):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
         lead, how, step = finding(risk, files, contexts) or (risk["explanation"], "See the cited incidents.",
                                                    "*What to do:* Review this setting yourself.")
-        kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
+        if risk["rule"] == HIDDEN_INSTRUCTION.id:
+            kind = "instruction file"
+        else:
+            kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\* ", lead)
         titles.append(headline[1] if headline else lead)
         rule = f"`{risk['rule']}`"
@@ -2081,6 +2095,8 @@ def markdown(report, files=None):
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
     for entry in report["catalog"]:
+        if entry["kind"] == "instruction file":
+            continue
         line = setup_line(entry)
         if (entry["name"] == "sandbox_workspace_write.network_access"
                 and entry["observations"] == ["false", "workspace-write option"]):
