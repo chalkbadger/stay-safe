@@ -16,6 +16,7 @@ To suggest another public server, [request a catalog entry](https://github.com/c
 - `pypi:awslabs.oracle-mcp-server`
 - `pypi:mcp-atlassian`
 - `pypi:mcp-clickhouse`
+- `pypi:mcp-server-git`
 - `pypi:msmcp-azure`
 - `pypi:pagerduty-mcp`
 

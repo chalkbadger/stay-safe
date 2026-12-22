@@ -18,7 +18,7 @@ class AppleEventsCaveatTests(ConfigCase):
                 report = render(inspect([path]), "markdown")
                 self.assertIn(f"- Sandbox: on\n{CAVEAT}", section(report, "Claude Code setup"))
                 if apple_events:
-                    self.assertIn("**Not checked: other `sandbox` settings,**",
+                    self.assertIn("**Not checked: other `sandbox` settings.**",
                                   section(report, "Claude Code not checked"))
 
     # Why: #630

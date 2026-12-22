@@ -113,7 +113,7 @@ class DockerSocket(ConfigCase):
         matching = ("sandbox.excludedCommands has configured patterns. "
                     "Which commands match these patterns remains unchecked.")
         for data, expected in (({"sandbox": {"enabled": True, "excludedCommands": ["docker"]}}, matching),
-                               (sandbox(allowedDomains=["example.com"], allowUnixSockets=[DOCKER]), OUTSIDE),
+                               (sandbox(deniedDomains=["unchecked.invalid"], allowUnixSockets=[DOCKER]), OUTSIDE),
                                ({"sandbox": {"enabled": True, "network": "open"}}, OUTSIDE)):
             with self.subTest(data=data):
                 report = self.selected(data)
