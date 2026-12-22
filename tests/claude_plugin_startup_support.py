@@ -13,7 +13,7 @@ import subprocess
 import sys
 from unittest.mock import patch
 
-script, fixture, response, trace = sys.argv[1:]
+script, fixture, response, trace, hook_timeout = sys.argv[1:]
 with open(0, encoding="utf-8") as hook_input:
     sys.stdin = hook_input
     run = subprocess.run
@@ -22,8 +22,12 @@ with open(0, encoding="utf-8") as hook_input:
         assert command == [sys.executable, "-I", "-B", "-m", "stay_safe",
                            "--agent", "claude", "--fetch-data", "--format", "json"], command
         if response == "missing":
-            raise FileNotFoundError("/private/missing-scanner")
+            result = run([sys.executable, "-I", "-S", "-B", "-m", "stay_safe"],
+                         capture_output=True, timeout=options["timeout"])
+            assert result.returncode == 1 and b"No module named stay_safe" in result.stderr
+            return result
         if response == "timeout":
+            assert 0 < options["timeout"] < int(hook_timeout), "Scanner deadline must precede the hook timeout"
             return run([sys.executable, "-c", "import time; time.sleep(10)"],
                        timeout=0.1, capture_output=True)
         fixture_code = %r
@@ -63,7 +67,7 @@ class StartupCase(ConfigCase):
         self.assertTrue(0 < hook["timeout"] <= 12)
         script = python_args(hook)[-1]
         run = subprocess.run([sys.executable, "-B", "-c", WRAPPER, script, str(self.fixture),
-                              str(response), str(self.trace)], cwd=self.root, env=self.env,
+                              str(response), str(self.trace), str(hook["timeout"])], cwd=self.root, env=self.env,
                              input=self.payload, capture_output=True, text=True, encoding="utf-8", timeout=12)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stderr, "")
