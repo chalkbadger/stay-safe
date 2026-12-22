@@ -4,20 +4,24 @@ Load this opt-in plugin to see a short settings check when you start Codex.
 
 ## Install and trust
 
-The interactive steps below were checked on Linux with Codex CLI 0.179.0.
-Use Python 3.9 or later and keep the plugin checkout and scanner at the same
-revision. From a clean committed Stay Safe checkout, activate a Python virtual
-environment outside the checkout and install the scanner.
+Use Codex CLI 0.179.0 or later. Install the scanner first, with Python 3.9 or later:
 
 ```sh
-python3 -m pip install .
-codex plugin marketplace add .
-codex plugin add stay-safe@chalkbadger-stay-safe
+pipx install stay-safe==0.3.5
 ```
 
-From the project you want to check, start Codex with the same Python environment
-active. Open `/hooks`, review and trust Stay Safe's `SessionStart` hook, then
-start a new session. Review the hook again when Codex asks after an update.
+Then add the chalkbadger marketplace at the release tag and install the plugin:
+
+```sh
+codex plugin marketplace add chalkbadger/stay-safe --ref v0.3.5
+codex plugin add stay-safe@chalkbadger
+```
+
+To work from a checkout instead, install the scanner from it into an active
+virtual environment, then run `codex plugin marketplace add .` from the checkout.
+
+From the project you want to check, start Codex. Open `/hooks`, review and trust
+Stay Safe's `SessionStart` hook, then start a new session. Review the hook again when Codex asks after an update.
 [Codex hook trust](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
 
 Each new session with the trusted hook runs the local Codex scan and makes one
@@ -47,6 +51,6 @@ Exit Codex and remove the plugin. To remove the local marketplace entry too,
 run the second command.
 
 ```sh
-codex plugin remove stay-safe@chalkbadger-stay-safe
-codex plugin marketplace remove chalkbadger-stay-safe
+codex plugin remove stay-safe@chalkbadger
+codex plugin marketplace remove chalkbadger
 ```

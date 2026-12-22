@@ -1,12 +1,14 @@
 from datetime import date
+import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
 
 SCAN_TIMEOUT = 8
 HELP = "Find the Stay Safe check skill in /skills for the full report command."
-UNAVAILABLE = "Could not run the local scan. Check that you installed stay-safe for Codex's python3."
+UNAVAILABLE = "Could not run the local scan. Install the scanner with pipx install stay-safe, then start Codex again."
 PUBLIC_GAP = "Chalkbadger data: "
 
 
@@ -48,10 +50,17 @@ def summary(report):
     return " ".join(parts)
 
 
+def scanner():
+    if importlib.util.find_spec("stay_safe") is None:
+        command = shutil.which("stay-safe")
+        if command:
+            return [command]
+    return [sys.executable, "-I", "-B", "-m", "stay_safe"]
+
+
 def scan():
     try:
-        run = subprocess.run([sys.executable, "-I", "-B", "-m", "stay_safe",
-                              "--agent", "codex", "--fetch-data", "--format", "json"],
+        run = subprocess.run(scanner() + ["--agent", "codex", "--fetch-data", "--format", "json"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                              timeout=SCAN_TIMEOUT)
     except subprocess.TimeoutExpired:

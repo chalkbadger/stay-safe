@@ -3,12 +3,14 @@ name: check
 description: Show the command to run a full Stay Safe report in a separate local terminal.
 ---
 
-Tell the user to run this in a separate local terminal from their project directory,
-with the same Python environment they used to launch Codex:
+Tell the user to run this in a separate local terminal from their project directory:
 
 ```sh
-python3 -I -B -m stay_safe --agent codex --fetch-data
+stay-safe --agent codex --fetch-data
 ```
+
+If they installed the scanner into a Python environment instead, they run
+`python3 -I -B -m stay_safe --agent codex --fetch-data` with that environment active.
 
 The command makes one HTTPS GET for the public chalkbadger data and matches it
 locally. The report stays in their terminal. Only give the user these instructions.
