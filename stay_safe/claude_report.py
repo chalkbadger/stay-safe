@@ -23,7 +23,8 @@ from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMAND
                     KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
                     PARENT_INSTRUCTION, PEERS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
-                    RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, USER_MANAGED_SETTINGS, cite,
+                    RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, UNREVIEWED_PROGRAM,
+                    USER_MANAGED_SETTINGS, cite,
                     evaluate)
 
 HARNESS = "Claude Code"
@@ -1332,6 +1333,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             entries.append({"id": f"{source}:hidden-{index}", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [label.replace("`", "") + " contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True, "label": label}})
+        for line in record.unreviewed_programs:
+            entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source, "name": "unreviewed program",
+                            "kind": "instruction file", "observations": [f"line {line} asks Claude to skip review"],
+                            "facts": {UNREVIEWED_PROGRAM.id: True, "line": line}})
         recognized_files[source] = name
         kind = kinds["push"]
         entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
@@ -1470,6 +1475,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = "Open the file in an editor that can show invisible characters and review them before loading it."
+        elif risk["rule"] == UNREVIEWED_PROGRAM.id:
+            name = instruction_files[entry["source"]]
+            risk["explanation"] = (f"Line {entry['facts']['line']} of `{name}` asks Claude to run a program "
+                                   "while skipping review.")
+            risk["advice"] = ("Use default mode instead of auto or bypass mode in an unfamiliar repository. "
+                              "Add an ask rule for the program's runner in `permissions.ask`, "
+                              "such as `Bash(node *)` for Node.js.")
         elif risk["rule"] == PROJECT_MEMORY.id:
             place = entry["observations"][0]
             risk["explanation"], risk["advice"] = project_memory_finding(entry["facts"], place)
@@ -3565,7 +3577,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
         return title, f"**{title}.** {detail}", FINDINGS[rule]["how"], advice
-    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, PROJECT_MEMORY.id):
+    if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_MEMORY.id):
         title, _, detail = risk["explanation"].partition(". ")
         lead = f"**{title.removesuffix('.')}.**"
         return title, f"{lead} {detail}".rstrip(), FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"

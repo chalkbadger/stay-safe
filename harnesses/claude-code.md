@@ -119,6 +119,12 @@ The hidden-text check covers Unicode format and private-use characters in each d
 [Embrace the Red]: https://embracethered.com/blog/posts/2026/scary-agent-skills/
 
 
+## Program instructions without review
+
+| Input | What the report can establish | Evidence |
+|---|---|---|
+| Project instruction files | When a discovered instruction file asks Claude to run a program while skipping approval, hiding output or skipping inspection of the program, stay-safe reports the file and line. The check looks at wording in the file and reports it regardless of the permission settings. An ask rule can require approval for the program's runner. | [Instructions are context], [mode exceptions], [injection-c1edfa](../incidents/injection-c1edfa.md) |
+
 ## Auto memory
 
 [Claude Code's auto memory docs][Memory] describe the local-session default,
