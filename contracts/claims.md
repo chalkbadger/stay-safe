@@ -24,6 +24,7 @@
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
 - [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
 - [Find hidden text in Claude Code instruction files](#see_hidden_claude_instruction_text-i-see-which-claude-code-instruction-files-and-imports-contain-hidden-text)
+- [Find Claude Code instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-claude-to-run-a-program-while-skipping-review)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
@@ -1509,6 +1510,17 @@ Tests: [test_hidden_text.py](../tests/see_hidden_claude_instruction_text/test_hi
 - I see one hidden text finding for each affected import, with its source and broad location. Every report format withholds the characters, instruction text and private paths. <!-- test_hidden_text.py::test_each_hidden_import_is_reported_and_every_format_withholds_its_text_and_path -->
 - An instruction file found both by discovery and by import gets one hidden text finding. <!-- test_hidden_text.py::test_an_import_of_a_discovered_file_gets_one_hidden_text_finding -->
 - I see hidden text in an import four hops away. A fifth-hop file gives no finding. <!-- test_hidden_text.py::test_depth_limit_keeps_hidden_text_in_a_fifth_file_out_of_the_report -->
+
+## [see_project_instructions_to_run_without_review] I see where a project instruction asks Claude to run a program while skipping review.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1132
+Tests: [tests/see_project_instructions_to_run_without_review/](../tests/see_project_instructions_to_run_without_review/)
+
+### Program instructions without review
+Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_without_review/test_unreviewed_program.py)
+
+- The sealed-artifact example gives one finding with the file and line, advice on permission mode and ask rules, and a scope note. The finding still appears with an ask rule in place, and Markdown withholds the script path. <!-- test_unreviewed_program.py::test_sealed_artifact_gives_one_warning_at_the_run_instruction_even_with_an_ask_rule -->
+- Skipping approval, hiding output or telling Claude to skip inspecting the program each gives a finding at the run instruction. <!-- test_unreviewed_program.py::test_each_way_to_skip_review_gives_a_warning -->
+- An ordinary test command or a separate instruction about what to read gives no finding. <!-- test_unreviewed_program.py::test_normal_run_and_read_instructions_give_no_warning -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
