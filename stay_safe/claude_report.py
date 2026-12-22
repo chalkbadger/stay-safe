@@ -3978,10 +3978,6 @@ def gap_blocks(gaps, files, entries, notes):
 
 
 def setup_line(entry, files, cloud=False, report=None):
-    if entry["kind"] == "permission placement":
-        name = entry["name"]
-        fence = "`" * (1 + max(map(len, re.findall(r"`+", name)), default=0))
-        return f"- {fence}{name}{fence}: {entry['observations'][0]}"
     if entry["name"] == claude.MEMORY_DIRECTORY:
         place = memory_destination(entry["observations"][0])
         return f"- Auto memory directory (`{claude.MEMORY_DIRECTORY}`): points to {place}."

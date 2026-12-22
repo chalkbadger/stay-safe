@@ -51,6 +51,16 @@ class ClaudePermissionPlacementTests(ConfigCase):
                                    ["permissions.read"], [PERMISSIONS_GAP])
 
     # Why: #1117
+    def test_documented_permission_keys_with_rule_objects_keep_the_gap(self):
+        for key in ("additionalDirectories", "blockWritesOutsideWorkingDirectories", "denyInsteadOfPrompting"):
+            with self.subTest(key=key):
+                gaps = [PERMISSIONS_GAP]
+                if key == "additionalDirectories":
+                    gaps.append("settings-1: `permissions.additionalDirectories` should be a list of text entries; "
+                                "stay-safe skipped it.")
+                self.check_reports({key: {"deny": ["private-rule-marker"]}}, [], sorted(gaps))
+
+    # Why: #1117
     def test_moving_the_deny_rule_to_permissions_deny_clears_the_note(self):
         self.check_reports({"deny": ["Read(./.env.local)"]}, [], [
             "settings-1: permissions.deny contains rules that can take precedence over allow. "
