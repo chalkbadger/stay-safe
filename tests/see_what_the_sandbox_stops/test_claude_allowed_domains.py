@@ -33,6 +33,7 @@ class ClaudeAllowedDomains(ConfigCase):
         report = inspect([path])
         gaps = section(render(report), "Claude Code not checked")
         self.assertIn("Effective network access remains unchecked", gaps)
+        self.assertNotIn("other `sandbox` settings", gaps)
         risk, = [risk for risk in report["risks"] if risk["rule"] == RULE]
         self.assertEqual(risk["entry"], f"settings-1:{FIELD}")
         self.assertEqual(risk["incidents"], ["sandbox-faadcd"])
