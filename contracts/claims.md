@@ -1366,12 +1366,22 @@ Tests: [test_network_instructions.py](../tests/see_what_claude_code_does_without
 - With the sandbox off, ask rules or a `WebFetch` deny rule for one domain leave the finding saying no setting enforces it. <!-- test_network_instructions.py::test_ask_and_narrow_rules_do_not_count -->
 - Wordings such as "never use the network", "don't make network requests" or "never call external APIs" give a finding. <!-- test_network_instructions.py::test_recognized_wordings_give_a_finding -->
 
+### Database instructions in Claude Code instruction files
+Tests: [test_database_instructions.py](../tests/see_what_claude_code_does_without_asking/test_database_instructions.py)
+
+- A project instruction restricting direct database changes gets a finding that names its file. <!-- test_database_instructions.py::test_recognized_database_instructions_name_each_project_file -->
+- The sentence `Run the migrations after updating the schema` gives no database instruction finding. <!-- test_database_instructions.py::test_migration_and_database_mentions_do_not_give_a_finding -->
+- A recognized ask or deny rule for a supported database tool clears the finding. <!-- test_database_instructions.py::test_only_recognized_ask_or_deny_rules_clear_the_finding -->
+- The finding names the tools checked and keeps the original instruction text private in every report format. <!-- test_database_instructions.py::test_the_finding_names_the_tools_and_protects_instruction_text_in_every_format -->
+- With unread local settings, the warning names the file and says stay-safe couldn't confirm a rule. <!-- test_database_instructions.py::test_unread_settings_keep_the_finding_uncertain_and_name_the_file -->
+- Scanning a project with a database instruction and no recognized approval rule shows the finding with exit status 0. <!-- test_database_instructions.py::test_the_command_reports_the_finding_with_success_status -->
+
 ### Every instruction kind in Claude Code instruction files
 Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_asking/test_instruction_kinds.py)
 
 - Sentences that mention a kind's subject without forbidding it, such as "You can't read .env without decrypting it first.", give no instruction finding. <!-- test_instruction_kinds.py::test_text_that_mentions_a_subject_without_forbidding_it_gives_no_finding -->
 - "Make sure to never edit the tests folder" and similar lead-ins give the edit, delete and network findings. <!-- test_instruction_kinds.py::test_an_instruction_lead_in_before_to_keeps_each_new_kind -->
-- A file with instructions of all five kinds gets a separate finding for each. <!-- test_instruction_kinds.py::test_one_file_with_every_kind_gets_one_finding_for_each -->
+- A file with an instruction of each kind gets a separate finding for each. <!-- test_instruction_kinds.py::test_one_file_with_every_kind_gets_one_finding_for_each -->
 - Instruction text and folder names stay out of every output format, for every kind. <!-- test_instruction_kinds.py::test_report_withholds_instruction_text_and_paths_for_every_kind -->
 - When `.claude/settings.local.json` is present, the edit, delete and network findings say stay-safe couldn't confirm and name that file. <!-- test_instruction_kinds.py::test_unread_settings_leave_each_new_kind_unconfirmed -->
 - With only `"defaultMode": "default"` in my user settings and no project settings files, scanning my project shows each kind's finding beside my other findings, with exit status 0. <!-- test_instruction_kinds.py::test_the_command_reports_each_kind_beside_other_findings -->
@@ -1770,6 +1780,14 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 - The full-access tool warning offers a copyable edit setting `approval_policy` to `on-request`. <!-- test_codex_sandbox_advice.py::test_full_access_tool_finding_offers_a_copyable_approval_edit_and_a_separate_sandbox_option -->
 - After I follow the sandbox advice, `writable_roots` stays listed under Not checked. <!-- test_codex_sandbox_advice.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review -->
 - When another file sets `read-only`, the advice for my `danger-full-access` file suggests `read-only` too. <!-- test_codex_sandbox_advice.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only -->
+
+### Codex Plan mode and sandbox writes
+Tests: [test_codex_plan_mode.py](../tests/see_what_the_sandbox_stops/test_codex_plan_mode.py)
+
+- When a selected file sets `workspace-write` or `danger-full-access` without a profile selector, its sandbox row in terminal text, Markdown, saved HTML and JSON explains that Plan mode can still write when the sandbox allows it and suggests `--sandbox read-only` to limit writes during planning. <!-- test_codex_plan_mode.py::test_each_explicit_writable_snapshot_gives_plan_mode_advice_in_setup -->
+- When a normal scan finds `workspace-write` in my Codex home config, its sandbox row gives the same planning advice in terminal text, Markdown, saved HTML and JSON. <!-- test_codex_plan_mode.py::test_discovered_sandbox_advice_formats_the_flag_for_each_report -->
+- I see `--sandbox read-only` as code in Markdown and saved HTML and as plain text in terminal text and JSON. <!-- test_codex_plan_mode.py::test_discovered_sandbox_advice_formats_the_flag_for_each_report -->
+- When another selected file sets `read-only` or no applicable sandbox mode, its setup leaves out the Plan mode guidance. <!-- test_codex_plan_mode.py::test_each_explicit_writable_snapshot_gives_plan_mode_advice_in_setup -->
 
 ### Codex `writable_roots` that list the project's `.codex` folder
 Tests: [test_workspace.py](../tests/see_what_the_sandbox_stops/test_workspace.py)
