@@ -86,13 +86,14 @@ class SandboxHosts(ConfigCase):
 
     # Why: #708
     def test_other_sandbox_network_fields_stay_not_checked(self):
-        for network in ({"allowedDomains": ["private-host.test"]},
+        for network in ({"deniedDomains": ["blocked-host.test"]},
                         {"deniedDomains": ["blocked-host.test"], "strictAllowlist": True},
-                        {"allowedDomains": ["private-host.test"], "strictAllowlist": False}):
+                        {"allowedDomains": ["private-host.test"], "deniedDomains": ["blocked-host.test"],
+                         "strictAllowlist": False}):
             with self.subTest(network=network):
                 settings = {**SETTINGS, "sandbox": {**SETTINGS["sandbox"], "network": network}}
                 text = render(self.selected(settings), "markdown")
-                self.assertIn("**Not checked: other `sandbox` settings,** such as allowed domains.", text)
+                self.assertIn("**Not checked: other `sandbox` settings.**", text)
                 self.assertNotIn("private-host.test", text)
                 self.assertNotIn("blocked-host.test", text)
         clean = render(self.selected(with_strict({**SETTINGS, "sandbox": {**SETTINGS["sandbox"], "network": {}}})),
