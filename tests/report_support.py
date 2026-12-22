@@ -36,8 +36,8 @@ class OverviewCase(ConfigCase):
 
 
 class ReportLayoutCase(ConfigCase):
-    def run_cli(self, text, format_name="markdown"):
-        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(self.config(text)),
+    def run_cli(self, text, format_name="markdown", filename="config.toml"):
+        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(self.config(text, filename)),
                               "--format", format_name], cwd=ROOT, env={}, text=True, capture_output=True, timeout=10)
         self.assertEqual(run.stderr, closing_line(run.stdout) if run.returncode == 2 else "")
         return run

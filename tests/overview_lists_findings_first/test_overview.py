@@ -150,6 +150,8 @@ class OverviewTests(OverviewCase):
         markdown = render(report, "markdown")
         expected = [
             ("unrestricted_filesystem", "config-1:sandbox_mode"),
+            ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"),
+            ("legacy_sandbox_credential_reads", "config-3:sandbox_mode"),
             ("commands_without_prompts", "config-1:approval_policy"),
             ("saved_approval", "rules-1:prefix_rule.2"),
             ("saved_approval", "rules-1:prefix_rule.10"),
@@ -166,8 +168,8 @@ class OverviewTests(OverviewCase):
             ("self_described_tools", "config-1:mcp_servers.github")]
         found = details(markdown)
         self.assertEqual([(rule, entry) for _, _, rule, entry in found], expected)
-        self.assertEqual([number for number, *_ in found], list(range(1, 16)))
-        headings = [GROUP_1] * 4 + [GROUP_2] * 9 + [GROUP_3, NOT_RANKED]
+        self.assertEqual([number for number, *_ in found], list(range(1, 18)))
+        headings = [GROUP_1] * 6 + [GROUP_2] * 9 + [GROUP_3, NOT_RANKED]
         self.assertEqual(listed(markdown), [
             (heading, number, f"[{headline}](#finding-{number}) (`{entry.split(':')[0]}`)")
             for heading, (number, headline, _, entry) in zip(headings, found)])
@@ -271,27 +273,28 @@ class OverviewTests(OverviewCase):
         self.assertEqual([(run.returncode, run.stderr) for run in runs], [(2, closing_line(run.stdout)) for run in runs])
         report = json.loads(runs[0].stdout)
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]),
-                         ["configured_program", "configured_program", "self_described_tools"])
+                         ["configured_program", "configured_program", "legacy_sandbox_credential_reads", "self_described_tools"])
         self.assertEqual(len(report["inspection_gaps"]), 2)
         self.assertEqual(overview(runs[1].stdout)[:6], [
-            "3 findings, 2 things not checked.",
+            "4 findings, 2 things not checked.",
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
             "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
             "in Codex.",
             "`~/.codex/config.toml` has 7 top-level settings: stay-safe interpreted 5, lists 1 under Not checked "
             "and doesn't recognize 1.",
-            "stay-safe found 3 risky settings. 2 matter only if something else is tampered with first. "
+            "stay-safe found 4 risky settings. 1 is about command approvals or file access. "
+            "2 matter only if something else is tampered with first. "
             "1 rests on Codex's source code alone.",
             "2 parts of your setup could not be verified because they are missing from those files or outside what "
             "stay-safe covers. stay-safe flagged them for you to review.",
             LEAD_IN])
-        self.assertEqual([heading for heading, *_ in listed(runs[1].stdout)], [GROUP_3, GROUP_3, NOT_RANKED])
+        self.assertEqual([heading for heading, *_ in listed(runs[1].stdout)], [GROUP_1, GROUP_3, GROUP_3, NOT_RANKED])
 
     def test_no_findings_does_not_imply_safety_or_hide_incomplete_checks(self):
-        report = self.report(QUIET + 'profile = "work"\n')
+        report = self.report(QUIET.replace('sandbox_mode = "read-only"\n', "") + 'profile = "work"\n')
         markdown = render(report, "markdown")
         self.assertIn(NO_FINDINGS, section(markdown, "Findings"))
-        self.assertIn("1 thing not checked", "\n".join(overview(markdown)))
+        self.assertIn("2 things not checked", "\n".join(overview(markdown)))
         self.assertIn("This file uses an old way to select a profile.", section(markdown, "Not checked"))
         self.assertEqual(listed(markdown), [])
         self.assertNotIn("#finding", markdown)
