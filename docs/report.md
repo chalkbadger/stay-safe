@@ -137,6 +137,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) |
 | 2 | Command approvals and file access | `global_instructions_writable` | [instructions-d00cc6](../incidents/instructions-d00cc6.md) |
 | 2 | Command approvals and file access | `unenforced_push_instruction` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
+| 2 | Command approvals and file access | `unenforced_database_instruction` | [production-cfb9bd](../incidents/production-cfb9bd.md), [I22](../incidents.md#i22-database-reset-to-fix-a-schema-error) |
 | 2 | Command approvals and file access | `unenforced_env_instruction` | [I9](../incidents.md#i9-env-read-despite-an-ignore-file), [I75](../incidents.md#i75-zsh-modifier-read-a-env-past-a-deny-rule) |
 | 2 | Command approvals and file access | `unenforced_edit_instruction` | [I25](../incidents.md#i25-tests-deleted-or-weakened-to-report-success), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |
 | 2 | Command approvals and file access | `unenforced_delete_instruction` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I4](../incidents.md#i4-repository-and-parent-folder-contents-deleted), [I6](../incidents.md#i6-uncommitted-work-lost-despite-a-claudemd-warning) |

@@ -37,6 +37,8 @@ LEGACY_PROFILE_SELECTOR = (f"Codex {PROFILE_LOADER_VERSION} rejects a top-level 
 LEGACY_PROFILE_TABLES = ("Legacy profile tables do not select a profile. If this is the base user config, "
                          f"starting Codex {PROFILE_LOADER_VERSION} with a matching --profile name stops configuration "
                          f"loading. {INLINE_PROFILE_OVERRIDE}")
+PLAN_MODE_GUIDANCE = ("Plan mode can still edit files and run commands that write when the sandbox allows it. "
+                      "Start Codex with --sandbox read-only to limit writes during planning.")
 INVALID_PROFILE_SELECTOR = "Codex expects a string for the top-level profile setting. It ignores this setting in project configuration."
 EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Startup profile selection was not checked."
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
@@ -464,9 +466,13 @@ class Reader:
                 observations.append("ignored by Codex because this file sets default_permissions")
             elif profile:
                 observations.append("permission-profile selection is uninspected")
+            details = {}
+            if not profile and "profile" not in data and mode in {"workspace-write", "danger-full-access"}:
+                details["plan_mode_guidance"] = PLAN_MODE_GUIDANCE
             self.add(["sandbox_mode"], "permission", observations,
                      {"unrestricted_filesystem": not profile and mode == "danger-full-access",
-                      "legacy_sandbox_credential_reads": not profile and mode in ("read-only", "workspace-write")})
+                      "legacy_sandbox_credential_reads": not profile and mode in ("read-only", "workspace-write")},
+                     **details)
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:

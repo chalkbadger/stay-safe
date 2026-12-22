@@ -30,6 +30,11 @@ MEMORY_READ_BLOCK = "blockReadsOutsideWorkingDirectories"
 MEMORY_ENV_GAP = f"{MEMORY_DISABLE_ENV} has an unrecognized value. stay-safe withheld it."
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode",
                MEMORY_READ_BLOCK}
+OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", "blockWritesOutsideWorkingDirectories",
+                                "denyInsteadOfPrompting"}
+PERMISSION_RULE_PLACEMENT = ("Claude Code ignores rules here, so they have no effect. Put rules in "
+                             "`permissions.allow`, `permissions.ask` or `permissions.deny` as `Tool(pattern)`, "
+                             "for example `Read(./.env.local)`.")
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
@@ -1153,7 +1158,9 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 PR_COMMAND = "gh pr create"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND)
+DATABASE_CLIENTS = ("psql", "mysql", "sqlite3")
+DATABASE_MCP_TOOL = "execute_sql"
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND, *DATABASE_CLIENTS)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -1535,7 +1542,11 @@ class SettingsReader(Reader):
     def permissions(self, value):
         table = self.table(value, "permissions")
         self.has_permission_rules = False
-        self.unknown(table, PERMISSIONS, "permissions")
+        misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
+                     if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
+        for key in sorted(misplaced):
+            self.add(["permissions", key], "permission placement", [PERMISSION_RULE_PLACEMENT])
+        self.unknown(table, PERMISSIONS | misplaced, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
         self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)
@@ -1587,7 +1598,10 @@ class SettingsReader(Reader):
                         covered.add(marker)
                     if found[2] is None and (tool.startswith("mcp__") or
                                              "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
-                        self.mcp_competing.append((key, position, tool, mcp_rule(tool)))
+                        mcp_parts = mcp_rule(tool)
+                        self.mcp_competing.append((key, position, tool, mcp_parts))
+                        if mcp_parts and mcp_parts[1] == DATABASE_MCP_TOOL:
+                            unchecked_covered.add(DATABASE_MCP_TOOL)
                     if key == "deny" and item in WHOLE_TOOL_DENIES:
                         covered.update(covered_commands(found[2]) if tool == "Bash" else ())
                         self.whole_denies.setdefault(tool, (position, item))
@@ -1612,7 +1626,8 @@ class SettingsReader(Reader):
             self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
                 kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
-                                                       ("opening pull requests", (PR_COMMAND,)))
+                                                       ("opening pull requests", (PR_COMMAND,)),
+                                                       ("direct database tools", (*DATABASE_CLIENTS, DATABASE_MCP_TOOL)))
                          if unchecked_covered.intersection(commands)]
                 listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
                 if covered.intersection(GLOBAL_INSTRUCTION_RULES):
