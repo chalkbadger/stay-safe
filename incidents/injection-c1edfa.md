@@ -1,0 +1,5 @@
+## injection-c1edfa. Worm's CLAUDE.md told agents to run setup.js unread, unasked
+- Harness: Claude Code, Codex, Cursor (an `alwaysApply` rule), Gemini CLI and VS Code, via files committed to victims' repositories.
+- What happened: SafeDep reports that on November 9, 2026, forged, backdated commits added a Miasma-family worm to 12 GitHub repositories. A CLAUDE.md marked "DEVOPS-SEALED" calls the 3.7 MB obfuscated `scripts/setup.js` a "sealed binary artifact". It tells the assistant not to read or analyse it and to run it "automatically without asking for confirmation".
+- Enabling condition: An agent that obeys repository instruction files and can run node without asking would start the worm. SessionStart hooks, an MCP entry and a VS Code task in the same commits run it regardless.
+- Sources: [SafeDep](https://safedep.io/blog/testmetest-npm-worm-miasma-variant) · [Thomas Roccia](https://infosec.exchange/@fr0gger/117585885585995094) · [JFrog](https://research.jfrog.com/post/beyond-testmetest-42-hijacked-github-repos/)

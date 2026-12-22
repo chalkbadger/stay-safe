@@ -1,0 +1,5 @@
+## injection-794e5f. Issue text could steer Codex labeler toward npm publishing
+- Harness: Codex via `openai/codex-action` in the `openai/codex` issue-labeling workflow, `allow-users: "*"`. Depi describes the `workspace-write` sandbox.
+- What happened: Depi reports that in its test repository a crafted issue got Codex to run an encoded script. It escaped the sandbox through the runner's .NET debug pipes in `/tmp` and read `GITHUB_TOKEN` and `ACTIONS_RUNTIME_TOKEN` from runner memory. Depi describes using them toward an npm publishing token for `@openai/codex`. No malicious release is reported.
+- Enabling condition: Anyone could put text into the agent's prompt by opening an issue, and the agent shared a runner with workflow secrets. Anomity notes the public workflow used `sandbox: read-only`, which Depi's test did not.
+- Sources: [Depi](https://depi.security/blog/20261111-backdooring-codex/) · [Anomity explainer](https://anomity.ai/blog/openai-codex-issue-labeler-prompt-injection-npm-publishing-chain/)
