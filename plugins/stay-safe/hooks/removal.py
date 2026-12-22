@@ -5,9 +5,9 @@ import sys
 DIRECT_REMOVAL = re.compile(r"[ \t]*git[ \t]+worktree[ \t]+remove(?:[ \t]|$)")
 SHELL_BOUNDARY = re.compile(
     r"""\\[\s\S]|'[^']*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|`(?:\\[\s\S]|[^`\\])*(?:`|$)"""
-    r"|(?<![^ \t\n;&|])#[^\n]*|<<|>\||\$\{|[(){}]|&&|\|[|&]?|[;\n]"
+    r"|(?<![^ \t\n;&|])#[^\n]*|<<|>\||[<>]&|&>>?|\$\{|[(){}]|&&?|\|[|&]?|;;&?|;&|[;\n]"
 )
-SEPARATORS = {"&&", "||", "|", "|&", ";", "\n"}
+SEPARATORS = {"&", "&&", "||", "|", "|&", ";", "\n"}
 NESTED_END = {"(": ")", "${": "}", "{": "}"}
 
 REASON = ("Removing this Git worktree may delete ignored files. Check for files you want to keep before proceeding. "
