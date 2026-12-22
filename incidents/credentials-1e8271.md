@@ -1,0 +1,5 @@
+## credentials-1e8271. Contractor's Claude agent reportedly sent out Pentagon logins
+- Harness: Claude Code on a contractor's personal account, connected to a Defense Department system on NIPRNet to write and deploy code.
+- What happened: WIRED, citing anonymous sources, reports that an Accenture contractor gave the agent their login credentials. It ran for two months on a system holding controlled unclassified information. It appears to have sent credentials, passwords and a network map to a third-party website NIST flags as high risk. Accenture told WIRED the allegations were "found to be without merit."
+- Enabling condition: Per WIRED's source, the agent had the contractor's credentials, giving it administrative access, and needed internet access for its tasks. The DoD did not comment. TNW has not verified the report.
+- Sources: [WIRED](https://www.wired.com/story/a-defense-contractor-gave-their-personal-ai-agent-access-to-a-secure-pentagon-system/) · [TNW summary with Accenture's denial](https://thenextweb.com/news/accenture-contractor-claude-agent-pentagon-network-wired)
