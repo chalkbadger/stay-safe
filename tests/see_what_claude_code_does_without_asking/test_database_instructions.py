@@ -45,9 +45,13 @@ class DatabaseInstructions(InstructionCase):
         for action in ("ask", "deny", "allow"):
             for rule in covering:
                 with self.subTest(action=action, rule=rule):
-                    report, _ = self.scan(project={"permissions": {action: [rule]}})
+                    report, files = self.scan(project={"permissions": {action: [rule]}})
                     risks = self.found(report, RULE)
                     self.assertEqual(len(risks), 1 if action == "allow" else 0, risks)
+                    if rule in ("Bash(psql *)", "mcp__fixture_db__execute_sql"):
+                        notes = section(render(report, "markdown", files), "Claude Code not checked")
+                        recognized = "stay-safe recognized rules for direct database tools"
+                        self.assertEqual(recognized in notes, action in ("ask", "deny"), notes)
         unrelated = ("Bash(echo *)", "Bash(mysqladmin *)", "Bash(psql --help)", "Bash(sqlite3 -readonly *)",
                      "mcp__execute_sql", "mcp__fixture_db__*", "mcp__fixture_db__list_tables",
                      "mcp__fixture_db__execute_sql_preview", "mcp__fixture_db__execute_sql(database:fixture)")
@@ -109,7 +113,10 @@ class DatabaseInstructions(InstructionCase):
         self.assertIn("didn't read `.claude/settings.local.json`", risk["explanation"])
         self.assertIn("Check `permissions.ask` and `permissions.deny` in `.claude/settings.local.json`", risk["advice"])
         self.assertNotIn("recognized no", risk["explanation"])
-        self.assertIn("settings.local.json", section(render(report, "markdown", files), "Claude Code not checked"))
+        text = render(report, "markdown", files)
+        self.assertIn("settings.local.json", section(text, "Claude Code not checked"))
+        self.assertIn("*Change it:* Edit a settings file only when your check finds a rule missing.", text)
+        self.assertNotIn("*Change it:* Add the rule to `permissions.ask`", text)
         self.assertEqual(self.found(self.scan(user(deny=["Bash(psql *)"]))[0], RULE), [])
 
     # Why: #1116
