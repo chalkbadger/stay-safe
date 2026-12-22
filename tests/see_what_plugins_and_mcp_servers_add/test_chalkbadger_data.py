@@ -1,0 +1,93 @@
+import json
+
+from tests.support import ConfigCase, agent_home, run_home
+
+WARNING = "CBW-2026-0003"
+BADGE = "ASSAY-2026-0012"
+INCIDENT = "https://chalkbadger.com/#questions/i72"
+WARNING_URL = "https://chalkbadger.com/#warnings/" + WARNING
+BADGE_URL = "https://assay.chalkbadger.com/assays/" + BADGE + "/"
+
+
+class ChalkbadgerDataTests(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.require_no_system_folder()
+        self.home = agent_home(self.root, claude="{}")
+        packages = {
+            "affected": "zotero-mcp-server==0.18.1",
+            "outside": "zotero-mcp-server==0.17.0",
+            "unpinned": "zotero-mcp-server",
+            "badged": "awslabs.mysql-mcp-server==1.1.8",
+            "other": "example-server",
+        }
+        self.config = self.root / ".mcp.json"
+        self.config.write_text(json.dumps({"mcpServers": {
+            key: {"command": "uvx", "args": [package]} for key, package in packages.items()
+        }}), encoding="utf-8")
+
+    def scan(self, fmt, *options):
+        return run_home(self.home, "--agent", "claude", "--format", fmt, *options, cwd=self.root)
+
+    # Why: #1104
+    def test_matches_are_listed_beside_the_configured_server_in_both_formats(self):
+        result = self.scan("json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        servers = {entry["name"].split(".", 1)[1]: entry for entry in report["catalog"]
+                   if entry["kind"] == "MCP server"}
+        self.assertIn("chalkbadger", servers["affected"])
+        for server, state in (("affected", "affected"), ("outside", "not affected"), ("unpinned", "unknown")):
+            warning, = servers[server]["chalkbadger"]["warnings"]
+            self.assertEqual((warning["id"], warning["state"], warning["url"]), (WARNING, state, WARNING_URL))
+            self.assertIn("Stop the server", warning["action"])
+            self.assertEqual(warning["incidents"][0]["url"], INCIDENT)
+        badge, = servers["badged"]["chalkbadger"]["assays"]
+        self.assertEqual((badge["id"], badge["tested"], badge["kind"], badge["url"]),
+                         (BADGE, "1.1.8", "Enforced", BADGE_URL))
+        self.assertTrue(badge["message"])
+        self.assertNotIn("chalkbadger", servers["other"])
+        self.assertEqual(report["chalkbadger_data"]["source"], "bundled")
+        self.assertRegex(report["chalkbadger_data"]["published"], r"^\d{4}-\d{2}-\d{2}$")
+
+        result = self.scan("markdown")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for server, state in (("affected", "Affected: 0.18.1"), ("outside", "Not affected"),
+                              ("unpinned", "Can't tell because the version isn't pinned")):
+            block = result.stdout.split(f"- MCP server `{server}`:", 1)[1].split("\n- ", 1)[0]
+            for expected in (WARNING_URL, state, "Stop the server", INCIDENT):
+                self.assertIn(expected, block)
+        block = result.stdout.split("- MCP server `badged`:", 1)[1].split("\n- ", 1)[0]
+        for expected in (BADGE_URL, "Enforced", "tested on 1.1.8"):
+            self.assertIn(expected, block)
+        self.assertIn("bundled with this release", result.stdout)
+
+    # Why: #1104
+    def test_broken_or_stale_data_is_an_inspection_gap_in_both_formats(self):
+        cases = (
+            (None, "file is missing"),
+            ("<directory>", "could not read"),
+            ("bad JSON", "invalid JSON"),
+            ('{"format_version":2}', "unsupported format version"),
+            ('{"format_version":1}', "invalid structure"),
+            ('{"format_version":1,"revision":"seed","published":"2000-01-01",'
+             '"tools":{},"warnings":[],"assays":[],"incidents":{}}', "published 2000-01-01"),
+        )
+        for number, (contents, fragment) in enumerate(cases):
+            path = self.root / f"data-{number}.json"
+            if contents == "<directory>":
+                path.mkdir()
+            elif contents is not None:
+                path.write_text(contents, encoding="utf-8")
+            with self.subTest(reason=fragment):
+                for fmt in ("json", "markdown"):
+                    result = self.scan(fmt, "--data", str(path))
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    if fmt == "json":
+                        report = json.loads(result.stdout)
+                        gap, = [gap for gap in report["inspection_gaps"] if gap.startswith("Chalkbadger data:")]
+                        self.assertIn(fragment, gap)
+                        self.assertFalse(any("chalkbadger" in entry for entry in report["catalog"]))
+                    self.assertIn("matches were not checked", result.stdout)
+                    self.assertIn(path.name, result.stdout)
+                    self.assertIn(fragment, result.stdout)
