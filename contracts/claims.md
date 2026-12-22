@@ -355,8 +355,9 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 ### When Claude Code project settings load
 Tests: [test_claude_project_settings_note.py](../tests/see_every_connection_and_setting/test_claude_project_settings_note.py)
 
-- When my discovered project settings contain hooks or permission rules, the report gives one informational note on loading the project's settings and placing guards for local projects in user settings. <!-- test_claude_project_settings_note.py::test_discovered_project_hooks_and_rules_get_one_setup_note_in_each_format -->
+- When a local scan discovers hooks or permission rules in my project settings, the report gives one informational note on loading the project's settings and placing guards for local projects in user settings. <!-- test_claude_project_settings_note.py::test_discovered_project_hooks_and_rules_get_one_setup_note_in_each_format -->
 - When my discovered project has no hooks or permission rules, or I select a settings file, the report omits the project settings note. <!-- test_claude_project_settings_note.py::test_notes_are_absent_for_user_settings_empty_project_guards_and_selected_snapshots -->
+- When I scan project hooks from a cloud session, the report keeps the hook finding and omits the local setup note. <!-- test_claude_project_settings_note.py::test_cloud_scan_keeps_the_project_hook_finding_and_omits_the_local_setup_note -->
 
 ### The Claude Code permission mode in my settings
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)

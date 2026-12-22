@@ -2560,7 +2560,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if location:
         location.capture(info, content, "Claude Code")
     result = reader.read(data, remote_control_overrides)
-    if project_guard_sources is not None and discovered and scope == "project" and (
+    if project_guard_sources is not None and discovered and not cloud and scope == "project" and (
             reader.has_permission_rules or any(entry["kind"] == "hook" for entry in reader.entries)):
         project_guard_sources.append(source)
     permissions = data.get("permissions", {})
