@@ -30,6 +30,11 @@ MEMORY_READ_BLOCK = "blockReadsOutsideWorkingDirectories"
 MEMORY_ENV_GAP = f"{MEMORY_DISABLE_ENV} has an unrecognized value. stay-safe withheld it."
 PERMISSIONS = {"allow", "ask", "deny", "defaultMode", "disableAutoMode", "disableBypassPermissionsMode",
                MEMORY_READ_BLOCK}
+OTHER_DOCUMENTED_PERMISSIONS = {"additionalDirectories", "blockWritesOutsideWorkingDirectories",
+                                "denyInsteadOfPrompting"}
+PERMISSION_RULE_PLACEMENT = ("Claude Code ignores rules here, so they have no effect. Put rules in "
+                             "`permissions.allow`, `permissions.ask` or `permissions.deny` as `Tool(pattern)`, "
+                             "for example `Read(./.env.local)`.")
 BYPASS_DISABLE_INVALID = ('permissions.disableBypassPermissionsMode should be "disable"; stay-safe skipped it.')
 SKIP_PROMPT_INVALID = "skipDangerousModePermissionPrompt should be true or false; stay-safe skipped it."
 SANDBOX = {"enabled", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "failIfUnavailable", "network",
@@ -1534,7 +1539,11 @@ class SettingsReader(Reader):
 
     def permissions(self, value):
         table = self.table(value, "permissions")
-        self.unknown(table, PERMISSIONS, "permissions")
+        misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
+                     if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
+        for key in sorted(misplaced):
+            self.add(["permissions", key], "permission placement", [PERMISSION_RULE_PLACEMENT])
+        self.unknown(table, PERMISSIONS | misplaced, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
         self.sandbox_exception_list(table, ADDITIONAL_DIRECTORIES, broad_write_path)

@@ -671,6 +671,15 @@ Tests: [test_claude_startup_config.py](../tests/understand_inspection_limits/tes
 - I have a private local settings file and see that it was left unread and could turn off the reported Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_true_and_false_leave_the_remote_control_fallback_conditional -->
 - When my global config is the sole readable file, an unread project-local file still qualifies the Remote Control fallback. <!-- test_claude_startup_config.py::test_unread_local_settings_qualify_the_fallback_when_global_config_is_the_only_source -->
 
+### Claude Code permission rules under another key
+Tests: [test_claude_permission_placement.py](../tests/understand_inspection_limits/test_claude_permission_placement.py)
+
+- In Markdown and JSON setup, I see where to move misplaced rules without seeing their values. <!-- test_claude_permission_placement.py::test_misplaced_rules_get_a_setup_note_with_a_fixed_example_in_both_reports -->
+- When setup explains the misplaced rules and no other permission key is unchecked, the scan exits 0. <!-- test_claude_permission_placement.py::test_misplaced_rules_get_a_setup_note_with_a_fixed_example_in_both_reports -->
+- When another unknown permission key is present, it still leaves a Not checked item. <!-- test_claude_permission_placement.py::test_other_unknown_permissions_keep_the_gap_with_or_without_a_placement_note -->
+- A documented permission key holding a rule object stays under Not checked and the scan exits 2. <!-- test_claude_permission_placement.py::test_documented_permission_keys_with_rule_objects_keep_the_gap -->
+- When I move my deny rule to `permissions.deny`, the placement note clears. <!-- test_claude_permission_placement.py::test_moving_the_deny_rule_to_permissions_deny_clears_the_note -->
+
 ### Claude Code sandbox inspection limits
 Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_claude_sandbox_gaps.py)
 
