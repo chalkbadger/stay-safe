@@ -302,6 +302,8 @@ FINDINGS = {
                "and Gemini CLI escape their sandboxes."},
     "sandbox_unix_socket": {
         "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
+    "sandbox_allowed_domains": {
+        "how": "OpenAI reported that a forwarding service carried sandboxed agents' commands beyond their sandbox."},
     "unenforced_push_instruction": {
         "how": "A user reported that Claude Code chained a force push to a rebase that stopped on conflicts, which "
                "replaced an approved pull request's branch with main and closed the pull request. Nothing required "
@@ -1753,7 +1755,8 @@ GROUPS = (
     ("Network access, credentials, and connected tools",
      ("is about network access, credentials, or connected tools",
       "are about network access, credentials, or connected tools"),
-     ("destructive_tools", "network_access", "unenforced_network_instruction", "auto_mode_sandbox_hosts", "environment_inheritance",
+     ("destructive_tools", "network_access", "sandbox_allowed_domains", "unenforced_network_instruction",
+      "auto_mode_sandbox_hosts", "environment_inheritance",
       "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "startup_connection",
       "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id)),
     ("Something else has to be tampered with first",
