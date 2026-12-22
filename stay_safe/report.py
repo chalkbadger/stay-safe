@@ -25,7 +25,8 @@ from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
+from .rules import (BRANCH_INCIDENT, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
+                    LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT,
                     check_citations, cite, evaluate, ruled_out)
@@ -37,6 +38,16 @@ ENVIRONMENT_CHECK = ("To see which common API key or token names a command recei
                      "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
                      "that command.")
 ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
+DOCKER_DESKTOP_NOTE = (
+    "On a Mac, commands can also connect to local programs such as Docker Desktop, which run outside "
+    "the sandbox and can reach your whole machine. Pillar Security showed this. OpenAI says current "
+    "Codex blocks these connections unless a permission profile allows them. stay-safe hasn't checked "
+    "which Codex versions are affected."
+)
+DOCKER_SOCKET_INCIDENT_SUMMARY = (
+    "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
+    "and Gemini CLI escape their sandboxes."
+)
 INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 SYSTEM_REQUIREMENTS_SCOPE = (
@@ -189,6 +200,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
+        if risk["rule"] == "network_access":
+            risk["explanation"] += " " + DOCKER_DESKTOP_NOTE
+            cite(risk, DOCKER_SOCKET_INCIDENT)
         if entry["name"] in SYSTEM_REQUIREMENT_RULES:
             key, rejected, rule = SYSTEM_REQUIREMENT_RULES[entry["name"]]
             if risk["rule"] == rule and entry["observations"][0] == rejected:
@@ -305,8 +319,7 @@ FINDINGS = {
     "sandbox_broad_writes": {
         "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
     "sandbox_docker_socket": {
-        "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
-               "and Gemini CLI escape their sandboxes."},
+        "how": DOCKER_SOCKET_INCIDENT_SUMMARY},
     "sandbox_unix_socket": {
         "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
     "sandbox_allowed_domains": {
@@ -400,7 +413,7 @@ FINDINGS = {
     "network_access": {
         "headline": "With these settings, commands Codex runs can use the network.",
         "why": "Your sandbox allows network access, so injected instructions could send your private data to an "
-               "outside service.",
+               "outside service. " + DOCKER_DESKTOP_NOTE,
         "how": INJECTION},
     "self_described_tools": {
         "how": INJECTION},
@@ -1513,7 +1526,10 @@ def finding(risk, files=None, contexts=None):
         headline = headline.replace("{Subject}", subject[:1].upper() + subject[1:])
     if step is None:
         return None
-    return f"**{headline}** {why}", plain["how"], step
+    how = plain["how"]
+    if risk["rule"] == "network_access":
+        how += " " + DOCKER_SOCKET_INCIDENT_SUMMARY
+    return f"**{headline}** {why}", how, step
 
 
 CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
