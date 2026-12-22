@@ -181,6 +181,11 @@ For `fixed`, use a sourced numeric release or `null` when a fix has
 yet to ship. Add `version_source` for separate evidence of an affected version,
 `fix_source` for a separate fix record, and `release_source` for release history.
 
+Use `id` to show a published advisory ID as the source link text. When upstream
+changes the security model after a fix, give the warning `guidance` with the first
+release under that model in `since`, the upstream `advice`, its `source` and the
+`checked` date.
+
 ### Comments
 
 stay-safe's Python code has no comments or docstrings, except a line such as
