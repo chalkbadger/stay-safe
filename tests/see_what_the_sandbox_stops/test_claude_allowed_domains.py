@@ -27,7 +27,7 @@ class ClaudeAllowedDomains(ConfigCase):
         self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
         return result.stdout
 
-    # Why: #1122. The warning draws on incidents/sandbox-faadcd.md.
+    # Why: #1122
     def test_count_warns_without_an_instruction_and_withholds_hosts(self):
         path = self.write_settings(settings({"allowedDomains": HOSTS}))
         report = inspect([path])
