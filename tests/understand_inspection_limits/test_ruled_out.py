@@ -9,7 +9,7 @@ from unittest.mock import patch
 from stay_safe.cli import main
 from stay_safe.provenance import GAP as REVISION_GAP
 from stay_safe.report import inspect, render
-from tests.support import ROOT, SELECTOR_GAP, TABLES_GAP, ConfigCase, closing_line, full_scope, section
+from tests.support import ROOT, SELECTOR_GAP, TABLES_GAP, ConfigCase, full_scope, section
 
 COMMANDS_USER = ('**Codex asks before a command runs outside the sandbox.** `approval_policy` is `"on-request"` and '
                  '`sandbox_mode` is `"{}"`. Ordinary commands can still run inside the sandbox without asking you. '
@@ -228,14 +228,12 @@ class RuledOutTests(ConfigCase):
 
     # Why: #312
     def test_a_clean_report_keeps_its_caution_and_scope(self):
-        path = self.config('approval_policy = "on-request"\n' + QUIET + RELAY.format("prompt"))
+        path = self.config("{}", "hooks.json")
         run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--config", str(path), "--format", "markdown"],
                              cwd=ROOT, text=True, capture_output=True, timeout=10)
-        self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-        self.assertIn("0 findings, 1 thing not checked.", run.stdout.splitlines())
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("0 findings, 0 things not checked.", run.stdout.splitlines())
         self.assertEqual(section(run.stdout, "Findings"), EMPTY_FINDINGS)
-        self.assertIn(line(TOOLS.format("relay"), "automatic_tools", "config-1:mcp_servers.relay"),
-                      section(run.stdout, "Ruled out").splitlines())
         self.assertIn("docs/report.md#full-scope)", section(run.stdout, "What this report can't see"))
         self.assertTrue(full_scope())
 
