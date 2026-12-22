@@ -13,13 +13,14 @@ class SubagentsAndWorkflowsTests(ConfigCase):
     def selected(self, **fields):
         return {"permissions": {"defaultMode": "auto", **fields.pop("permissions", {})}, **fields}
 
-    def notes(self, home, args, count):
-        markdown = run_home(home, "--agent", "claude", *args, "--format", "markdown")
-        encoded = run_home(home, "--agent", "claude", *args, "--format", "json")
-        for result in (markdown, encoded):
-            self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertIn("See Claude Code not checked in the report.", result.stderr)
-            self.assertEqual(result.stdout.count("can use your allowance quickly"), count)
+    def notes(self, home, args, count, cwd=None):
+        markdown = run_home(home, "--agent", "claude", *args, "--format", "markdown", cwd=cwd)
+        encoded = run_home(home, "--agent", "claude", *args, "--format", "json", cwd=cwd)
+        for result, heading in ((markdown, "Claude Code not checked"), (encoded, "inspection_gaps")):
+            with self.subTest(output=heading):
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f"See {heading} in the report.", result.stderr)
+                self.assertEqual(result.stdout.count("can use your allowance quickly"), count)
         rendered = [item for item in items(section(markdown.stdout, "Claude Code not checked"))
                     if "Not checked: auto mode" in item]
         decoded = [gap for gap in json.loads(encoded.stdout)["inspection_gaps"]
@@ -77,3 +78,17 @@ class SubagentsAndWorkflowsTests(ConfigCase):
                         self.assertEqual(advice in note, visible, note)
                     self.assertEqual(DISABLE_CONFIGURED in note, "disable" in configured, note)
                     self.assertEqual(DISABLE_ADVICE in note, "disable" not in configured, note)
+
+    # Why: #1139
+    def test_discovery_reports_controls_from_the_other_settings_file_in_both_formats(self):
+        home = agent_home(self.root, claude=json.dumps(self.selected()))
+        project = self.root / "project"
+        settings = project / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({"permissions": {"ask": ["Agent"]}, "disableWorkflows": True}),
+                            encoding="utf-8")
+        for note, in self.notes(home, (), 1, cwd=project):
+            self.assertIn("The scan found `Agent` in `permissions.ask`", note)
+            self.assertIn(DISABLE_CONFIGURED, note)
+            for advice in (AGENT_ADVICE, WORKFLOW_ADVICE, DISABLE_ADVICE):
+                self.assertNotIn(advice, note)
