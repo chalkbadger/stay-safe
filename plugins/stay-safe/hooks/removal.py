@@ -1,12 +1,34 @@
-"""Ask before a directly matched Bash worktree removal."""
-
 import json
 import re
 import sys
 
 DIRECT_REMOVAL = re.compile(r"[ \t]*git[ \t]+worktree[ \t]+remove(?:[ \t]|$)")
+SHELL_BOUNDARY = re.compile(
+    r"""\\[\s\S]|'[^']*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|`(?:\\[\s\S]|[^`\\])*(?:`|$)"""
+    r"|(?<![^ \t\n;&|])#[^\n]*|<<|>\||\$\{|[(){}]|&&|\|[|&]?|[;\n]"
+)
+SEPARATORS = {"&&", "||", "|", "|&", ";", "\n"}
+NESTED_END = {"(": ")", "${": "}", "{": "}"}
+
 REASON = ("Removing this Git worktree may delete ignored files. Check for files you want to keep before proceeding. "
           "https://github.com/chalkbadger/stay-safe/blob/main/incidents/worktree-cb7c90.md")
+
+
+def has_direct_removal(command):
+    if DIRECT_REMOVAL.match(command):
+        return True
+    nested = []
+    for boundary in SHELL_BOUNDARY.finditer(command):
+        token = boundary.group()
+        if token in NESTED_END:
+            nested.append(NESTED_END[token])
+        elif nested and token == nested[-1]:
+            nested.pop()
+        elif token == "<<":
+            return False
+        elif not nested and token in SEPARATORS and DIRECT_REMOVAL.match(command, boundary.end()):
+            return True
+    return False
 
 
 def main():
@@ -18,8 +40,7 @@ def main():
     except (KeyError, TypeError, ValueError):
         return 1
 
-    # Claude Code's if matcher also considers subcommands. Limit this guard to direct calls.
-    if DIRECT_REMOVAL.match(command):
+    if has_direct_removal(command):
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "ask",

@@ -649,6 +649,8 @@ Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/tes
 
 - The startup notice points to a saved approval the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli -->
 - A matching public warning appears with the publication date, and partial local coverage stays visible. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap -->
+- A pin outside the warning's affected releases gets no public warning. <!-- test_claude_plugin_startup.py::test_startup_leaves_an_unaffected_pin_without_a_public_warning -->
+- The title of a public warning ends before the rest of the notice. <!-- test_claude_plugin_startup.py::test_startup_ends_the_public_warning_title_before_the_next_sentence -->
 - A failed or unusable download leaves the public data check visibly incomplete. <!-- test_claude_plugin_startup.py::test_startup_says_when_public_data_is_missing_or_unusable -->
 - An unavailable scanner or a scan that times out yields a recovery notice and lets startup continue. <!-- test_claude_plugin_startup.py::test_startup_continues_when_the_scanner_is_unavailable_or_times_out -->
 
@@ -1780,7 +1782,7 @@ Tests: [tests/receive_claude_code_worktree_warning/](../tests/receive_claude_cod
 ### Direct Bash calls with the Stay Safe plugin active
 Tests: [test_removal.py](../tests/receive_claude_code_worktree_warning/test_removal.py)
 
-- For a direct Bash removal, the hook asks for confirmation with the ignored-file warning and incident link. If the hook fails, Claude Code blocks the matched call. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
+- For a direct Bash removal on its own or in a compound call, the hook asks for confirmation with the ignored-file warning and incident link. If the hook fails, Claude Code blocks the matched call. <!-- test_removal.py::test_direct_worktree_removal_asks_without_approving_or_rewriting -->
 - Listing worktrees gets no permission decision from the plugin. <!-- test_removal.py::test_listing_and_nondirect_input_get_no_added_decision -->
 
 ## [see_what_my_hooks_can_do] I see what my hooks can do.

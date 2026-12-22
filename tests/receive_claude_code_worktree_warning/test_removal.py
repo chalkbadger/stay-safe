@@ -7,7 +7,6 @@ from tests.support import ConfigCase
 class RemovalTests(ConfigCase):
     def test_direct_worktree_removal_asks_without_approving_or_rewriting(self):
         hook = handler(self, "PreToolUse", "Bash")
-        # https://code.claude.com/docs/en/hooks.md#bash-if-matching
         self.assertEqual(hook["if"], "Bash(git worktree remove *)")
         self.assertEqual(hook["onFailure"], "block")
         self.assertGreater(hook["timeout"], 0)
@@ -50,6 +49,7 @@ class RemovalTests(ConfigCase):
             "echo $(printf 'ok'; git worktree remove ../worktree)",
             "echo `printf ok; git worktree remove ../worktree`",
             "echo text # ; git worktree remove ../worktree",
+            "echo >| git worktree remove ../worktree",
         ):
             with self.subTest(command=command):
                 payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}

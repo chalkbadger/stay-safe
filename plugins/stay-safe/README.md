@@ -41,8 +41,10 @@ run `git worktree remove <disposable-worktree>`. Listing uses your existing
 permissions. The removal prompt explains that ignored files may be lost. Cancel
 at the prompt and check that the worktree is still there.
 
-The guard covers direct Bash calls beginning with `git worktree remove` while
-the hook is active. The guard leaves existing deny rules in force and blocks a
+The guard covers a literal `git worktree remove` command on its own or joined
+to another simple command by `&&`, `||`, `;`, a pipe, or a line break. Quoted
+command text, nested shell expressions, and here-documents are outside that
+match. The guard leaves existing deny rules in force and blocks a
 matched call if the hook fails. Nested scripts, shell commands injected during
 skill loading, and sessions with hooks disabled are outside this scope. In an
 unattended `claude -p` run with nobody to answer permission prompts, Claude Code

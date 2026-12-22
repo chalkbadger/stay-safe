@@ -1,5 +1,3 @@
-"""Convert the local Claude Code scan into a short user-facing notice."""
-
 from datetime import date
 import json
 import re
@@ -29,15 +27,15 @@ def summary(report):
     warning = affected_warning(report["catalog"]) if public_checked else None
     local_gaps = [gap for gap in gaps if not gap.startswith(PUBLIC_GAP)]
     if warning:
-        # The scanner supplies these fields from the public data, not local settings.
         title = warning["title"]
         if len(title) > 120:
             title = title[:117] + "..."
+        if not title.endswith((".", "?", "!")):
+            title += "."
         lead = f"A configured MCP pin matches public warning {warning['id']}. {title}"
     elif local_gaps:
         lead = None
     else:
-        # Rule IDs come from the scanner. Finding headings and evidence can include local values.
         rule = next((risk["rule"] for risk in report["risks"]
                      if re.fullmatch(r"[a-z][a-z_0-9]{0,79}", risk["rule"])), None)
         lead = f"{rule.replace('_', ' ').capitalize()} finding in Claude Code settings." if rule else None
