@@ -58,8 +58,9 @@ class McpPackageCase(ConfigCase):
         found, = [entry for entry in report["catalog"] if entry["name"] == f"mcpServers.{name}"]
         return found
 
-    def explanation(self, report, name):
-        found, = [risk["explanation"] for risk in report["risks"] if risk["entry"].endswith(f":mcpServers.{name}")]
+    def explanation(self, report, name, *, rule=None):
+        found, = [risk["explanation"] for risk in report["risks"]
+                  if risk["entry"].endswith(f":mcpServers.{name}") and (rule is None or risk["rule"] == rule)]
         return found
 
 
@@ -130,7 +131,7 @@ class McpPackageTests(McpPackageCase):
                 self.assertIn(f"- MCP server `{name}`: stdio, starts `{command[0]}`, tool ID `{expected['id']}`, "
                               f"pin `{expected['pin']}`", markdown)
                 self.assertIn(f"Its tool ID is `{expected['id']}`, pin `{expected['pin']}`",
-                              self.explanation(report, name))
+                              self.explanation(report, name, rule="configured_program"))
 
     # Why: #895
     def test_bare_uvx_archives_keep_the_path_entry_without_a_tool_or_pin(self):
