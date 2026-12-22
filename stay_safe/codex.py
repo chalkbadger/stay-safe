@@ -37,6 +37,8 @@ LEGACY_PROFILE_SELECTOR = (f"Codex {PROFILE_LOADER_VERSION} rejects a top-level 
 LEGACY_PROFILE_TABLES = ("Legacy profile tables do not select a profile. If this is the base user config, "
                          f"starting Codex {PROFILE_LOADER_VERSION} with a matching --profile name stops configuration "
                          f"loading. {INLINE_PROFILE_OVERRIDE}")
+PLAN_MODE_GUIDANCE = ("Plan mode can still edit files and run commands that write when the sandbox allows it. "
+                      "Start Codex with --sandbox read-only to limit writes during planning.")
 INVALID_PROFILE_SELECTOR = "Codex expects a string for the top-level profile setting. It ignores this setting in project configuration."
 EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Startup profile selection was not checked."
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
@@ -448,7 +450,7 @@ class Reader:
                  ["selected workspace's .codex directory explicitly listed"],
                  {"writable_project_settings": True})
 
-    def sandbox(self, data):
+    def sandbox(self, data, *, selected):
         self.settings = ("sandbox_mode",)
         profile = "default_permissions" in data
         full_profile = full_access_profile(data)
@@ -464,8 +466,11 @@ class Reader:
                 observations.append("ignored by Codex because this file sets default_permissions")
             elif profile:
                 observations.append("permission-profile selection is uninspected")
+            details = {}
+            if selected and not profile and "profile" not in data and mode in {"workspace-write", "danger-full-access"}:
+                details["guidance"] = PLAN_MODE_GUIDANCE
             self.add(["sandbox_mode"], "permission", observations,
-                     {"unrestricted_filesystem": not profile and mode == "danger-full-access"})
+                     {"unrestricted_filesystem": not profile and mode == "danger-full-access"}, **details)
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")
         elif not profile:
@@ -899,7 +904,7 @@ class Reader:
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
 
-    def read(self, data, *, plugins_pinned=False):
+    def read(self, data, *, plugins_pinned=False, selected=False):
         for section in UNCHECKED_SECTIONS & data.keys():
             self.gap(f"Unchecked section {section}; its settings were not evaluated.", section)
         self.settings = ("projects",)
@@ -915,7 +920,7 @@ class Reader:
         self.approval(data)
         self.settings = ("approvals_reviewer",)
         self.reviewer(data)
-        self.sandbox(data)
+        self.sandbox(data, selected=selected)
         windows = self.windows_read_limits(data)
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full_profile = full_access_profile(data)
@@ -1310,7 +1315,8 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
         location.capture(info, content, "Codex")
     if discovery_settings is not None and not hooks_file:
         discovery_settings.update(data)
-    result = reader.read_hooks_file(data) if hooks_file else reader.read(data, plugins_pinned=plugins_pinned)
+    result = (reader.read_hooks_file(data) if hooks_file
+              else reader.read(data, plugins_pinned=plugins_pinned, selected=not discovered))
     if coverage is not None:
         coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)
     return result

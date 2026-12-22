@@ -1674,6 +1674,8 @@ def setup_line(entry):
         text += (" " if words.startswith("(") else ", " if text else "") + words
     if read_only := entry.get("read_only"):
         text += f". {mcp_read_only.markdown(read_only)}"
+    if guidance := entry.get("guidance"):
+        text += f". {cell(guidance)}"
     return f"- {label}: {text}" if text else f"- {label}"
 
 

@@ -1734,6 +1734,12 @@ Tests: [test_codex_sandbox_advice.py](../tests/see_what_the_sandbox_stops/test_c
 - After I follow the sandbox advice, `writable_roots` stays listed under Not checked. <!-- test_codex_sandbox_advice.py::test_following_the_sandbox_advice_with_writable_roots_leaves_them_to_review -->
 - When another file sets `read-only`, the advice for my `danger-full-access` file suggests `read-only` too. <!-- test_codex_sandbox_advice.py::test_full_access_advice_matches_the_read_only_edit_when_another_file_sets_read_only -->
 
+### Codex Plan mode and sandbox writes
+Tests: [test_codex_plan_mode.py](../tests/see_what_the_sandbox_stops/test_codex_plan_mode.py)
+
+- When a selected file sets `workspace-write` or `danger-full-access` without a profile selector, its sandbox row in terminal text, Markdown, saved HTML and JSON explains that Plan mode can still write when the sandbox allows it and suggests `--sandbox read-only` to limit writes during planning. <!-- test_codex_plan_mode.py::test_each_explicit_writable_snapshot_gives_plan_mode_advice_in_setup -->
+- When another selected file sets `read-only` or no applicable sandbox mode, its setup leaves out the Plan mode guidance. <!-- test_codex_plan_mode.py::test_each_explicit_writable_snapshot_gives_plan_mode_advice_in_setup -->
+
 ### Codex `writable_roots` that list the project's `.codex` folder
 Tests: [test_workspace.py](../tests/see_what_the_sandbox_stops/test_workspace.py)
 
