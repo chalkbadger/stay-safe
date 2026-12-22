@@ -2075,16 +2075,16 @@ def markdown(report, files=None):
         if meanings is not None:
             lines.append(f"- [What each Codex setting means, with official evidence]({meanings}) (`harnesses/codex.md`)")
     revision = report["provenance"]["source_revision"]
-    connection_limit = ("This scan leaves Codex services untouched."
+    connection_limit = ("this scan leaves Codex services untouched."
                         if report.get("chalkbadger_data", {}).get("source") == "download"
-                        else "Stay-safe only reads files; it doesn't start Codex or contact any service.")
+                        else "stay-safe only reads files; it doesn't start Codex or contact any service.")
     lines += ["", "## What this report can't see", "",
               "- Settings you choose in the app or with command-line flags can override your config. "
               "Check how you start Codex. If you select a separate profile file with `--profile`, "
               "that file can override your main config. Run stay-safe with `--config` and the path "
               "to that file to inspect it separately.",
               "- Whether connections work, or what Codex actually allows when it runs: "
-              f"{connection_limit[0].lower() + connection_limit[1:]} Watch what Codex asks before it acts.",
+              f"{connection_limit} Watch what Codex asks before it acts.",
               "- Private values such as commands, addresses and tokens are left out, but names like `github` are "
               "shown as written: names can identify a project or a person, so check them before sharing."]
     if MANAGED_POLICY_SCOPE in report["scope"]:

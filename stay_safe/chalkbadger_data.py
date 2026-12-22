@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 from html import escape
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -38,9 +39,13 @@ def fetch():
 
 def read(path):
     try:
-        if not stat.S_ISREG(path.stat().st_mode):
-            raise DataError("could not read the file")
-        with path.open("rb") as stream:
+        if os.name == "nt":
+            fd = os.open(path, os.O_RDONLY | os.O_BINARY)
+        else:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise DataError("could not read the file")
             return stream.read(LIMIT + 1)
     except FileNotFoundError as error:
         raise DataError("file is missing") from error
@@ -186,7 +191,7 @@ def check(runs, claude, *, selected=None, download=False):
         return
     if report is None:
         report = runs[0][0]
-    path = Path(selected) if selected is not None else Path(__file__).with_name(FILENAME)
+    path = Path(selected) if selected is not None else (Path(__file__).parent / FILENAME)
     metadata = {
         "source": "download" if download else "file" if selected is not None else "bundled",
         "location": URL if download else "".join(
