@@ -153,6 +153,8 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertEqual((status, err), (0, ""))
                 self.assertIn("terminal", out)
                 self.assertLess(out.index(NOTICE), out.index(REVEAL))
+                self.assertLess(out.index("These names will be visible to Claude Code in this conversation."),
+                                out.index(REVEAL))
                 self.assertNotIn("GITHUB_TOKEN", out)
                 self.assertNotIn("fixture-value", out)
 
