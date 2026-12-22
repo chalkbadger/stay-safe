@@ -16,6 +16,8 @@ MONGODB = ("https://github.com/mongodb-js/mongodb-mcp-server/blob/28dccf50a8accf
            "README.md#read-only-mode")
 KUBERNETES = "https://github.com/containers/kubernetes-mcp-server/issues/1415"
 DOCUMENTDB = "https://github.com/awslabs/mcp/security/advisories/GHSA-j694-4m5j-w8hc"
+GIT_ADVISORY = "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6hqx-gqrx-c5r2"
+GIT_PACKAGE = "mcp-server-git"
 
 BASE = ('approval_policy="on-request"\nsandbox_mode="read-only"\n'
         'shell_environment_policy.inherit="none"\nfeatures.apps=false\n')
@@ -40,9 +42,12 @@ def command_server(command, *args):
 
 
 class CodexMcpPackageTests(ConfigCase):
-    def reports(self, servers, *, exit_status=0, claude_servers=None):
+    def reports(self, servers, *, exit_status=0, claude_servers=None, claude_disabled=()):
         config = BASE + "".join(f"\n[mcp_servers.{name}]\n{server}" for name, server in servers.items())
-        home = agent_home(self.root, codex=config, claude='{"permissions":{"defaultMode":"default"}}')
+        settings = {"permissions": {"defaultMode": "default"}}
+        if claude_disabled:
+            settings["disabledMcpjsonServers"] = claude_disabled
+        home = agent_home(self.root, codex=config, claude=json.dumps(settings))
         if claude_servers is not None:
             (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": claude_servers}), encoding="utf-8")
         outputs = []
@@ -474,3 +479,59 @@ class CodexMcpPackageTests(ConfigCase):
             self.assertFalse(any(risk["entry"].endswith(f":mcp_servers.{name}") and risk["rule"] == rule
                                  for risk in report["risks"]))
         self.assertEqual(markdown.count(DOCUMENTDB), 1)
+
+    # Why: #1110
+    def test_git_advisory_explains_the_risk_and_version_in_both_agents_and_formats(self):
+        pins = {"affected": GIT_PACKAGE + "==2026.11.4", "unpinned": GIT_PACKAGE}
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {name: command_server("uvx", package) for name, package in pins.items()},
+            claude_servers={name: {"command": "uvx", "args": [package]} for name, package in pins.items()},
+        )
+        for prefix, markdown, report in (("mcp_servers", codex_md, codex_json),
+                                         ("mcpServers", claude_md, claude_json)):
+            for name, version_text in (
+                ("affected", ("`2026.11.4`",)),
+                ("unpinned", ("Affected versions: `<2026.11.11`.",
+                              "The version that runs is the one the runner picks at start.")),
+            ):
+                entry = f":{prefix}.{name}"
+                markdown_findings = [item for item in markdown.split("\n\n---\n\n")
+                                     if f"{entry}`" in item and GIT_ADVISORY in item]
+                json_findings = [risk["explanation"] for risk in report["risks"]
+                                 if risk["entry"].endswith(entry) and risk["rule"] == "mcp_read_only_warning"]
+                for format_name, findings in (("Markdown", markdown_findings), ("JSON", json_findings)):
+                    with self.subTest(agent=prefix, server=name, format=format_name):
+                        self.assertEqual(len(findings), 1, f"Missing advisory {GIT_ADVISORY} for {entry}")
+                        for expected in (GIT_ADVISORY, GIT_PACKAGE,
+                                         "A repository can cause the server to run commands during read-only Git operations.",
+                                         "Fixed in `2026.11.11`.", *version_text):
+                            self.assertIn(expected, findings[0])
+
+    # Why: #1110
+    def test_fixed_and_disabled_git_servers_keep_their_usual_reports(self):
+        versions = {"fixed": "2026.11.11", "off": "2026.11.4"}
+        packages = {name: f"{GIT_PACKAGE}=={version}" for name, version in versions.items()}
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {"fixed": command_server("uvx", packages["fixed"]),
+             "off": command_server("uvx", packages["off"]) + "enabled=false\n"},
+            claude_servers={name: {"command": "uvx", "args": [package]} for name, package in packages.items()},
+            claude_disabled=("off",),
+        )
+        for agent, prefix, markdown, report, off_line, off_observation in (
+            ("codex", "mcp_servers", codex_md, codex_json, ": off,", "disabled"),
+            ("claude", "mcpServers", claude_md, claude_json, "disabledMcpjsonServers", "disabledMcpjsonServers"),
+        ):
+            with self.subTest(agent=agent):
+                for name, version in versions.items():
+                    tool_id = f"pypi:{GIT_PACKAGE}@{version}"
+                    self.assertIn(f"tool ID `{tool_id}`, pin `exact`", self.setup_line(markdown, name, agent))
+                    self.assertEqual(self.entry(report, name, agent)["tool"]["id"], tool_id)
+                    self.assertEqual(self.entry(report, name, agent)["tool"]["pin"], "exact")
+                self.assertIn(off_line, self.setup_line(markdown, "off", agent))
+                self.assertIn(off_observation, " ".join(self.entry(report, "off", agent)["observations"]))
+                self.assertTrue(any(f":{prefix}.fixed`" in block and "configured_program" in block
+                                    for block in markdown.split("\n\n---\n\n")))
+                self.assertTrue(any(risk["rule"] == "configured_program" and risk["entry"].endswith(f":{prefix}.fixed")
+                                    for risk in report["risks"]))
+                self.assertNotIn(GIT_ADVISORY, markdown)
+                self.assertFalse(any(risk["rule"] == "mcp_read_only_warning" for risk in report["risks"]))
