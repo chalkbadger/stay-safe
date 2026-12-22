@@ -101,6 +101,17 @@ claude plugin install stay-safe@chalkbadger
 
 Each new session downloads chalkbadger's public data once and sends nothing about your settings. [What the plugin checks and where it stops](plugins/stay-safe/README.md)
 
+## Use it inside Codex
+
+An opt-in plugin shows a short Stay Safe notice when you start Codex. You need Codex CLI 0.179.0 or later and the scanner, installed as above with `pipx install stay-safe==0.3.5`. Then install the plugin:
+
+```sh
+codex plugin marketplace add chalkbadger/stay-safe --ref v0.3.5
+codex plugin add stay-safe@chalkbadger
+```
+
+In Codex, open `/hooks` and trust Stay Safe's `SessionStart` hook, then start a new session. To remove it, run `codex plugin remove stay-safe@chalkbadger`. [What the Codex plugin checks](plugins/stay-safe-codex/README.md)
+
 ## For agent builders
 
 Building an agent? Let’s explore making its security settings easier for your users to understand.

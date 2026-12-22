@@ -21,7 +21,8 @@ To work from a checkout instead, install the scanner from it into an active
 virtual environment, then run `codex plugin marketplace add .` from the checkout.
 
 From the project you want to check, start Codex. Open `/hooks`, review and trust
-Stay Safe's `SessionStart` hook, then start a new session. Review the hook again when Codex asks after an update.
+Stay Safe's `SessionStart` hook, then start a new session. Review the hook again
+when Codex asks after an update.
 [Codex hook trust](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
 
 Each new session with the trusted hook runs the local Codex scan and makes one
