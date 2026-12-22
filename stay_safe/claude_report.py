@@ -16,7 +16,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
                      TRUST_PATH_KIND, TRUST_SOURCE, TRUST_TOTAL_UNUSABLE)
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .codex import user_home
-from .instructions import IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
+from .instructions import HIDDEN_TEXT_ADVICE, IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
 from .rules import (BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES,
@@ -1475,7 +1475,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
-            risk["advice"] = "Open the file in an editor that can show invisible characters and review them before loading it."
+            risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = (f"Line {entry['facts']['line']} of `{name}` asks Claude to run a program "

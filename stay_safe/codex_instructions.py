@@ -1,13 +1,14 @@
 from pathlib import Path
 import stat
 
-from .instructions import INSTRUCTION_UNREAD, read_instruction, recognize
-from .rules import INSTRUCTED_NETWORK
+from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize
+from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK
 
 OVERRIDE = "AGENTS.override.md"
 DEFAULT = "AGENTS.md"
 PROJECT_BUDGET = 32 * 1024
-SCOPE = ("The instruction comparison covers configured network access for shell commands. "
+SCOPE = ("Stay-safe checks the listed files for hidden text. "
+         "The instruction comparison covers configured network access for shell commands. "
          "Web search, MCP servers and apps were not compared.")
 
 
@@ -131,13 +132,20 @@ def network_setting(settings):
 
 
 def inspect(home, settings):
-    skipped, gaps, risks = [], [], []
+    skipped, gaps, risks, entries = [], [], [], []
     documents = home_document(home, skipped, gaps)
     limits = project_document_gaps(settings)
     if limits:
         gaps.extend(limits)
     else:
         documents.extend(project_documents(skipped, gaps))
+
+    for position, (label, text) in enumerate(documents, 1):
+        if hidden_text(text):
+            source = INSTRUCTION_SOURCE.format(position)
+            entries.append({"id": f"{source}:hidden-text", "source": source, "name": "hidden text",
+                            "kind": "instruction file", "observations": [f"{label} contains hidden text"],
+                            "facts": {HIDDEN_INSTRUCTION.id: True}})
 
     sources = [label for label, text in documents if recognize(text)["network"]]
     if sources:
@@ -150,4 +158,4 @@ def inspect(home, settings):
                           "incidents": list(INSTRUCTED_NETWORK.incidents)})
         elif reason:
             gaps.append(f"The network instruction wasn't compared with the configured network setting because {reason}.")
-    return {"loaded": [label for label, _ in documents], "skipped": skipped}, gaps, risks
+    return {"loaded": [label for label, _ in documents], "skipped": skipped}, gaps, risks, entries

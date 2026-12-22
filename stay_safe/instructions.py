@@ -10,6 +10,7 @@ from .codex import MAX_BYTES, account_or_credential_file, open_input
 
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/AGENTS.md")
 INSTRUCTION_SOURCE = "instructions-{}"
+HIDDEN_TEXT_ADVICE = "Open the file in an editor that can show invisible characters and review them before loading it."
 INSTRUCTION_UNREAD = ("{} should be a regular UTF-8 file of at most 1 MiB, opened without a symbolic link; "
                       "stay-safe didn't read it.")
 IMPORT_UNREAD = ("An import from {} referenced through line {} of `{}` should be a regular UTF-8 file of at most "

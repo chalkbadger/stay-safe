@@ -102,7 +102,7 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## hidden_instruction_text
 
-- Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text)
+- Settings: [Claude Code import and hidden-text checks](../harnesses/claude-code.md#instruction-imports-and-hidden-text), [Codex instruction files](../harnesses/codex.md#codex-instructions-and-shell-network-access)
 - Incidents: [injection-e4c3b9](../incidents/injection-e4c3b9.md), [injection-65b4d8](../incidents/injection-65b4d8.md)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+hidden_instruction_text+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+hidden_instruction_text)

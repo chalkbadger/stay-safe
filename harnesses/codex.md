@@ -389,6 +389,9 @@ changes instruction discovery or declares an untrusted project, the report leave
 comparison unchecked. If the project files run out of the 32 KiB budget, the report compares the
 files that fit before the budget ran out and names the unchecked portion.
 
+Stay-safe checks the listed instruction files for [hidden text](../docs/rules.md#hidden_instruction_text).
+The finding uses the file's location label and withholds the file contents.
+
 The comparison uses the configured [shell sandbox][sandbox]. Instructions give the model guidance.
 Shell network access is enabled by `danger-full-access` or by `workspace-write` with
 `sandbox_workspace_write.network_access = true`. The comparison covers ordinary commands under
