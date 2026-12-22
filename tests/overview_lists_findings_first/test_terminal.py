@@ -77,7 +77,7 @@ class TerminalTests(ConfigCase):
         self.assertEqual(status, 2)
         self.assertEqual(errors, HINT + closing_line(output))
         self.assertTrue(output.startswith('Codex configuration diagnostic\n\n'))
-        headings = ['Findings (6)', 'Not checked (2)', 'Your setup', 'Sources', "What this report can't see"]
+        headings = ['Findings (7)', 'Not checked (2)', 'Your setup', 'Sources', "What this report can't see"]
         positions = [output.index('\n' + heading + '\n') for heading in headings]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('What to do:', output)

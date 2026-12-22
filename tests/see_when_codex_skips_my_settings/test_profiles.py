@@ -20,7 +20,8 @@ class ProfileTests(ConfigCase):
                 machine = run_checkout(checkout, "--config", path, "--format", "json", cwd=self.root)
                 human = run_checkout(checkout, "--config", path, "--format", "markdown", cwd=self.root)
                 self.assertEqual(json.loads(machine.stdout)["inspection_gaps"], ["config-1: " + expected])
-                self.assertEqual(json.loads(machine.stdout)["risks"], [])
+                self.assertEqual([risk["rule"] for risk in json.loads(machine.stdout)["risks"]],
+                                 ["legacy_sandbox_credential_reads"])
                 message = section(human.stdout, "Not checked")
                 self.assertEqual(message.count("*What to do:*"), 1)
                 self.assertIn(INLINE_OVERRIDE, message)
@@ -69,7 +70,9 @@ class ProfileTests(ConfigCase):
         machine = run_checkout(checkout, *cli, "--format", "json", cwd=self.root)
         report = json.loads(machine.stdout)
         self.assertCountEqual(report["inspection_gaps"], ["config-1: " + SELECTOR_GAP, "config-2: " + TABLES_GAP])
-        self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]], [("config-1:notify", "configured_program")])
+        self.assertEqual([(r["entry"], r["rule"]) for r in report["risks"]], [("config-1:notify", "configured_program"),
+                          ("config-1:sandbox_mode", "legacy_sandbox_credential_reads"),
+                          ("config-2:sandbox_mode", "legacy_sandbox_credential_reads")])
         human = run_checkout(checkout, *cli, cwd=self.root)
         messages = section(human.stdout, "Not checked").split("*File `config-1`*")
         self.assertIn("**This file uses an old way to select a profile.**", messages[0])

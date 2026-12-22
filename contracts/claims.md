@@ -801,6 +801,7 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With a `read-only` or `workspace-write` sandbox, "Ruled out" says the sandbox limits writes. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - With `danger-full-access`, I get the `unrestricted_filesystem` finding instead. <!-- test_ruled_out.py::test_a_restricted_sandbox_rules_out_unrestricted_filesystem -->
 - "Ruled out" says an MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
+- When the legacy sandbox warns about credential reads, "Ruled out" still says my MCP server set to `prompt` asks before each call. <!-- test_ruled_out.py::test_credential_read_warning_keeps_the_relay_approval_ruled_out -->
 - Setting that server or one of its tools to `approve` gives the `automatic_tools` finding. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
@@ -920,6 +921,15 @@ Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_where_commands_reach_credentials/](../tests/see_where_commands_reach_credentials/)
+
+### Credential files readable in legacy Codex sandbox modes
+Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credentials/test_codex_legacy_reads.py)
+
+- With legacy `read-only` or `workspace-write` set, I see a warning about credential reads at the configured setting in the structured report and Markdown. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
+- Both reports point me to filesystem deny entries to restrict reads. <!-- test_codex_legacy_reads.py::test_explicit_legacy_modes_warn_at_the_setting_and_link_to_read_denies -->
+- With the mode unset or a named profile selected, I see no legacy credential-read warning. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
+- With a named profile selected, I still see my permission profiles under Not checked. <!-- test_codex_legacy_reads.py::test_unset_and_selected_profile_modes_leave_the_legacy_warning_out -->
+- With `danger-full-access` set, I still see the warning that the sandbox is off. <!-- test_codex_legacy_reads.py::test_full_access_still_warns_that_the_sandbox_is_off -->
 
 ### Showing the credential names a command received with `--check-env`
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
@@ -1690,7 +1700,7 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 
 - With `danger-full-access`, the warning says commands could change Codex's settings, saved approvals and instructions. <!-- test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions -->
 - With full access, I see how changed settings could bypass approval on a later run. <!-- test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions -->
-- `never` with `read-only` warns, but `on-request` with `read-only` or `workspace-write` doesn't. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
+- With `read-only` and `never` I see the command-approval warning. With `on-request` in either legacy write-restricted mode, I see neither the command-approval nor the sandbox-off warning. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
 - With `danger-full-access`, `on-request` lets ordinary commands run without asking, and `never` lets tool calls. <!-- test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking -->
 
 ### Codex `default_permissions = ":danger-full-access"`
@@ -2732,7 +2742,7 @@ Tests: [test_repo_locations.py](../tests/export_private_sarif/test_repo_location
 
 - A selected config matching the index and HEAD shows its path and `approval_policy` line. <!-- test_repo_locations.py::test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line -->
 - A newly staged file or staged edit gets logical IDs only until I commit. <!-- test_repo_locations.py::test_head_verification_is_per_path_and_rejects_staged_additions_and_edits -->
-- When some findings lack lines, a warning names them by rule and logical entry ID. <!-- test_repo_locations.py::test_one_of_two_findings_without_a_line_is_identified_in_the_warning -->
+- When some findings lack lines, a warning names them by rule and logical entry ID. <!-- test_repo_locations.py::test_one_of_three_findings_without_a_line_is_identified_in_the_warning -->
 - If my file differs from its staged contents, I get a warning without its filename. <!-- test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line -->
 - Files found automatically or outside the checkout or index get no file path. <!-- test_repo_locations.py::test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private -->
 

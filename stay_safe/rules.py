@@ -6,6 +6,7 @@ class Rule:
     id: str
     explanation: str
     incidents: tuple[str, ...]
+    advice: str = ""
 
 
 SANDBOX_OFF_EXPLANATION = (
@@ -13,6 +14,16 @@ SANDBOX_OFF_EXPLANATION = (
     "A command could also change Codex’s own settings, saved approvals, or instructions if your account can edit "
     "those files. A later Codex run could then follow different instructions or run a command without "
     "the approval it would otherwise need."
+)
+
+LEGACY_CREDENTIAL_READS = Rule(
+    "legacy_sandbox_credential_reads",
+    "When Codex uses this mode, sandboxed commands can read credential files your account can read, "
+    "including files in ~/.ssh and ~/.aws.",
+    ("credentials-bf682e",),
+    "To also limit reads of credential files, use a permission profile that keeps the write limits you need and adds "
+    "[filesystem deny entries](https://learn.chatgpt.com/docs/permissions#deny-reads-with-exact-paths-or-globs) "
+    "for your credential directories.",
 )
 
 
@@ -234,6 +245,7 @@ RULES = (
     BROAD_WRITES,
     FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
+    LEGACY_CREDENTIAL_READS,
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
          "A command could change project settings that a later trusted Codex run uses.",
@@ -313,7 +325,7 @@ def check_citations(risks):
 def evaluate(entries):
     return [
         {"rule": rule.id, "entry": entry["id"], "explanation": rule.explanation,
-         "incidents": list(rule.incidents)}
+         "incidents": list(rule.incidents), **({"advice": rule.advice} if rule.advice else {})}
         for entry in entries for rule in RULES
         if entry["facts"].get(rule.id) is True
     ]

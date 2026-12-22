@@ -15,11 +15,11 @@ class ServerSettingsTests(ReportLayoutCase):
             with self.subTest(broken=broken):
                 run = self.run_cli(settings.format(docs, calendar))
                 self.assertEqual(run.returncode, 2 if broken else 0)
-                opening, heading, details = run.stdout.partition("## Findings (0)")
+                opening, heading, details = run.stdout.partition("## Findings (1)")
                 self.assertTrue(heading)
                 total = len(broken)
                 prefix = {2: "2 config problems, ", 1: "1 config problem, ", 0: ""}[total]
-                self.assertIn(prefix + "0 findings, 0 things not checked.", opening.splitlines())
+                self.assertIn(prefix + "1 finding, 0 things not checked.", opening.splitlines())
                 self.assertEqual("Codex can't load your config file" in run.stdout, bool(broken))
                 self.assertEqual("## Problems in your config file" in opening, bool(broken))
                 if broken:
@@ -77,9 +77,9 @@ class ServerSettingsTests(ReportLayoutCase):
                     'command = "fixture-program"\nhttp_headers = { Accept = "private-value" }\n')
         run = self.run_cli(settings)
         self.assertEqual(run.returncode, 2)
-        opening, heading, details = run.stdout.partition("## Findings (0)")
+        opening, heading, details = run.stdout.partition("## Findings (1)")
         self.assertTrue(heading)
-        self.assertIn("1 config problem, 0 findings, 0 things not checked.", opening)
+        self.assertIn("1 config problem, 1 finding, 0 things not checked.", opening)
         self.assertIn("## Problems in your config file (1)", opening)
         self.assertIn("The `team.git` server uses `command` to start a program", opening)
         self.assertIn("only to servers that connect over HTTP", opening)
