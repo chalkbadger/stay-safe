@@ -1,0 +1,7 @@
+{
+  "name": "stay-safe",
+  "description": "See a Stay Safe check at startup and confirm before removing a Git worktree.",
+  "author": {"name": "chalkbadger"},
+  "repository": "https://github.com/chalkbadger/stay-safe",
+  "license": "Apache-2.0"
+}

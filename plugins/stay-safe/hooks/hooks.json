@@ -1,0 +1,33 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/startup.py"],
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git worktree remove *)",
+            "command": "python3",
+            "args": ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/removal.py"],
+            "timeout": 3,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+from datetime import date, timedelta
+import json
+import subprocess
+import sys
+
+from tests.claude_plugin_startup_support import StartupCase
+from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH_TRAP
+
+
+class ClaudePluginStartupTests(StartupCase):
+    def test_startup_summarizes_the_same_saved_approval_as_the_cli(self):
+        run = subprocess.run([sys.executable, "-B", "-c", FETCH_TRAP, str(self.fixture), "200"],
+                             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=12)
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        self.assertIn("saved_approval", {risk["rule"] for risk in json.loads(run.stdout)["risks"]})
+        self.assertIn("Saved approval", self.startup(200))
+
+    def test_startup_shows_the_affected_public_warning_before_an_inspection_gap(self):
+        self.pin_zotero("0.18.1")
+        settings = self.root / ".claude"
+        settings.mkdir()
+        (settings / "settings.json").write_text("{", encoding="utf-8")
+        (settings / "settings.local.json").write_text("fixture-local-secret", encoding="utf-8")
+        message = self.startup(200)
+        self.assertIn("CBW-2026-0003", message)
+        self.assertIn(json.loads(self.fixture.read_bytes())["published"], message)
+        self.assertIn("Local scan incomplete", message)
+        self.assertIn("Private local settings are unchecked", message)
+        self.assertLess(message.index("CBW-2026-0003"), message.index("Local scan incomplete"))
+        self.assertNotIn("Saved approval", message)
+
+    def test_startup_leaves_an_unaffected_pin_without_a_public_warning(self):
+        self.pin_zotero("0.18.2")
+        message = self.startup(200)
+        self.assertNotIn("CBW-2026-0003", message)
+        self.assertNotIn("matches public warning", message)
+        self.assertIn("Public data published", message)
+
+    def test_startup_ends_the_public_warning_title_before_the_next_sentence(self):
+        self.pin_zotero("0.18.1")
+        message = self.startup(200)
+        self.assertIn("Your installed Zotero MCP server may still be compromised. Public data published", message)
+
+    def test_startup_says_when_public_data_is_missing_or_unusable(self):
+        self.assertIn("Public data check incomplete", self.startup(503))
+        self.pin_zotero("0.18.1")
+        data = json.loads(self.fixture.read_bytes())
+        published = date.fromisoformat(data["published"])
+        data["published"] = (published - timedelta(days=1)).isoformat()
+        self.fixture = self.root / "older.json"
+        self.fixture.write_text(json.dumps(data), encoding="utf-8")
+        message = self.startup(200)
+        self.assertIn("Public data check incomplete", message)
+        self.assertNotIn("Public data published", message)
+        self.assertNotIn("CBW-2026-0003", message)
+        self.fixture = self.root / "unusable-data.json"
+        self.fixture.write_text("fixture-secret", encoding="utf-8")
+        self.assertIn("Public data check incomplete", self.startup(200))
+
+    def test_startup_continues_when_the_scanner_is_unavailable_or_times_out(self):
+        self.assertIn("install", self.startup("missing"))
+        self.assertIn("timed out", self.startup("timeout"))
+
+    def pin_zotero(self, version):
+        (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": {
+            "fixture-server-name": {"command": "uvx", "args": [f"zotero-mcp-server=={version}"],
+                                    "env": {"TOKEN": "fixture-secret"}},
+        }}), encoding="utf-8")

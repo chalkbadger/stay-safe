@@ -2,6 +2,13 @@
 
 Start in the project where you use your agent. The [README](../README.md#run-it-yourself) gives the Python command and a [prompt for either agent](../README.md#ask-codex-or-claude-code).
 
+## Use Stay Safe in Claude Code
+
+The [opt-in Claude Code plugin](../plugins/stay-safe/README.md) shows a short
+startup notice and asks for confirmation before direct Bash worktree removal.
+When you load the plugin, each new session uses one fixed HTTPS GET for the
+public chalkbadger data. The scan and package matching run locally.
+
 ## Choose what to scan
 
 From the project where you use your agent, run the quickstart with no flags to check the agents stay-safe finds. Codex discovery looks in its user folder. Claude Code discovery looks for `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and for `.claude/settings.json` and `.mcp.json` in the current directory. It also looks for `.mcp.json` in each folder above the current one and lists those servers, naming each file by its relative path, such as `../.mcp.json`. A project settings file or a `.mcp.json` in the current directory alone is enough for a Claude Code report; one in a folder above it isn't.
