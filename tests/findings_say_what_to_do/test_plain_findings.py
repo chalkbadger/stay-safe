@@ -30,7 +30,8 @@ HOW = {
     "destructive_tools": "Agents have deleted production data with a token they found, and changed a database after "
                          "being told to stop.",
     "network_access": "Instructions hidden in public GitHub issues and issue comments could take over agents that "
-                      "read them.",
+                      "read them. Researchers showed that a Docker socket reachable from inside the sandbox let "
+                      "agents in Codex, Cursor and Gemini CLI escape their sandboxes.",
     "self_described_tools": "Instructions hidden in public GitHub issues and issue comments could take over agents "
                             "that read them.",
     "environment_inheritance": "A user reported that an agent that could read a production database URL dropped all "

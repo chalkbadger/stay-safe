@@ -33,7 +33,10 @@ class CodexNetworkDockerNoteTests(ConfigCase):
                          ("network_access", "config-1:sandbox_workspace_write.network_access"))
         with self.subTest(format="markdown"):
             self.assertIn(NOTE, item)
-            self.assertRegex(item, rf"\[I16\]\(https://github\.com/chalkbadger/stay-safe/blob/[0-9a-f]+/{I16_ANCHOR}\)")
+            how = next(line for line in item.splitlines() if line.startswith("*How it has gone wrong:*"))
+            self.assertIn("Researchers showed that a Docker socket reachable from inside the sandbox let agents "
+                          "in Codex, Cursor and Gemini CLI escape their sandboxes.", how)
+            self.assertRegex(how, rf"\[I16\]\(https://github\.com/chalkbadger/stay-safe/blob/[0-9a-f]+/{I16_ANCHOR}\)")
         with self.subTest(format="json"):
             self.assertIn(NOTE, risk["explanation"])
             self.assertEqual(risk["incidents"], ["I15", "I21", "I16"])

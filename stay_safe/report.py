@@ -42,6 +42,10 @@ DOCKER_DESKTOP_NOTE = (
     "Codex blocks these connections unless a permission profile allows them. stay-safe hasn't checked "
     "which Codex versions are affected."
 )
+DOCKER_SOCKET_INCIDENT_SUMMARY = (
+    "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
+    "and Gemini CLI escape their sandboxes."
+)
 INCIDENT_STATUS = "reported, not verified"
 APPROVAL_OPTIONS = ", ".join(f'`"{mode}"`' for mode in APPROVALS[:-1]) + f' or `"{APPROVALS[-1]}"`'
 SYSTEM_REQUIREMENTS_SCOPE = (
@@ -307,8 +311,7 @@ FINDINGS = {
     "sandbox_broad_writes": {
         "how": "A user asked Claude Code to clean up packages and reported that it deleted their home directory."},
     "sandbox_docker_socket": {
-        "how": "Researchers showed that a Docker socket reachable from inside the sandbox let agents in Codex, Cursor "
-               "and Gemini CLI escape their sandboxes."},
+        "how": DOCKER_SOCKET_INCIDENT_SUMMARY},
     "sandbox_unix_socket": {
         "how": "OpenAI reported that agents' commands were forwarded to a program outside their sandbox."},
     "unenforced_push_instruction": {
@@ -1488,7 +1491,10 @@ def finding(risk, files=None, contexts=None):
         headline = headline.replace("{Subject}", subject[:1].upper() + subject[1:])
     if step is None:
         return None
-    return f"**{headline}** {why}", plain["how"], step
+    how = plain["how"]
+    if risk["rule"] == "network_access":
+        how += " " + DOCKER_SOCKET_INCIDENT_SUMMARY
+    return f"**{headline}** {why}", how, step
 
 
 CACHED_FULL_ACCESS_PROFILE_STEP = ('Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` '
