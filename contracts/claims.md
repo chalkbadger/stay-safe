@@ -2424,7 +2424,7 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When my Codex or Claude Code Docker command passes `--read-only false` as two arguments to GitHub MCP Server, Markdown and JSON say the bare flag turns read-only mode on. <!-- test_codex_mcp_packages.py::test_github_docker_read_only_values_are_reported_in_both_agents_and_formats -->
 - When my Codex or Claude Code Docker command uses `--read_only` on its own or ends repeated read-only flags with `--read_only=false`, Markdown and JSON say stay-safe can't determine whether read-only mode is on. <!-- test_codex_mcp_packages.py::test_github_docker_read_only_values_are_reported_in_both_agents_and_formats -->
 - When I pin an affected DocumentDB server in Codex, Markdown and JSON show the advisory and fixed version, while a fixed pin or a server I turn off gets no advisory. <!-- test_codex_mcp_packages.py::test_public_read_only_warning_shows_the_advisory_and_fixed_version -->
-- When I configure MCP Git without a pin or pin 2026.11.4, 2026.12.11 or 2026.12.18, my Claude Code and Codex reports show the trust guidance and the relevant advisory details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_git_warnings_show_the_advisory_and_trust_guidance_by_pin -->
+- When I configure MCP Git without an exact pin or pin 2026.11.4, 2026.12.11 or 2026.12.18, my Claude Code and Codex reports show the trust guidance and the relevant advisory details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_git_warnings_show_the_advisory_and_trust_guidance_by_pin -->
 - When I pin the first patched MCP Git version or turn the server off, my Claude Code and Codex reports still show the configured package in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_fixed_and_disabled_git_servers_keep_their_usual_reports -->
 
 ### Hosted MCP servers in Claude Code and Codex
@@ -2517,7 +2517,8 @@ Tests: [test_known_server_list.py](../tests/maintain_mcp_read_only_catalog/test_
 Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
 
 - When I build a wheel, it contains the catalog with the issue's starter servers and advisories with and without a fixed release. <!-- test_catalog.py::test_wheel_contains_the_catalog_for_the_agreed_servers -->
-- When I build a wheel with a missing source link or checked date on a server entry, warning, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_source_or_date_fails_the_build_and_names_the_entry -->
+- When I build a wheel with a missing source link or checked date on a server entry, warning, warning guidance, or flag precedence record, the build fails and names the entry. <!-- test_catalog.py::test_missing_catalog_fields_fail_the_build_and_name_the_entry -->
+- When I leave the advice out of a warning's guidance, the wheel build fails and names the warning. <!-- test_catalog.py::test_missing_catalog_fields_fail_the_build_and_name_the_entry -->
 - When I build a wheel with a misspelled warnings key or a warnings field shaped differently from a list of objects, the build fails and names the entry. <!-- test_catalog.py::test_misspelled_or_misshaped_warnings_fail_the_build_and_name_the_entry -->
 - When I build a wheel with an unsupported affected or fixed version in a catalog warning, the build fails and names the warning and field. <!-- test_catalog.py::test_unsupported_warning_versions_fail_the_build_and_name_the_field -->
 - When I build a wheel with an unsourced flag, inline flag value, environment setting, ignored-value rule, default, or ignored rule, the build fails and names the package and record. <!-- test_catalog.py::test_an_unsourced_setting_fails_the_wheel_build_and_identifies_the_record -->

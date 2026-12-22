@@ -91,9 +91,8 @@ def finding(entry_id, tool, warning):
         selection = ""
     else:
         title = f"`{package}` has a public read-only report for some versions."
-        selection = f" Affected versions: `{warning['affected']}`. "
-        selection += ("This setting doesn't pin an exact version. The runner chooses which version starts."
-                      if guidance else "The version that runs is the one the runner picks at start.")
+        selection = (f" Affected versions: `{warning['affected']}`. "
+                     "The version that runs is the one the runner picks at start.")
     if fixed := warning["fixed"]:
         status = f"Fixed in `{fixed}`."
         advice = f"Pin `{fixed}` or later in the server's configuration."

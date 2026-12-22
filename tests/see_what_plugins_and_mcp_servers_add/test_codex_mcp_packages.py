@@ -486,7 +486,10 @@ class CodexMcpPackageTests(ConfigCase):
     # Why: #1110
     def test_git_warnings_show_the_advisory_and_trust_guidance_by_pin(self):
         pins = {"affected": GIT_PACKAGE + "==2026.11.4", "unpinned": GIT_PACKAGE,
+                "range": GIT_PACKAGE + ">=2026.11.4",
                 "december_first": GIT_PACKAGE + "==2026.12.11", "december_later": GIT_PACKAGE + "==2026.12.18"}
+        selection = "The version that runs is the one the runner picks at start."
+        unpinned = ("Affected versions: `<2026.11.11`.", selection)
         codex_md, codex_json, claude_md, claude_json = self.reports(
             {name: command_server("uvx", package) for name, package in pins.items()},
             claude_servers={name: {"command": "uvx", "args": [package]} for name, package in pins.items()},
@@ -495,8 +498,8 @@ class CodexMcpPackageTests(ConfigCase):
                                          ("mcpServers", claude_md, claude_json)):
             for name, version_text in {
                 "affected": ("`2026.11.4`",),
-                "unpinned": ("Affected versions: `<2026.11.11`.",
-                             "This setting doesn't pin an exact version. The runner chooses which version starts."),
+                "unpinned": unpinned,
+                "range": unpinned,
                 "december_first": ("`2026.12.11`", "The maintainers expect the server to work with trusted repositories."),
                 "december_later": ("`2026.12.18`", "The maintainers expect the server to work with trusted repositories."),
             }.items():
@@ -511,13 +514,15 @@ class CodexMcpPackageTests(ConfigCase):
                         warning, = findings
                         for expected in (GIT_PACKAGE, GIT_SECURITY_MODEL, GIT_ADVICE, *version_text):
                             self.assertIn(expected, warning)
-                        if name in ("affected", "unpinned"):
+                        if name in ("affected", "unpinned", "range"):
                             self.assertIn(f"[GHSA-6hqx-gqrx-c5r2]({GIT_ADVISORY})", warning)
                             self.assertIn("A repository can cause the server to run commands during read-only Git operations.",
                                           warning)
                             self.assertIn("First patched release for this advisory: `2026.11.11`.", warning)
                         else:
                             self.assertNotIn("GHSA-6hqx-gqrx-c5r2", warning)
+                        if name not in ("unpinned", "range"):
+                            self.assertNotIn(selection, warning)
                         self.assertNotIn("or later", warning)
 
     # Why: #1110
