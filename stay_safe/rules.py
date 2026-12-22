@@ -137,6 +137,11 @@ HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
                           "A Claude Code instruction file or import contains hidden text.", ("injection-e4c3b9", "injection-65b4d8"))
 
 
+UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
+                          "A Claude Code instruction file asks Claude to run a program while skipping review.",
+                          ("injection-c1edfa",))
+
+
 PROJECT_MEMORY = Rule("project_auto_memory_directory",
                       "Project settings configure a Claude Code auto memory directory.", ("memory-67d832",))
 
@@ -210,6 +215,7 @@ RULES = (
     PARENT_INSTRUCTION,
     EXTERNAL_IMPORT,
     HIDDEN_INSTRUCTION,
+    UNREVIEWED_PROGRAM,
     PROJECT_MEMORY,
     PEERS,
     HOSTS,
