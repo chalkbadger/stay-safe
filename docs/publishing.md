@@ -5,8 +5,9 @@ A release is one pull request and one tag. The `Release` workflow does the rest.
 ## Prepare
 
 1. Choose the next version. Published versions cannot be uploaded again.
-2. Run `python3 scripts/set_version.py X.Y.Z`. It rewrites the version in
+2. Run `python3 scripts/set_version.py X.Y.Z --with-data`. It rewrites the version in
    `pyproject.toml` and in the README, the usage guide and both scanner instruction files.
+   Commit the refreshed `stay_safe/stay-safe-v1.json` as part of the release PR.
    Commit the updated `docs/local-scan-prompt.txt` and push that commit to GitHub.
    Open the published file at its full commit ID and compare it with the local
    instructions. Once they match exactly, update both README links to that ID,
@@ -43,14 +44,18 @@ The workflow then:
    each job's result;
 2. checks that the tagged commit is on `main`, that the tag matches every version
    pin, and that the notes file exists;
-3. runs `python check_tests.py` and `python -m build`;
-4. uploads both distributions to PyPI with trusted publishing, so no token is stored;
-5. runs the public package with `uvx --python 3.11 stay-safe@X.Y.Z` on a committed
+3. checks that the tagged bundle matches the public chalkbadger data before building,
+   including changes published on the same day;
+4. runs `python check_tests.py` and `python -m build`;
+5. uploads both distributions to PyPI with trusted publishing, so no token is stored;
+6. runs the public package with `uvx --python 3.11 stay-safe@X.Y.Z` on a committed
    synthetic config, in Markdown and SARIF, and records the version, tagged commit,
    platform, Python, exit statuses and the report's own commit in the run summary;
-6. creates the GitHub release from the notes file.
+7. creates the GitHub release from the notes file.
 
 If a step before the upload fails, delete the tag, fix the problem and tag again.
+If the bundle has fallen behind, rerun the preparation command for the same version
+and merge the refreshed bundle before tagging again.
 If a step after the upload fails, the version is spent: fix the problem and publish
 a new version.
 
@@ -67,6 +72,7 @@ If the workflow cannot run, build from a clean checkout of the tagged commit:
 
 ```sh
 python3 -m pip install build "setuptools>=77" wheel
+python3 scripts/set_version.py --check --with-data X.Y.Z
 python3 check_tests.py
 python3 -m build
 uv publish dist/*

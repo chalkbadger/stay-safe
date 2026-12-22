@@ -30,6 +30,7 @@
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
 - [See what plugins and MCP servers add](#see_what_plugins_and_mcp_servers_add-i-see-what-my-plugins-and-mcp-servers-add)
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
+- [Ship current chalkbadger data](#ship_current_chalkbadger_data-i-can-prepare-a-release-with-the-current-published-chalkbadger-data)
 - [See when Codex won't load your settings](#see_when_codex_skips_my_settings-i-see-when-codex-wont-load-my-settings)
 
 ### Share and verify a report
@@ -2667,6 +2668,14 @@ Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py
 Tests: [test_catalog.py](../tests/maintain_mcp_read_only_catalog/test_catalog.py)
 
 - When I build only a source distribution with malformed catalog warnings, the build fails and names the package. <!-- test_catalog.py::test_an_sdist_only_build_checks_the_catalog -->
+
+## [ship_current_chalkbadger_data] I can prepare a release with the current published chalkbadger data.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1167
+Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_data/)
+
+- After I prepare a release, the bundle in my checkout contains the validated download. `test_release_data.py::test_preparation_saves_the_validated_download_in_the_checkout`
+- When I check a release against a public file that changed, the check fails even for a same-day update. `test_release_data.py::test_check_rejects_an_older_or_different_same_day_bundle`
+- When I prepare or check a release and the download has an unsupported format version, the command fails and leaves the bundle unchanged. `test_release_data.py::test_invalid_public_data_leaves_the_bundle_unchanged`
 
 ## [see_when_codex_skips_my_settings] I see when Codex won't load my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
