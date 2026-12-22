@@ -30,7 +30,7 @@ class ClaudeProjectSettingsNoteTests(StartupConfigCase):
         super().setUp()
         self.checkout = copy_checkout(self.root / "scanner")
 
-    def scan_format(self, fmt, *args):
+    def scan_format(self, fmt, *args, **env):
         if fmt == "plain":
             command = ["-c", TERMINAL_CLI]
             options = []
@@ -39,7 +39,7 @@ class ClaudeProjectSettingsNoteTests(StartupConfigCase):
             options = ["--save"] if fmt == "html" else ["--format", fmt]
         run = subprocess.run([sys.executable, "-B", *command, "--agent", "claude", *options, *args],
                              cwd=self.project, env={"HOME": str(self.home),
-                                                    "PYTHONPATH": fixture_pythonpath(self.checkout)},
+                                                    "PYTHONPATH": fixture_pythonpath(self.checkout), **env},
                              text=True, capture_output=True, timeout=10)
         output = ((self.checkout / "stay-safe-report.html").read_text(encoding="utf-8")
                   if fmt == "html" else run.stdout)
@@ -110,3 +110,23 @@ class ClaudeProjectSettingsNoteTests(StartupConfigCase):
                     self.assertNotIn(NOTE.partition(". ")[0], output)
                     if fmt == "json":
                         self.assertNotIn("project_settings_note", json.loads(output))
+
+    # Why: #1112
+    def test_cloud_scan_keeps_the_project_hook_finding_and_omits_the_local_setup_note(self):
+        self.write_settings(HOOK, "project")
+        for fmt in FORMATS:
+            with self.subTest(format=fmt):
+                run, output = self.scan_format(fmt, CLAUDE_CODE_REMOTE="true")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                if fmt == "json":
+                    report = json.loads(output)
+                    self.assertEqual([risk["rule"] for risk in report["risks"]], ["configured_program"])
+                    self.assertEqual(report["inspection_gaps"], [])
+                    self.assertNotIn("project_settings_note", report)
+                elif fmt == "sarif":
+                    report, = json.loads(output)["runs"]
+                    self.assertEqual([risk["ruleId"] for risk in report["results"]], ["configured_program"])
+                    invocation, = report["invocations"]
+                    self.assertTrue(invocation["executionSuccessful"])
+                    self.assertEqual(invocation["toolExecutionNotifications"], [])
+                self.assertNotIn(NOTE.partition(". ")[0], output)
