@@ -58,6 +58,16 @@ class CodexUnreviewedProgram(ConfigCase):
         self.assertIn(advice, markdown)
         self.assertNotIn("example.js", markdown)
 
+        with self.subTest(location="repository root"):
+            (self.project / ".git").mkdir()
+            nested = self.project / "nested"
+            nested.mkdir()
+            os.chdir(nested)
+            finding, = self.findings("Repository root: AGENTS.md")
+            root_explanation = "Line 41 of `../AGENTS.md` asks Codex to run a program while skipping review."
+            self.assertEqual(finding["explanation"], root_explanation)
+            self.assertIn(root_explanation, self.scan("markdown"))
+
     # Why: #1141
     def test_ordinary_project_test_command_gives_no_warning(self):
         (self.project / "AGENTS.md").write_text("Run `npm test` before committing.", encoding="utf-8")

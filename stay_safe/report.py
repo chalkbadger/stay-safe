@@ -202,7 +202,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["advice"] = HIDDEN_TEXT_ADVICE
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             facts = entry["facts"]
-            risk["explanation"] = unreviewed_program_explanation("Codex", facts["filename"], facts["line"])
+            risk["explanation"] = unreviewed_program_explanation("Codex", facts["path"], facts["line"])
             risk["advice"] = (
                 'Keep the sandbox on in an unfamiliar repository. Avoid `sandbox_mode = "danger-full-access"` '
                 'and `--dangerously-bypass-approvals-and-sandbox`. Add a prompt rule for the program\'s runner, '
