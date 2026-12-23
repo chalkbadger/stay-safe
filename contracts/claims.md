@@ -672,6 +672,7 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
 
 - The startup notice points to a saved approval the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli -->
+- When a project settings file cannot be read, I see the saved approval finding followed by “Local scan incomplete.” <!-- test_claude_plugin_startup.py::test_startup_keeps_the_saved_approval_when_the_local_scan_is_incomplete -->
 - A matching public warning appears with the publication date, and partial local coverage stays visible. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap -->
 - A pin outside the warning's affected releases gets no public warning. <!-- test_claude_plugin_startup.py::test_startup_leaves_an_unaffected_pin_without_a_public_warning -->
 - The title of a public warning ends before the rest of the notice. <!-- test_claude_plugin_startup.py::test_startup_ends_the_public_warning_title_before_the_next_sentence -->

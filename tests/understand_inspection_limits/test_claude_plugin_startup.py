@@ -15,6 +15,16 @@ class ClaudePluginStartupTests(StartupCase):
         self.assertIn("saved_approval", {risk["rule"] for risk in json.loads(run.stdout)["risks"]})
         self.assertIn("Saved approval", self.startup(200))
 
+    # Why: #1164
+    def test_startup_keeps_the_saved_approval_when_the_local_scan_is_incomplete(self):
+        settings = self.root / ".claude"
+        settings.mkdir()
+        (settings / "settings.json").write_text("{", encoding="utf-8")
+
+        message = self.startup(200)
+
+        self.assertIn("Saved approval finding in Claude Code settings. Local scan incomplete.", message)
+
     def test_startup_shows_the_affected_public_warning_before_an_inspection_gap(self):
         self.pin_zotero("0.18.1")
         settings = self.root / ".claude"
