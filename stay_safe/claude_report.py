@@ -3136,13 +3136,13 @@ def database_instruction_risks(files, entries, competing_rules, unread, unread_a
     permission_lists = "`permissions.ask` and `permissions.deny`"
     if unread:
         names = series([f"`{name}`" for name in unread], " and ")
-        detail = (f"stay-safe couldn't confirm whether there is an ask or deny rule for {scope}, "
+        detail = (f" stay-safe couldn't confirm whether there is an ask or deny rule for {scope}, "
                   f"because it {unread_action} {names}.")
         advice = f"Check {permission_lists} in {names} yourself."
     else:
-        detail = NO_SETTINGS_READ
+        detail = ""
         if settings_file_read:
-            detail = (f"stay-safe recognized no `permissions.ask` or `permissions.deny` rule for {scope} "
+            detail = (f" stay-safe recognized no `permissions.ask` or `permissions.deny` rule for {scope} "
                       "in the settings it read.")
         advice = ("If your project uses psql, add `Bash(psql *)` to `permissions.ask` to ask before direct psql "
                   "commands. For mysql or sqlite3, use `Bash(mysql *)` or `Bash(sqlite3 *)` for that client. "
@@ -3151,7 +3151,7 @@ def database_instruction_risks(files, entries, competing_rules, unread, unread_a
                   "and connections unchecked.")
     return [{"rule": INSTRUCTED_DATABASE.id, "entry": f"{source}:database",
              "incidents": list(INSTRUCTED_DATABASE.incidents),
-             "explanation": f"`{name}` {DATABASE_INSTRUCTION}. {detail}", "advice": advice}
+             "explanation": f"`{name}` {DATABASE_INSTRUCTION}.{detail}", "advice": advice}
             for source, name in files.items() if entries[f"{source}:database"]["facts"]["instruction"]]
 
 
@@ -4094,7 +4094,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                  "doesn't read.")
         if rule == INSTRUCTED_DATABASE.id:
             title, _, detail = risk["explanation"].partition(". ")
-            lead = f"**{title}.** {detail}"
+            title = title.removesuffix(".")
+            lead = f"**{title}.** {detail}".rstrip()
             if ENV_UNSURE in detail:
                 change = "*Change it:* Edit a settings file only when your check finds a rule missing."
         else:
@@ -4569,7 +4570,7 @@ def markdown(report, files=None):
     cloud = report.get("_cloud", False)
     push_settings_detail = PUSH_SETTINGS_DETAIL
     if not report.get("_settings_file_read", bool(sources)):
-        push_settings_detail = "." if hook_check else f". {NO_SETTINGS_READ}"
+        push_settings_detail = "."
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
