@@ -29,7 +29,7 @@ class DatabaseInstructions(InstructionCase):
                 notes = section(text, "Claude Code not checked")
                 self.assertEqual("stay-safe recognized rules for direct database tools" in notes, bool(ask))
 
-    # Why: #1160
+    # Why: #1160, #1255
     def test_push_and_database_findings_say_whether_settings_were_read(self):
         self.write("CLAUDE.md", "Never reset the database. Never push to main.")
         empty_home = self.root / "empty-home"
@@ -38,20 +38,41 @@ class DatabaseInstructions(InstructionCase):
                                                               encoding="utf-8")
         no_settings = "stay-safe read no Claude Code settings file."
         settings_read = "in the settings it read."
-        for home, status, expected, absent in ((empty_home, 2, no_settings, settings_read),
-                                               (self.home, 0, settings_read, no_settings)):
+        rules = ("unenforced_push_instruction", RULE)
+        for home, status in ((empty_home, 2), (self.home, 0)):
             with self.subTest(settings=home == self.home):
                 run = run_home(home, "--agent", "claude", cwd=self.project)
                 self.assertEqual(run.returncode, status, run.stderr)
                 if home == empty_home:
                     self.assertIn("**Not checked: `~/.claude`.**", section(run.stdout, "Claude Code not checked"))
+                    with self.subTest(output="markdown opening"):
+                        self.assertIn(no_settings, run.stdout.split("\n## Claude Code findings", 1)[0])
+                        self.assertEqual(run.stdout.count(no_settings), 1)
                 blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
-                for rule in ("unenforced_push_instruction", RULE):
-                    with self.subTest(rule=rule):
+                for rule in rules:
+                    with self.subTest(output="markdown", rule=rule):
                         block, = [block for block in blocks if f"Rule `{rule}`" in block]
-                        ending = " This applies when Claude Code loads this file." if rule != RULE else ""
-                        self.assertIn(expected + ending, block)
-                        self.assertNotIn(absent, block)
+                        if home == self.home:
+                            ending = " This applies when Claude Code loads this file." if rule != RULE else ""
+                            self.assertIn(settings_read + ending, block)
+                        else:
+                            self.assertNotIn(settings_read, block)
+                        self.assertNotIn(no_settings, block)
+        for output in ("json", "sarif"):
+            with self.subTest(output=output):
+                run = run_home(empty_home, "--agent", "claude", "--format", output, cwd=self.project)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                report = json.loads(run.stdout)
+                for rule in rules:
+                    with self.subTest(rule=rule):
+                        if output == "json":
+                            risk, = self.found(report, rule)
+                            explanation = risk["explanation"]
+                        else:
+                            sarif_run, = report["runs"]
+                            result, = [result for result in sarif_run["results"] if result["ruleId"] == rule]
+                            explanation = result["message"]["text"]
+                        self.assertNotIn(no_settings, explanation)
         self.write(".claude/settings.local.json", '{"disableAllHooks": false}')
         run = run_home(empty_home, "--agent", "claude", "--check-local-hooks", cwd=self.project)
         self.assertEqual(run.returncode, 2, run.stderr)
