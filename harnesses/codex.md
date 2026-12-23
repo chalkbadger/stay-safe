@@ -397,6 +397,12 @@ Shell network access is enabled by `danger-full-access` or by `workspace-write` 
 `sandbox_workspace_write.network_access = true`. The comparison covers ordinary commands under
 the configured sandbox and leaves web search, MCP servers, apps and runtime overrides unchecked.
 
+### Codex program instructions without review
+
+| Files | Finding | Basis for the advice |
+| --- | --- | --- |
+| Project `AGENTS.md` and `AGENTS.override.md` in the [project instruction search][project-instructions] | [Instructions to run a program while skipping review](../docs/rules.md#unreviewed_program_instruction) | [`danger-full-access` removes sandbox restrictions][unrestricted-policy]. [`--dangerously-bypass-approvals-and-sandbox` selects full access and turns off approval requests][cli-sandbox-bypass]. [A matching execution rule can require a prompt][rule-prompts]. |
+
 ## Codex projects marked untrusted
 
 - A file can mark a project `trust_level = "untrusted"` under `[projects."<path>"]`. A source-level report on codex-cli 0.167.0, [openai/codex#68473](https://github.com/openai/codex/issues/68473), says Codex then skips the project's `config.toml` and `AGENTS.md` but still loads its `.codex/skills` and `.agents/skills` into the developer instructions (reported, not verified).
@@ -481,6 +487,7 @@ observations, not source readings. The environment Check lists variable names wi
 [approval-granular]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs#L1217-L1227
 [home-instructions]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-home/src/instructions/mod.rs#L41-L83
 [project-instructions]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/agents_md.rs#L61-L345
+[cli-sandbox-bypass]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/cli/src/main.rs#L2156-L2165
 [sandbox]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs
 [mcp]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs
 [tool-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2893-L2920

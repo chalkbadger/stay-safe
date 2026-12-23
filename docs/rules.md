@@ -136,7 +136,7 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## unreviewed_program_instruction
 
-- Settings: [Claude Code instructions to run a program while skipping review](../harnesses/claude-code.md#program-instructions-without-review)
+- Settings: [Claude Code instructions to run a program while skipping review](../harnesses/claude-code.md#program-instructions-without-review), [Codex instructions to run a program while skipping review](../harnesses/codex.md#codex-program-instructions-without-review)
 - Incidents: [injection-c1edfa](../incidents/injection-c1edfa.md)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unreviewed_program_instruction+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+unreviewed_program_instruction)
