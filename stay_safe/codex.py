@@ -25,7 +25,7 @@ USER_REVIEWER = "Codex asks you"
 NO_APPROVAL_REQUESTS = "with approval_policy never, Codex sends no approval requests"
 DESKTOP_REVIEWER_DEFAULT = ("the Codex desktop app picks an AI reviewer by default for accounts with no approval setting "
                             f"or policy; approvals_reviewer = \"user\" keeps the decision with you ({AUTO_REVIEW_DOCS})")
-INVALID_REVIEWER = ("Codex cannot load this configuration file because approvals_reviewer is not "
+INVALID_REVIEWER = ("Codex cannot load this configuration file because {label} is not "
                     "user, auto_review or guardian_subagent.")
 APP_TOOL_REVIEWER_GAP = ("{label} requests AI review if this tool needs approval. "
                          "A policy can require human review. The effective reviewer was not checked.")
@@ -410,7 +410,7 @@ class Reader:
     def reviewer(self, data):
         value = data.get("approvals_reviewer", "not set")
         if value != "not set" and not (isinstance(value, str) and value in REVIEWERS):
-            self.gap(INVALID_REVIEWER)
+            self.gap(INVALID_REVIEWER.format(label="approvals_reviewer"))
             return
         if data.get("approval_policy") == "never":
             meaning = NO_APPROVAL_REQUESTS
@@ -777,6 +777,9 @@ class Reader:
                 enabled = False
             path = config_name(["apps", name])
             load_errors = list(default_errors) if template else []
+            reviewer = app.get("approvals_reviewer")
+            if "approvals_reviewer" in app and reviewer not in REVIEWERS:
+                load_errors.append(INVALID_REVIEWER.format(label=f"{path}.approvals_reviewer"))
             for field in ("open_world_enabled", "destructive_enabled"):
                 if field in app and type(app[field]) is not bool:
                     load_errors.append(INVALID_BOOLEAN.format(label=f"{path}.{field}"))
@@ -811,7 +814,7 @@ class Reader:
                 facts["destructive_tools"] = destructive
             if "links" in app and (app["links"] != {} or template or enabled is not True):
                 self.gap("Per-account app policy is not evaluated; account identifiers were withheld.")
-            if app.get("approvals_reviewer") in AUTO_REVIEW_VALUES:
+            if reviewer in AUTO_REVIEW_VALUES:
                 self.gap("App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.")
             if enabled is False and not template:
                 self.gaps = before

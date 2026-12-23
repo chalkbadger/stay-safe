@@ -928,7 +928,7 @@ GAPS = {
         "**Not checked: your approval setting.** stay-safe recognizes your `approval_policy` value but doesn't "
         "assess it, so it can't tell when Codex asks before running commands.",
     INVALID_REVIEWER:
-        "**Not checked: who answers approval requests.** Your `approvals_reviewer` value isn't `\"user\"`, "
+        "**Not checked: who answers approval requests.** Your `{label}` value isn't `\"user\"`, "
         "`\"auto_review\"` or `\"guardian_subagent\"`, so Codex can't load this file and stay-safe can't tell "
         f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
     "approval_policy is unsupported or invalid; its value was withheld.":
@@ -1233,7 +1233,7 @@ STEPS = {
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess.",
     "approval_policy is unsupported or invalid; its value was withheld.":
         "Set it to a supported value such as `\"on-request\"`.",
-    INVALID_REVIEWER: 'Set `approvals_reviewer = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.',
+    INVALID_REVIEWER: 'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.',
     MISSING_SANDBOX: SANDBOX_CHOICE.format(first="workspace-write", second="read-only"),
     ROOTS_NO_WORKSPACE: REVIEW_ROOTS,
     ROOTS_SCOPE: REVIEW_ROOTS,

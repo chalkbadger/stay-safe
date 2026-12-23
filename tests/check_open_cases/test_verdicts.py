@@ -17,7 +17,7 @@ from scripts.open_cases.inputs import INPUTS
 from tests.check_open_cases.fixtures import BOOLEAN_CASE, BOOLEAN_INPUTS
 
 
-CASES_WITH_BOOLEAN = {182: CASES[182], BOOLEAN_CASE.issue: BOOLEAN_CASE, 252: CASES[252]}
+CASES_WITH_BOOLEAN = {BOOLEAN_CASE.issue: BOOLEAN_CASE, 252: CASES[252]}
 LEGACY_FINDINGS = [(*finding, "Configured legacy read warning.") for finding in LEGACY_READS]
 
 
@@ -64,7 +64,7 @@ class VerdictTests(unittest.TestCase):
                 return response(fmt, 0, LEGACY_FINDINGS)
             if key not in good:
                 good[key] = scan(pair, side, fmt)
-            if key == (182, 'probe', 'markdown') and calls[key] == 2:
+            if key == (252, 'probe', 'markdown') and calls[key] == 2:
                 return subprocess.CompletedProcess([], -9, b'', b'')
             return good[key]
 
@@ -75,9 +75,9 @@ class VerdictTests(unittest.TestCase):
         expected = {(issue, side, fmt): 2 for issue in CASES_WITH_BOOLEAN for side in ('probe', 'control') for fmt in FORMATS}
         self.assertEqual(calls, expected)
         self.assertEqual(status, 1)
-        self.assertIn('#182 probe markdown run 1: known wrong answer', lines)
+        self.assertIn('#252 probe markdown run 1: known wrong answer', lines)
         self.assertEqual([s.rstrip() for s in lines if not s.endswith(('known wrong answer', 'expected answer'))],
-                         ['#182 probe markdown run 2: scanner crash (exit -9):'])
+                         ['#252 probe markdown run 2: scanner crash (exit -9):'])
         self.assertIn('#999 probe markdown run 1: known wrong answer', lines)
         self.assertEqual(lines[-1], '#252 control sarif run 2: expected answer')
 
@@ -88,23 +88,24 @@ class VerdictTests(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
 
-    def test_invalid_calendar_reviewer_can_keep_both_calendar_findings(self):
-        findings = [(rule, 'config-1:apps.calendar', 'Configured Calendar setting.')
-                    for rule in ('destructive_tools', 'self_described_tools')]
-        gap = 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.'
+    def test_a_load_error_can_keep_only_the_optional_findings_named_by_its_probe(self):
+        case = BOOLEAN_CASE
+        optional = (('network_access', 'config-1:sandbox_workspace_write.network_access'),)
+        pair = replace(case, expected_probe=replace(case.expected_probe, optional=optional))
+        findings = [(*finding, 'Configured network access.') for finding in optional]
+        gap = 'Codex cannot load this config because aws conflicts with supports_websockets.'
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
-                passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
+                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('no longer reproduces: exit 2', msg)
-                other_app = [(rule, 'config-1:apps.other', text) for rule, _, text in findings]
-                passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + other_app, [gap]))
+                other_setting = [(rule, 'config-2:sandbox_workspace_write.network_access', text) for rule, _, text in findings]
+                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + other_setting, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('different wrong answer', msg)
 
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
-            182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
             BOOLEAN_CASE.issue: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
         for fmt in FORMATS:
@@ -180,8 +181,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
-            for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
-                                        (BOOLEAN_CASE.issue, 'aws conflicts with supports_websockets', 'true')):
+            for issue, field, value in ((BOOLEAN_CASE.issue, 'aws conflicts with supports_websockets', 'true'),):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
                         setting = field + (' = ' + value if leak else '')
@@ -198,8 +198,7 @@ class VerdictTests(unittest.TestCase):
                 self.assertFalse(passed)
                 self.assertIn('control changed: exit 0', msg)
                 self.assertIn('network_access', msg)
-                findings = LEGACY_FINDINGS + [('destructive_tools', 'config-1:apps.calendar', 'Configured Calendar setting.')]
-                passed, msg = outcome(182, 'control', fmt, response(fmt, 0, findings))
+                passed, msg = outcome(BOOLEAN_CASE.issue, 'control', fmt, response(fmt, 0))
                 self.assertFalse(passed)
                 self.assertIn('control changed: exit 0', msg)
 
@@ -227,7 +226,7 @@ class VerdictTests(unittest.TestCase):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
         for text in ('#1000 control markdown run 2: skipped case', '#999 probe sarif run 1: scanner crash',
-                     '#252 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
+                     '#252 probe json run 2: unreadable report', '#252 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
         self.assertNotIn(': known wrong answer', output.getvalue())

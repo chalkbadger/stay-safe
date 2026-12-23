@@ -6,7 +6,6 @@ from stay_safe.toml import loads
 BASELINE = {'approval_policy': 'on-request', 'sandbox_mode': 'workspace-write',
             'shell_environment_policy': {'inherit': 'none'}}
 INPUTS = {
-    182: [{'apps': {'calendar': {'approvals_reviewer': value}}} for value in (7, 'user')],
     252: ['prefix_rule(pattern=["curl", "-I"], decision="allow")', ''],
 }
 

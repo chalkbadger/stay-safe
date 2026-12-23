@@ -1,12 +1,11 @@
-from dataclasses import replace
-
-from scripts.open_cases.cases import Answer, BASE, CASES, LEGACY_READS
+from scripts.open_cases.cases import Answer, BASE, LEGACY_READS, Pair
 
 
 LEGACY = Answer(findings=LEGACY_READS)
-BOOLEAN_CASE = replace(
-    CASES[182],
+BOOLEAN_CASE = Pair(
     issue=999,
+    option='--config',
+    filename='case.toml',
     shared=BASE + '[model_providers.amazon-bedrock]\naws = {}\n',
     probe='supports_websockets = true\n',
     control='supports_websockets = false\n',
