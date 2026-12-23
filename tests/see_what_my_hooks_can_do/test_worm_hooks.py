@@ -320,7 +320,8 @@ class WormHookTests(ConfigCase):
                 for output in (json.dumps(report), shown.stdout):
                     for words in MATCH_WORDS:
                         self.assertNotIn(words, output)
-                self.assertIn(I19_UNRECOGNIZED.format(reason), shown.stdout)
+                finding, = [item for item in finding_items_any(shown.stdout) if "Mini Shai-Hulud" in item]
+                self.assertIn(I19_UNRECOGNIZED.format(reason), without_bold(finding))
 
     # Why: #497
     def test_a_linked_claude_folder_is_not_followed_to_the_loader(self):

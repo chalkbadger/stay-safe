@@ -542,7 +542,9 @@ class ParentMcpServerTests(ConfigCase):
         with self.subTest("JSON"):
             self.assertIn(f"{title} {package}", risk["explanation"])
         with self.subTest("Markdown"):
-            self.assertIn(f"**{title}** {package}", self.scan(folder).stdout)
+            markdown = self.scan(folder).stdout
+            self.assertIn(f"[{title}](#claude-code-finding-1)", section(markdown, "What Claude can do without asking you"))
+            self.assertIn(f"### Claude Code finding 1\n\n{package}", section(markdown, "Claude Code findings"))
 
     def test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers(self):
         folder = self.work("a")
