@@ -424,6 +424,63 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(project_risk["entry"], "settings-1:permissions.defaultMode")
         self.assertEqual(project_risk["explanation"], risk["explanation"])
 
+    # Why: #259
+    def test_project_bypass_advice_explains_manual_fallback_and_restoring_plan(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"plan"}}')
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        bypass = '{"permissions":{"defaultMode":"bypassPermissions"}}'
+        shared.write_text(bypass)
+        fallback = "a new terminal session starts in Manual mode"
+        advice = (f"When this project request does not take effect, {fallback} instead of your user settings' `plan` mode. "
+                  "Remove `permissions.defaultMode` from `.claude/settings.json` to let your user mode apply again.")
+
+        def reports(status=0):
+            args = ("--agent", "claude")
+            encoded = run_home(home, *args, "--format", "json", cwd=project)
+            markdown = run_home(home, *args, "--format", "markdown", cwd=project)
+            self.assertEqual((encoded.returncode, encoded.stderr, markdown.returncode, markdown.stderr),
+                             (status, "", status, ""))
+            return json.loads(encoded.stdout), markdown.stdout
+
+        data, markdown = reports()
+        self.assertEqual(data["inspection_gaps"], [])
+        risk, = [risk for risk in data["risks"] if risk["rule"] == "commands_without_prompts"]
+        for output in (risk["explanation"], section(markdown, "Claude Code findings")):
+            self.assertIn("From v2.1.257, project and project-local settings cannot enable this mode.", output)
+            self.assertIn("Earlier versions could use this file to select bypass.", output)
+        self.assertIn(advice, risk["advice"])
+        self.assertIn(advice, section(markdown, "Claude Code findings"))
+        for output in (json.dumps(data), markdown):
+            self.assertEqual(output.count(fallback), 1)
+
+        shared.write_text('{"permissions":{}}')
+        data, markdown = reports()
+        self.assertNotIn("commands_without_prompts", [risk["rule"] for risk in data["risks"]])
+        self.assertNotIn("`commands_without_prompts`", markdown)
+        modes = {entry["id"]: entry["observations"] for entry in data["catalog"]
+                 if entry["name"] == "permissions.defaultMode"}
+        self.assertEqual(modes, {"settings-1:permissions.defaultMode": ["plan"]})
+        self.assertIn("Permission mode: plan", section(markdown, "Claude Code setup"))
+
+        shared.write_text(bypass)
+        local = shared.with_name("settings.local.json")
+        local.write_text('{"permissions":{"defaultMode":"acceptEdits"}}')
+        data, markdown = reports(2)
+        self.assertTrue(any(".claude/settings.local.json" in gap for gap in data["inspection_gaps"]))
+        for output in (json.dumps(data), markdown):
+            self.assertNotIn(fallback, output)
+
+        local.unlink()
+        for user_settings in ('{"permissions":{"defaultMode":"default"}}', '{}'):
+            user.write_text(user_settings)
+            data, markdown = reports()
+            self.assertIn("commands_without_prompts", [risk["rule"] for risk in data["risks"]])
+            for output in (json.dumps(data), markdown):
+                self.assertNotIn(fallback, output)
+
     # Why: #163
     def test_auto_mode_edit_is_conditional_on_user_settings(self):
         settings = '{"permissions":{"defaultMode":"auto"}}'

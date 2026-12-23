@@ -1529,6 +1529,7 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - JSON and Markdown both name the sandbox settings checked and where overrides could change it. <!-- test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown -->
 - A selected auto-mode file's edit to `default` starts "If this is your user settings file". <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
 - Bypass in a discovered project file gets advice naming which versions can honor it. <!-- test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source -->
+- When my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
 - When my shared project settings can't be inspected, the advice says to check them first. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first -->
 - With my project's `sandbox` invalid, stay-safe says it can't tell whether Bash still skips prompts. <!-- test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
 
