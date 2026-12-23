@@ -140,11 +140,10 @@ SCOPE = [
     "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
     "names.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured and which deny rules block a whole tool. For commands that stop programs, push, "
-    f"run {DATABASE_COMMAND_SCOPE}, open pull requests, publish releases or delete files with `rm`, "
-    "stay-safe recognizes rules for all shell commands and specific command prefixes. "
-    f"It also recognizes rules for {DATABASE_MCP_SCOPE} and some "
-    "rules that cover edits to your global instructions. Other matches were not checked.",
+    "are configured and which deny rules block a whole tool. For commands that stop programs, push, open pull requests, "
+    "publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes. "
+    f"The same check covers {DATABASE_COMMAND_SCOPE}. Stay-safe also recognizes rules for {DATABASE_MCP_SCOPE} "
+    "and some rules that cover edits to your global instructions. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
     "`node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :` "
