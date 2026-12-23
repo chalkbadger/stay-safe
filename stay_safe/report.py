@@ -11,7 +11,8 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
-                    INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_PROFILE_SELECTOR,
+                    INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
+                    INVALID_PROVIDER_BASE_URL,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
@@ -27,7 +28,7 @@ from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
-                    MCP_READ_ONLY_WARNING, PUSHES, SANDBOX_OFF_EXPLANATION,
+                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PUSHES, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -225,6 +226,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] = " ".join(copy).replace("`", "")
         if risk["rule"] == KUBERNETES_MCP.id:
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry)
+        if risk["rule"] == MODEL_GATEWAY.id:
+            name = entry["name"]
+            setting = "The selected provider's `base_url`" if name == "model_provider" else f"`{name}.base_url`"
+            risk["explanation"] = risk["explanation"].format(setting=setting, tool="Codex")
+            risk["advice"] = ('Use `sandbox_mode = "read-only"` to restrict writes and '
+                              '`approval_policy = "on-request"` to allow approval requests.')
         if entry["facts"].get("saved_credential"):
             line = risk["entry"].rsplit(".", 1)[1]
             headline = f"The saved approval on line {line} may contain a credential."
@@ -327,7 +334,7 @@ FINDINGS = {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. A user reported that an agent that could read a production "
                "database URL dropped all 22 production tables with a migration command."},
-    "model_gateway": {"how": "Researchers found paid and free model gateways injecting code into replies to agents."},
+    MODEL_GATEWAY.id: {"how": "Researchers found paid and free model gateways injecting code into replies to agents."},
     "sandbox_excluded_commands": {
         "how": "In a related case, sandbox startup failed and Claude Code showed a prompt for approval to run "
                "outside the sandbox."},
@@ -864,6 +871,8 @@ PARSE_EFFECT = ("When one rules file can't be parsed, Codex may ignore every rul
                 "command or ask first may not apply in any of them.")
 UNREADABLE_TITLE = "Stay-safe couldn't read your Codex config file."
 GAPS = {
+    INVALID_MODEL_PROVIDER: "**Not checked: your model provider selection.** `model_provider` must be a string.",
+    INVALID_PROVIDER_BASE_URL: "**Not checked: your selected model provider's address.** `base_url` must be a string.",
     **dict.fromkeys(CONFIG_READ_ERRORS, f"**{UNREADABLE_TITLE}** Stay-safe can't tell from this file whether "
                     "Codex passes variables such as `GITHUB_TOKEN` to commands."),
     APPS_LAUNCH_GAP:
@@ -1311,6 +1320,8 @@ STEPS = {
         'to a restricted sandbox such as `sandbox_mode = "read-only"` so full access no longer promotes it to live search.',
     "web_search is unsupported or invalid; its value was withheld.":
         "Set it to `\"disabled\"`, `\"cached\"`, `\"indexed\"` or `\"live\"`.",
+    INVALID_MODEL_PROVIDER: "Set `model_provider` to the quoted name of the provider you want to use.",
+    INVALID_PROVIDER_BASE_URL: "Set `base_url` to a quoted address in the selected provider's table.",
     "Rules input is not a regular file.": "Select the rules file itself with `--rules`.",
     "Rules input exceeds the 1 MiB size limit.": "Check that you selected the right rules file and that it's under 1 MiB.",
     "Selected rules input is missing; its path was withheld.": "Check the path you gave with `--rules`.",
@@ -1458,6 +1469,10 @@ def finding(risk, files=None, contexts=None):
         return (f"**{risk['explanation']}**", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
     keys = parts(risk["entry"].split(":", 1)[1])
+    if risk["rule"] == MODEL_GATEWAY.id:
+        headline, _, explanation = risk["explanation"].partition(". ")
+        return (f"**{headline}.** {explanation}", FINDINGS[MODEL_GATEWAY.id]["how"],
+                f"*What to do:* {risk['advice']}")
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
         return f"**{headline}.**", explanation, f"*What to do:* {risk['advice']}"

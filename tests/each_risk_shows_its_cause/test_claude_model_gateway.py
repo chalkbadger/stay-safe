@@ -13,7 +13,7 @@ class ModelGatewayTests(ConfigCase):
         settings = self.config(json.dumps({"permissions": {"defaultMode": "default"}, "env": env}), "settings.json")
         return inspect([settings])
 
-    # Why: #998
+    # Why: #998, #1202
     def test_each_gateway_override_names_the_setting_and_explains_its_risk(self):
         for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
                      "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"):
@@ -28,7 +28,7 @@ class ModelGatewayTests(ConfigCase):
                         text = render(report, output)
                         self.assertIn(name, text)
                         self.assertIn(RULE, text)
-                        self.assertIn("commands Claude runs", text)
+                        self.assertIn("commands Claude Code runs", text)
                         self.assertIn("sandbox", text)
                         self.assertIn("allow rules", text)
                         self.assertNotIn("other names in", text)

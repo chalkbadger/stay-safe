@@ -29,7 +29,10 @@ NOTES = {
     'configured_program': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/116910', ''),
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561'),
-        ('/anthropics/claude-code/issues/117912', '')], 'docs': [
+        ('/anthropics/claude-code/issues/117912', ''),
+        ('/anthropics/claude-code/issues/118155', '')], 'related_incidents': {
+        'hook-279b84': '../incidents/hook-279b84.md',
+        'I59': '../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash'}, 'docs': [
         'https://code.claude.com/docs/en/hooks.md#match-monitor-commands',
         'https://code.claude.com/docs/en/tools-reference.md#monitor-tool',
         'https://code.claude.com/docs/en/permissions.md']},
@@ -41,7 +44,7 @@ FIELDS = ('- Settings:', '- Incidents:', '- Citations support:', '- Challenges:'
 
 
 class RuleIndexTests(ConfigCase):
-    # Why: #144
+    # Why: #144, #953
     def test_index_matches_rules_incidents_and_resolvable_links(self):
         index = ROOT / 'docs/rules.md'
         self.assertTrue(index.is_file(), 'The rule index is missing')
@@ -72,11 +75,10 @@ class RuleIndexTests(ConfigCase):
                 if rule.id in NOTES:
                     note = next(line for line in bullets if line.startswith('- Citations support:'))
                     links = re.findall(r'\[([^\]\n]+)\]\(([^)\n]+)\)', note)
-                    self.assertCountEqual([text for text, link in links if re.fullmatch(INCIDENT_ID, text)],
-                                          NOTES[rule.id]['incidents'])
-                    for text, link in links:
-                        if re.fullmatch(INCIDENT_ID, text):
-                            self.assertEqual(link, cited[text], 'Note links its incident as cited')
+                    expected_incidents = {name: cited[name] for name in NOTES[rule.id]['incidents']}
+                    expected_incidents.update(NOTES[rule.id].get('related_incidents', {}))
+                    self.assertCountEqual([(text, link) for text, link in links if re.fullmatch(INCIDENT_ID, text)],
+                                          expected_incidents.items())
                     self.assertCountEqual([link for _, link in links if link.startswith('#')],
                                           ['#' + name for name in NOTES[rule.id]['rules']])
                     for name in NOTES[rule.id]['rules']:
