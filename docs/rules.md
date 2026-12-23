@@ -54,6 +54,13 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
 
+## auto_mode_deletes
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `rm`
+- Incidents: [deletion-523d24](../incidents/deletion-523d24.md), [deletion-a947e9](../incidents/deletion-a947e9.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_deletes+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_deletes)
+
 ## global_instructions_writable
 
 The warning covers `auto` and `bypassPermissions`, including when eligible sessions start in built-in auto mode from Claude Code 2.1.283. It clears when stay-safe reads `Edit`, `Edit(~/.claude/CLAUDE.md)` or `Edit(~/.claude/**)` in `permissions.ask` or `permissions.deny` for the same scan snapshot. When `CLAUDE_CONFIG_DIR` is set, only the whole-tool `Edit` rule clears it.

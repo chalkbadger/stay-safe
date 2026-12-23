@@ -1305,6 +1305,16 @@ Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_ask
 - When discovery recognizes a push or pull-request ask or deny rule in `~/.claude/settings.json`, I see one note beside the recognized rules under Not checked in Markdown, plain text, HTML, JSON and SARIF explaining where my rules apply and what limits cloud pushes. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
 - With no recognized push or pull-request ask or deny rule in the discovered `~/.claude/settings.json`, I see no cloud note, even when a project or selected file has those rules. <!-- test_cloud_push_rules.py::test_rules_outside_discovered_user_settings_leave_out_the_cloud_note -->
 
+### Whether Claude Code in auto mode could delete files without asking
+Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
+
+- With auto mode and no covering rule, I see the warning and the `Bash(rm *)` ask rule in all five formats, with the sandbox on or off. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
+- The warning cites deletion-523d24 and deletion-a947e9. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
+- Built-in auto mode and a selected file with no mode show the warning. <!-- test_deletes.py::test_omitted_modes_show_the_warning -->
+- An ask or deny rule covering `rm` clears the warning. <!-- test_deletes.py::test_covering_ask_or_deny_rules_clear_the_warning -->
+- With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->
+- With bypass, default or disabled auto mode, I see no delete warning. <!-- test_deletes.py::test_other_modes_and_disabled_auto_give_no_warning -->
+
 ### Whether Claude Code can rewrite my global instructions without asking
 Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
 

@@ -15,7 +15,7 @@ from xml.parsers.expat import ExpatError
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, MODEL_GATEWAY, SHELL_PREFIX, TRUST_INCIDENT
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -1163,7 +1163,6 @@ DESTRUCTIVE_GIT_RULE = re.compile(
     r"git[ \t]+(reset[ \t]+--hard|clean|checkout[ \t]+--|restore|sparse-checkout)(?=\Z|[ \t*]|:\*\Z)")
 DATABASE_CLIENTS = ("psql", "mysql", "sqlite3")
 DATABASE_MCP_TOOL = "execute_sql"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND, *DATABASE_CLIENTS)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -1214,6 +1213,23 @@ def mcp_reach(competing, allowed):
 
 def git_command_alternative(subject, subcommand):
     return f"{subject} written another way, such as `git -C <folder> {subcommand}`, or run from a script or a git alias,"
+
+
+AUTO_MODE_COMMANDS = {
+    PUSHES: {
+        PUSH_COMMAND: ("pushing", "each push",
+                       git_command_alternative("a push", "push")),
+        PR_COMMAND: ("opening pull requests", "each new pull request",
+                     "a pull request opened another way, such as with `gh api` or from a script,"),
+    },
+    DELETES: {
+        "rm": ("deleting files with `rm`", "each `rm` command",
+               "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
+    },
+}
+
+
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMANDS[PUSHES], *AUTO_MODE_COMMANDS[DELETES], *DATABASE_CLIENTS)
 
 
 def covered_commands(specifier):
@@ -1656,10 +1672,11 @@ class SettingsReader(Reader):
                 self.competing_kinds.append(key)
             self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
-                kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
-                                                       ("opening pull requests", (PR_COMMAND,)),
-                                                       ("direct database tools", (*DATABASE_CLIENTS, DATABASE_MCP_TOOL)))
-                         if unchecked_covered.intersection(commands)]
+                kinds = (["stopping programs"] if unchecked_covered.intersection(PROCESS_COMMANDS) else [])
+                kinds.extend(kind for group in AUTO_MODE_COMMANDS.values() for command, (kind, _, _) in group.items()
+                             if command in unchecked_covered)
+                if unchecked_covered.intersection((*DATABASE_CLIENTS, DATABASE_MCP_TOOL)):
+                    kinds.append("direct database tools")
                 listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
                 if covered.intersection(GLOBAL_INSTRUCTION_RULES):
                     if kinds:

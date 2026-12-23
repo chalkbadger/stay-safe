@@ -41,9 +41,9 @@ class FixFirstTests(OverviewCase):
             ("# Claude Code configuration diagnostic" + claude_markdown, claude_page, "claude-code-finding", [
                 (1, "sandbox.enabled"),
                 (3, "Bash(git push *)"),
-                (4, "Move tools that can write or delete data to"),
+                (5, "Move tools that can write or delete data to"),
             ], ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-                "approved_mcp_tools", "configured_program"]),
+                "auto_mode_deletes", "approved_mcp_tools", "configured_program"]),
         )
         for report, html, prefix, fixes, rules in expected:
             with self.subTest(agent=prefix):
