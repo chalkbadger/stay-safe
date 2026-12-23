@@ -411,6 +411,9 @@ GAPS = {
     claude_startup.UNREADABLE: (
         "**Not checked: Claude Code start-up flags.** stay-safe couldn't read this session's launch options.",
         "Check the command you used to start this session."),
+    claude_startup.NO_PROCESS: (
+        "**Not checked: Claude Code start-up flags.** stay-safe found no Claude Code process above this scan.",
+        "Claude Code sets the session marker in IDE terminals, too. To check a session's launch, run stay-safe from that session."),
     claude_startup.UNKNOWN_MODE: (
         "**Not checked: Claude Code start-up mode.** stay-safe couldn't identify the mode supplied to `--permission-mode`.",
         "Check the mode you supplied when starting this session."),

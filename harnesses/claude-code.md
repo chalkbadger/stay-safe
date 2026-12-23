@@ -91,7 +91,7 @@ Claude Code combines rules across its settings files and can apply session overr
 
 ## Session start-up flags
 
-Claude Code sets `CLAUDECODE=1` in subprocesses it launches, and its IDE extensions also set it in their integrated terminals. In discovery, stay-safe uses that marker to look for the nearest Claude Code process in the scan's parent chain on Linux or macOS. It reports the permissions options below when visible and withholds other arguments. It leaves the current mode, other launches, and the mode selected by your settings or policy to other checks. [Claude Code environment variables][startup marker] ([pinned copy][startup marker pinned])
+Claude Code sets `CLAUDECODE=1` in subprocesses it launches, and its IDE extensions also set it in their integrated terminals. In discovery, stay-safe uses that marker to look for the nearest native Claude Code process in the scan's parent chain on Linux or macOS. Older launches through Node go unchecked. It reports the permissions options below when visible and withholds other arguments. It leaves the current mode, other launches, and the mode selected by your settings or policy to other checks. [Claude Code environment variables][startup marker] ([pinned copy][startup marker pinned])
 
 | Option | What the launch option requests | Evidence |
 | --- | --- | --- |

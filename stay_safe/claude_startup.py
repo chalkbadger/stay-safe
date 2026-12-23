@@ -12,10 +12,14 @@ ALLOW = "--allow-dangerously-skip-permissions"
 MODE = "--permission-mode"
 MODES = ("default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
 BYPASS = f"{MODE} bypassPermissions"
-LIMIT = "This report cannot see mode changes after startup or how Claude Code starts from other terminals, aliases or apps."
+LIMIT = (
+    "Other launch options, such as `--settings`, `--allowedTools` and `--mcp-config`, go unchecked.",
+    "This report cannot see mode changes after startup or how Claude Code starts from other terminals, aliases or apps.",
+)
 OUTSIDE = "Claude Code start-up flags weren't visible because this scan ran outside Claude Code."
 SNAPSHOT = "A scan with --config checks the selected files. It leaves Claude Code start-up flags unchecked."
 UNREADABLE = "Claude Code start-up flags: stay-safe couldn't read this session's launch options."
+NO_PROCESS = "Claude Code start-up flags: stay-safe found no Claude Code process above this scan."
 UNKNOWN_MODE = "Claude Code start-up flags: stay-safe couldn't identify the mode supplied to --permission-mode."
 
 
@@ -31,36 +35,26 @@ def linux_arguments(pid):
     return data[:-1].split(b"\0")
 
 
-def claude_options(words):
-    program = PurePosixPath(os.fsdecode(words[0])).name
-    if program == "claude":
-        return words[1:]
-    if program == "node" and len(words) > 1:
-        script = PurePosixPath(os.fsdecode(words[1]))
-        if script.parts[-3:] == ("@anthropic-ai", "claude-code", "cli.js"):
-            return words[2:]
-    return None
-
-
 def running_options():
     if sys.platform.startswith("linux"):
         arguments, parent = linux_arguments, linux_parent
     elif sys.platform == "darwin":
         from .macos_process import arguments, parent
     else:
-        return None
+        raise ValueError
 
     pid = os.getppid()
     for _ in range(64):
         if pid <= 1:
             return None
         words = arguments(pid)
-        if words and (options := claude_options(words)) is not None:
+        if words and PurePosixPath(os.fsdecode(words[0])).name == "claude":
+            options = words[1:]
             if options and not any(options):
-                return None
+                raise ValueError
             return options
         pid = parent(pid)
-    return None
+    raise ValueError
 
 
 def permissions(options):
@@ -97,18 +91,18 @@ def finding(flag):
 
 def inspect(discovered):
     if not discovered:
-        return [SNAPSHOT, LIMIT], [], []
+        return [SNAPSHOT, *LIMIT], [], []
     if os.environ.get(MARKER) != "1":
-        return [OUTSIDE, LIMIT], [], []
+        return [OUTSIDE, *LIMIT], [], []
     try:
         options = running_options()
     except (OSError, ValueError, IndexError, ImportError, AttributeError):
-        options = None
+        return list(LIMIT), [], [UNREADABLE]
     if options is None:
-        return [LIMIT], [], [UNREADABLE]
+        return list(LIMIT), [], [NO_PROCESS]
     names, unknown_mode = permissions(options)
     risks = [finding(name) for name in names if name in (OFF, ALLOW, BYPASS)]
     scope = [f"Claude Code started with `{name}`." for name in names if name not in (OFF, ALLOW, BYPASS)]
     if not names and not unknown_mode:
         scope.append("stay-safe found no supported permission options on this Claude Code session's launch.")
-    return [*scope, LIMIT], risks, [UNKNOWN_MODE] if unknown_mode else []
+    return [*scope, *LIMIT], risks, [UNKNOWN_MODE] if unknown_mode else []
