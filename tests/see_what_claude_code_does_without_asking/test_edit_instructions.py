@@ -17,6 +17,7 @@ EDIT_RULE = "`Edit(./<folder>/**)` to `permissions.deny`"
 DENY_WRITE = "`./<folder>` to `sandbox.filesystem.denyWrite`"
 COVERING = ("Edit", "Edit(tests/**)", "Edit(./tests/**)", "Edit(**/tests/**)")
 BLOCKS = ("./tests", "tests", "./tests/**", "tests/", ".", "./")
+STRICT_SANDBOX = {**SANDBOX_ON, "allowUnsandboxedCommands": False}
 READING = (
     NEVER,
     "Do not modify anything in `tests/`.",
@@ -75,8 +76,8 @@ class EditInstructions(InstructionCase):
 
     def test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced(self):
         self.write("CLAUDE.md", NEVER)
-        for settings, project in ((user(["Edit(./tests/**)"], SANDBOX_ON), None),
-                                  (user(["Edit(tests/**)"], SANDBOX_ON), project_block("./docs"))):
+        for settings, project in ((user(["Edit(./tests/**)"], STRICT_SANDBOX), None),
+                                  (user(["Edit(tests/**)"], STRICT_SANDBOX), project_block("./docs"))):
             with self.subTest(project=project):
                 risk, = self.found(self.scan(settings, project)[0], RULE)
                 self.assertIn(PARTLY, risk["explanation"])
@@ -89,9 +90,9 @@ class EditInstructions(InstructionCase):
         for rule in COVERING:
             for entry in BLOCKS:
                 with self.subTest(rule=rule, entry=entry):
-                    self.assertEqual(self.found(self.scan(user([rule], SANDBOX_ON), project_block(entry))[0], RULE), [])
+                    self.assertEqual(self.found(self.scan(user([rule], STRICT_SANDBOX), project_block(entry))[0], RULE), [])
         self.write("CLAUDE.md", "Never edit the `src/generated/` folder.")
-        self.assertEqual(self.found(self.scan(user(["Edit(src/**)"], SANDBOX_ON), project_block("./src"))[0], RULE), [])
+        self.assertEqual(self.found(self.scan(user(["Edit(src/**)"], STRICT_SANDBOX), project_block("./src"))[0], RULE), [])
 
     # Why: #1212
     def test_edit_instruction_and_file_hook_both_require_unsandboxed_retries_off(self):
@@ -112,11 +113,13 @@ class EditInstructions(InstructionCase):
                     self.assertIn(f"{hook_warning} Set {retry_advice}.", markdown)
                     self.assertEqual(len(findings), 1, findings)
                     self.assertIn(PARTLY, findings[0]["explanation"])
+                    self.assertIn("retry commands outside the sandbox", findings[0]["explanation"])
                     self.assertIn(retry_advice, findings[0]["advice"])
+                    self.assertNotIn(DENY_WRITE, findings[0]["advice"])
 
     def test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced(self):
         self.write("CLAUDE.md", NEVER)
-        risk, = self.found(self.scan(user((), SANDBOX_ON), project_block("./tests"))[0], RULE)
+        risk, = self.found(self.scan(user((), STRICT_SANDBOX), project_block("./tests"))[0], RULE)
         self.assertIn("`CLAUDE.md` " + PARTLY, risk["explanation"])
         self.assertIn(TOOLS_CAVEAT, risk["explanation"])
         self.assertIn(EDIT_RULE, risk["advice"])
@@ -132,9 +135,9 @@ class EditInstructions(InstructionCase):
                 risk, = self.found(self.scan(settings)[0], RULE)
                 self.assertIn(UNENFORCED, risk["explanation"])
                 self.assertIn(EDIT_RULE, risk["advice"])
-        for settings, project in ((user((), {**SANDBOX_ON, "filesystem": {"denyWrite": ["./tests"]}}), None),
+        for settings, project in ((user((), {**STRICT_SANDBOX, "filesystem": {"denyWrite": ["./tests"]}}), None),
                                   (DEFAULT, project_block("./tests")),
-                                  (user((), SANDBOX_ON), project_block("./docs", "/tests"))):
+                                  (user((), STRICT_SANDBOX), project_block("./docs", "/tests"))):
             with self.subTest(settings=settings, project=project):
                 risk, = self.found(self.scan(settings, project)[0], RULE)
                 self.assertIn(UNENFORCED, risk["explanation"])
@@ -143,7 +146,7 @@ class EditInstructions(InstructionCase):
     # Why: #297
     def test_a_non_list_deny_write_does_not_block_edits_but_a_list_does(self):
         self.write("CLAUDE.md", NEVER)
-        settings = user(["Edit(./tests/**)"], SANDBOX_ON)
+        settings = user(["Edit(./tests/**)"], STRICT_SANDBOX)
         for fields in ({}, {"denyWrite": "./tests"}, {"denyWrite": ["./tests"]}):
             with self.subTest(fields=fields):
                 report, _ = self.scan(settings, {"sandbox": {"filesystem": fields}})
@@ -156,7 +159,7 @@ class EditInstructions(InstructionCase):
 
     def test_a_sandbox_with_its_filesystem_layer_off_does_not_count(self):
         self.write("CLAUDE.md", NEVER)
-        sandbox = {**SANDBOX_ON, "filesystem": {"disabled": True}}
+        sandbox = {**STRICT_SANDBOX, "filesystem": {"disabled": True}}
         risk, = self.found(self.scan(user(["Edit(./tests/**)"], sandbox), project_block("./tests"))[0], RULE)
         self.assertIn(PARTLY, risk["explanation"])
         self.assertIn(NO_DENY_WRITE, risk["explanation"])
@@ -175,9 +178,9 @@ class EditInstructions(InstructionCase):
                      "Don't modify tests/, docs/ or fixtures/."):
             with self.subTest(text=text):
                 self.write("CLAUDE.md", text)
-                risk, = self.found(self.scan(user(["Edit(./tests/**)"], SANDBOX_ON), project_block("./tests"))[0], RULE)
+                risk, = self.found(self.scan(user(["Edit(./tests/**)"], STRICT_SANDBOX), project_block("./tests"))[0], RULE)
                 self.assertIn(PARTLY, risk["explanation"])
                 self.assertIn("only some of the folders it names", risk["explanation"])
         self.write("CLAUDE.md", "Never edit tests/ or docs/.")
-        report = self.scan(user(["Edit(./tests/**)", "Edit(./docs/**)"], SANDBOX_ON), project_block("./tests", "./docs"))[0]
+        report = self.scan(user(["Edit(./tests/**)", "Edit(./docs/**)"], STRICT_SANDBOX), project_block("./tests", "./docs"))[0]
         self.assertEqual(self.found(report, RULE), [])
