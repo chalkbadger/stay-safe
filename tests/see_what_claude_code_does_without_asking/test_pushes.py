@@ -201,13 +201,13 @@ class Pushes(ConfigCase):
 
         mode = "settings-1:permissions.defaultMode"
         sandbox = "settings-1:sandbox.enabled"
-        for index, settings in enumerate(({}, {"sandbox": {"enabled": True}})):
+        for status, settings in ((0, {}), (2, {"sandbox": {"enabled": True}})):
             with self.subTest(settings=settings):
-                folder = self.root / str(index)
+                folder = self.root / str(status)
                 folder.mkdir()
                 home = agent_home(folder, claude=json.dumps(settings))
-                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
-                self.assertEqual(run.returncode, 2, run.stderr)
+                run = run_home(home, "--format", "json", cwd=folder)
+                self.assertEqual(run.returncode, status, run.stderr)
                 report = json.loads(run.stdout)
                 risk, = self.pushes(report)
                 self.assertEqual((risk["entry"], risk["configured_evidence"]), (mode, ["absent"]))
@@ -215,8 +215,8 @@ class Pushes(ConfigCase):
                 self.assertEqual(entries["auto_mode_deletes"], mode)
                 self.assertEqual(entries["unsandboxed_reads"], sandbox)
                 self.assertEqual(entries["unsandboxed_processes"], sandbox)
-                run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder)
-                self.assertEqual(run.returncode, 2, run.stderr)
+                run = run_home(home, "--format", "markdown", cwd=folder)
+                self.assertEqual(run.returncode, status, run.stderr)
                 block, = [block for block in run.stdout.split("\n\n")
                           if f"`{RULE}`" in block and "· setting" in block]
                 self.assertIn(f"setting `{mode}` = `absent`", block)
