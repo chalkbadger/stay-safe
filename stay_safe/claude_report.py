@@ -1,7 +1,6 @@
 import os
 import re
 import sys
-from collections import Counter
 from pathlib import Path, PurePosixPath
 
 from . import chalkbadger_data, claude, claude_startup, mcp_read_only, mcp_read_only_warnings
@@ -4914,7 +4913,10 @@ def markdown(report, files=None, *, opening=True):
         for risk in risks
         if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks
     }
-    note_counts = Counter(note for notes in notes_by_entry.values() for note in notes)
+    note_counts = {}
+    for notes in notes_by_entry.values():
+        for note in notes:
+            note_counts[note] = note_counts.get(note, 0) + 1
     change_lines = changes_markdown(report, risks, files, stated) if opening and risks else []
     conditions = {} if opening else None
     bypass_sources = set()
