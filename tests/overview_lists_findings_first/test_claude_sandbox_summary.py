@@ -54,6 +54,11 @@ class SandboxSummary(ConfigCase):
                 self.assertIn("which files it can change", opening)
                 self.assertIn("`sandbox.enabled` to `true`", opening)
 
+    # Why: #792
+    def test_project_sandbox_reports_off_without_user_settings(self):
+        run = self.run_scan(None, '{"sandbox":{"enabled":false}}')
+        self.assertIn("These settings leave the Bash sandbox off", self.opening(run))
+
     # Why: #588
     def test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off(self):
         for user, project in (("{}", '{"sandbox":{"enabled":true}}'), ("{}", '{"sandbox":{"enabled":null}}'),

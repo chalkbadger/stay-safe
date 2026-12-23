@@ -87,6 +87,12 @@ class SandboxReadBlocks(ConfigCase):
                 self.assertIn(ADD_ALL, opening)
                 self.assertNotIn(MARKER, run.stdout)
 
+    # Why: #792
+    def test_project_sandbox_reports_open_reads_without_user_settings(self):
+        opening = self.opening(self.run_scan(None, sandbox()))
+        self.assertIn("These settings turn the Bash sandbox on, but `sandbox.filesystem.denyRead` doesn't block "
+                      "sandboxed commands from reading `~/.ssh`, `~/.aws`, `.env` files in your home folder", opening)
+
     # Why: #633
     def test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted(self):
         deny = ["~/.ssh", "~/.aws", "~/**/.env"]
