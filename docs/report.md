@@ -281,6 +281,7 @@ The report's "What this report can't see" section summarizes these limits. In fu
   - CLI flags, profile selection, trusted project layers, managed policies and runtime overrides are not inspected. A separately selected profile file can override the main config.
 - For Claude Code, see the [local managed policy and inspection limits](usage.md#system-hook-policy-on-macos-and-linux).
 - Connection reachability, authentication, active tools and effective permissions are not tested.
+- Claude Code discovery can show [permission options from the current session’s launch](../harnesses/claude-code.md#session-start-up-flags).
 - For recorded Claude Code trust marks, discovery counts confirmed missing paths using only filesystem metadata. It checks up to 128 marked paths, skips ambiguous paths and symbolic links, and reports incomplete checks without exposing the paths.
 - Source links point to the reported commit; whether that commit exists in the published GitHub repository is not checked.
 - The catalog contains configured entries, documented defaults and source-status observations. Commands and arguments are withheld, with exceptions for recognized MCP package IDs, catalog-listed read-only setting names and status, and the first word of saved approvals on stay-safe's program list. Account, endpoint and environment values are withheld. See [MCP tool IDs and read-only settings](#mcp-servers) for the host and package details the report can show.

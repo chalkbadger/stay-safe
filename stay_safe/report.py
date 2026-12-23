@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 from .claude import BUILT_IN_MCP
+from .claude_startup import RULE as CLAUDE_STARTUP_RULE
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -1788,7 +1789,8 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", CLAUDE_STARTUP_RULE,
+      "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
@@ -2288,7 +2290,8 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        message = " ".join(risk[key] for key in ("explanation", "workspace_trust", "state_note") if key in risk)
+        fields = ("explanation", "advice") if rule == CLAUDE_STARTUP_RULE else ("explanation", "workspace_trust", "state_note")
+        message = " ".join(risk[key] for key in fields if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})
@@ -2311,7 +2314,9 @@ def sarif_run(report, repo_locations=False):
                               "properties": {"unlocatedFindings": unlocated},
                               "message": {"text": message + " Select a committed file with --config and check that "
                                                   "its contents match HEAD and the setting has an explicit line."}})
+    scope = report.get("_startup_scope")
     return {
+        **({"properties": {"startupScope": scope}} if scope else {}),
         "tool": {"driver": driver},
         "automationDetails": {"id": report["harness"]},
         "invocations": [{"executionSuccessful": not report["inspection_gaps"], "toolExecutionNotifications": notifications}],

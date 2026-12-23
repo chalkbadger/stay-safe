@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,11 +15,20 @@ MODE = "--permission-mode"
 SECRET = "private-startup-argument-1173"
 LIMIT = "This report cannot see mode changes after startup or how Claude Code starts from other terminals, aliases or apps."
 
+WRAPPER = """
+import json
+import subprocess
+import sys
+
+result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *json.loads(sys.argv[1])], timeout=10)
+raise SystemExit(result.returncode)
+"""
+
 PARENT = """
 import subprocess
 import sys
 
-result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *sys.argv[1].split()], timeout=10)
+result = subprocess.run([sys.argv[1], "-B", "-c", sys.argv[2], sys.argv[3]], timeout=12)
 raise SystemExit(result.returncode)
 """
 
@@ -43,7 +51,7 @@ class StartupFlagsTests(unittest.TestCase):
         if launch is not None:
             if not self.parent.exists():
                 self.parent.symlink_to(sys.executable)
-            command = [str(self.parent), "-B", "-c", PARENT, " ".join(args), *launch]
+            command = [str(self.parent), "-B", "-c", PARENT, sys.executable, WRAPPER, json.dumps(args), *launch]
         env = dict(self.env)
         if marker is not None:
             env["CLAUDECODE"] = marker
@@ -119,6 +127,9 @@ class StartupFlagsTests(unittest.TestCase):
         self.assertIn("Claude Code start-up flags: stay-safe couldn't read this session's launch options.",
                       report["inspection_gaps"])
         self.assertEqual(self.findings(run), [])
+        text = self.scan("--agent", "claude", marker="1")
+        self.assertEqual(text.returncode, 2)
+        self.assertIn("**Not checked: Claude Code start-up flags.**", text.stdout)
 
     # Why: #1173
     @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "darwin", "requires Linux or macOS")

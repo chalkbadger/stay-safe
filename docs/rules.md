@@ -24,6 +24,11 @@ Anthropic documents [whole-tool rules](https://github.com/pleaseai/claude-code-d
 
 For Codex `approval_policy = "never"`, the finding also links to [sandbox-faadcd](../incidents/sandbox-faadcd.md), where a user-authorized override let an agent's commands run past the sandbox.
 
+## claude_startup_permission_flag
+
+- Evidence: [Claude Code session start-up flags](../harnesses/claude-code.md#session-start-up-flags)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_startup_permission_flag)
+
 ## unsandboxed_reads
 
 The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.

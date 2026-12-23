@@ -1136,6 +1136,16 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
 
+### Claude Code session start-up flags
+Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking/test_startup_flags.py)
+
+- When my Claude Code launch requests permission bypass or makes it available, I see a finding that names the option and tells me to restart without it. <!-- test_startup_flags.py::test_session_launch_reports_flags_with_what_to_do -->
+- When my launch selects the default mode, I see that mode without a start-up bypass finding. <!-- test_startup_flags.py::test_manual_mode_is_visible_without_a_bypass_finding -->
+- When I scan in a local or hosted session without a user settings file, discovery still reports the bypass flag. <!-- test_startup_flags.py::test_discovery_checks_startup_when_there_are_no_settings_in_local_or_hosted_session -->
+- When I run from a plain terminal, the report says the start-up flags were out of view and gives no start-up finding. <!-- test_startup_flags.py::test_plain_terminal_explains_why_startup_flags_are_missing_without_a_finding -->
+- When a Claude Code session is indicated but its process is unavailable, I see a start-up gap and the scan exits 2. <!-- test_startup_flags.py::test_unavailable_process_makes_the_scan_incomplete -->
+- When I include a private argument, option name and unrecognized mode on the launch command, Markdown, JSON, SARIF and the saved page withhold them. <!-- test_startup_flags.py::test_command_line_details_stay_out_of_markdown_json_saved_report_and_sarif -->
+
 ### Project permission grants and workspace trust in Claude Code
 Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_asking/test_workspace_trust.py)
 

@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
-from . import chalkbadger_data, claude, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_startup, mcp_read_only, mcp_read_only_warnings
 from .mcp_read_only import KUBECONFIG_EVIDENCE, KUBECONFIG_TOOL
 from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STATES, WORM_FILES, ENV_SCRUB, ENV_OTHER_NAMES, SCRUB_KEEPS, PUSH_COMMAND, SOCKET_LIST, DENY_READ_LIST, PR_COMMAND, AUTO_MODE_LISTS, DISABLE_AUTO_GAP, OUTSIDE_CACHE, PLUGIN_WITHHELD, read_plugin_hooks, read_plugin_mcp, read_plugin_monitors, list_plugin_bin, PLUGIN_BIN_UNREAD, PLUGIN_MANIFEST_MCP, PLUGIN_MANIFEST_MONITORS, PLUGIN_MCP_HELPER, PLUGIN_MCP_UNREAD, PLUGIN_MONITORS_UNREAD, PLUGIN_MONITORS_MANIFEST_UNREAD, PLUGIN_MONITOR_ENTRY, PLUGIN_HOOKS_UNREAD, PLUGIN_NO_WRAPPER, PLUGIN_MODULES, PLUGIN_MODULES_OFF, PLUGIN_MODULES_STEP, PLUGIN_MANIFEST_HOOKS, PLUGIN_MANIFEST_UNREAD, PLUGIN_CACHE_SET, RECORD_FILE, cached_folder, plugin_label, unread_origin, install_records, project_record, without_trailing_slash, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL, POWERSHELL_READ, COLON_TEXT, CREDENTIAL_NOTE, RULE_GAP, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, COMMAND_BLANK, COMMAND_MISSING, COMMAND_NON_TEXT, COMMAND_OBJECT,
                      PROCESS_COMMANDS, CLOUD_MODES, COMMAND_DISABLE_SOURCE, COMMAND_SUPPRESSED, COMMAND_TYPE, HELPER_USE, HTTP, LOCAL_COMMAND_SCOPE, SSH_CONFIG_SCOPE, SSH_HOOKS_GAP, PROJECT, FIELD_TABLE, MCP_INVALID_GAP, UNKNOWN_EVENT, UNREAD_ENABLE, FIELD_GAP, decides, effect, field_names, invalid_field_groups, matcher_step, read_file,
@@ -123,8 +123,8 @@ SCOPE = [
     "It skips imported account and credential files. It does not check the remaining settings in `.claude.json`. "
     "For other MCP approvals, check `.claude/settings.local.json`, managed settings and "
     "command-line flags, which can also approve or reject `.mcp.json` servers. You can also select settings files "
-    "with --agent claude --config. Startup findings describe configured defaults. Sign-ins, live connections and "
-    "per-session overrides are outside discovery.",
+    "with --agent claude --config. Startup connection findings describe configured defaults. Sign-ins and live "
+    "connections are outside discovery.",
     "Discovery checks user and project settings together. Files selected with --config are independent snapshots.",
     "When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`, "
     "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
@@ -149,8 +149,8 @@ SCOPE = [
     "[workspace spend limit](https://platform.claude.com/docs/en/build-with-claude/workspaces#workspace-limits) "
     "in the Claude Console when you pay with an API key, and with your cloud provider's "
     "[budget controls](https://code.claude.com/docs/en/costs#cloud-providers) on Amazon Bedrock, Google Cloud "
-    "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs, and stay-safe "
-    "doesn't read command-line flags.",
+    "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs. This scan leaves "
+    "those flags unchecked.",
 ]
 MANAGED_POLICY_SCOPE = (
     "On macOS and Linux, local discovery reads the system `managed-settings.json` and its drop-ins. "
@@ -172,7 +172,7 @@ WINDOWS_MANAGED_RULES = (USER_MANAGED_SETTINGS.id, LEGACY_MANAGED_SETTINGS.id)
 MANAGED_HELPER_LIMIT = ("A chosen local source specifies `policyHelper`. The helper's output can change the policy, "
                         "and stay-safe doesn't run it.")
 MANAGED_SELECTION_UNCERTAIN = "stay-safe can't tell which source Claude Code uses because local policy could not be read."
-CLOUD_CONTEXT = ("These findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
+CLOUD_CONTEXT = ("The file findings describe the checked-out repository in a standalone Anthropic-hosted session with one "
                  "connected repository. A Claude Project thread skips repository hooks and permission rules. "
                  "Hosted sessions with multiple repositories skip repository hooks. For either case or an unknown "
                  "session type, open a standalone hosted "
@@ -408,6 +408,12 @@ ALLOW_READ_REPAIR = "Set `sandbox.filesystem.allowRead` to a list of paths sandb
 ALLOW_WRITE_REPAIR = f"Set `{ALLOW_WRITE}` to a list of paths sandboxed commands may write to, or remove it."
 
 GAPS = {
+    claude_startup.UNREADABLE: (
+        "**Not checked: Claude Code start-up flags.** stay-safe couldn't read this session's launch options.",
+        "Check the command you used to start this session."),
+    claude_startup.UNKNOWN_MODE: (
+        "**Not checked: Claude Code start-up mode.** stay-safe couldn't identify the mode supplied to `--permission-mode`.",
+        "Check the mode you supplied when starting this session."),
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
     MISSING_FILE_MODE: (
@@ -1696,7 +1702,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             and not any(entry["name"] == "permissions.defaultMode" for entry in entries))
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit)
                        for source, explains_auto in mode_omissions.items())
-    report_scope = list(CLOUD_SCOPE if cloud else SCOPE)
+    startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
+    risks.extend(startup_risks)
+    gaps.extend(startup_gaps)
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE), *startup_scope]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -1748,6 +1757,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_note(mcp_labels),
+            "_startup_scope": startup_scope,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
             "_cloud": cloud,
@@ -3646,6 +3656,10 @@ def hook_advice(rule, details, path):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
+    if rule == claude_startup.RULE:
+        title = ("Bypass mode is available from startup" if risk["configured_evidence"] == [claude_startup.ALLOW]
+                 else "Claude Code started with a flag that turns off permission prompts")
+        return title, risk["explanation"], "The launch options of this Claude Code session.", f"*What to do:* {risk['advice']}"
     if rule == MANAGED_SETTINGS_MODE.id:
         title, _, detail = risk["explanation"].rpartition(". ")
         title += "."
@@ -4296,8 +4310,10 @@ def markdown(report, files=None):
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
     elif report.get("_local_hook_check_requested"):
         lines += ["The private hook switch was the only Claude Code settings check. See Not checked for its result.", ""]
-    else:
+    elif gaps:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
+    else:
+        lines += ["stay-safe found no Claude Code settings file to read.", ""]
     cloud = report.get("_cloud", False)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
@@ -4320,7 +4336,7 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] in ("startup_connection", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
+        if risk["rule"] in ("startup_connection", claude_startup.RULE, KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
                             MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             evidence = f"*Evidence:* {how}"
             if citations:
@@ -4328,7 +4344,9 @@ def markdown(report, files=None):
         else:
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
-        if risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
+        if risk["rule"] == claude_startup.RULE:
+            kind = "start-up option"
+        elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
         blocks.append("\n\n".join([
             f"### {HARNESS} finding {number}", lead, evidence, step,
