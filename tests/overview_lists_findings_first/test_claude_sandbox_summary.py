@@ -88,7 +88,9 @@ class SandboxSummary(ConfigCase):
         for settings in ((OFF,), (OFF, OFF)):
             with self.subTest(files=len(settings)):
                 run = self.on("win32", *settings)
-                self.assertNotIn("Rule `unsandboxed_reads`", run.stdout)
+                data = self.on("win32", *settings, output="json")
+                self.assertEqual(data.returncode, run.returncode, data.stderr)
+                self.assert_no_finding(json.loads(data.stdout), "unsandboxed_reads")
                 opening = self.opening(run)
                 self.assertIn("leaves the Bash sandbox off", opening)
                 self.assertIn(f"To enable the Bash sandbox, set `sandbox.enabled` to `true`. {WINDOWS}", opening)

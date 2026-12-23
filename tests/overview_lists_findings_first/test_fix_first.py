@@ -54,8 +54,8 @@ class FixFirstTests(OverviewCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         markdown = result.stdout
         html = (checkout / REPORT).read_text(encoding="utf-8")
-        self.assertIn("5 findings,", markdown)
-        self.assertIn("5 findings,", html)
+        self.assertRegex(markdown, r"(?m)^5 findings,")
+        self.assertRegex(html, r"<p>5 findings,")
         rules = ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_deletes",
                  "global_instructions_writable"]
         opening = section(markdown, "What Claude can do without asking you")

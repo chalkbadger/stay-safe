@@ -276,6 +276,7 @@ class UnsandboxedReads(ConfigCase):
         report = json.loads(run.stdout)
         self.assertCountEqual([finding["entry"] for finding in self.findings_for_rule(report, RULE)],
                               [MODE_ENTRY, "settings-2:permissions.defaultMode"])
+        self.assert_finding(report, "commands_without_prompts", "settings-2:permissions.defaultMode")
 
     # Why: #621
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
