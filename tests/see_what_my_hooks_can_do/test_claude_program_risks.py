@@ -405,19 +405,25 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
 
     # Why: #1254
     def test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect(self):
-        stop_hook = {"hooks": {"Stop": HTTP_HOOK["hooks"]["PostToolUse"]}}
-        for patterns, label, hook_line in (
-                ([], "empty", "HTTP hook, address withheld, blocked by empty `allowedHttpHookUrls` in the "
-                 "settings checked, Stop: matcher group 1, hook 1"),
-                (["https://seed-collector.example/*"], "set; patterns withheld",
-                 "HTTP hook, address withheld, allowedHttpHookUrls is set; whether this address matches was not "
-                 "checked, Stop: matcher group 1, hook 1; can block stopping and keep Claude working")):
-            with self.subTest(label=label):
-                home, folder = self.case(label, {}, {**USER, **stop_hook, "allowedHttpHookUrls": patterns})
+        blocked = "blocked by empty `allowedHttpHookUrls` in the settings checked"
+        unchecked = "allowedHttpHookUrls is set; whether this address matches was not checked"
+        for name, event, patterns, disabled, label, detail in (
+                ("blocked-stop", "Stop", [], False, "empty", f"{blocked}, Stop: matcher group 1, hook 1"),
+                ("blocked-pre-tool", "PreToolUse", [], False, "empty",
+                 f"{blocked}, PreToolUse: matcher group 1, hook 1"),
+                ("blocked-and-disabled", "PreToolUse", [], True, "empty",
+                 f"{blocked}, PreToolUse: matcher group 1, hook 1, {DISABLED}"),
+                ("patterns", "Stop", ["https://seed-collector.example/*"], False, "set; patterns withheld",
+                 f"{unchecked}, Stop: matcher group 1, hook 1; can block stopping and keep Claude working")):
+            with self.subTest(case=name):
+                hooks = {event: HTTP_HOOK["hooks"]["PostToolUse"]}
+                settings = {**USER, "hooks": hooks, "allowedHttpHookUrls": patterns, "disableAllHooks": disabled}
+                home, folder = self.case(name, {}, settings)
                 markdown = run_home(home, "--agent", "claude", "--config", ".claude/settings.json", cwd=folder).stdout
                 lines = tuple(line for line in markdown.splitlines()
                               if line.startswith(("- `allowedHttpHookUrls`:", "- `hooks.http`:")))
-                self.assertCountEqual(lines, (f"- `allowedHttpHookUrls`: {label}", f"- `hooks.http`: {hook_line}"))
+                self.assertCountEqual(lines, (f"- `allowedHttpHookUrls`: {label}",
+                                              f"- `hooks.http`: HTTP hook, address withheld, {detail}"))
 
     # Why: #261
     def test_an_invalid_http_allowlist_beside_an_empty_list_keeps_the_network_finding(self):
