@@ -361,6 +361,14 @@ READ_SANDBOX = {
                    "Outside the sandbox, commands and the programs they start can read any "
                    f"file your account can, including `~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
 }
+READ_SANDBOX_CHECK = {
+    "off": "The Bash sandbox is off.",
+    "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.",
+    "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on.",
+}
+READ_TITLE = ("Bash commands outside the sandbox and the programs they start can read, delete or change any file "
+              "your account can, including the files in your home directory and credential files such as "
+              "`~/.ssh`, `~/.aws` and `.env` files.")
 AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
                          "2.1.325, and sessions where auto mode isn't available, start in `default`.")
 READ_CHECKS = {
@@ -3913,6 +3921,23 @@ def hook_advice(rule, details, path, stated):
     return what, change, check, why, failure_notes
 
 
+def read_conditions(explanation, stated):
+    if explanation in SELECTED_READ_TITLES.values():
+        state = next(state for state, text in SELECTED_READ_TITLES.items() if text == explanation)
+        mode = ""
+    else:
+        state = next(state for state, text in READ_SANDBOX.items() if explanation.endswith(text))
+        mode = explanation.removesuffix(READ_SANDBOX[state]).strip()
+        if AUTO_BASH_APPROVAL in mode:
+            if AUTO_BASH_APPROVAL in stated:
+                mode = mode.partition(", where ")[0] + "."
+            stated.add(AUTO_BASH_APPROVAL)
+    sandbox = READ_SANDBOX_CHECK[state]
+    mode_note, sandbox_note = (note if note not in stated else "" for note in (mode, sandbox))
+    stated.update((mode, sandbox))
+    return mode_note, sandbox_note
+
+
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated,
             shared_project_approval, push_settings_detail=PUSH_SETTINGS_DETAIL,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION):
@@ -4086,9 +4111,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 lead += hook_trust(running, details, cloud, named=named) + branch_notes(rule, details, cloud)
             elif len(missing) > 1 and len(missing) == len(running):
                 short = missing_script_headline(missing)
-                check += title.removeprefix(short)
+                lead = f"**{short}**{title.removeprefix(short)}"
                 title = short
-                lead = f"**{title}**"
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
@@ -4220,19 +4244,15 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             check += f" In auto mode, {AUTO_BASH_APPROVAL}."
             stated.add(AUTO_BASH_APPROVAL)
     elif rule == READS:
-        scope_note = title
-        title = "Unsandboxed Bash commands can read your credential files."
+        mode_note, sandbox_note = read_conditions(title, stated)
+        title = READ_TITLE
         lead = f"**{title}**"
-        if AUTO_BASH_APPROVAL in scope_note:
-            if AUTO_BASH_APPROVAL in stated:
-                mode_note, _, detail = scope_note.partition(f", where {AUTO_BASH_APPROVAL}.")
-                scope_note = f"{mode_note}.{detail}"
-            stated.add(AUTO_BASH_APPROVAL)
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can change them."
-                 + (f" {risk['check']}" if "check" in risk else "") + f" {scope_note}")
+                 + (f" {risk['check']}" if "check" in risk else "")
+                 + "".join(f" {note}" for note in (mode_note, sandbox_note) if note))
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
