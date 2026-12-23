@@ -49,6 +49,9 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         "- Allow rule 1: `WebFetch`, some addresses (left out)",
                         f"- Allow rule 2: {setup}, blocked by deny rule 1 (`{deny}`)",
                         "- Sandbox: off",
+                        "- `crossSessionInbound`: unset. A message from another of your sessions can start a turn "
+                        "while you're away. For a notice instead, set `crossSessionInbound` to `\"hold\"` in your user "
+                        "settings. Applies to Claude Code v2.1.224 or later (v2.1.234 on native Windows).",
                     ])
 
     # Why: #387
