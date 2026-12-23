@@ -1630,6 +1630,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             source = entry["source"]
             if source_scopes.get(source) == "project":
                 risk["explanation"] = PROJECT_BYPASS
+                if not local_unread:
+                    user = next((key for key, scope in source_scopes.items() if scope == "user"), None)
+                    mode = by_id.get(f"{user}:permissions.defaultMode")
+                    if mode and mode["observations"][0] not in ("bypassPermissions", "default", "manual"):
+                        risk["advice"] = ("When Claude Code ignores this project request, a new terminal session starts "
+                                          "in Manual mode. Remove `permissions.defaultMode` from `.claude/settings.json` "
+                                          f"to restore `{mode['observations'][0]}` from your user settings.")
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
@@ -3907,7 +3914,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
-                "with access you control.")
+                "with access you control." + (f"\n\n{what}" if "advice" in risk else ""))
     if risk["entry"].startswith("plugin-") and ":monitors." in risk["entry"]:
         reach = MONITOR_IF_ALLOWED if "state_note" in risk else MONITOR_RUNS
         title = risk["explanation"].removesuffix(" " + reach)
