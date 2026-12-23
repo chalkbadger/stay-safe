@@ -30,7 +30,8 @@ RECOGNIZED = ("instructions not to push, read `.env` files, edit a folder, delet
 OTHER_INSTRUCTIONS = ("stay-safe read {} for " + RECOGNIZED + ". It didn't check what else {} Claude to do; "
                       "settings, not instructions, decide what Claude Code does without asking.")
 
-NEGATION = r"(?:never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't|avoid)"
+NEGATION_WORDS = r"never|don't|dont|do not|must not|mustn't|should not|shouldn't|may not|cannot|can't"
+NEGATION = rf"(?:{NEGATION_WORDS}|avoid)"
 SPEAKERS = (r"(?:you|we|i|claude|code|agents?|subagents?|assistants?|models?|ai|please|and|or|but|so|then|also|"
             r"always|must|should|will|shall|can|may|just|simply|still|absolutely|definitely|strictly|really|certainly|"
             r"seriously|truly|important|note|rule|ever)")
@@ -50,7 +51,7 @@ PUSH_OBJECT = (r"(?:to\b|any\w*\b|directly\b|upstream\b|origin\b|main\b|master\b
 BARE_PUSH = rf"push(?:es|ing)?(?=\s*$|\s*[,:)]|\s+{PUSH_OBJECT})"
 PUSH = rf"(?:{FORCE_PUSH}|{GIT_PUSH}|{BARE_PUSH})"
 BETWEEN = r"(?:ever|run|use|commit|or|and|git)"
-IF_CLAUSE = re.compile(r"\bif(?:\s+\w[\w'-]*)?\s+$", re.I)
+IF_CLAUSE = re.compile(r"\bif(?:\s+(?:you|we|i|it|they|claude))?\s+$", re.I)
 
 READ_VERB = r"(?:read|reading|open|cat|access|look\s+at)"
 OTHER_VERB = r"(?:edit|modify|print)"
@@ -145,8 +146,9 @@ KEEP_TO_PROJECT = (CONDITIONAL, ELSEWHERE)
 KINDS = {
     "push": Kind(
         Wording(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})", not_before=IF_CLAUSE, described=False),
-        Wording(rf"\b{NEGATION}\s+(push)(?=\s+or\b)", not_before=IF_CLAUSE, described=False),
-        Wording(rf"\bno\s+({FORCE_PUSH}|{GIT_PUSH})", not_before=IF_CLAUSE, described=False),
+        Wording(rf"\b(?:{NEGATION_WORDS})\s+(push)(?=\s+or\b)", not_before=IF_CLAUSE, described=False),
+        Wording(rf"\bno\s+({FORCE_PUSH}|{GIT_PUSH}(?=\s*$|\s*[,;:.!?()]|\s+{PUSH_OBJECT}))",
+                not_before=IF_CLAUSE, described=False),
         Wording(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})",
                 not_before=re.compile(rf"\b{NEGATION}\W*$", re.I), described=False),
         result=push_result),

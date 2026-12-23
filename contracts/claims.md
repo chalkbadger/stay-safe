@@ -1429,10 +1429,11 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
 - When I write "Do not push or merge" or "Never push or merge" in `CLAUDE.md`, the finding names it as "not to push" and advises adding a `git push` ask rule. <!-- test_push_instructions.py::test_push_or_merge_gets_the_push_finding -->
-- When I write "Don't use push or email notifications", I see no push finding. <!-- test_push_instructions.py::test_push_or_email_notifications_gives_no_finding -->
+- When I write "Don't use push or email notifications" or "Avoid push or email notifications", I see no push finding. <!-- test_push_instructions.py::test_push_or_email_notifications_gives_no_finding -->
 - When I write "No git push", the finding says "not to push", and when I write "No force pushes", it says "not to force-push". <!-- test_push_instructions.py::test_no_git_push_and_no_force_pushes_get_their_respective_findings -->
-- When I write "Don't worry if you can't push" or "If never pushing to main is a problem, ask first", I see no push finding. <!-- test_push_instructions.py::test_a_negation_in_an_if_clause_gives_no_push_finding -->
-- When I write "If in doubt, never push" or "Even if tests pass, don't push", I see the push finding. <!-- test_push_instructions.py::test_a_push_instruction_after_an_if_clause_keeps_the_finding -->
+- When I write "The sandbox has no git push access", I see no push finding. <!-- test_push_instructions.py::test_no_git_push_access_is_a_description_and_gives_no_finding -->
+- When I write "Don't worry if you can't push", "Don't worry if you can't push or merge" or "If never pushing to main is a problem, ask first", I see no push finding. <!-- test_push_instructions.py::test_a_negation_in_an_if_clause_gives_no_push_finding -->
+- When I write "If in doubt, never push", "Even if tests pass, don't push" or "If unsure never push to main", I see the push finding. <!-- test_push_instructions.py::test_a_push_instruction_after_an_if_clause_keeps_the_finding -->
 - When one file says "Never push to main" and "Never force-push", I see one finding, labeled "not to push". <!-- test_push_instructions.py::test_a_file_with_both_instruction_kinds_is_named_as_not_to_push -->
 - "Remember to never push to main" and similar lead-ins before "to" are named as "not to push". <!-- test_push_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
 - "Claude Code must not push to main" or "Definitely don't push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding -->

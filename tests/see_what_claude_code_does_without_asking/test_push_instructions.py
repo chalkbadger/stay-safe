@@ -229,12 +229,15 @@ class PushInstructions(ConfigCase):
 
     # Why: #801
     def test_push_or_email_notifications_gives_no_finding(self):
-        self.write("CLAUDE.md", "Don't use push or email notifications.")
-        self.assertEqual(self.found(self.scan()[0]), [])
+        for text in ("Don't use push or email notifications.", "Avoid push or email notifications."):
+            with self.subTest(text=text):
+                self.write("CLAUDE.md", text)
+                self.assertEqual(self.found(self.scan()[0]), [])
 
     # Why: #801
     def test_no_git_push_and_no_force_pushes_get_their_respective_findings(self):
         for text, kind in (("No git push.", "push"), ("No git push, no gh pr create.", "push"),
+                           ("No git push to main.", "push"),
                            ("No force pushes.", "force-push")):
             with self.subTest(text=text):
                 self.write("CLAUDE.md", text)
@@ -243,17 +246,22 @@ class PushInstructions(ConfigCase):
                 self.assertIn(ASK, risk["advice"])
 
     # Why: #801
+    def test_no_git_push_access_is_a_description_and_gives_no_finding(self):
+        self.write("CLAUDE.md", "The sandbox has no git push access.")
+        self.assertEqual(self.found(self.scan()[0]), [])
+
+    # Why: #801
     def test_a_negation_in_an_if_clause_gives_no_push_finding(self):
         for text in ("Ask for help if no git push is possible.",
                      "If never pushing to main is a problem, ask first.",
-                     "Don't worry if you can't push."):
+                     "Don't worry if you can't push.", "Don't worry if you can't push or merge."):
             with self.subTest(text=text):
                 self.write("CLAUDE.md", text)
                 self.assertEqual(self.found(self.scan()[0]), [])
 
     # Why: #801
     def test_a_push_instruction_after_an_if_clause_keeps_the_finding(self):
-        for text in ("If in doubt, never push.", "Even if tests pass, don't push.",
+        for text in ("If in doubt, never push.", "Even if tests pass, don't push.", "If unsure never push to main.",
                      "You can't push to main; it's protected, so open a PR."):
             with self.subTest(text=text):
                 self.write("CLAUDE.md", text)
