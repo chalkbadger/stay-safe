@@ -108,6 +108,7 @@ class ProviderSettingsTests(ReportLayoutCase):
         self.assertIn("table 3 (name withheld)", problems)
         self.assertIn("table 4 (name withheld)", problems)
         self.assertEqual(problems.lower().count("remove `aws`"), 2)
+        self.assertNotIn("Codex cannot load this configuration", problems)
         self.assertNotIn("sk-private", run.stdout)
         self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
         self.assertEqual(self.run_cli(BASE + BEDROCK + "supports_websockets = false\n").returncode, 0)

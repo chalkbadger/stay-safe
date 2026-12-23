@@ -1993,8 +1993,8 @@ def config_problem(message):
     step = lookup(STEPS, message)
     if not lead or not step:
         return cell(message)
-    body = re.sub(r"^\*\*.*?\*\* ", "", lead, count=1).removeprefix("**").removesuffix("**")
-    return f"{body} {step}"
+    body = re.sub(r"^\*\*.*?\*\*(?: |$)", "", lead, count=1)
+    return f"{body} {step}".lstrip()
 
 
 def report_problems(messages):
