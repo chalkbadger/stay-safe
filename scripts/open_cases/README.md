@@ -7,14 +7,12 @@ For [#252](https://github.com/chalkbadger/stay-safe/issues/252), any change to t
 | Reporting requirement | What changes and why |
 | --- | --- |
 | [#182](https://github.com/chalkbadger/stay-safe/issues/182) | Calendar’s [reviewer field][reviewer] takes the [reviewer enum][enum]. The integer fails to deserialize. The string `"user"` selects a valid reviewer and retains the configured App findings. |
-| [#183](https://github.com/chalkbadger/stay-safe/issues/183) | [Codex declares the exclusion as a boolean][tmp]. The string `"yes"` prevents the file from loading. The boolean `false` is valid and network access remains off. |
 | [#186](https://github.com/chalkbadger/stay-safe/issues/186) | With an HTTP URL, [the HTTP branch rejects args][http] whenever [the field is supplied, even as an empty list][transport]. Omitting them leaves the HTTP server and its tool finding. |
 | [#251](https://github.com/chalkbadger/stay-safe/issues/251) | With an empty AWS table on the [Bedrock override][override], [enabling WebSockets conflicts with AWS][aws]. Disabling WebSockets keeps its default and leaves a permitted override. No external credential program is configured. |
 | [#252](https://github.com/chalkbadger/stay-safe/issues/252) | The explicit saved approval permits a [basename match at any absolute path][basename] when [enabled by the caller][resolve] and unrestricted by a host-executable declaration. Removing that single rule leaves the parser’s [initially empty rule set][empty]. Neither input runs a command. |
 
 [reviewer]: https://github.com/openai/codex/blob/086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a/codex-rs/config/src/types.rs#L547-L550
 [enum]: https://github.com/openai/codex/blob/086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a/codex-rs/protocol/src/config_types.rs#L177-L189
-[tmp]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/types.rs#L1326-L1334
 [transport]: https://github.com/openai/codex/blob/086ccc833bc9cf01024ad2dd6af7dbd421b6bf9a/codex-rs/config/src/mcp_types.rs#L505-L511
 [override]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/model-provider-info/src/lib.rs#L330-L345
 [aws]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/model-provider-info/src/lib.rs#L365-L371

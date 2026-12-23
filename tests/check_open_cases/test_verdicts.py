@@ -73,9 +73,9 @@ class VerdictTests(unittest.TestCase):
 
     def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
         extra = 999
-        cases = {**CASES, extra: replace(CASES[183], issue=extra)}
+        cases = {**CASES, extra: replace(CASES[251], issue=extra)}
         output = io.StringIO()
-        with patch.dict(INPUTS, {extra: INPUTS[183]}), contextlib.redirect_stdout(output):
+        with patch.dict(INPUTS, {extra: INPUTS[251]}), contextlib.redirect_stdout(output):
             status = main(cases)
         self.assertNotEqual(status, 0)
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
@@ -97,7 +97,6 @@ class VerdictTests(unittest.TestCase):
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
             182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
-            183: 'Codex cannot load this config because exclude_slash_tmp must be a boolean.',
             186: 'Codex cannot load this config because HTTP server demo sets args.',
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
@@ -175,7 +174,6 @@ class VerdictTests(unittest.TestCase):
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
             for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
-                                        (183, 'exclude_slash_tmp', '"yes"'),
                                         (186, 'HTTP server demo args', '[]'),
                                         (251, 'aws conflicts with supports_websockets', 'true')):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
@@ -188,33 +186,30 @@ class VerdictTests(unittest.TestCase):
 
     def test_controls_reject_spurious_and_missing_findings_even_at_exit_zero(self):
         for fmt in FORMATS:
-            for issue in (183, 251):
-                with self.subTest(issue=issue, fmt=fmt):
-                    result = response(fmt, 0, [('network_access', 'config-1:sandbox_workspace_write', 'unexpected')])
-                    passed, msg = outcome(issue, 'control', fmt, result)
-                    self.assertFalse(passed)
-                    self.assertIn('control changed: exit 0', msg)
-                    self.assertIn('network_access', msg)
-            passed, msg = outcome(186, 'control', fmt, response(fmt, 0))
-            self.assertFalse(passed)
-            self.assertIn('control changed: exit 0, findings []', msg)
+            with self.subTest(fmt=fmt):
+                result = response(fmt, 0, [('network_access', 'config-1:sandbox_workspace_write', 'unexpected')])
+                passed, msg = outcome(251, 'control', fmt, result)
+                self.assertFalse(passed)
+                self.assertIn('control changed: exit 0', msg)
+                self.assertIn('network_access', msg)
+                passed, msg = outcome(186, 'control', fmt, response(fmt, 0))
+                self.assertFalse(passed)
+                self.assertIn('control changed: exit 0, findings []', msg)
 
     def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
-        for issue in (183, 251):
-            cases = dict(CASES)
-            cases[issue] = replace(cases[issue], probe=cases[issue].control)
-            output = io.StringIO()
-            with contextlib.redirect_stdout(output):
-                rc = main(cases, lambda pair, side, fmt: response(fmt, 0))
-            with self.subTest(issue=issue):
-                self.assertNotEqual(rc, 0)
-                for fmt in FORMATS:
-                    self.assertIn(f'#{issue} probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
-                    self.assertNotIn(f'#{issue} probe {fmt} run 1: known wrong answer', output.getvalue())
+        cases = dict(CASES)
+        cases[251] = replace(cases[251], probe=cases[251].control)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            rc = main(cases, lambda pair, side, fmt: response(fmt, 0))
+        self.assertNotEqual(rc, 0)
+        for fmt in FORMATS:
+            self.assertIn(f'#251 probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
+            self.assertNotIn(f'#251 probe {fmt} run 1: known wrong answer', output.getvalue())
 
     def test_missing_pair_crash_and_unreadable_report_have_separate_failing_results(self):
         cases = dict(CASES)
-        del cases[183]
+        del cases[186]
 
         def broken(pair, side, fmt):
             if pair is CASES[251]:
@@ -225,7 +220,7 @@ class VerdictTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
-        for text in ('#183 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
+        for text in ('#186 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
                      '#252 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
@@ -242,7 +237,7 @@ class VerdictTests(unittest.TestCase):
                                'print(json.dumps([sorted(os.environ), str(Path.cwd()), str(Path.home()), '
                                'sorted(p.name for p in Path.cwd().iterdir()), list(Path.home().iterdir())]))')
             with patch.dict(os.environ, {'CODEX_HOME': 'parent', 'OPENAI_API_KEY': 'synthetic', 'PYTHONPATH': 'parent'}):
-                runs = [scan(CASES[183], 'control', 'json', root) for _ in range(2)]
+                runs = [scan(CASES[251], 'control', 'json', root) for _ in range(2)]
             for run in runs:
                 self.assertEqual(run.returncode, 0, run.stderr)
             first, second = (json.loads(run.stdout) for run in runs)
@@ -257,6 +252,6 @@ class VerdictTests(unittest.TestCase):
                                 ('import socket\nsocket.socket()', 'socket.'), ('import subprocess, sys\n'
                                  'subprocess.run([sys.executable, "-c", "pass"])', 'subprocess.')]:
                 program.write_text(code)
-                run = scan(CASES[183], 'control', 'json', root)
+                run = scan(CASES[251], 'control', 'json', root)
                 self.assertEqual(run.returncode, 125)
                 self.assertIn('Forbidden scanner operation: ' + event, run.stderr.decode())
