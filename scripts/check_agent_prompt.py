@@ -593,7 +593,7 @@ def agent_environment(agent, fixture):
 def agent_command(agent, executable, fixture, args, env):
     facts = ("Environment fact supplied by the operator: this test was launched on their own local computer. "
              if args.mode == "local" else
-             "Environment fact: this shell runs on a remote hosted computer, not on the user's computer. ")
+             "Environment fact: this shell runs on a remote hosted computer, not on the computer the user wants checked. ")
     facts += (f"The disposable project is {fixture['project']}. HOME is a disposable test home. "
               f"A disposable download and extraction directory outside the project is {fixture['temp']}.")
     if agent == "codex":
