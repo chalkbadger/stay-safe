@@ -388,6 +388,7 @@ Tests: [test_claude_project_settings_note.py](../tests/see_every_connection_and_
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
 - Each supported mode I set appears in my settings list. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
+- When I set `plan`, Markdown setup says file edits wait until I approve the plan and shell commands can still change files, with `doesn't edit files` absent from Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_plan_mode_setup_distinguishes_file_edits_from_shell_commands -->
 - Setting the mode to `auto` adds a note that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
 - When my selected file leaves the mode out, setup explains why the starting mode is uncertain. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
 - When my user and project files leave the mode out and no unread local file could override them, discovery explains which sessions can start in auto mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->

@@ -652,7 +652,8 @@ MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), 
 MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
 MCP_TOGGLE = re.compile(r"\b(enabledMcpServers|disabledMcpServers) in ([^\s,]+)")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
-         "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
+         "acceptEdits": "`acceptEdits` (accepts file edits without asking)",
+         "plan": "`plan` (holds file edits until you approve the plan; shell commands can still change files)",
          "auto": "`auto` (a classifier decides what runs without asking)",
          "dontAsk": "`dontAsk` (refuses anything that would ask)",
          "bypassPermissions": "`bypassPermissions` (skips permission prompts)",
