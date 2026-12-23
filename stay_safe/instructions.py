@@ -345,6 +345,10 @@ def unreviewed_program_lines(text):
     return sorted([*inline, *(line for line, command in fenced.items() if command not in inline_programs)])
 
 
+def unreviewed_program_explanation(agent, name, line):
+    return f"Line {line} of `{name}` asks {agent} to run a program while skipping review."
+
+
 def hidden_text(text):
     return any(unicodedata.category(character) in ("Cf", "Co") for character in text.removeprefix("\ufeff"))
 

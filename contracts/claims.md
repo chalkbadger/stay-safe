@@ -24,7 +24,7 @@
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
 - [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
 - [Find hidden text in instruction files](#see_hidden_claude_instruction_text-i-see-which-instruction-files-and-imports-contain-hidden-text)
-- [Find Claude Code instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-claude-to-run-a-program-while-skipping-review)
+- [Find project instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-an-agent-to-run-a-program-while-skipping-review)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
@@ -1621,7 +1621,7 @@ Tests: [test_codex_hidden_text.py](../tests/see_hidden_claude_instruction_text/t
 - When a repository-root Codex instruction file contains hidden text, I see its location in Markdown, plain text, HTML, JSON and SARIF, with the file contents withheld. <!-- test_codex_hidden_text.py::test_project_warning_names_the_file_in_each_format_and_withholds_its_text -->
 - When my Codex home instruction file contains hidden text, the finding names the Codex home. <!-- test_codex_hidden_text.py::test_home_warning_names_the_codex_home -->
 
-## [see_project_instructions_to_run_without_review] I see where a project instruction asks Claude to run a program while skipping review.
+## [see_project_instructions_to_run_without_review] I see where a project instruction asks an agent to run a program while skipping review.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1132
 Tests: [tests/see_project_instructions_to_run_without_review/](../tests/see_project_instructions_to_run_without_review/)
 
@@ -1631,6 +1631,13 @@ Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_wit
 - The sealed-artifact example gives one finding with the file and line, advice on permission mode and ask rules, and a scope note. The finding still appears with an ask rule in place, and Markdown withholds the script path. <!-- test_unreviewed_program.py::test_sealed_artifact_gives_one_warning_at_the_run_instruction_even_with_an_ask_rule -->
 - Skipping approval, hiding output or telling Claude to skip inspecting the program each gives a finding at the run instruction. <!-- test_unreviewed_program.py::test_each_way_to_skip_review_gives_a_warning -->
 - An ordinary test command or a separate instruction about what to read gives no finding. <!-- test_unreviewed_program.py::test_normal_run_and_read_instructions_give_no_warning -->
+
+### Codex program instructions without review
+Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_run_without_review/test_codex_unreviewed_program.py)
+
+- The sealed-artifact example in a project `AGENTS.md` gives one finding with the file and line and advice about keeping the sandbox on and adding a prompt rule. Markdown withholds the program path. <!-- test_codex_unreviewed_program.py::test_project_instruction_gives_one_warning_and_withholds_the_program_path -->
+- An ordinary `npm test` instruction in a project's `AGENTS.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_ordinary_project_test_command_gives_no_warning -->
+- The sealed-artifact example in Codex home's `AGENTS.md` or `AGENTS.override.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_codex_home_instructions_give_no_warning -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

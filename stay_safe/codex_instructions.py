@@ -1,8 +1,9 @@
 from pathlib import Path
 import stat
 
-from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize
-from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK
+from .instructions import (INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
+                           unreviewed_program_lines)
+from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, UNREVIEWED_PROGRAM
 
 OVERRIDE = "AGENTS.override.md"
 DEFAULT = "AGENTS.md"
@@ -133,6 +134,7 @@ def network_setting(settings):
 def inspect(home, settings):
     skipped, gaps, risks, entries = [], [], [], []
     documents = home_document(home, skipped, gaps)
+    home_count = len(documents)
     limits = project_document_gaps(settings)
     if limits:
         gaps.extend(limits)
@@ -140,11 +142,18 @@ def inspect(home, settings):
         documents.extend(project_documents(skipped, gaps))
 
     for position, (label, text) in enumerate(documents, 1):
+        source = INSTRUCTION_SOURCE.format(position)
         if hidden_text(text):
-            source = INSTRUCTION_SOURCE.format(position)
             entries.append({"id": f"{source}:hidden-text", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [f"{label} contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True}})
+        if position > home_count:
+            name = label.split(": ", 1)[1]
+            for line in unreviewed_program_lines(text):
+                entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source,
+                                "name": "unreviewed program", "kind": "instruction file",
+                                "observations": [f"{label}, line {line}"],
+                                "facts": {UNREVIEWED_PROGRAM.id: True, "filename": name, "line": line}})
 
     sources = [label for label, text in documents if recognize(text)["network"]]
     if sources:
