@@ -43,6 +43,9 @@ INVALID_PROFILE_SELECTOR = "Codex expects a string for the top-level profile set
 EMPTY_PROFILES = "The profiles table is empty. No profile names are defined. Startup profile selection was not checked."
 INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is not one of " + ", ".join(APPROVALS) + "."
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
+INVALID_MODEL_PROVIDER = "model_provider must be a string."
+INVALID_PROVIDER_BASE_URL = "The selected model provider's base_url must be a string."
+FIXED_PROVIDER_ENDPOINTS = {"openai", "ollama", "lmstudio"}
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
 HEADER_CHECK_HINT = "Run the same command with --check-header-credentials to check these entries on your computer."
 INLINE_HTTP_HEADERS = "{label}.http_headers contains inline values. " + HEADER_CHECK_HINT
@@ -937,12 +940,17 @@ class Reader:
         self.settings = ("mcp_servers",)
         apps_server_off = self.mcp(data)
         self.settings = ("model_providers",)
+        selector = data.get("model_provider")
+        if "model_provider" in data and not isinstance(selector, str):
+            self.gap(INVALID_MODEL_PROVIDER, "model_provider")
         if "model_providers" in data:
             providers = self.table(data["model_providers"], "model_providers")
-            selector = data.get("model_provider")
             selected = providers.get(selector) if isinstance(selector, str) else None
             for name, provider in self.named(providers, "model_providers", include_withheld=True):
-                gateway = provider is selected and isinstance(provider.get("base_url"), str)
+                valid_base_url = isinstance(provider.get("base_url"), str)
+                if provider is selected and "base_url" in provider and not valid_base_url:
+                    self.gap(INVALID_PROVIDER_BASE_URL)
+                gateway = provider is selected and selector not in FIXED_PROVIDER_ENDPOINTS and valid_base_url
                 if name is None:
                     if gateway:
                         self.add(["model_provider"], "model provider", ["provider name and endpoint withheld"],

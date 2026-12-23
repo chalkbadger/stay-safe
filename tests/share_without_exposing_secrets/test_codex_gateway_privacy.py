@@ -13,5 +13,7 @@ class CodexGatewayPrivacyTests(ConfigCase):
                 with self.subTest(provider=provider, output=output):
                     text = render(report, output)
                     self.assertIn("model_gateway", text)
+                    if provider == "sk-private-provider" and output == "markdown":
+                        self.assertIn("The selected provider's `base_url` sets where Codex sends model requests", text)
                     for part in ("private-relay.example.org", "48231", "private-gateway-path", "sk-private-provider"):
                         self.assertNotIn(part, text)
