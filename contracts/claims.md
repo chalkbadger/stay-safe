@@ -2278,6 +2278,17 @@ Tests: [test_edit_if_rule_may_skip_write.py](../tests/see_what_my_hooks_can_do/t
 - An HTTP hook matching only `Edit`, or without an `Edit` `if` rule, gets no note. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note -->
 - A pre-tool HTTP hook with an `if` rule says it runs only for matching calls. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_pre_tool_hook_with_an_if_rule_says_in_its_entry_that_it_runs_only_for_matching_calls -->
 
+### Claude Code pre-tool hooks that cannot rewrite Monitor commands
+Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_monitor_hook_coverage.py)
+
+- My hook's finding names the Monitor rewrite limit and configured allowance in Markdown, JSON and SARIF. <!-- test_monitor_hook_coverage.py::test_matcher_limit_and_permission_appear_on_the_hook_in_every_report -->
+- The suggested change addresses the matcher or `if` rule that limits the hook. <!-- test_monitor_hook_coverage.py::test_bash_matchers_and_bash_if_rules_limit_rewriting_in_different_ways -->
+- Hooks outside the documented rewrite cases and settings without an allowance get no note. <!-- test_monitor_hook_coverage.py::test_other_matchers_hooks_and_permissions_keep_their_original_findings -->
+- The note names the allow rule or permission mode that can let Monitor commands run without asking. <!-- test_monitor_hook_coverage.py::test_an_allow_rule_or_mode_can_trigger_the_note_in_its_own_snapshot -->
+- The note clears when a deciding handler in the same file can rewrite Monitor commands. <!-- test_monitor_hook_coverage.py::test_the_note_clears_when_another_handler_in_the_file_can_rewrite_monitor_calls -->
+- A handler in another file can clear the note in discovery. Selected files keep their own hook coverage. <!-- test_monitor_hook_coverage.py::test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate -->
+- In discovery, the note uses permissions from the settings scanned together for settings and plugin hooks. Selected files keep separate permission snapshots. <!-- test_monitor_hook_coverage.py::test_selected_files_do_not_share_permissions_but_discovered_hooks_do -->
+
 ### Invalid `timeout`, `async`, `asyncRewake` or `onFailure` on a Claude Code hook
 Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py)
 

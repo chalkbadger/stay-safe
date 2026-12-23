@@ -1582,6 +1582,8 @@ class SettingsReader(Reader):
                 self.add(["permissions", "disableBypassPermissionsMode"], "setting", ["disable"], {})
             else:
                 self.gap(BYPASS_DISABLE_INVALID)
+        self.monitor_allows = set()
+        self.monitor_blocked = False
         self.competing_kinds = []
         self.covered_commands = set()
         self.whole_denies, self.scoped_denies = {}, {}
@@ -1608,6 +1610,8 @@ class SettingsReader(Reader):
                     has_rule = True
                     self.has_permission_rules = True
                     tool = found[1]
+                    if tool in ("Bash", "Monitor") and found[2] in (None, "*"):
+                        self.monitor_blocked = True
                     if item in global_instruction_rules:
                         covered.add(item)
                     if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
@@ -1705,6 +1709,8 @@ class SettingsReader(Reader):
             return
         self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
+        if found[1] in ("Bash", "Monitor"):
+            self.monitor_allows.add(found[1])
         if found[1] == "Bash":
             if uncertain_bash_pattern(found[2]):
                 self.gap(f"Could not determine the Bash pattern's scope in rule {number} of permissions.allow.")
@@ -2311,6 +2317,35 @@ def edit_if_may_skip_write(event, matcher, handler):
 EXACT_MATCHER = re.compile(r"[A-Za-z0-9_\- ,|]*")
 
 
+def matcher_coverage(matcher, *tools):
+    if matcher is None or isinstance(matcher, str) and matcher.strip() in ("", "*"):
+        return set(tools)
+    if not isinstance(matcher, str):
+        return set()
+    if EXACT_MATCHER.fullmatch(matcher):
+        return {name.strip() for name in re.split(r"[|,]", matcher)}.intersection(tools)
+    try:
+        pattern = re.compile(matcher)
+        return {tool for tool in tools if pattern.search(tool)}
+    except (re.error, OverflowError, RecursionError):
+        return set()
+
+
+def monitor_rewrite(matcher, handler):
+    matched = matcher_coverage(matcher, "Bash", "Monitor")
+    condition = handler.get("if", "")
+    rule = RULE.fullmatch(condition.strip()) if isinstance(condition, str) else None
+    tool = rule[1] if rule else None
+    if "Monitor" in matched:
+        if tool == "Bash":
+            return "if"
+        if "if" not in handler or tool == "Monitor":
+            return "applies"
+    elif "Bash" in matched and ("if" not in handler or tool == "Bash"):
+        return "matcher"
+    return None
+
+
 def mcp_matchable(matcher):
     if not isinstance(matcher, str) or matcher.strip() in ("", "*") or not EXACT_MATCHER.fullmatch(matcher):
         return True
@@ -2333,6 +2368,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
             "mcp_match": mcp_matchable(matcher),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
+            "monitor_rewrite": monitor_rewrite(matcher, handler)
+            if event == "PreToolUse" and kind in FACTS and not background and not (bad or matcher_bad) else None,
             "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
             and EXIT_2.search(handler["command"]) is not None}
 
@@ -2572,7 +2609,7 @@ def resolve(entries, discovered, local=False):
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
-              project_guard_sources=None):
+              project_guard_sources=None, monitor_permissions=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
@@ -2618,6 +2655,8 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     if location:
         location.capture(info, content, "Claude Code")
     result = reader.read(data, remote_control_overrides)
+    if monitor_permissions is not None:
+        monitor_permissions[source] = reader.monitor_allows, reader.monitor_blocked
     if project_guard_sources is not None and discovered and not cloud and scope == "project" and (
             reader.has_permission_rules or any(entry["kind"] == "hook" for entry in reader.entries)):
         project_guard_sources.append(source)
