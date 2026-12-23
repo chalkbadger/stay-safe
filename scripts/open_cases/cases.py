@@ -31,7 +31,6 @@ class Pair:
 
 
 CLEAN = Answer()
-LEGACY = Answer(findings=LEGACY_READS)
 SAVED = Answer(findings=APPROVAL)
 CASES = {pair.issue: pair for pair in (
     Pair(182, '--config', 'case.toml', BASE + '[apps.calendar]\n',
