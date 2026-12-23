@@ -2311,6 +2311,15 @@ Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_mo
 - A handler in another file can clear the note in discovery. Selected files keep their own hook coverage. <!-- test_monitor_hook_coverage.py::test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate -->
 - In discovery, the note uses permissions from the settings scanned together for settings and plugin hooks. Selected files keep separate permission snapshots. <!-- test_monitor_hook_coverage.py::test_selected_files_do_not_share_permissions_but_discovered_hooks_do -->
 
+### Claude Code pre-tool hooks that miss Bash writes
+Tests: [test_file_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_file_hook_coverage.py)
+
+- My file hook's finding names the Bash write limit in Markdown, JSON and SARIF, and Markdown tells me how to set up a sandbox write block. <!-- test_file_hook_coverage.py::test_hook_279b84_warning_and_sandbox_advice_appear_on_the_hook_in_every_report -->
+- When my pre-tool hook's matcher or `if` rule reaches only file tools, I see the Bash write note; when it reaches `Bash` or every tool, I don't. <!-- test_file_hook_coverage.py::test_warning_tracks_which_calls_reach_each_deciding_pre_tool_hook -->
+- Adding a second hook that sees Bash leaves the file hook's warning in place. <!-- test_file_hook_coverage.py::test_another_bash_hook_does_not_clear_the_file_hooks_warning -->
+- The note clears when I configure the sandbox write block, even when stay-safe has no guarded folder from the hook to compare with my `denyWrite` path. <!-- test_file_hook_coverage.py::test_only_a_configured_deny_write_with_the_sandbox_enforced_clears_the_warning -->
+- In discovery, a `denyWrite` path in my project settings can clear the note on a user hook when the scanned settings together configure a sandbox write block. With both files selected using `--config`, I still see the note. <!-- test_file_hook_coverage.py::test_discovery_combines_sandbox_settings_while_selected_files_keep_separate_snapshots -->
+
 ### Invalid `timeout`, `async`, `asyncRewake` or `onFailure` on a Claude Code hook
 Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py)
 
