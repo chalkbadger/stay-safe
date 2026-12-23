@@ -554,9 +554,21 @@
     "entry": "apps.files"
   },
   {
+    "setting": "model_provider",
+    "value": "string",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nmodel_provider=\"openai\"",
+    "entry": "model_provider"
+  },
+  {
     "setting": "model_providers.*",
     "value": "definition",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[model_providers.internal]\nbase_url=\"https://example.com\"",
+    "entry": "model_providers.internal"
+  },
+  {
+    "setting": "model_providers.*",
+    "value": "selected with base_url",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nmodel_provider=\"internal\"\n[model_providers.internal]\nbase_url=\"https://example.com\"",
     "entry": "model_providers.internal"
   },
   {
