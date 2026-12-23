@@ -49,8 +49,16 @@ class DatabaseInstructions(InstructionCase):
                 for rule in ("unenforced_push_instruction", RULE):
                     with self.subTest(rule=rule):
                         block, = [block for block in blocks if f"Rule `{rule}`" in block]
-                        self.assertIn(expected, block)
+                        ending = " This applies when Claude Code loads this file." if rule != RULE else ""
+                        self.assertIn(expected + ending, block)
                         self.assertNotIn(absent, block)
+        self.write(".claude/settings.local.json", '{"disableAllHooks": false}')
+        run = run_home(empty_home, "--agent", "claude", "--check-local-hooks", cwd=self.project)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("The private hook switch was the only Claude Code settings check.", run.stdout)
+        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        push, = [block for block in blocks if "Rule `unenforced_push_instruction`" in block]
+        self.assertIn("not enforced rules. This applies when Claude Code loads this file.", push)
 
     # Why: #1116
     def test_recognized_database_instructions_name_each_project_file(self):

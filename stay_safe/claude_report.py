@@ -267,7 +267,7 @@ GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a set
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
 WAKES = "can wake Claude after Claude stops, which starts another turn."
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
-INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules{}. "
+INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules{} "
                    "This applies when Claude Code loads this file.")
 PUSH_SETTINGS_DETAIL = (", and stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering "
                         "`git push` in the settings it read.")
@@ -3841,7 +3841,7 @@ def hook_advice(rule, details, path):
 
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False, *,
-            settings_file_read=True):
+            push_settings_detail=PUSH_SETTINGS_DETAIL):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -4066,7 +4066,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             if ENV_UNSURE in detail:
                 change = "*Change it:* Edit a settings file only when your check finds a rule missing."
         else:
-            why = why.format(PUSH_SETTINGS_DETAIL if settings_file_read else f". {NO_SETTINGS_READ}")
+            why = why.format(push_settings_detail)
     elif rule == INSTRUCTED_ENV_READS.id:
         change = ("*Change it:* Add the settings to `.claude/settings.json` to cover everyone who uses this project. "
                   "Keep any existing entries.")
@@ -4529,7 +4529,9 @@ def markdown(report, files=None):
     else:
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
     cloud = report.get("_cloud", False)
-    settings_file_read = report.get("_settings_file_read", bool(sources))
+    push_settings_detail = PUSH_SETTINGS_DETAIL
+    if not report.get("_settings_file_read", bool(sources)):
+        push_settings_detail = "." if hook_check else f". {NO_SETTINGS_READ}"
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
     blocks, titles, fixes, stated = [], [], [], set()
@@ -4539,7 +4541,7 @@ def markdown(report, files=None):
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
-                                         report.get("_hosted", cloud), settings_file_read=settings_file_read)
+                                         report.get("_hosted", cloud), push_settings_detail=push_settings_detail)
         if "workspace_trust" in risk:
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
