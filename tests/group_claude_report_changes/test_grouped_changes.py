@@ -94,7 +94,8 @@ class GroupedChangesTests(ConfigCase):
         markdown = self.scan(AUTO).stdout
         self.assertEqual(markdown.count(BASH_NOTE), 1)
         examples = {
-            "unsandboxed_processes": ("`Bash(pkill *)` and `Bash(killall *)`", "commands inside a script"),
+            "unsandboxed_processes": ("`Bash(pkill *)` and `Bash(killall *)`",
+                                      "These rules can't see commands inside a script"),
             "auto_mode_pushes": ("`git -C <folder> push`", "a git alias", "`gh api`"),
             "auto_mode_deletes": ("`git worktree remove`", "`find -delete`"),
         }
@@ -108,11 +109,14 @@ class GroupedChangesTests(ConfigCase):
     def test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules(self):
         config = {"permissions": {"defaultMode": "auto", "ask": [
             "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"]}}
-        markdown = self.scan(config).stdout
+        markdown = self.scan(config, config).stdout
         self.assertNotIn(BASH_NOTE, self.change_summary(markdown))
         number = self.finding_number(markdown, "unsandboxed_processes", "settings-1:permissions.defaultMode")
         detail = markdown.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
         self.assertIn(BASH_NOTE, detail)
+        other = self.finding_number(markdown, "unsandboxed_processes", "settings-2:permissions.defaultMode")
+        other_detail = markdown.split(f"### Claude Code finding {other}\n", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("These rules can't see commands inside a script", other_detail)
         self.assertEqual(markdown.count(BASH_NOTE), 1)
 
     # Why: #1266

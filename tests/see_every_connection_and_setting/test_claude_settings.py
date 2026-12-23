@@ -578,7 +578,7 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(gaps, ["settings-1: permissions.ask contains rules that can take precedence over allow. "
                                 "Their matches were not checked."])
 
-    # Why: #1057
+    # Why: #1057, #1266
     def test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats(self):
         home = agent_home(self.root)
         for kind, rules, example in (
@@ -593,10 +593,12 @@ class ClaudeSettingsTests(ConfigCase):
             ("deny", ["Bash(git sparse-checkout *)"], "sparse-checkout"),
         ):
             path = self.config(json.dumps({"permissions": {kind: rules}}), "settings.json")
-            expected = (f"permissions.{kind} contains rules that can take precedence over allow. "
-                        f"Their matches were not checked. Bash rules match the command as written, "
-                        f"so a `git {example}` written another way, such as `git -C <folder> {example}`, "
-                        "or run from a script or a git alias, won't match it.")
+            intro = (f"permissions.{kind} contains rules that can take precedence over allow. "
+                     "Their matches were not checked.")
+            alternative = (f"`git {example}` written another way, such as `git -C <folder> {example}`, "
+                           "or run from a script or a git alias, won't match it.")
+            caveat = "Bash rules match the command as written"
+            expected = f"{intro} {caveat}, so a {alternative}"
             for format_name in ("markdown", "json", "sarif"):
                 with self.subTest(kind=kind, rules=rules, format=format_name):
                     run = run_home(home, "--agent", "claude", "--config", str(path), "--format", format_name)
@@ -605,7 +607,9 @@ class ClaudeSettingsTests(ConfigCase):
                         self.assertNotIn(rule, run.stdout)
                     self.assertNotIn("private-path", run.stdout)
                     if format_name == "markdown":
-                        self.assertIn(expected, section(run.stdout, "Claude Code not checked"))
+                        self.assertIn(f"{intro} A {alternative}", section(run.stdout, "Claude Code not checked"))
+                        self.assertIn(f"{caveat}.", section(run.stdout, "What to change"))
+                        self.assertEqual(run.stdout.count(caveat), 1)
                     elif format_name == "json":
                         self.assertEqual(json.loads(run.stdout)["inspection_gaps"], [f"settings-1: {expected}"])
                     else:
