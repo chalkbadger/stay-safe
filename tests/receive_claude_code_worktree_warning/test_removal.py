@@ -6,7 +6,7 @@ from tests.support import ConfigCase
 
 class RemovalTests(ConfigCase):
     def test_direct_worktree_removal_asks_without_approving_or_rewriting(self):
-        hook = handler(self, "PreToolUse", "Bash")
+        hook = handler(self, "PreToolUse", "Bash", "Bash(git worktree remove *)")
         self.assertEqual(hook["if"], "Bash(git worktree remove *)")
         self.assertEqual(hook["onFailure"], "block")
         self.assertGreater(hook["timeout"], 0)
@@ -40,7 +40,7 @@ class RemovalTests(ConfigCase):
                 self.assertNotIn("private", run.stdout)
 
     def test_listing_and_nondirect_input_get_no_added_decision(self):
-        hook = handler(self, "PreToolUse", "Bash")
+        hook = handler(self, "PreToolUse", "Bash", "Bash(git worktree remove *)")
         for command in (
             "git worktree list",
             "echo $(date)",

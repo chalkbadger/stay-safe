@@ -3660,6 +3660,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
+        if risk["entry"] == claude_startup.LIVE_BYPASS:
+            return ("Claude Code reported bypass mode before this scan", risk["explanation"],
+                    "The permission mode Claude Code passed to the Stay Safe plugin.",
+                    f"*What to do:* {risk['advice']}")
         title = ("Bypass mode is available from startup" if risk["configured_evidence"] == [claude_startup.ALLOW]
                  else "Claude Code started with a flag that turns off permission prompts")
         return title, risk["explanation"], "The launch options of this Claude Code session.", f"*What to do:* {risk['advice']}"
@@ -4355,7 +4359,7 @@ def markdown(report, files=None):
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
         if risk["rule"] == CLAUDE_STARTUP.id:
-            kind = "start-up option"
+            kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"
         blocks.append("\n\n".join([

@@ -7,12 +7,12 @@ from tests.support import ROOT
 PLUGIN = ROOT / "plugins" / "stay-safe"
 
 
-def handler(test, event, matcher):
+def handler(test, event, matcher, condition=None):
     config = PLUGIN / "hooks" / "hooks.json"
     test.assertTrue(config.is_file(), "The Stay Safe plugin does not register hooks")
     group, = json.loads(config.read_text(encoding="utf-8"))["hooks"][event]
     test.assertEqual(group["matcher"], matcher)
-    command, = group["hooks"]
+    command, = (item for item in group["hooks"] if item.get("if") == condition)
     test.assertEqual(command["type"], "command")
     test.assertEqual(command["command"], "python3")
     return command

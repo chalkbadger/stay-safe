@@ -20,6 +20,13 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python3",
+            "args": ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/permission_mode.py"],
+            "timeout": 3,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
             "if": "Bash(git worktree remove *)",
             "command": "python3",
             "args": ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/removal.py"],
