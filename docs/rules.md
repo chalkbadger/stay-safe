@@ -171,7 +171,7 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 
 ## model_gateway
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env`
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env` and [Codex model provider settings](../harnesses/codex.md)
 - Incidents: [supply-73c6ca](../incidents/supply-73c6ca.md)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+model_gateway+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+model_gateway)

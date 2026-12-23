@@ -1505,7 +1505,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
         if risk["rule"] == MODEL_GATEWAY.id:
-            risk["explanation"] = risk["explanation"].format(entry["name"].removeprefix("env."))
+            name = entry["name"].removeprefix("env.")
+            risk["explanation"] = (risk["explanation"].format(setting=f"`{name}`", tool="Claude Code") +
+                                   " When the Bash sandbox is on, it limits what those commands can access, "
+                                   "and narrow allow rules limit what runs without asking.")
+            risk["advice"] = "Turn on `sandbox.enabled`, or keep it on, and keep `permissions.allow` short."
             continue
         if risk["rule"] == SHELL_PREFIX.id:
             setting = f"`{claude.ENV_SHELL_PREFIX}`"
