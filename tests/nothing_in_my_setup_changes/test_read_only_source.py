@@ -30,6 +30,7 @@ MACOS_PROCESS_NAMES = {
 CHALKBADGER_READER = "stay_safe/chalkbadger_data.py"
 CHALKBADGER_HTTP_NAMES = {"HTTPSConnection", "HTTPException"}
 CLAUDE_READER = "stay_safe/claude.py"
+CLAUDE_STARTUP_READER = "stay_safe/claude_startup.py"
 CLAUDE_READER_IMPORTS = {"plistlib": {"InvalidFileException", "loads"}, "xml.parsers.expat": {"ExpatError"},
                          "grp": {"getgrnam"},
                          "winreg": {"HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE", "KEY_QUERY_VALUE",
@@ -87,8 +88,8 @@ def violations(source, filename):
     if windows:
         used_names = used_names | {"drive"}
         os_names = os_names | {"O_BINARY", "path"}
-    if filename == "stay_safe/claude_startup.py":
-        os_names = os_names | {"getppid"}
+    if filename == CLAUDE_STARTUP_READER:
+        os_names = os_names | {"getppid", "getuid"}
     if macos_process:
         os_names = os_names | {"sysconf"}
     tree = ast.parse(source, filename)
@@ -122,6 +123,9 @@ def violations(source, filename):
                 continue
             if filename == CHALKBADGER_READER and node.level == 0 and node.module == "datetime" and all(
                     alias.name == "date" and alias.asname is None for alias in node.names):
+                continue
+            if filename == CLAUDE_STARTUP_READER and node.level == 0 and node.module == "time" and all(
+                    alias.name == "time" and alias.asname is None for alias in node.names):
                 continue
             if node.level == 0 and node.module not in modules:
                 report(node, f"import from {node.module} is outside the allowed modules")

@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import sys
-import time
+from time import time
 
 from .codex import open_input
 from .git_objects import metadata
@@ -114,7 +114,7 @@ def live_mode():
             with os.fdopen(open_input(session, dir_fd=directory), "rb") as stream:
                 info = os.fstat(stream.fileno())
                 if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_nlink != 1
-                        or not 0 <= time.time() - info.st_mtime <= LIVE_RECORD_SECONDS):
+                        or not 0 <= time() - info.st_mtime <= LIVE_RECORD_SECONDS):
                     return None
                 digest, mode = json.loads(stream.read(128))
         finally:
