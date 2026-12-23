@@ -1,5 +1,8 @@
 import json
+import sys
+from unittest.mock import patch
 
+from stay_safe import claude, claude_report
 from tests.support import ConfigCase, agent_home, items, run_home, section
 from tests.split_parts_support import without_fallback, without_read_risks
 
@@ -482,6 +485,23 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertIn("commands_without_prompts", [risk["rule"] for risk in data["risks"]])
             for output in (json.dumps(data), markdown):
                 self.assertNotIn(fallback, output)
+
+        user.write_text('{"permissions":{"defaultMode":"plan"}}')
+        files = {"settings-1": "~/.claude/settings.json", "settings-2": ".claude/settings.json"}
+        for permissions in ({"defaultMode": "acceptEdits"}, {"defaultMode": "bypassPermissions"}, {}):
+            with self.subTest(managed_permissions=permissions):
+                managed = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                                 {"permissions": permissions})
+                with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                        claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                        claude, "read_managed_documents", return_value=[managed]):
+                    data = claude_report.inspect([user, shared], discovered=True, scopes=["user", "project"],
+                                                 discovered_files=files.copy())
+                self.assertIn("managed-settings", data["sources_read"])
+                risk, = [risk for risk in data["risks"] if risk["rule"] == "commands_without_prompts"]
+                markdown = claude_report.markdown(data, files)
+                for output in (risk.get("advice", ""), markdown):
+                    self.assertEqual(output.count(fallback), int(not permissions))
 
     # Why: #163
     def test_auto_mode_edit_is_conditional_on_user_settings(self):
