@@ -1168,10 +1168,8 @@ Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking
 - When discovery shows a launch finding, I see that other launch options go unchecked. <!-- test_startup_flags.py::test_session_launch_reports_flags_with_what_to_do -->
 - When I include a private argument, option name and unrecognized mode on the launch command, Markdown, JSON, SARIF and the saved page withhold them. <!-- test_startup_flags.py::test_command_line_details_stay_out_of_markdown_json_saved_report_and_sarif -->
 
-### Claude Code permission mode during a Bash scan
+### Claude Code permission mode during a Bash scan on Linux (tested with Claude Code 2.1.357)
 Tests: [test_live_permission_mode.py](../tests/see_what_claude_code_does_without_asking/test_live_permission_mode.py)
-
-With the plugin loaded on Linux, tested with Claude Code 2.1.357, a direct Bash scan can show the mode Claude Code reported for the latest matching Stay Safe command in that session.
 
 - I scan after the plugin records bypass mode and see why commands and edits can run without asking, how to return to Manual mode, and that other agents in this session can run in another mode. <!-- test_live_permission_mode.py::test_bash_bypass_mode_names_the_risk_and_how_to_leave_it -->
 - I scan after the plugin records another supported mode and see the mode and the limit about other agents. <!-- test_live_permission_mode.py::test_other_hook_modes_are_named_without_a_bypass_finding -->
