@@ -34,6 +34,28 @@ class EnvCredentials(ConfigCase):
         text = render(report, "markdown")
         return any(gap.endswith(ENV_GAP) for gap in report["inspection_gaps"]) or ENV_ITEM in text
 
+    # Why: #998
+    def test_anthropic_auth_token_warns_in_all_formats_without_its_value(self):
+        token = "gateway-token-value-to-withhold"
+        report = self.scan({"ANTHROPIC_AUTH_TOKEN": token})
+        self.assertEqual(len(self.found(report)), 1, "Auth token finding is missing")
+        risk, = self.found(report)
+        self.assertIn("Every command Claude runs", risk["explanation"])
+        for output in FORMATS:
+            with self.subTest(output=output):
+                text = render(report, output)
+                self.assertIn("ANTHROPIC_AUTH_TOKEN", text)
+                self.assertIn(RULE, text)
+                self.assertNotIn(token, text)
+                self.assertNotIn("other names in", text)
+
+    # Why: #998
+    def test_scrub_removes_anthropic_auth_token_only_when_recognized(self):
+        findings = self.found(self.scan({"ANTHROPIC_AUTH_TOKEN": "fixture", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}))
+        self.assertEqual(len(findings), 1, "Auth token finding is missing with scrub on")
+        risk, = findings
+        self.assertIn("removes `ANTHROPIC_AUTH_TOKEN` only when it recognizes it", risk["advice"])
+
     # Why: #726
     def test_credential_names_in_env_warn_in_all_five_formats_without_their_values(self):
         for env, names in (({"ANTHROPIC_API_KEY": SECRETS["ANTHROPIC_API_KEY"]}, ["ANTHROPIC_API_KEY"]),
