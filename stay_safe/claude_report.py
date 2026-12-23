@@ -114,7 +114,7 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
 UNREAD_LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(),
                      *(message for message, _ in LOCAL_GIT.values())}
 LOCAL_GAPS = UNREAD_LOCAL_GAPS | {*LOCAL_SWITCH_GAPS.values(), *(message for message, _ in LOCAL_SWITCH_GIT.values())}
-DATABASE_COMMAND_SCOPE = "direct `psql`, `mysql` or `sqlite3` commands in Bash"
+DATABASE_COMMAND_SCOPE = "direct `psql`, `mysql` or `sqlite3` commands"
 DATABASE_MCP_SCOPE = f"an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"
 NO_SETTINGS_READ = "stay-safe read no Claude Code settings file."
 SCOPE = [
@@ -140,9 +140,10 @@ SCOPE = [
     "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
     "names.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured and which deny rules block a whole tool. For commands that stop programs, push, open pull requests, "
-    f"publish releases, delete files with `rm` or run {DATABASE_COMMAND_SCOPE}, stay-safe recognizes rules for all "
-    f"shell commands and specific command prefixes. It also recognizes rules for {DATABASE_MCP_SCOPE} and some "
+    "are configured and which deny rules block a whole tool. For commands that stop programs, push, "
+    f"run {DATABASE_COMMAND_SCOPE}, open pull requests, publish releases or delete files with `rm`, "
+    "stay-safe recognizes rules for all shell commands and specific command prefixes. "
+    f"It also recognizes rules for {DATABASE_MCP_SCOPE} and some "
     "rules that cover edits to your global instructions. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
@@ -3104,7 +3105,7 @@ def database_instruction_risks(files, entries, competing_rules, unread, unread_a
     if any(rules[2].intersection((*claude.DATABASE_CLIENTS, claude.DATABASE_MCP_TOOL))
            for rules in competing_rules.values()):
         return []
-    scope = f"{DATABASE_COMMAND_SCOPE} or {DATABASE_MCP_SCOPE}"
+    scope = f"{DATABASE_COMMAND_SCOPE} in Bash or {DATABASE_MCP_SCOPE}"
     permission_lists = "`permissions.ask` and `permissions.deny`"
     if unread:
         names = series([f"`{name}`" for name in unread], " and ")
@@ -4529,6 +4530,7 @@ def markdown(report, files=None):
     else:
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
     cloud = report.get("_cloud", False)
+    settings_file_read = report.get("_settings_file_read", bool(sources))
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
     blocks, titles, fixes, stated = [], [], [], set()
@@ -4538,7 +4540,7 @@ def markdown(report, files=None):
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
-                                         report.get("_hosted", cloud), settings_file_read=report["_settings_file_read"])
+                                         report.get("_hosted", cloud), settings_file_read=settings_file_read)
         if "workspace_trust" in risk:
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
