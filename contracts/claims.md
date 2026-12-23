@@ -2031,7 +2031,7 @@ Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_c
 - An MCP tool hook on `PreToolUse` shows its failure behavior in Your setup. <!-- test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup -->
 - An `onFailure` other than `"continue"` or `"block"` is listed under Not checked. <!-- test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked -->
 - Hooks that can't stop a call, such as background hooks, get no failure text. <!-- test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text -->
-- The terminal sandbox guidance appears once in Markdown advice and once in the JSON explanation, only for findings with a synchronous `PreToolUse` command hook. <!-- test_codex_hook_failure.py::test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope -->
+- Only findings with a synchronous `PreToolUse` command hook tell me to check `sandbox_mode` for commands Codex types into an open terminal, once in *What to do* and once in the JSON explanation. <!-- test_codex_hook_failure.py::test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope -->
 
 ### Claude Code hooks whose output can tell Claude what to install or run
 Tests: [test_hook_output.py](../tests/see_what_my_hooks_can_do/test_hook_output.py)

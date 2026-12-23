@@ -882,8 +882,7 @@ class Reader:
                     commands = [h for h in handlers if runs_command(h)]
                     program = program or bool(commands)
                     if name == "PreToolUse":
-                        synchronous_command = synchronous_command or any(
-                            can_stop_call(h) and failure_policy(h) is not None for h in commands)
+                        synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
                         policies.update("background" if runs_command(h) and h.get("async") is True
                                         else failure_policy(h) for h in handlers
                                         if runs_command(h) or can_stop_call(h))

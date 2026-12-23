@@ -48,7 +48,7 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
         self.assertEqual(len(lines), 1, markdown)
         return lines[0]
 
-    # Why: #957
+    # Why: #957, https://github.com/openai/codex/issues/69010
     def test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope(self):
         json_path = self.config(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
             {"type": "command", "command": "private-guard", "onFailure": "block"}
@@ -61,12 +61,14 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
             ("mixed commands", hooks(background, COMMAND), (), ["config-1:hooks.PreToolUse"]),
             ("unrecognized policy beside a synchronous command",
              hooks(COMMAND + '\nonFailure = "unknown"', COMMAND), (), ["config-1:hooks.PreToolUse"]),
+            ("unrecognized policy alone",
+             hooks(COMMAND + '\nonFailure = "Block"'), (), ["config-1:hooks.PreToolUse"]),
             ("background only", hooks(background), (), []),
             ("background command and MCP hook", hooks(background, MCP), (), []),
             ("another event", hooks(COMMAND, event="PostToolUse"), (), []),
         )
         for name, text, extra, expected in cases:
-            with self.subTest(name, upstream="https://github.com/openai/codex/issues/69010"):
+            with self.subTest(name):
                 markdown, report = self.scan(text, *extra)
                 findings = finding_items(markdown)
                 self.assertEqual(markdown.count(TERMINAL_SCOPE), len(expected))
