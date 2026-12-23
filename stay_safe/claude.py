@@ -1426,7 +1426,7 @@ ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names 
 class SettingsReader(Reader):
     scope = None
     cloud = False
-    default_user_settings = False
+    cloud_push_notes = None
     folder = None
     marketplaces = {}
 
@@ -1614,7 +1614,6 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.mcp_competing = []
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
-        cloud_push_note = self.default_user_settings
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -1693,11 +1692,16 @@ class SettingsReader(Reader):
                 if git_example is not None:
                     alternative = git_command_alternative(f"a `git {git_example}`", git_example)
                     detail += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
-                if cloud_push_note and unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND)):
-                    detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads in "
-                               "projects, skip `~/.claude/settings.json`. The GitHub access you give Claude and your "
-                               "repository's branch rules limit what it can push there.")
-                    cloud_push_note = False
+                if (self.cloud_push_notes is not None and not self.cloud_push_notes
+                        and unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND))):
+                    if self.scope == "user":
+                        detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads "
+                                   "in projects, skip `~/.claude/settings.json`.")
+                    else:
+                        detail += " Cloud threads in projects skip this file's permission rules."
+                    detail += (" The GitHub access you give Claude and your repository's branch rules limit where it "
+                               "can push or open pull requests there.")
+                    self.cloud_push_notes.append(self.source)
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
@@ -2645,11 +2649,12 @@ def resolve(entries, discovered, local=False):
 @exclude_account_files
 def read_file(path, source, *, discovered=False, sources_read=None, scope=None, location=None, competing_rules=None, cloud=False,
               marketplaces=None, remote_control_overrides=None, mode_omissions=None, mcp_denies=None,
-              project_guard_sources=None, monitor_permissions=None):
+              project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None):
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
-    reader.default_user_settings = discovered and scope == "user" and not os.environ.get("CLAUDE_CONFIG_DIR")
+    if discovered and (scope == "project" or scope == "user" and not os.environ.get("CLAUDE_CONFIG_DIR")):
+        reader.cloud_push_notes = cloud_push_notes
     reader.folder = path.parent
     try:
         if cloud:

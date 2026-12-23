@@ -7,60 +7,95 @@ from tests.support import run_home
 
 
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
-CLOUD = "Cloud sessions, including cloud threads in projects, skip"
+USER_CLOUD = "Cloud sessions, including cloud threads in projects, skip"
+PROJECT_CLOUD = "Cloud threads in projects skip this file's permission rules."
+LIMITS = ("The GitHub access you give Claude and your repository's branch rules "
+          "limit where it can push or open pull requests there.")
 PUSH = "Bash(git push*)"
 PR = "Bash(gh pr create *)"
 
 
 class CloudPushRules(InstructionCase):
-    # Why: #1058, #1052
+    def assert_cloud_note(self, report, files, note, source, recognized, *phrases):
+        for output in FORMATS:
+            with self.subTest(output=output):
+                text = render(report, output, files)
+                self.assertEqual(text.count(note), 1)
+                self.assertEqual(text.count(LIMITS), 1)
+                self.assertNotIn(PROJECT_CLOUD if note == USER_CLOUD else USER_CLOUD, text)
+                if output == "json":
+                    gaps = json.loads(text)["inspection_gaps"]
+                elif output == "sarif":
+                    run, = json.loads(text)["runs"]
+                    gaps = [item["message"]["text"] for item in
+                            run["invocations"][0]["toolExecutionNotifications"]]
+                else:
+                    gaps = unescape(text).splitlines()
+                gap, = [item for item in gaps if note in item]
+                self.assertIn(source if output in ("json", "sarif") else "Not checked:", gap)
+                for phrase in (f"stay-safe recognized rules for {recognized}", LIMITS, *phrases):
+                    self.assertIn(phrase, gap)
+
+    def assert_no_cloud_note(self, text):
+        for phrase in (USER_CLOUD, PROJECT_CLOUD, LIMITS):
+            self.assertNotIn(phrase, text)
+
+    # Why: #1058, #1052, #1200
     def test_discovered_user_rules_explain_cloud_limits_once_in_each_report(self):
         for settings, recognized in (
             (user(ask=[PUSH]), "pushing"),
             (user(deny=[PR]), "opening pull requests"),
             (user(ask=[PUSH], deny=[PR]), "opening pull requests"),
         ):
-            with self.subTest(settings=settings):
-                report, files = self.scan(settings, project=user(ask=[PR], deny=[PUSH]))
-                for output in FORMATS:
-                    with self.subTest(output=output):
-                        text = render(report, output, files)
-                        self.assertEqual(text.count(CLOUD), 1)
-                        if output == "json":
-                            gaps = json.loads(text)["inspection_gaps"]
-                        elif output == "sarif":
-                            run, = json.loads(text)["runs"]
-                            gaps = [note["message"]["text"] for note in
-                                    run["invocations"][0]["toolExecutionNotifications"]]
-                        else:
-                            gaps = unescape(text).splitlines()
-                        gap, = [item for item in gaps if CLOUD in item]
-                        for phrase in (f"stay-safe recognized rules for {recognized}", "on this computer",
-                                       "~/.claude/settings.json", "GitHub access you give Claude",
-                                       "repository's branch rules", "limit what it can push"):
-                            self.assertIn(phrase, gap)
+            for project in (None, user(ask=[PR], deny=[PUSH])):
+                with self.subTest(settings=settings, project=project):
+                    report, files = self.scan(settings, project=project)
+                    self.assert_cloud_note(report, files, USER_CLOUD, "settings-1:", recognized,
+                                           "on this computer", "~/.claude/settings.json")
 
-    # Why: #1058, #1052
-    def test_rules_outside_discovered_user_settings_leave_out_the_cloud_note(self):
-        for settings, project in (
-            (user(), user(deny=[PUSH], ask=[PR])),
-            (user(allow=[PUSH, PR], deny=["Bash(git pushx*)"], ask=["Bash(echo *)"]), None),
+    # Why: #1200
+    def test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report(self):
+        override = self.root / "override"
+        override.mkdir()
+        (override / "settings.json").write_text("{}", encoding="utf-8")
+        for project, recognized in (
+            (user(deny=[PUSH]), "pushing"),
+            (user(ask=[PR]), "opening pull requests"),
+            (user(ask=[PR], deny=[PUSH]), "pushing"),
         ):
-            with self.subTest(settings=settings, project=project):
-                report, files = self.scan(settings, project=project)
+            for environment, source in (({}, "settings-2:"),
+                                        ({"CLAUDE_CONFIG_DIR": str(override)}, "settings-2:"),
+                                        ({"CLAUDE_CODE_REMOTE": "true"}, "settings-1:")):
+                with self.subTest(project=project, environment=environment):
+                    report, files = self.scan({}, project=project, **environment)
+                    self.assert_cloud_note(report, files, PROJECT_CLOUD, source, recognized,
+                                           f"{PROJECT_CLOUD} {LIMITS}")
+
+    # Why: #1058, #1052, #1200
+    def test_rules_outside_discovered_user_and_project_settings_leave_out_the_cloud_note(self):
+        unrelated = user(allow=[PUSH, PR], deny=["Bash(git pushx*)"], ask=["Bash(echo *)"])
+        for local in (None, self.project / ".claude" / "settings.local.json"):
+            with self.subTest(local=local):
+                if local is not None:
+                    local.write_text(json.dumps(user(ask=[PUSH], deny=[PR])), encoding="utf-8")
+                report, files = self.scan(unrelated, project=unrelated)
                 for output in FORMATS:
-                    self.assertNotIn(CLOUD, render(report, output, files))
+                    self.assert_no_cloud_note(render(report, output, files))
 
         settings = self.home / ".claude" / "settings.json"
         rules = json.dumps(user(ask=[PUSH], deny=[PR]))
         settings.write_text(rules, encoding="utf-8")
+        project = self.write(".claude/settings.json", rules)
         override = self.root / "override"
         override.mkdir()
         (override / "settings.json").write_text(rules, encoding="utf-8")
-        for args, env in ((["--config", str(settings)], {}), ([], {"CLAUDE_CONFIG_DIR": str(override)})):
+        for args, env in ((["--config", str(settings)], {}), (["--config", str(project)], {}),
+                          ([], {"CLAUDE_CONFIG_DIR": str(override)})):
             with self.subTest(args=args, env=env):
+                if env:
+                    project.unlink()
                 run = run_home(self.home, "--agent", "claude", *args, cwd=self.project, **env)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertIn("See Claude Code not checked in the report.", run.stderr)
                 self.assertIn("stay-safe recognized rules for pushing", run.stdout)
-                self.assertNotIn(CLOUD, run.stdout)
+                self.assert_no_cloud_note(run.stdout)

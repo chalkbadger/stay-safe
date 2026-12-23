@@ -30,7 +30,7 @@ class InstructionCase(ConfigCase):
             (folder / ".claude").mkdir(parents=True)
         os.chdir(self.project)
 
-    def scan(self, user_settings=DEFAULT, project=None):
+    def scan(self, user_settings=DEFAULT, project=None, **environment_overrides):
         (self.home / ".claude" / "settings.json").write_text(json.dumps(user_settings), encoding="utf-8")
         path = self.project / ".claude" / "settings.json"
         if project is None:
@@ -39,7 +39,7 @@ class InstructionCase(ConfigCase):
             path.write_text(json.dumps(project), encoding="utf-8")
         environment = {key: value for key, value in os.environ.items()
                        if key not in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR")}
-        with patch.dict(os.environ, {**environment, "HOME": str(self.home)}, clear=True):
+        with patch.dict(os.environ, {**environment, "HOME": str(self.home), **environment_overrides}, clear=True):
             (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
         return report, files
 
