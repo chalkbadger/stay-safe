@@ -3011,7 +3011,6 @@ def process_risks(entry, sources, competing_rules):
 
 
 PUSH_EXPLANATIONS = {
-    (): "",
     (PUSH_COMMAND,): "In auto mode, Claude can push to any branch of the repository you're working in, including the "
                      "default branch, without asking you.",
     (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
@@ -3037,9 +3036,9 @@ def auto_mode_command_risks(entry, sources, competing_rules):
         explanation = rule.explanation
         if rule == PUSHES:
             push_commands = tuple(command for command in missing if command != claude.RELEASE_COMMAND)
-            explanation = PUSH_EXPLANATIONS[push_commands]
-            if claude.RELEASE_COMMAND in missing:
-                explanation = f"{explanation} {RELEASE_EXPLANATION}".lstrip()
+            explanation = PUSH_EXPLANATIONS[push_commands] if push_commands else RELEASE_EXPLANATION
+            if push_commands and claude.RELEASE_COMMAND in missing:
+                explanation = f"{explanation.removesuffix('.')}, and it can try to publish a release. {RELEASE_EXPLANATION}"
         risks.append({"rule": rule.id, "entry": entry, "incidents": list(rule.incidents),
                       "explanation": explanation, "advice": advice})
     return risks
@@ -4082,7 +4081,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
     elif rule in (PROCESSES.id, PUSHES.id, DELETES.id):
-        if title == RELEASE_EXPLANATION:
+        if rule == PUSHES.id and title.endswith(" " + RELEASE_EXPLANATION):
+            title = title.removesuffix(" " + RELEASE_EXPLANATION)
+            lead = f"**{title}** {RELEASE_EXPLANATION}"
+        elif title == RELEASE_EXPLANATION:
             why = "Publishing a release puts it in front of other people."
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
