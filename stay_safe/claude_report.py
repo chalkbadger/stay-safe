@@ -3550,8 +3550,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             if mode != "bypassPermissions":
                 risks += process_risks(entry["id"], sources, competing_rules)
         if mode != "bypassPermissions":
-            risks += auto_mode_command_risks(entry["id"], sources, competing_rules)
-            risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
+            mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
+            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules)
+                          + peer_risks(mode_anchor, sources, entries, scopes, discovered_files))
+            if mode_risks and mode_anchor not in entries:
+                entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
+                                        "kind": "setting", "observations": ["absent"], "facts": {}}
+            risks += mode_risks
             risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
         explicit = global_modes.get(entry["source"])
         if explicit:
