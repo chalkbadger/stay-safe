@@ -1355,6 +1355,7 @@ def gap_order(message):
     return message, 0
 
 
+INBOUND = "crossSessionInbound"
 INBOUND_VALUES = ("accept", "hold", "refuse")
 INBOUND_UNRECOGNIZED = ("a value Claude Code doesn't recognize (withheld); Claude Code v2.1.248 or later holds messages "
                         "while it's present; earlier versions deliver them")
@@ -1425,7 +1426,7 @@ class SettingsReader(Reader):
             else:
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False)
-        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
+        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", INBOUND, "autoMode"}
                   - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
@@ -1496,9 +1497,9 @@ class SettingsReader(Reader):
             self.gap(MEMORY_ENV_GAP)
 
     def peer_messages(self, data):
-        if "crossSessionInbound" in data:
-            value = data["crossSessionInbound"]
-            self.add(["crossSessionInbound"], "setting",
+        if INBOUND in data:
+            value = data[INBOUND]
+            self.add([INBOUND], "setting",
                      [value if value in INBOUND_VALUES else INBOUND_UNRECOGNIZED], {})
         if "autoMode" not in data:
             return

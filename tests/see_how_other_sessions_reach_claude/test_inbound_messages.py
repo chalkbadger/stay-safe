@@ -8,7 +8,7 @@ from tests.support import ConfigCase, agent_home, run_home, section
 INCIDENT = "https://github.com/chalkbadger/stay-safe/blob/main/incidents/session-810058.md"
 UPSTREAM_REPORT = "https://github.com/anthropics/claude-code/issues/118863"
 DELIVERY_DOCS = ("https://github.com/pleaseai/claude-code-docs/blob/313b2687eebb76281612782b9e90b11ac41dfc56/"
-                 "docs/cross-session-messaging.md#L19-L65")
+                 "docs/cross-session-messaging.md#L19-L67")
 INBOUND_DOCS = ("https://github.com/pleaseai/claude-code-docs/blob/313b2687eebb76281612782b9e90b11ac41dfc56/"
                 "docs/cross-session-messaging.md#L204-L219")
 FORMATS = ("markdown", "plain", "html", "json")
@@ -27,8 +27,11 @@ class InboundMessages(ConfigCase):
     def setup(self, report, output):
         result = render(report, output)
         if output == "json":
-            return " ".join(note for entry in json.loads(result)["catalog"]
-                            if entry["name"] == "crossSessionInbound" for note in entry["observations"]).replace("`", "")
+            report = json.loads(result)
+            notes = [note for entry in report["catalog"] if entry["name"] == "crossSessionInbound"
+                     for note in entry["observations"]]
+            notes.extend(report.get("cross_session_inbound_defaults", {}).values())
+            return " ".join(notes).replace("`", "")
         if output == "markdown":
             result = section(result, "Claude Code setup")
         elif output == "plain":
@@ -80,7 +83,9 @@ class InboundMessages(ConfigCase):
         report = self.selected({}, {"crossSessionInbound": "hold"}, {"crossSessionInbound": "private"})
         by_source = {entry["source"]: " ".join(entry["observations"]) for entry in report["catalog"]
                      if entry["name"] == "crossSessionInbound"}
-        self.assertIn(CAN_START, by_source.get("settings-1", ""))
+        defaults = report.get("cross_session_inbound_defaults", {})
+        self.assertIn(CAN_START, defaults.get("settings-1", ""))
+        self.assertEqual(set(defaults), {"settings-1"})
         self.assertIn(HOLD, by_source["settings-2"])
         self.assertIn(UNRECOGNIZED, by_source["settings-3"])
         self.assertNotIn(CAN_START, by_source["settings-2"])

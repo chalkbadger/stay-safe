@@ -30,6 +30,14 @@ from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_START
 
 HARNESS = "Claude Code"
 INHERITED_CREDENTIALS_INCIDENT = "I36"
+PEER_VERSION = "Claude Code v2.1.224 or later (v2.1.234 on native Windows)"
+PEER_DELIVERY = ("A message from another of your sessions can start a turn while you're away. "
+                 'For a notice instead, set `crossSessionInbound` to `"hold"` in your user settings. '
+                 f"Applies to {PEER_VERSION}.")
+PEER_ACTIONS = {
+    "hold": "Claude Code shows a notice for each message instead of delivering it.",
+    "refuse": "Claude Code drops each message.",
+}
 MEMORY_DEFAULT = "Claude Code auto memory is on by default in local sessions."
 MEMORY_DEFAULT_DIRECTORY = "~/.claude/projects/<project>/memory/"
 MEMORY_EDIT_ADVICE = ("While auto memory is on, Claude edits its auto memory files without asking, "
@@ -1698,6 +1706,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             discovered_files[TRUST_SOURCE] = account_file[1]
             sources_read.append(TRUST_SOURCE)
     auto_continue(entries, scopes, sources_read, project_unread, gaps)
+    peer_sources = [source for index in range(1, len(paths) + 1)
+                    if ((source := f"settings-{index}") in sources_read
+                        or by_id.get(f"{source}:settings", {}).get("observations") == ["absent"])]
+    peer_defaults = {}
+    for sources in ([peer_sources] if discovered else [(source,) for source in peer_sources]):
+        if peer_setup(sources, by_id):
+            peer_defaults[sources[0]] = PEER_DELIVERY
     goal_loop_hooks(entries)
     if mode_omissions:
         offer_edit = not discovered or (
@@ -1767,6 +1782,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
             "auto_memory": memory,
+            **({"cross_session_inbound_defaults": peer_defaults} if peer_defaults else {}),
             **({"project_settings_note": {"source": project_guard_sources[0], "message": PROJECT_SETTINGS_NOTE}}
                if project_guard_sources else {}),
             "file_inspection": "incomplete" if gaps else "complete for supported fields", "sources_read": sources_read,
@@ -3168,12 +3184,29 @@ def host_risks(entry, sources, entries, gaps, scopes, files):
              "explanation": HOSTS.explanation, "advice": advice}]
 
 
+def peer_inbound(sources, entries):
+    return [entry for source in sources if (entry := entries.get(f"{source}:{claude.INBOUND}"))]
+
+
+def peer_stops_delivery(inbound):
+    return any(entry["observations"][0] != "accept" for entry in inbound)
+
+
+def peer_setup(sources, by_id):
+    inbound = peer_inbound(sources, by_id)
+    for entry in inbound:
+        if action := PEER_ACTIONS.get(entry["observations"][0]):
+            entry["observations"].append(action)
+    if inbound and not peer_stops_delivery(inbound):
+        inbound[0]["observations"].append(PEER_DELIVERY)
+    return bool(sources) and not inbound
+
+
 def peer_risks(entry, sources, entries, scopes, files):
+    if peer_stops_delivery(peer_inbound(sources, entries)):
+        return []
     bash_blocked = whole_bash_deny(sources, entries)
     for source in sources:
-        inbound = entries.get(f"{source}:crossSessionInbound")
-        if inbound and inbound["observations"][0] != "accept":
-            return []
         classify = entries.get(f"{source}:autoMode.classifyAllShell")
         if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
             return []
@@ -3200,8 +3233,8 @@ def peer_risks(entry, sources, entries, scopes, files):
     advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
               f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
               "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
-              "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
-              "native Windows), which delivers messages between your sessions.")
+              f"set `crossSessionInbound` to `\"refuse\"`. This applies to {PEER_VERSION}, "
+              "which delivers messages between your sessions.")
     shells = " and ".join(sorted(tools))
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
              "explanation": PEERS.explanation.replace("your Bash allow rules", f"your {shells} allow rules"),
@@ -4138,6 +4171,9 @@ def setup_line(entry, files, cloud=False, report=None):
         return f"- {MEMORY_LABELS[entry['name']]} (`{name}`): configured as `{value}`."
     if entry["name"] == MODE_OMITTED:
         return "- " + " ".join(entry["observations"])
+    if entry["name"] == claude.INBOUND and len(entry["observations"]) > 1:
+        value, note = entry["observations"]
+        return f"- `{claude.INBOUND}`: {value}. {note}"
     if entry["name"] == AUTO_CONTINUE:
         value, *notes = entry["observations"]
         value = {"true (default)": "on (Claude Code's default)"}.get(value, f"`{value}`")
@@ -4447,6 +4483,8 @@ def markdown(report, files=None):
     if note := report.get("project_settings_note"):
         message = note["message"].replace("~/.claude/settings.json", "`~/.claude/settings.json`")
         groups.setdefault(note["source"], []).append(f"- {message}")
+    for source, note in report.get("cross_session_inbound_defaults", {}).items():
+        groups.setdefault(source, []).append(f"- `{claude.INBOUND}`: unset. {note}")
     for source, entries in groups.items():
         where = f"`{files[source]}` (`{source}`)" if source in files else f"`{source}`, the file you passed with `--config`"
         kind = ("Plugin" if source.startswith("plugin-") else "MCP" if (from_mcp_file(source) or source in (USER_MCP_SOURCE, LOCAL_MCP_SOURCE))
