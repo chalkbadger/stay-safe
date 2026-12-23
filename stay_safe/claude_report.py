@@ -2361,7 +2361,7 @@ def command_decision(records, place=None):
         return (shared, action,
                 f"Before the tool runs, {which} matching `PreToolUse` hook receives the tool name and arguments "
                 f"and can also block the call. To see what {check} set up to do, {where}")
-    others = any(runs(record) and (not decides(record) or record.get("missing_script")) for record in records)
+    others = any(runs(record) and not decides(record) for record in records)
     subject = ("the hook receives" if len(pretool) == 1 else
                "each matching `PreToolUse` hook receives" if others else "each matching hook receives")
     check = "this hook is" if len(pretool) == 1 else "each of those hooks is" if others else "each hook is"
@@ -4029,8 +4029,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                         check += KEEP_LIMIT
                     if stated is not None:
                         stated.add(KEEP_LIMIT)
-                named = sum(decides(record) and not record.get("missing_script")
-                            for record in records) if permission else 0
+                named = sum(decides(record) for record in records) if permission else 0
                 missing = [missing_script_headline(record) for record in records if record.get("missing_script")]
                 title = " ".join([*missing, title])
                 lead = f"**{title}**" + (f" {permission}" if permission else "")
