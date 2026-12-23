@@ -1158,6 +1158,7 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 PR_COMMAND = "gh pr create"
+RELEASE_COMMAND = "gh release create"
 BASH_COMMAND_SPELLING = "Bash rules match the command as written, so"
 DESTRUCTIVE_GIT_RULE = re.compile(
     r"git[ \t]+(reset[ \t]+--hard|clean|checkout[ \t]+--|restore|sparse-checkout)(?=\Z|[ \t*]|:\*\Z)")
@@ -1221,6 +1222,8 @@ AUTO_MODE_COMMANDS = {
                        git_command_alternative("a push", "push")),
         PR_COMMAND: ("opening pull requests", "each new pull request",
                      "a pull request opened another way, such as with `gh api` or from a script,"),
+        RELEASE_COMMAND: ("publishing releases", "each release",
+                          "a release published another way, such as with `gh api` or from a script,"),
     },
     DELETES: {
         "rm": ("deleting files with `rm`", "each `rm` command",

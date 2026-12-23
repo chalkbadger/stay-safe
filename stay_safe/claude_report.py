@@ -18,7 +18,7 @@ from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, id
 from .codex import user_home
 from .instructions import (HIDDEN_TEXT_ADVICE, IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS,
                            RECOGNIZED, outside_place, unreviewed_program_explanation, within as path_within)
-from .rules import (ALLOWED_DOMAINS, AUTO_BASH_APPROVAL, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
+from .rules import (ALLOWED_DOMAINS, AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
                     INSTRUCTED_PUSHES,
@@ -137,8 +137,8 @@ SCOPE = [
     "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
     "names.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured and which deny rules block a whole tool. For commands that stop programs, push, open pull requests "
-    "or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes. "
+    "are configured and which deny rules block a whole tool. For commands that stop programs, push, open pull requests, "
+    "publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes. "
     "It also recognizes some rules that cover edits to your global instructions. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
@@ -2976,11 +2976,13 @@ def process_risks(entry, sources, competing_rules):
 
 
 PUSH_EXPLANATIONS = {
+    (): "",
     (PUSH_COMMAND,): "In auto mode, Claude can push to any branch of the repository you're working in, including the "
                      "default branch, without asking you.",
     (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
     (PUSH_COMMAND, PR_COMMAND): PUSHES.explanation,
 }
+RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
 
 
 def auto_mode_command_risks(entry, sources, competing_rules):
@@ -2997,7 +2999,12 @@ def auto_mode_command_risks(entry, sources, competing_rules):
         limits = series([commands[command][2] for command in missing], " or ")
         advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
                   f"{claude.BASH_COMMAND_SPELLING} {limits} won't trigger the prompt.")
-        explanation = PUSH_EXPLANATIONS[missing] if rule == PUSHES else rule.explanation
+        explanation = rule.explanation
+        if rule == PUSHES:
+            push_commands = tuple(command for command in missing if command != claude.RELEASE_COMMAND)
+            explanation = PUSH_EXPLANATIONS[push_commands]
+            if claude.RELEASE_COMMAND in missing:
+                explanation = f"{explanation} {RELEASE_EXPLANATION}".lstrip()
         risks.append({"rule": rule.id, "entry": entry, "incidents": list(rule.incidents),
                       "explanation": explanation, "advice": advice})
     return risks
@@ -4039,6 +4046,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
     elif rule in (PROCESSES.id, PUSHES.id, DELETES.id):
+        if title == RELEASE_EXPLANATION:
+            why = "Publishing a release puts it in front of other people."
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
         check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
