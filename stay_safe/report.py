@@ -234,6 +234,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["branch_note"] = BRANCH
             risk["explanation"] += " " + BRANCH
             cite(risk, BRANCH_INCIDENT)
+        if risk["rule"] == "configured_program" and entry["facts"].get("synchronous_pretooluse_command"):
+            risk["terminal_scope_note"] = HOOK_TERMINAL_SCOPE
+            risk["explanation"] += " " + HOOK_TERMINAL_SCOPE
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE
@@ -766,6 +769,8 @@ HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't 
                    'if it also sets `onFailure` to `"block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
                 "apply to it.")
+HOOK_TERMINAL_SCOPE = ("For shell commands, `PreToolUse` checks only commands Codex starts directly, so check "
+                       "`sandbox_mode` for the limits on commands Codex types into an open terminal.")
 
 
 def advice(risk, files, contexts, tool_edit=""):
@@ -821,6 +826,8 @@ def advice(risk, files, contexts, tool_edit=""):
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
+    if "terminal_scope_note" in risk:
+        paragraphs[0] += " " + risk["terminal_scope_note"]
     failure = next((HOOK_FAILURE[o] for o in risk["configured_evidence"] if o in HOOK_FAILURE), None)
     if failure:
         background = HOOK_BACKGROUND + " " if BACKGROUND_HOOK in risk["configured_evidence"] else ""
