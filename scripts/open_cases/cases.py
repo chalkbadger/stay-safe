@@ -38,9 +38,6 @@ CASES = {pair.issue: pair for pair in (
               'approvals_reviewer = 7\n', 'approvals_reviewer = "user"\n',
               Answer(2, findings=LEGACY_READS, gap=('load', 'calendar', 'approvals_reviewer'), optional=APP, withheld=r'\b7\b'),
               Answer(findings=LEGACY_READS + APP), Answer(findings=LEGACY_READS + APP)),
-    Pair(251, '--config', 'case.toml', BASE + '[model_providers.amazon-bedrock]\naws = {}\n',
-              'supports_websockets = true\n', 'supports_websockets = false\n',
-              Answer(2, findings=LEGACY_READS, gap=('load', 'aws', 'supports_websockets'), withheld=r'\btrue\b'), LEGACY, LEGACY),
     Pair(252, '--rules', 'case.rules', '', 'prefix_rule(pattern=["curl", "-I"], decision="allow")\n', '',
               SAVED, CLEAN, SAVED),
 )}

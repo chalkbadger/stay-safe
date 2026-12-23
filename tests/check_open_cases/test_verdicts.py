@@ -73,9 +73,9 @@ class VerdictTests(unittest.TestCase):
 
     def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
         extra = 999
-        cases = {**CASES, extra: replace(CASES[251], issue=extra)}
+        cases = {**CASES, extra: replace(CASES[182], issue=extra)}
         output = io.StringIO()
-        with patch.dict(INPUTS, {extra: INPUTS[251]}), contextlib.redirect_stdout(output):
+        with patch.dict(INPUTS, {extra: INPUTS[182]}), contextlib.redirect_stdout(output):
             status = main(cases)
         self.assertNotEqual(status, 0)
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
@@ -95,20 +95,16 @@ class VerdictTests(unittest.TestCase):
                 self.assertIn('different wrong answer', msg)
 
     def test_fix_is_named_only_for_the_issue_specific_result(self):
-        correct_gaps = {
-            182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
-            251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
-        }
+        gap = 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.'
         for fmt in FORMATS:
-            for issue, gap in correct_gaps.items():
-                with self.subTest(issue=issue, fmt=fmt):
-                    passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [gap]))
+            with self.subTest(fmt=fmt):
+                passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [gap]))
+                self.assertFalse(passed)
+                self.assertIn('no longer reproduces: exit 2', msg)
+                for changed in [gap.replace('cannot load', 'loaded'), 'unrelated configuration gap']:
+                    passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [changed]))
                     self.assertFalse(passed)
-                    self.assertIn('no longer reproduces: exit 2', msg)
-                    for changed in [gap.replace('cannot load', 'loaded'), 'unrelated configuration gap']:
-                        passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [changed]))
-                        self.assertFalse(passed)
-                        self.assertIn('different wrong answer', msg)
+                    self.assertIn('different wrong answer', msg)
 
     def test_a_changed_saved_approval_explanation_points_to_252_without_judging_the_wording(self):
         for fmt in FORMATS:
@@ -172,21 +168,19 @@ class VerdictTests(unittest.TestCase):
 
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
-            for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
-                                        (251, 'aws conflicts with supports_websockets', 'true')):
-                for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
-                    with self.subTest(fmt=fmt, issue=issue, leak=leak):
-                        setting = field + (' = ' + value if leak else '')
-                        gap = f'Codex cannot load this configuration because {setting} is invalid.'
-                        passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [gap]))
-                        self.assertFalse(passed)
-                        self.assertIn(expected, msg)
+            for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
+                with self.subTest(fmt=fmt, leak=leak):
+                    setting = 'apps.calendar.approvals_reviewer' + (' = 7' if leak else '')
+                    gap = f'Codex cannot load this configuration because {setting} is invalid.'
+                    passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [gap]))
+                    self.assertFalse(passed)
+                    self.assertIn(expected, msg)
 
     def test_controls_reject_spurious_and_missing_findings_even_at_exit_zero(self):
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
                 result = response(fmt, 0, [('network_access', 'config-1:sandbox_workspace_write', 'unexpected')])
-                passed, msg = outcome(251, 'control', fmt, result)
+                passed, msg = outcome(252, 'control', fmt, result)
                 self.assertFalse(passed)
                 self.assertIn('control changed: exit 0', msg)
                 self.assertIn('network_access', msg)
@@ -197,20 +191,20 @@ class VerdictTests(unittest.TestCase):
 
     def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
         cases = dict(CASES)
-        cases[251] = replace(cases[251], probe=cases[251].control)
+        cases[182] = replace(cases[182], probe=cases[182].control)
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             rc = main(cases, lambda pair, side, fmt: response(fmt, 0))
         self.assertNotEqual(rc, 0)
         for fmt in FORMATS:
-            self.assertIn(f'#251 probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
-            self.assertNotIn(f'#251 probe {fmt} run 1: known wrong answer', output.getvalue())
+            self.assertIn(f'#182 probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
+            self.assertNotIn(f'#182 probe {fmt} run 1: known wrong answer', output.getvalue())
 
     def test_missing_pair_crash_and_unreadable_report_have_separate_failing_results(self):
         cases = dict(CASES)
 
         def broken(pair, side, fmt):
-            if pair is CASES[251]:
+            if pair is CASES[182] and side == 'probe':
                 return subprocess.CompletedProcess([], -9, b'', b'')
             return subprocess.CompletedProcess([], 0, b'{}', b'')
 
@@ -218,7 +212,7 @@ class VerdictTests(unittest.TestCase):
         with patch('scripts.open_cases.check.ISSUES', (*CASES, 999)), contextlib.redirect_stdout(output):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
-        for text in ('#999 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
+        for text in ('#999 control markdown run 2: skipped case', '#182 probe sarif run 1: scanner crash',
                      '#252 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
@@ -235,7 +229,7 @@ class VerdictTests(unittest.TestCase):
                                'print(json.dumps([sorted(os.environ), str(Path.cwd()), str(Path.home()), '
                                'sorted(p.name for p in Path.cwd().iterdir()), list(Path.home().iterdir())]))')
             with patch.dict(os.environ, {'CODEX_HOME': 'parent', 'OPENAI_API_KEY': 'synthetic', 'PYTHONPATH': 'parent'}):
-                runs = [scan(CASES[251], 'control', 'json', root) for _ in range(2)]
+                runs = [scan(CASES[182], 'control', 'json', root) for _ in range(2)]
             for run in runs:
                 self.assertEqual(run.returncode, 0, run.stderr)
             first, second = (json.loads(run.stdout) for run in runs)
@@ -250,6 +244,6 @@ class VerdictTests(unittest.TestCase):
                                 ('import socket\nsocket.socket()', 'socket.'), ('import subprocess, sys\n'
                                  'subprocess.run([sys.executable, "-c", "pass"])', 'subprocess.')]:
                 program.write_text(code)
-                run = scan(CASES[251], 'control', 'json', root)
+                run = scan(CASES[182], 'control', 'json', root)
                 self.assertEqual(run.returncode, 125)
                 self.assertIn('Forbidden scanner operation: ' + event, run.stderr.decode())

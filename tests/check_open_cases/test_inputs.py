@@ -3,7 +3,9 @@ from dataclasses import replace
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from scripts.open_cases.cases import BASE
 from scripts.open_cases.check import CASES, scan
 from scripts.open_cases.inputs import INPUTS, check_input
 
@@ -28,7 +30,8 @@ class InputTests(unittest.TestCase):
                         check_input(issue, side, 'json', received_args, contents)
 
     def test_a_numeric_zero_is_rejected_in_a_boolean_control(self):
-        pair = CASES[251]
-        mistyped = replace(pair, control=pair.control.replace('false', '0'))
-        with self.assertRaisesRegex(ValueError, 'invalid input'):
-            scan(mistyped, 'control', 'json')
+        pair = replace(CASES[182], issue=999, shared=BASE + '[sandbox_workspace_write]\n',
+                       control='exclude_slash_tmp = 0\n')
+        with patch.dict(INPUTS, {999: [{}, {'sandbox_workspace_write': {'exclude_slash_tmp': False}}]}):
+            with self.assertRaisesRegex(ValueError, 'invalid input'):
+                scan(pair, 'control', 'json')

@@ -2956,6 +2956,14 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - A stdio setting (`args`, `env`, `env_vars` or `cwd`) on an HTTP server is named as the setting Codex rejects. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
 - A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
+### Codex model-provider settings that stop Codex loading the file
+Tests: [test_provider_settings.py](../tests/see_when_codex_skips_my_settings/test_provider_settings.py)
+
+- For rejected model-provider settings, I see one load error that names the provider and settings with their values withheld. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
+- When I correct the rejected setting, its load error disappears and credential-command gaps stay. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
+- The Markdown report gives a removal step for each rejected Bedrock field or misplaced AWS table and identifies withheld providers by table number. <!-- test_provider_settings.py::test_report_names_each_conflict_with_an_edit_and_withholds_private_provider_names -->
+- When a provider sets a rejected pair, the Markdown report tells me to remove either setting. <!-- test_provider_settings.py::test_markdown_names_the_rejected_pair_and_offers_to_remove_either_setting -->
+
 ## [see_when_claude_code_skips_my_settings] I see when Claude Code skips settings in a parent folder.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1031
 Tests: [tests/see_when_claude_code_skips_my_settings/](../tests/see_when_claude_code_skips_my_settings/)
