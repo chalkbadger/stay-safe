@@ -4,6 +4,7 @@ from tests.support import ConfigCase, run_home, section
 
 
 SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
+SHARED_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies the `PreToolUse` hook failure rules in the findings."
 WINDOWS_EXCEPTION = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 
 
@@ -32,8 +33,7 @@ class CommandHookFailure(ConfigCase):
         self.assertIn("`network_access`", findings)
         self.assertIn("`configured_program`", findings)
         self.assertEqual(findings.count("*Check:*"), 2)
-        scope = "Outside Code Mode, Claude Code 2.1.295 or later applies the `PreToolUse` hook failure rules in the findings."
-        self.assertIn(f"- {scope}", section(run.stdout, "What the Claude Code report can't see"))
+        self.assertIn(f"- {SHARED_SCOPE}", section(run.stdout, "What the Claude Code report can't see"))
         self.assertEqual(run.stdout.count("Outside Code Mode, Claude Code 2.1.295 or later"), 1)
         self.assertNotIn("Outside Code Mode", findings)
         self.assertIn(WINDOWS_EXCEPTION, findings)
@@ -125,7 +125,7 @@ class CommandHookFailure(ConfigCase):
     # Why: #645
     def test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off(self):
         failures = "When this hook's service is down, returns an error, or is too slow, "
-        local = "`.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+        local = "`.claude/settings.local.json`, which stay-safe didn't read, can turn hooks off with `disableAllHooks`."
         command = "Claude Code blocks the matching call when this hook fails or times out"
         http = failures + "Claude Code blocks the call"
         hooks = [{"type": "command", "command": "private-guard", "onFailure": "block"},
@@ -148,9 +148,12 @@ class CommandHookFailure(ConfigCase):
                 self.assertNotIn("private-guard", run.stdout + run.stderr)
                 parts = section(run.stdout, "Claude Code findings").split("\n\n")
                 checks = " ".join(part for part in parts if part.startswith("*Check:*"))
-                self.assertIn(SCOPE, checks)
-                self.assertEqual(run.stdout.count(SCOPE), 1)
-                self.assertEqual(checks.count(local), int(unread))
+                limits = section(run.stdout, "What the Claude Code report can't see")
+                self.assertIn(f"- {SHARED_SCOPE}", limits)
+                self.assertEqual(run.stdout.count("Outside Code Mode, Claude Code 2.1.295 or later"), 1)
+                self.assertNotIn("Outside Code Mode", checks)
+                self.assertNotIn("which stay-safe didn't read, can turn", checks)
+                self.assertEqual(limits.count(local), int(unread))
                 self.assertEqual(run.stdout.count(local), int(unread))
                 blocking = [p for p in parts if p.startswith("**Hook 1 ")]
                 http_entry = [p for p in parts if p.startswith("**Hook 2 ")]

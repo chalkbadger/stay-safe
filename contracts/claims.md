@@ -2153,6 +2153,8 @@ Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep
 Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_command_hook_failure.py), [test_hook_exit_code_hidden.py](../tests/see_what_my_hooks_can_do/test_hook_exit_code_hidden.py), [test_claude_hook_timeout.py](../tests/see_what_my_hooks_can_do/test_claude_hook_timeout.py), [test_missing_hook_script.py](../tests/see_what_my_hooks_can_do/test_missing_hook_script.py)
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
+- With HTTP and command pre-tool hook findings, I see the shared version and Code Mode condition once in the report's limits. <!-- test_command_hook_failure.py::test_http_and_command_findings_share_the_version_and_code_mode_scope -->
+- With shell hooks in two selected settings files, I see their shared Windows Git Bash exception once in the report's limits. <!-- test_command_hook_failure.py::test_command_findings_in_two_selected_files_share_the_windows_exception -->
 - When I discover hooks with missing scripts at an absolute or `~/` path, I see a missing-script sentence before each hook's usual failure advice. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - When several pre-tool hooks have missing scripts, the title names each script location with one shared consequence. The version and Windows conditions appear once under Check, and each hook keeps its failure behavior and action. <!-- test_missing_hook_script.py::test_three_missing_pretool_scripts_share_title_and_scope_but_keep_each_hook_effect -->
 - When I restore those scripts, the missing-script sentence disappears. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
@@ -2179,7 +2181,7 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - Two HTTP hooks with different `onFailure` values each say what their own failure does. <!-- test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_failure_does -->
 - An invalid or turned-off HTTP hook, or one on `PostToolUse` or `PermissionRequest`, gets no failure sentence. <!-- test_claude_hook_timeout.py::test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure -->
 - In Markdown, with an unread `.claude/settings.local.json`, a blocking command or HTTP hook's failure sentence adds "as long as hooks stay on". <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
-- In that case, the report says the local file can turn hooks off with `disableAllHooks`. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
+- When the local file could turn off blocking hooks in both findings with `disableAllHooks`, I see that condition once in the report's limits. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
 - Without that file, or for a hook that continues on failure, the failure sentence has no such condition. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
 
 ### Codex hooks: what they start and what happens when they fail

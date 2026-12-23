@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path, PurePosixPath
 
 from . import chalkbadger_data, claude, claude_startup, mcp_read_only, mcp_read_only_warnings
@@ -2157,7 +2158,8 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
+HOOK_SCOPE_PREFIX = "Outside Code Mode, Claude Code 2.1.295 or later applies"
+HOOK_CHECK_SCOPE = f"{HOOK_SCOPE_PREFIX} these hook failure rules."
 WINDOWS_HOOK_FAILURE = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
 MISSING_SCRIPT_FAILURE = "is missing, so the hook fails each time it runs."
@@ -2173,6 +2175,10 @@ def missing_script_headline(records):
 
 HOOKS_STAY_ON = ", as long as hooks stay on."
 LOCAL_HOOKS_OFF = " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+SHARED_HOOK_NOTES = {
+    HOOK_CHECK_SCOPE: f"{HOOK_SCOPE_PREFIX} the `PreToolUse` hook failure rules in the findings.",
+    LOCAL_HOOKS_OFF.strip(): LOCAL_HOOKS_OFF.strip().replace("turn them off", "turn hooks off"),
+}
 DEFAULT_FAILURE_CONTEXT = (".", "")
 
 
@@ -3867,27 +3873,25 @@ def startup_advice(records):
     return what
 
 
-def hook_failure_notes(running, failure_context, stated):
-    pretool = [record for record in running if record["event"] == "PreToolUse" and decides(record)
+def hook_failure_notes(details):
+    pretool = [record for record in details["handlers"] if record["event"] == "PreToolUse" and decides(record)
                and record["kind"] in ("command", "http") and not record.get("zero_ending")]
     if not pretool:
-        return ""
-    notes = [FAILURE_SCOPE]
+        return []
+    notes = [HOOK_CHECK_SCOPE]
     if any(record["kind"] == "command" and record["on_failure"] is None and not record["exec"] for record in pretool):
         notes.append(WINDOWS_HOOK_FAILURE)
-    if failure_context[1] and any(record["on_failure"] == "block" for record in pretool):
-        notes.append(failure_context[1].strip())
-    first = " ".join(note for note in notes if note not in stated)
-    stated.update(notes)
-    return first
+    local_note = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)[1].strip()
+    if local_note and any(record["on_failure"] == "block" for record in pretool):
+        notes.extend(re.split(r"(?<=\.) ", local_note))
+    return notes
 
 
-def hook_advice(rule, details, path, stated):
+def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
     plugin = "from_plugin" in details
     failure_context = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)
-    failure_notes = hook_failure_notes(running, failure_context, stated)
     if len(running) > 1 or any(record["invalid"] or record.get("missing_script") or decides(record)
                               or effect(record, False) for record in running):
         change = hook_entries(running, path, plugin, failure_context)
@@ -3910,7 +3914,7 @@ def hook_advice(rule, details, path, stated):
         if details["project"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
         return ("If you need this automation, review the invalid fields below before relying on these hooks. "
-                "Fixing a skipped hook can make it start running.", change, check, why, failure_notes)
+                "Fixing a skipped hook can make it start running.", change, check, why)
     owner = "this hook's" if len(running) == 1 else "each hook's"
     what = (WHAT[rule, HTTP] if rule == "network_access" else
             "Keep a hook if you rely on the automation it provides when this event occurs. "
@@ -3934,7 +3938,7 @@ def hook_advice(rule, details, path, stated):
     if details["project"]:
         check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
     why = WHY[rule, HTTP] if rule == "network_access" else WHY[rule]
-    return what, change, check, why, failure_notes
+    return what, change, check, why
 
 
 def read_context(explanation):
@@ -3959,7 +3963,7 @@ def read_conditions(mode, sandbox, stated):
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated,
             shared_project_approval, push_settings_detail=PUSH_SETTINGS_DETAIL,
-            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, opening_conditions=None):
+            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, opening_conditions=None, failure_notes=""):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -4097,7 +4101,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                                       if path == f"`{MCP_FILE}`" else "") + startup]))
     how = FINDINGS[rule]["how"]
     if details is not None:
-        what, change, check, why, failure_notes = hook_advice(rule, details, path, stated)
+        what, change, check, why = hook_advice(rule, details, path)
         if failure_notes:
             check += f" {failure_notes}"
         if from_branch(rule, details, cloud):
@@ -4904,19 +4908,28 @@ def markdown(report, files=None, *, opening=True):
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
     blocks, titles, fixes, stated = [], [], [], set()
+    hooks = report.get("_hooks", {})
+    notes_by_entry = {
+        risk["entry"]: hook_failure_notes(hooks[risk["entry"]])
+        for risk in risks
+        if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks
+    }
+    note_counts = Counter(note for notes in notes_by_entry.values() for note in notes)
     change_lines = changes_markdown(report, risks, files, stated) if opening and risks else []
     conditions = {} if opening else None
     bypass_sources = set()
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
+        failure_notes = " ".join(note for note in notes_by_entry.get(risk["entry"], ()) if note_counts[note] == 1)
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
-                                         report.get("_hooks", {}).get(risk["entry"]),
+                                         hooks.get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud,
                                          report.get("_hosted", cloud), stated=stated,
                                          shared_project_approval=shared_project_approval,
                                          push_settings_detail=push_settings_detail,
-                                         user_settings_location=user_settings_location, opening_conditions=conditions)
+                                         user_settings_location=user_settings_location, opening_conditions=conditions,
+                                         failure_notes=failure_notes)
         if opening:
             step = bash_limit_once(step, stated)
             title, lead = opening_title(title, lead, path)
@@ -5073,6 +5086,8 @@ def markdown(report, files=None, *, opening=True):
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
     lines += [f"- {line}" for line in report["scope"] if not (cloud and line == CLOUD_CONTEXT)]
+    lines += [f"- {SHARED_HOOK_NOTES.get(note, note)}"
+              for note, count in note_counts.items() if count > 1]
     lines += ["", *chalkbadger_data.provenance_lines(report), "---", "",
               f"Made by stay-safe {made_by(report['provenance']) if meanings else '(commit unknown)'} · report format "
               f"{report['format_version']} · [Report a problem or suggest an idea]({REPOSITORY}/issues/new/choose)"]
