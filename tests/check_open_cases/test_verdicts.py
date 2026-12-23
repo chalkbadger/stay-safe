@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.open_cases.cases import LEGACY_READS
+from scripts.open_cases.cases import LEGACY_READS, SERVER
 from scripts.open_cases.check import CASES, FORMATS, main, scan, verdict
 from scripts.open_cases.inputs import INPUTS
 
@@ -55,7 +55,7 @@ class VerdictTests(unittest.TestCase):
             calls[key] += 1
             if key not in good:
                 good[key] = scan(pair, side, fmt)
-            if key == (182, 'probe', 'markdown') and calls[key] == 2:
+            if key == (183, 'probe', 'markdown') and calls[key] == 2:
                 return subprocess.CompletedProcess([], -9, b'', b'')
             return good[key]
 
@@ -66,9 +66,9 @@ class VerdictTests(unittest.TestCase):
         expected = {(issue, side, fmt): 2 for issue in CASES for side in ('probe', 'control') for fmt in FORMATS}
         self.assertEqual(calls, expected)
         self.assertEqual(status, 1)
-        self.assertIn('#182 probe markdown run 1: known wrong answer', lines)
+        self.assertIn('#183 probe markdown run 1: known wrong answer', lines)
         self.assertEqual([s.rstrip() for s in lines if not s.endswith(('known wrong answer', 'expected answer'))],
-                         ['#182 probe markdown run 2: scanner crash (exit -9):'])
+                         ['#183 probe markdown run 2: scanner crash (exit -9):'])
         self.assertEqual(lines[-1], '#252 control sarif run 2: expected answer')
 
     def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
@@ -80,23 +80,22 @@ class VerdictTests(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
 
-    def test_invalid_calendar_reviewer_can_keep_both_calendar_findings(self):
-        findings = [(rule, 'config-1:apps.calendar', 'Configured Calendar setting.')
-                    for rule in ('destructive_tools', 'self_described_tools')]
-        gap = 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.'
+    def test_a_load_error_can_keep_only_the_optional_findings_named_by_its_probe(self):
+        pair = replace(CASES[186], expected_probe=replace(CASES[186].expected_probe, optional=SERVER))
+        findings = [(*finding, 'Configured HTTP server.') for finding in SERVER]
+        gap = 'Codex cannot load this config because HTTP server demo sets args.'
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
-                passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
+                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('no longer reproduces: exit 2', msg)
-                other_app = [(rule, 'config-1:apps.other', text) for rule, _, text in findings]
-                passed, msg = outcome(182, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + other_app, [gap]))
+                other_server = [(rule, 'config-1:mcp_servers.other', text) for rule, _, text in findings]
+                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + other_server, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('different wrong answer', msg)
 
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
-            182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
             183: 'Codex cannot load this config because exclude_slash_tmp must be a boolean.',
             186: 'Codex cannot load this config because HTTP server demo sets args.',
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
@@ -174,8 +173,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
-            for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
-                                        (183, 'exclude_slash_tmp', '"yes"'),
+            for issue, field, value in ((183, 'exclude_slash_tmp', '"yes"'),
                                         (186, 'HTTP server demo args', '[]'),
                                         (251, 'aws conflicts with supports_websockets', 'true')):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
@@ -226,7 +224,7 @@ class VerdictTests(unittest.TestCase):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
         for text in ('#183 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
-                     '#252 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
+                     '#252 probe json run 2: unreadable report', '#186 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
         self.assertNotIn(': known wrong answer', output.getvalue())

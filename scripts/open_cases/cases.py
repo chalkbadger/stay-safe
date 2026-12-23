@@ -4,7 +4,6 @@ from dataclasses import dataclass
 BASE = ('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
         'shell_environment_policy.inherit = "none"\n')
 LEGACY_READS = (('legacy_sandbox_credential_reads', 'config-1:sandbox_mode'),)
-APP = (('destructive_tools', 'config-1:apps.calendar'), ('self_described_tools', 'config-1:apps.calendar'))
 SERVER = (('self_described_tools', 'config-1:mcp_servers.demo'),)
 APPROVAL = (('saved_approval', 'rules-1:prefix_rule.1'),)
 
@@ -35,10 +34,6 @@ CLEAN = Answer()
 LEGACY = Answer(findings=LEGACY_READS)
 SAVED = Answer(findings=APPROVAL)
 CASES = {pair.issue: pair for pair in (
-    Pair(182, '--config', 'case.toml', BASE + '[apps.calendar]\n',
-              'approvals_reviewer = 7\n', 'approvals_reviewer = "user"\n',
-              Answer(2, findings=LEGACY_READS, gap=('load', 'calendar', 'approvals_reviewer'), optional=APP, withheld=r'\b7\b'),
-              Answer(findings=LEGACY_READS + APP), Answer(findings=LEGACY_READS + APP)),
     Pair(183, '--config', 'case.toml', BASE + '[sandbox_workspace_write]\nnetwork_access = false\n',
               'exclude_slash_tmp = "yes"\n', 'exclude_slash_tmp = false\n',
               Answer(2, findings=LEGACY_READS, gap=('load', 'exclude_slash_tmp'), withheld=r'\byes\b'), LEGACY, LEGACY),
