@@ -125,8 +125,8 @@ class StatusTests(ConfigCase):
         self.assertIn("a model provider's sign-in command", section(control.stdout, "Not checked"))
 
         malformed = self.config(quiet + '[model_providers.corp]\naws=false\n', "bad.toml")
-        other = self.config(quiet + '[model_providers.first.aws.credential_export]\n'
-                            '[model_providers.second.aws.auth_refresh]\n')
+        other = self.config(quiet + '[model_providers.amazon-bedrock.aws.credential_export]\n'
+                            '[model_providers.amazon-bedrock-runtime.aws.auth_refresh]\n')
         args = ("--config", str(malformed), "--config", str(other))
         report = run_checkout(checkout, *args, "--format", "json", cwd=self.root)
         self.assertEqual(report.returncode, 2)
