@@ -451,7 +451,7 @@ class ClaudeAdviceTests(ConfigCase):
         for output in (risk["explanation"], section(markdown, "Claude Code findings")):
             self.assertIn("From v2.1.257, project and project-local settings cannot enable this mode.", output)
             self.assertIn("Earlier versions could use this file to select bypass.", output)
-        self.assertIn(advice, risk["advice"])
+        self.assertIn(advice, risk.get("advice", ""))
         self.assertIn(advice, section(markdown, "Claude Code findings"))
         for output in (json.dumps(data), markdown):
             self.assertEqual(output.count(fallback), 1)
