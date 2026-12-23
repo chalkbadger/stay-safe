@@ -205,10 +205,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             facts = entry["facts"]
             risk["explanation"] = unreviewed_program_explanation("Codex", facts["path"], facts["line"])
             risk["advice"] = (
-                'Keep the sandbox on in an unfamiliar repository. Avoid `sandbox_mode = "danger-full-access"` '
+                'Keep the sandbox on in an unfamiliar repository: avoid `sandbox_mode = "danger-full-access"` '
                 'and `--dangerously-bypass-approvals-and-sandbox`. Add a prompt rule for the program\'s runner, '
                 'such as `prefix_rule(pattern = ["node"], decision = "prompt")`.'
             )
+            if discovery_settings.get("approval_policy") == "never":
+                risk["advice"] += ' With `approval_policy = "never"`, Codex refuses a command that rule matches instead of asking.'
         if risk["rule"] == "network_access":
             risk["explanation"] += " " + DOCKER_DESKTOP_NOTE
             cite(risk, DOCKER_SOCKET_INCIDENT)
@@ -2112,7 +2114,7 @@ def markdown(report, files=None):
             kind = "instruction file"
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
-        headline = re.search(r"^\*\*(.+?)\*\* ", lead)
+        headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
         titles.append(headline[1] if headline else lead)
         label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
         summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
