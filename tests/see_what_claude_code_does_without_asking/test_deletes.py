@@ -46,7 +46,8 @@ class Deletes(ConfigCase):
                             findings = section(shown, "Claude Code findings").split("\n---\n")
                             warning, = [finding for finding in findings if f"`{RULE}`" in finding]
                             self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", warning)
-                            self.assertIn("open pull requests or delete files with `rm`, stay-safe recognizes", shown)
+                            self.assertIn("open pull requests, publish releases or delete files with `rm`, "
+                                          "stay-safe recognizes", shown)
                     for phrase in ("a classifier, not you, approves Bash commands",
                                    "Even with the sandbox on, they can delete files in the folder you're working in.",
                                    "Bash(rm *)", "permissions.ask", "match the command as written",

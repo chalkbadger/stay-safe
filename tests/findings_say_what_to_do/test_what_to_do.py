@@ -107,7 +107,7 @@ class WhatToDoTests(WhatToDoCase):
                 setting, value, _, _, status = [part.strip() for part in line.strip("|").split("|")]
                 rows[(setting.strip("`"), value.strip("`"))] = status
         self.assertRegex(text, r"(?m)^\[requirement-constraints\]: https://github\.com/openai/codex/blob/"
-                               r"rust-v0\.179\.0/codex-rs/config/src/config_requirements\.rs#L2492-L2588$")
+                               r"def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/config/src/config_requirements\.rs#L2492-L2588$")
         for setting in re.findall(r"\[`(allowed_[a-z_]+)`\]\[requirement-constraints\]", text):
             rows[(setting, "configured list")] = "documented in source"
         found = dict(self.findings(*self.explicit()))
