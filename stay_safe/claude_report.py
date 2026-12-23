@@ -31,8 +31,8 @@ from .rules import (ALLOWED_DOMAINS, AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, B
 
 HARNESS = "Claude Code"
 INHERITED_CREDENTIALS_INCIDENT = "I36"
-PEER_DELIVERY = ("A message from another of your sessions can start a turn while you're away"
-                 ' — for a notice instead, set `crossSessionInbound` to `"hold"` in your user settings.')
+PEER_DELIVERY = "A message from another of your sessions can start a turn while you're away"
+PEER_HOLD_ADVICE = ' — for a notice instead, set `crossSessionInbound` to `"hold"` in your user settings.'
 PEER_ACTIONS = {
     "hold": "Claude Code shows a notice for each message instead of delivering it.",
     "refuse": "Claude Code drops each message.",
@@ -1728,10 +1728,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     peer_sources = [source for index in range(1, len(paths) + 1)
                     if ((source := f"settings-{index}") in sources_read
                         or by_id.get(f"{source}:settings", {}).get("observations") == ["absent"])]
+    peer_warning_sources = {by_id[risk["entry"]]["source"] for risk in risks if risk["rule"] == PEERS.id}
     peer_defaults = {}
     for sources in ([peer_sources] if discovered else [(source,) for source in peer_sources]):
-        if peer_setup(sources, by_id):
-            peer_defaults[sources[0]] = PEER_DELIVERY
+        note = PEER_DELIVERY + ("." if peer_warning_sources.intersection(sources) else PEER_HOLD_ADVICE)
+        if peer_setup(sources, by_id, note):
+            peer_defaults[sources[0]] = note
     goal_loop_hooks(entries)
     if mode_omissions:
         offer_edit = not discovered or (
@@ -3322,13 +3324,13 @@ def peer_stops_delivery(inbound):
     return any(entry["observations"][0] != "accept" for entry in inbound)
 
 
-def peer_setup(sources, by_id):
+def peer_setup(sources, by_id, note):
     inbound = peer_inbound(sources, by_id)
     for entry in inbound:
         if action := PEER_ACTIONS.get(entry["observations"][0]):
             entry["observations"].append(action)
     if inbound and not peer_stops_delivery(inbound):
-        inbound[0]["observations"].append(PEER_DELIVERY)
+        inbound[0]["observations"].append(note)
     return bool(sources) and not inbound
 
 
