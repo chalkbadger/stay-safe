@@ -6,6 +6,7 @@ Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 ## The parts of a report
 
 The report opens with counts for findings and unchecked items. When a Codex command server sets `http_headers`, the opening also shows a config problem and the edit that clears it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
+When an agent has findings, **Fix first** puts up to three fixes below the counts.
 An introduction follows: the files stay-safe read, the number of findings in each
 group, and the number of parts it could not verify. Then a numbered list gives every
 finding's title under its group's heading, in [the order of findings](#the-order-of-findings),

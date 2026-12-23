@@ -30,18 +30,19 @@ class FixFirstTests(OverviewCase):
         codex_page, claude_page = page.split("<h1>Claude Code configuration diagnostic</h1>")
         expected = (
             (codex_markdown, codex_page, "finding", [
-                (1, 'sandbox_mode = "workspace-write"', "sandbox_mode"),
-                (3, "destructive_enabled = false", "apps.files"),
-                (2, 'approval_policy = "on-request"', "approval_policy"),
-            ], 4),
+                (1, 'sandbox_mode = "workspace-write"'),
+                (3, "destructive_enabled = false"),
+                (2, 'approval_policy = "on-request"'),
+            ], ["unrestricted_filesystem", "commands_without_prompts", "destructive_tools", "automatic_tools"]),
             ("# Claude Code configuration diagnostic" + claude_markdown, claude_page, "claude-code-finding", [
-                (1, "sandbox.enabled", "permissions.defaultMode"),
-                (3, "Bash(git push *)", "permissions.defaultMode"),
-                (2, "Bash(pkill *)", "permissions.defaultMode"),
-            ], 4),
+                (1, "sandbox.enabled"),
+                (3, "Bash(git push *)"),
+                (2, "Bash(pkill *)"),
+            ], ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "configured_program"]),
         )
-        for report, html, prefix, fixes, total in expected:
+        for report, html, prefix, fixes, rules in expected:
             with self.subTest(agent=prefix):
+                total = len(rules)
                 _, counts, heading, first, *_ = report.removeprefix("\n").split("\n\n")
                 self.assertTrue(counts.startswith(f"{total} findings,"), counts)
                 self.assertEqual(heading, FIX_FIRST)
@@ -55,16 +56,18 @@ class FixFirstTests(OverviewCase):
                 html_bullets = html_list[1].splitlines()
                 self.assertEqual(len(html_bullets), 3)
                 targets = Targets(html)
-                for bullet, html_bullet, (number, fix, setting) in zip(bullets, html_bullets, fixes):
+                for bullet, html_bullet, (number, fix) in zip(bullets, html_bullets, fixes):
                     target = f"{prefix}-{number}"
                     self.assertRegex(bullet, rf"^- \[.+\]\(#{target}\)")
                     self.assertIn(fix, bullet)
                     self.assertIn(f'href="#{target}"', html_bullet)
                     self.assertIn(fix, "".join(Targets(html_bullet).words))
-                    self.assertEqual(targets.ids.count(target), 1)
-                    self.assertIn(setting, targets.text[target])
                 self.assertEqual(re.findall(rf"(?m)^\d+\. \[.*\]\(#{prefix}-(\d+)\)", report),
                                  [str(number) for number in range(1, total + 1)])
+                for number, rule in enumerate(rules, 1):
+                    target = f"{prefix}-{number}"
+                    self.assertEqual(targets.ids.count(target), 1)
+                    self.assertIn(f"Rule {rule} · ", targets.text[target])
 
     # Why: #1174
     def test_markdown_lists_every_fix_when_there_are_one_to_three_findings(self):
