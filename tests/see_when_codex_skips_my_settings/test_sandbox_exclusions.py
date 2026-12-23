@@ -22,10 +22,11 @@ class SandboxExclusionTests(ConfigCase):
                         run = run_checkout(ROOT, "--agent", "codex", "--config", str(path), "--format",
                                            format_name, cwd=self.root)
                         invalid = value == '"yes"'
-                        self.assertEqual((run.returncode, run.stderr), (2 if invalid else 0, ""))
-                        self.assertNotRegex(run.stdout, r"\byes\b")
+                        self.assertEqual(run.returncode, 2 if invalid else 0, run.stderr)
+                        self.assertNotRegex(run.stdout + run.stderr, r"\byes\b")
                         if not invalid:
                             self.assertEqual(run.stdout, control.stdout)
+                            self.assertEqual(run.stderr, "")
                         if format_name == "json":
                             report = json.loads(run.stdout)
                             gap = f"config-1: Codex cannot load this configuration file because {label} is not a boolean."
