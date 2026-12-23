@@ -148,7 +148,7 @@ KINDS = {
         Wording(rf"\b{NEGATION}(?:\s+{BETWEEN})*\s+({PUSH})", not_before=IF_CLAUSE, described=False),
         Wording(rf"\b(?:{NEGATION_WORDS})\s+(push)(?=\s+or\b)", not_before=IF_CLAUSE, described=False),
         Wording(rf"\bno\s+({FORCE_PUSH}|{GIT_PUSH}(?=\s*$|\s*[,;:.!?()]|\s+{PUSH_OBJECT}))",
-                not_before=IF_CLAUSE, described=False),
+                described=False),
         Wording(rf"\bask(?:\s+(?:me|us|the|a|user|owner|maintainer|first))*\s+before\s+(?:(?:you|we)\s+)?({PUSH})",
                 not_before=re.compile(rf"\b{NEGATION}\W*$", re.I), described=False),
         result=push_result),
