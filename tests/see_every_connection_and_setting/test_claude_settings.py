@@ -52,6 +52,23 @@ class ClaudeSettingsTests(ConfigCase):
                                         "are not assessed."]
                                  if mode == "auto" else [])
 
+    # Why: #1029
+    def test_plan_mode_setup_distinguishes_file_edits_from_shell_commands(self):
+        home = agent_home(self.root)
+        path = self.config('{"permissions":{"defaultMode":"plan"}}', "settings.json")
+        for format_name in ("markdown", "json", "sarif"):
+            with self.subTest(format=format_name):
+                run = run_home(home, "--agent", "claude", "--config", str(path), "--format", format_name)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                if format_name == "markdown":
+                    setup = section(run.stdout, "Claude Code setup")
+                    self.assertEqual(
+                        [line for line in setup.splitlines() if line.startswith("- Permission mode:")],
+                        ["- Permission mode: `plan` (holds file edits until you approve the plan; "
+                         "shell commands can still change files)"],
+                    )
+                self.assertNotIn("doesn't edit files", run.stdout)
+
     # Why: #163, #499
     def test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld(self):
         invalid = "settings-1: permissions.defaultMode is unsupported or invalid; its value was withheld."

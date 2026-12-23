@@ -14,7 +14,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
                     INVALID_PROVIDER_BASE_URL,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
-                    MCP_REQUIREMENT, MCP_REQUIREMENT_OFF,
+                    MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
                     TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
@@ -1028,6 +1028,9 @@ GAPS = {
     **{f"Codex cannot load this configuration because stdio MCP server {{label}} sets {field}.":
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
         f"The `{field}` setting applies to HTTP servers." for field in MCP_HTTP_AUTH_FIELDS},
+    **{f"Codex cannot load this configuration because HTTP MCP server {{label}} sets {field}.":
+        "**Codex can't load this configuration.** The `{label}` server uses `url` (HTTP). "
+        f"The `{field}` setting applies to stdio servers." for field in MCP_STDIO_FIELDS},
     "Codex cannot load this configuration because MCP server {label} sets bearer_token.":
         "**Codex can't load this configuration.** The `{label}` server sets `bearer_token`, "
         "which Codex rejects on both stdio and HTTP servers.",
@@ -1284,6 +1287,8 @@ STEPS = {
         "Set `http_headers_helper` to the command you mean to run, or remove it.",
     **{f"Codex cannot load this configuration because stdio MCP server {{label}} sets {field}.":
         f"To keep using stdio, remove `{field}` from this server's settings." for field in MCP_HTTP_AUTH_FIELDS},
+    **{f"Codex cannot load this configuration because HTTP MCP server {{label}} sets {field}.":
+        f"To keep using HTTP, remove `{field}` from this server's settings." for field in MCP_STDIO_FIELDS},
     "Codex cannot load this configuration because MCP server {label} sets bearer_token.":
         "Remove `bearer_token` from this server's settings. For HTTP bearer authentication, "
         "use `bearer_token_env_var` to name the environment variable.",

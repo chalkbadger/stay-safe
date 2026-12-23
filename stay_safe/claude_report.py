@@ -431,6 +431,9 @@ GAPS = {
         "Check the mode you supplied when starting this session."),
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
+    claude.CLEANUP_PERIOD_GAP: (
+        f"**{claude.CLEANUP_PERIOD_GAP.replace('cleanupPeriodDays', '`cleanupPeriodDays`')}**",
+        "Correct the setting in that file, then restart Claude Code."),
     MISSING_FILE_MODE: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found. "
         + BUILT_IN_MODE, CREATE_USER_SETTINGS),
@@ -652,13 +655,15 @@ MCP_SERVER_PATTERNS = {key: re.compile(re.escape(text).replace(re.escape("{}"), 
 MCP_DECISION = re.compile(r"(rejected|approved) by (\w+) in (\S+)")
 MCP_TOGGLE = re.compile(r"\b(enabledMcpServers|disabledMcpServers) in ([^\s,]+)")
 WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` (asks before most actions)",
-         "acceptEdits": "`acceptEdits` (accepts file edits without asking)", "plan": "`plan` (doesn't edit files)",
+         "acceptEdits": "`acceptEdits` (accepts file edits without asking)",
+         "plan": "`plan` (holds file edits until you approve the plan; shell commands can still change files)",
          "auto": "`auto` (a classifier decides what runs without asking)",
          "dontAsk": "`dontAsk` (refuses anything that would ask)",
          "bypassPermissions": "`bypassPermissions` (skips permission prompts)",
          "false (default)": "off (Claude Code's default)", "true": "on", "false": "off", "absent": "none found",
          "broad: every command": "every command", "every address": "every address",
          "addresses withheld": "some addresses (left out)",
+         claude.HTTP_LIST_BLOCK: "blocked by empty `allowedHttpHookUrls` in the settings checked",
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
@@ -1288,6 +1293,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     monitor_permissions = {}
     project_guard_sources = []
     cloud_push_notes = []
+    settings_that_may_not_load = set()
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
@@ -1306,6 +1312,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             project_unread = True
         entries.extend(found)
         gaps.extend(missing)
+        if f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
+            settings_that_may_not_load.add(source)
     if discovered and any(entry["name"] == "permissions.defaultMode" and
                           entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
         gaps = [gap for gap in gaps if gap.partition(": ")[2] != MISSING_FILE_MODE]
@@ -1508,6 +1516,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         if "state_note" in entry:
             risk["state_note"] = entry["state_note"]
+        if (risk["rule"] == "configured_program" and entry["kind"] == "hook"
+                and entry["source"] in settings_that_may_not_load):
+            note = "Claude Code may not load this settings file."
+            risk["state_note"] = " ".join(filter(None, (note, risk.get("state_note"))))
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == MCP_READ_ONLY_WARNING.id:
@@ -4201,6 +4213,11 @@ def gap(text, files, entries, gaps):
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
+    elif message.startswith(claude.UNREAD_HTTP_LIST.partition("{}")[0]):
+        detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
+            ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
+        lead_step = (f"**Not checked: whether HTTP hooks stay blocked.** {detail}",
+                     "Look for `allowedHttpHookUrls` in those settings.")
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
     elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
