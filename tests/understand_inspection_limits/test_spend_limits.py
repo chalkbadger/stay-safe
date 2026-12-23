@@ -12,8 +12,8 @@ SPEND = ("Nothing in the settings files stay-safe reads limits what Claude Code 
          "[workspace spend limit](https://platform.claude.com/docs/en/build-with-claude/workspaces#workspace-limits) "
          "in the Claude Console when you pay with an API key, and with your cloud provider's "
          "[budget controls](https://code.claude.com/docs/en/costs#cloud-providers) on Amazon Bedrock, Google Cloud "
-         "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs, and stay-safe "
-         "doesn't read command-line flags.")
+         "or Microsoft Foundry. `--max-budget-usd` and `--max-turns` limit only `claude -p` runs. This scan leaves "
+         "those flags unchecked.")
 HEADING = "What the Claude Code report can't see"
 LIMIT_STATES = ("limit is set", "no spend limit", "you have a limit", "has no limit", "limit is on", "limit is off")
 

@@ -213,6 +213,13 @@ LEGACY_MANAGED_SETTINGS = Rule(
 )
 
 
+CLAUDE_STARTUP = Rule(
+    "claude_startup_permission_flag",
+    "A Claude Code launch can request permission bypass or make bypass mode available.",
+    ("I18",),
+)
+
+
 TRUST_INCIDENT = "trust-6a07b4"
 
 
@@ -226,6 +233,7 @@ RULES = (
     Rule("commands_without_prompts",
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
+    CLAUDE_STARTUP,
     READS,
     PROCESSES,
     PUSHES,

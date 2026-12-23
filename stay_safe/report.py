@@ -25,7 +25,7 @@ from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
+from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT,
@@ -1788,7 +1788,8 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", CLAUDE_STARTUP.id,
+      "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
@@ -1813,6 +1814,15 @@ GROUPS = (
      ("self_described_tools", "writable_project_settings")),
 )
 PLACE = {rule: (group, position) for group, (_, _, rules) in enumerate(GROUPS) for position, rule in enumerate(rules)}
+FIX_FIRST_ORDER = (
+    ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, CLAUDE_STARTUP.id, "unsandboxed_reads", "environment_credentials",
+     "environment_inheritance", "global_instructions_writable", "unenforced_env_instruction",
+     "unenforced_delete_instruction", "sandbox_broad_writes",
+     "sandbox_excluded_commands", "sandbox_fallback", "sandbox_docker_socket", "sandbox_shell_prefix"),
+    ("auto_mode_pushes", "unenforced_push_instruction", "unenforced_database_instruction"),
+    ("destructive_tools", "approved_mcp_tools", "computer_use"),
+)
+FIX_FIRST_PRIORITY = {rule: priority for priority, rules in enumerate(FIX_FIRST_ORDER) for rule in rules}
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 READ = {"config": "your Codex settings", "rules": "your saved approvals"}
 LEAD_IN = "Here are the findings for you to review, with actionable advice."
@@ -1830,6 +1840,21 @@ def ordered(risks):
         return (*PLACE[risk["rule"]], source_order(source),
                 [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in parts(name)])
     return sorted(risks, key=key)
+
+
+def fix_first(risks, summaries):
+    if not risks:
+        return []
+    priority = sorted(
+        range(len(risks)),
+        key=lambda index: FIX_FIRST_PRIORITY.get(risks[index]["rule"], len(FIX_FIRST_ORDER)),
+    )
+    return ["**Fix first**", "", *(summaries[index] for index in priority[:3]), ""]
+
+
+def fix_line(title, target, step, label=""):
+    first_step = step.partition("\n\n")[0].removeprefix("*What to do:* ")
+    return f"- [{title}](#{target}){label} — {' '.join(first_step.splitlines())}"
 
 
 def files_read(report, files):
@@ -2040,10 +2065,9 @@ def markdown(report, files=None):
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
              f"{problem_count}{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
-    for paragraph in introduction(report, files, read, problems, gaps, absent):
-        lines += [paragraph, ""]
+    intro = introduction(report, files, read, problems, gaps, absent)
     files = {source: path for source, path in files.items() if path is not None}
-    blocks, titles = [], []
+    blocks, titles, fixes = [], [], []
     contexts = finding_context(report, files)
     for number, risk in enumerate(risks, 1):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
@@ -2055,6 +2079,8 @@ def markdown(report, files=None):
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\* ", lead)
         titles.append(headline[1] if headline else lead)
+        label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
+        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), step, label))
         rule = f"`{risk['rule']}`"
         rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if rule_url:
@@ -2065,6 +2091,9 @@ def markdown(report, files=None):
             f"*How it has gone wrong:* {how} {citations} ({report['incident_status']}).",
             step,
             f"*Rule {rule} · {kind} `{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+    lines += fix_first(risks, fixes)
+    for paragraph in intro:
+        lines += [paragraph, ""]
     if risks:
         for paragraph in findings_list(risks, titles, len(read) > 1, len(gaps)):
             lines += [paragraph, ""]
@@ -2288,7 +2317,8 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        message = " ".join(risk[key] for key in ("explanation", "workspace_trust", "state_note") if key in risk)
+        fields = ("explanation", "advice") if rule == CLAUDE_STARTUP.id else ("explanation", "workspace_trust", "state_note")
+        message = " ".join(risk[key] for key in fields if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})
@@ -2311,7 +2341,9 @@ def sarif_run(report, repo_locations=False):
                               "properties": {"unlocatedFindings": unlocated},
                               "message": {"text": message + " Select a committed file with --config and check that "
                                                   "its contents match HEAD and the setting has an explicit line."}})
+    scope = report.get("_startup_scope")
     return {
+        **({"properties": {"startupScope": scope}} if scope else {}),
         "tool": {"driver": driver},
         "automationDetails": {"id": report["harness"]},
         "invocations": [{"executionSuccessful": not report["inspection_gaps"], "toolExecutionNotifications": notifications}],

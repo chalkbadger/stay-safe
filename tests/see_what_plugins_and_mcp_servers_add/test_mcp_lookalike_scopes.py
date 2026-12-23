@@ -1,4 +1,5 @@
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import McpPackageCase
+from tests.support import section
 
 SCOPE_WARNING = "may belong to someone else"
 CREDENTIAL_WARNING = "Check before running"
@@ -37,9 +38,9 @@ class McpLookalikeScopeTests(McpPackageCase):
                 self.assertIn(f"{vendor}’s documented package", risk["advice"])
                 self.assertIn(f"`{scope}`", risk["advice"])
                 self.assertIn(PIN_ADVICE, risk["advice"])
-        markdown = self.scan(home, folder).stdout
-        self.assertEqual(markdown.count(SCOPE_WARNING), len(servers))
-        self.assertEqual(markdown.count(PIN_ADVICE), len(servers))
+        findings = section(self.scan(home, folder).stdout, "Claude Code findings")
+        self.assertEqual(findings.count(SCOPE_WARNING), len(servers))
+        self.assertEqual(findings.count(PIN_ADVICE), len(servers))
 
     # Why: #922
     def test_only_configured_credentials_raise_the_warning_urgency(self):

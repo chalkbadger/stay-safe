@@ -217,6 +217,15 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When two files share the sandbox-off title, each of its two links on the HTML page reaches that file's details. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
 - In a saved Codex and Claude Code report, each title links to that agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 
+### Fix first
+Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
+
+- When an agent has more than three findings, its Markdown report and saved page open with the three highest-priority fixes linked to their details. <!-- test_fix_first.py::test_markdown_and_saved_page_put_three_fixes_before_each_agents_full_list -->
+- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_markdown_and_saved_page_put_three_fixes_before_each_agents_full_list -->
+- When there are one to three findings, I see each one in priority order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
+- When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
+- Each rule ranked by Fix first has an entry in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
+
 ### Claude Code finding titles and numbering
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py)
 
@@ -1135,6 +1144,20 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
+
+### Claude Code session start-up flags
+Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking/test_startup_flags.py)
+
+- When my Claude Code launch requests permission bypass or makes it available, I see a finding that names the option and tells me to restart without it. <!-- test_startup_flags.py::test_session_launch_reports_flags_with_what_to_do -->
+- When my launch selects the default mode, I see that mode without a start-up bypass finding. <!-- test_startup_flags.py::test_manual_mode_is_visible_without_a_bypass_finding -->
+- When I scan in a local or hosted session without a user settings file, discovery still reports the bypass flag. <!-- test_startup_flags.py::test_discovery_checks_startup_when_there_are_no_settings_in_local_or_hosted_session -->
+- When I run from a plain terminal, the report says the start-up flags were out of view and gives no start-up finding. <!-- test_startup_flags.py::test_plain_terminal_explains_why_startup_flags_are_missing_without_a_finding -->
+- When a Claude Code session is indicated but its process is unavailable, I see a start-up gap and the scan exits 2. <!-- test_startup_flags.py::test_unavailable_process_makes_the_scan_incomplete -->
+- When the session marker is set but no Claude Code process is present, the gap explains why the marker can appear in an IDE terminal. <!-- test_startup_flags.py::test_marked_terminal_without_a_claude_process_explains_the_marker -->
+- When my launch selects an unrecognized mode, I see a start-up mode gap and the scan exits 2. <!-- test_startup_flags.py::test_unrecognized_starting_mode_gives_an_inspection_gap -->
+- When I select a settings file, I see that the report leaves launch flags unchecked. <!-- test_startup_flags.py::test_selected_settings_snapshot_leaves_startup_unchecked -->
+- When discovery shows a launch finding, I see that other launch options go unchecked. <!-- test_startup_flags.py::test_session_launch_reports_flags_with_what_to_do -->
+- When I include a private argument, option name and unrecognized mode on the launch command, Markdown, JSON, SARIF and the saved page withhold them. <!-- test_startup_flags.py::test_command_line_details_stay_out_of_markdown_json_saved_report_and_sarif -->
 
 ### Project permission grants and workspace trust in Claude Code
 Tests: [test_workspace_trust.py](../tests/see_what_claude_code_does_without_asking/test_workspace_trust.py)
