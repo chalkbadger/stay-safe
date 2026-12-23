@@ -1,7 +1,8 @@
 import json
 import re
 
-from tests.support import ConfigCase, agent_home, items, run_home, section
+from tests.support import without_bold
+from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import CLAUDE_ADVICE_SETTINGS as SETTINGS
 
 
@@ -35,7 +36,10 @@ class ClaudeAdviceTests(ConfigCase):
         home = agent_home(self.root, claude=SETTINGS)
         run = run_home(home, "--agent", "claude")
         self.assertEqual(run.returncode, 0, run.stderr)
-        found = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
+        found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
+        opening = section(run.stdout, "What Claude can do without asking you")
+        self.assertIn("[This file selects bypassPermissions, which can skip permission prompts.]", opening)
+        self.assertIn("These settings leave the Bash sandbox off.", run.stdout.split("## Claude Code findings", 1)[0])
         steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
                  for item in found]
         self.assertEqual(steps, [
@@ -55,8 +59,7 @@ class ClaudeAdviceTests(ConfigCase):
              "to set `sandbox.enabled` to `true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you "
              "change.\"",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
-             "`.claude/settings.local.json`, `--settings` and managed settings can change them. "
-             "This file selects bypassPermissions, where Bash commands run without asking you. The Bash sandbox is off."],
+             "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
             ["*What to do:* Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings to ask before "
              "Claude edits this file. Bash commands that run outside the sandbox can still change the file.",
              "*Change it:* Edit `~/.claude/settings.json` and keep your existing rules.",
@@ -93,7 +96,7 @@ class ClaudeAdviceTests(ConfigCase):
                 risk, = report["risks"]
                 self.assertIn(scope, risk["configured_evidence"])
                 text = run_home(home, *args).stdout
-                finding = section(text, "Claude Code findings")
+                finding = section(with_claude_finding_titles(text), "Claude Code findings")
                 advice = next(p for p in finding.split("\n\n") if p.startswith("*What to do:*"))
                 if rule == "WebFetch":
                     self.assertIn("Remove", advice)
@@ -104,7 +107,7 @@ class ClaudeAdviceTests(ConfigCase):
                     self.assertNotIn("domain:", advice)
                     for version in ("v2.1.172", "v2.1.186"):
                         self.assertIn(version, risk["explanation"])
-                    self.assertIn(risk["explanation"], finding)
+                    self.assertIn(without_bold(risk["explanation"]), without_bold(with_claude_finding_titles(finding)))
                 else:
                     self.assertIn("trust", advice)
                 self.assertNotIn("private.example", text)
@@ -130,7 +133,7 @@ class ClaudeAdviceTests(ConfigCase):
         ])
         run = run_home(home, *args)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        found = items(section(run.stdout, "Claude Code findings").split("\n\n", 1)[1])
+        found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         advice = [next(p for p in item.split("\n\n") if p.startswith("*What to do:*")) for item in found]
         fix = ("*What to do:* If you meant a wildcard, replace that `:*` with a space and `*`, for example "
                "`Bash(git push *)`. Remove the rule if you don't need it. Your other rules can still allow matching "
@@ -138,7 +141,7 @@ class ClaudeAdviceTests(ConfigCase):
         shortcut = ("*What to do:* Keep this shortcut for commands you want Claude Code to run without asking. Remove "
                     "it to withdraw this allowance. Your other rules can still allow matching commands.")
         self.assertEqual(advice, [fix, shortcut, shortcut, fix])
-        self.assertIn(f"**{colon}**", found[0])
+        self.assertIn(without_bold(f"**{colon}**"), without_bold(found[0]))
         setup = [line for line in run.stdout.splitlines() if line.startswith("- Allow rule")]
         self.assertEqual(setup, ["- Allow rule 1: `Bash`, Claude Code reads its `:*` as text",
                                  "- Allow rule 2: `Bash`, starts with `git`",

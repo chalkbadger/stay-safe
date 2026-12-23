@@ -1,6 +1,7 @@
 import json
 
-from tests.support import ConfigCase, ReportRuns, agent_home, run_home, section
+from tests.support import without_bold
+from tests.support import ConfigCase, ReportRuns, agent_home, run_home, section, with_claude_finding_titles
 
 BROAD = "This file has an allow rule for every Bash command."
 DENY_GAP = ("settings-1: permissions.deny contains rules that can take precedence over allow. "
@@ -34,7 +35,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertEqual(report["inspection_gaps"], [])
                     self.assertEqual(leads, ["This file has a WebFetch allow rule for matching domains.",
                                              "This file blocks Claude Code from using Bash."])
-                    details = section(md, "Claude Code findings")
+                    details = section(with_claude_finding_titles(md), "Claude Code findings")
                     self.assertIn("**This file blocks Claude Code from using Bash.** Claude Code checks deny rules "
                                   "before allow rules, so this allow rule has no effect while rule 1 of "
                                   "`permissions.deny` stays.", details)
@@ -83,7 +84,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 report, leads, md = self.scan({"allow": ["Bash(*)"], "deny": deny}, code=2)
                 self.assertEqual(report["inspection_gaps"], [DENY_GAP])
                 self.assertEqual(leads, [f"{BROAD} {note}"])
-                self.assertIn(f"1. [{BROAD} {note}]", md)
+                self.assertIn(f"1. [{BROAD}](#claude-code-finding-1)", md)
+                self.assertIn(note, section(md, "Claude Code findings"))
 
     # Why: #387
     def test_scoped_rules_do_not_promise_that_other_calls_are_allowed(self):
@@ -94,15 +96,15 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 self.assertIn("Rule 1 in permissions.deny", lead)
                 self.assertIn("matches were not checked", lead)
                 self.assertNotIn("still covers the others", lead)
-                self.assertIn(lead, section(md, "Claude Code findings"))
+                self.assertIn(without_bold(lead), without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
 
     # Why: #387
     def test_a_tool_wide_webfetch_deny_preserves_the_wildcard_sandbox_warning(self):
         _, (lead,), md = self.scan({"allow": ["WebFetch(domain:*)"], "deny": ["WebFetch"]})
         self.assertTrue(lead.startswith("This file blocks Claude Code from using WebFetch."))
         self.assertRegex(lead, r"From v2\.1\.186 it (?:also )?adds every host to the sandbox network allowlist\.")
-        details = section(md, "Claude Code findings")
-        self.assertIn(lead, details)
+        details = section(with_claude_finding_titles(md), "Claude Code findings")
+        self.assertIn(without_bold(lead), without_bold(details))
         self.assertNotIn("has no effect", details)
         self.assertIn("without lifting the block", details)
 
@@ -135,7 +137,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
             with self.subTest(deny=deny):
                 report, (lead,), md = self.scan({**rules, "deny": deny}, code=2)
                 self.assertTrue(any("permissions.ask" in gap for gap in report["inspection_gaps"]))
-                self.assertIn(lead, section(md, "Claude Code findings"))
+                self.assertIn(without_bold(lead), without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
                 if deny:
                     self.assertEqual(lead, "This file blocks Claude Code from using Bash.")
                 else:
@@ -147,7 +149,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertTrue(lead.startswith("This file blocks Claude Code from using Bash."))
         self.assertIn("reads a `:*`", lead)
         self.assertIn("as text", lead)
-        self.assertIn(lead, section(md, "Claude Code findings"))
+        self.assertIn(without_bold(lead), without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
         advice = report["risks"][0]["advice"]
         self.assertIn("replace that `:*` with a space and `*`", advice)
         self.assertIn("without lifting the block", advice)
@@ -161,7 +163,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         for deny in ([unknown], [known], [unknown, known]):
             with self.subTest(deny=deny):
                 report, (lead,), md = self.scan({"allow": ["WebFetch"], "deny": deny}, code=2)
-                self.assertIn(lead, section(md, "Claude Code findings"))
+                self.assertIn(without_bold(lead), without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
                 if unknown in deny:
                     self.assertTrue(any("rule 1 in permissions.deny" in gap.lower() and "unsupported WebFetch" in gap
                                         for gap in report["inspection_gaps"]))
@@ -187,7 +189,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     if allow == rule:
                         self.assertIn("rule 1 of permissions.allow", gaps)
                         self.assertNotIn("for every Bash command", lead)
-                    self.assertIn(lead, section(md, "Claude Code findings"))
+                    self.assertIn(without_bold(lead), without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
                     if extra:
                         self.assertIn("Rule 2 in permissions.deny blocks matching Bash commands", lead)
 
@@ -247,8 +249,10 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertIn("rule 1 in permissions.deny keeps Bash blocked", blocked)
         self.assertNotIn("without a prompt", blocked)
         self.assertIn("eligible sandboxed Bash commands can still run without a prompt", control)
-        for note in (blocked, control):
-            self.assertIn(note, section(md.stdout, "Claude Code findings"))
+        for number, note in enumerate((blocked, control), 1):
+            expected = note.replace("This file selects", f"`settings-{number}` selects", 1)
+            expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+            self.assertIn(expected, without_bold(section(with_claude_finding_titles(md.stdout), "Claude Code findings")))
 
     def discover(self, name, user, project, code=0):
         root = self.root / name
@@ -275,12 +279,12 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         ".claude/settings.json keeps Bash blocked, including sandboxed commands. Check "
                         ".claude/settings.local.json, --settings and managed settings for overrides.")
                 self.assertTrue(risks["commands_without_prompts"]["explanation"].endswith(mode))
-                self.assertIn(mode + "**", md)
+                self.assertIn(mode.strip(), section(md, "Claude Code findings"))
                 allowance = risks["saved_approval"]
                 self.assertTrue(allowance["explanation"].startswith(BROAD + " Your project settings"))
                 self.assertIn("eligible sandboxed Bash commands can still run without asking", allowance["advice"])
                 self.assertNotIn("in .claude/settings.json", " ".join(allowance["configured_evidence"]))
-                for output in (section(md, "Claude Code findings"), json.dumps(report["risks"])):
+                for output in (section(with_claude_finding_titles(md), "Claude Code findings"), json.dumps(report["risks"])):
                     self.assertNotIn("without a prompt", output)
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)
@@ -307,7 +311,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                   "You can remove rule 1 from `permissions.allow` without lifting that block.")
         self.assertEqual(risks["saved_approval"]["explanation"], block)
         self.assertEqual(risks["saved_approval"]["advice"], advice)
-        findings = section(md, "Claude Code findings")
+        findings = section(with_claude_finding_titles(md), "Claude Code findings")
         self.assertIn(f"**{block}** Claude Code checks deny rules before allow rules, so this allow rule has "
                       "no effect while that deny rule stays.", findings)
         self.assertIn(f"*What to do:* {advice}", findings)
@@ -344,7 +348,9 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                                   f"to default, it keeps Bash blocked, including sandboxed commands. Correct {field} "
                                   f"in {broken} using a text editor and run stay-safe again.", lead)
                     self.assertNotIn("can't tell whether eligible", lead)
-                    self.assertIn(lead, md)
+                    expected = lead.replace("This file selects", "`~/.claude/settings.json` selects", 1)
+                    expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                    self.assertIn(expected, without_bold(with_claude_finding_titles(md)))
                     self.assertTrue(any(found.startswith(gap) and "sandbox" in found
                                         for found in report["inspection_gaps"]))
 
@@ -361,4 +367,6 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 lead = risks["commands_without_prompts"]["explanation"]
                 self.assertIn("can't tell whether eligible sandboxed Bash commands", lead)
                 self.assertNotIn("keeps Bash blocked", lead)
-                self.assertIn(lead, md)
+                expected = lead.replace("This file selects", "`~/.claude/settings.json` selects", 1)
+                expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                self.assertIn(expected, without_bold(with_claude_finding_titles(md)))

@@ -239,9 +239,15 @@ class OverviewTests(OverviewCase):
             "Claude Code": {"This file has an allow rule for every Bash command.": "settings-1:permissions.allow.1"},
         }
         for agent, settings in expected.items():
-            page = Targets(sections[f"{agent} configuration diagnostic"])
-            self.assertCountEqual([title for title, href in page.finding_links], settings.keys(), agent)
-            for title, href in page.finding_links:
+            html_section = sections[f"{agent} configuration diagnostic"]
+            page = Targets(html_section)
+            if agent == "Claude Code":
+                _, _, opening = html_section.partition('>What Claude can do without asking you</h2>')
+                links = Targets(opening.split("<h2", 1)[0]).finding_links
+            else:
+                links = page.finding_links
+            self.assertCountEqual([title for title, href in links], settings.keys(), agent)
+            for title, href in links:
                 with self.subTest(agent=agent, title=title, href=href):
                     self.assertTrue(href.startswith("#"), href)
                     target = href[1:]

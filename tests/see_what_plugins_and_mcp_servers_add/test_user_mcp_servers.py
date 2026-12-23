@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import ConfigCase, agent_home, closing_line, run_home, fixture_pythonpath
 
 USER = {"permissions": {"defaultMode": "default"}}
@@ -81,7 +82,7 @@ class UserMcpServerTests(UserMcpCase):
         for chosen in ("you chose", "you added", "your choice"):
             self.assertNotIn(chosen, risk["explanation"] + risk["advice"])
         markdown = self.scan(home, folder, "--format", "markdown").stdout
-        self.assertIn(f"**{TITLE}**", markdown)
+        self.assertIn(without_bold(f"**{TITLE}**"), without_bold(with_claude_finding_titles(markdown)))
         sarif = json.loads(self.scan(home, folder, "--format", "sarif").stdout)
         self.assertEqual([r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
                           for r in sarif["runs"][0]["results"]], ["user-mcp:mcpServers.github"])

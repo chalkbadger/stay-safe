@@ -1,5 +1,6 @@
 import json
 
+from tests.support import with_claude_finding_titles
 from tests.managed_settings import MODE_RULE, ManagedSettingsCase
 
 
@@ -24,7 +25,7 @@ class ManagedPolicyAdviceTests(ManagedSettingsCase):
                     findings = [(risk["explanation"], risk["advice"]) for risk in json.loads(run.stdout)["risks"]
                                 if risk["rule"] == MODE_RULE]
                 else:
-                    block = run.stdout.partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
+                    block = with_claude_finding_titles(run.stdout).partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
                     findings = [(item, item.partition("*What to do:* ")[2].split("\n", 1)[0])
                                 for item in block.split("### Claude Code finding ") if MODE_RULE in item]
                 for path in (self.system, self.managed, group_writable, other_writable, linked):

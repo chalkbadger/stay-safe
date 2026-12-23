@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
+from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links, with_claude_finding_titles
 
 RULE = "global_instructions_writable"
 MODES = ("auto", "bypassPermissions")
@@ -41,7 +41,7 @@ class GlobalInstructions(ConfigCase):
                 for words in (f"Add `Edit({PATH})` to `permissions.ask`", BASH_NOTE):
                     self.assertIn(words, risk["advice"])
 
-                details = section(without_rule_links(render(report, "markdown")), "Claude Code findings")
+                details = section(with_claude_finding_titles(without_rule_links(render(report, "markdown"))), "Claude Code findings")
                 block, = [block for block in details.split("\n---\n") if f"Rule `{RULE}`" in block]
                 for words in ("settings-1:permissions.defaultMode", mode, PATH, "without asking", "later sessions",
                               f"Add `Edit({PATH})` to `permissions.ask`", BASH_NOTE, "instructions-d00cc6"):
@@ -69,7 +69,7 @@ class GlobalInstructions(ConfigCase):
                         self.assertEqual(risk["entry"], anchor)
                         evidence = risk["explanation"]
                     else:
-                        details = section(without_rule_links(rendered), "Claude Code findings")
+                        details = section(with_claude_finding_titles(without_rule_links(rendered)), "Claude Code findings")
                         blocks = [block for block in details.split("\n---\n") if f"Rule `{RULE}`" in block]
                         self.assertEqual(len(blocks), 1, "the built-in mode should warn")
                         block = blocks[0]

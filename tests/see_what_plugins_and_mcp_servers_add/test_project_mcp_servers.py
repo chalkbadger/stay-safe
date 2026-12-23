@@ -421,7 +421,8 @@ finally:
         home, folder = self.project({"files": STDIO, "db": {"command": "./run.sh"}})
         shown = self.scan(home, folder).stdout
         first = shown.split("### Claude Code finding 1")[1].split("### Claude Code finding 2")[0]
-        self.assertIn("MCP server in `.mcp.json`", first)
+        overview = section(shown, "What Claude can do without asking you")
+        self.assertRegex(overview, r"(?m)^1\. \[.+ MCP server in `.mcp.json`.+\]\(#claude-code-finding-1\)")
         self.assertIn(WITHOUT_ASKING, first)
         self.assertEqual(shown.count(WITHOUT_ASKING), 1)
         for label, user, project, servers in (
@@ -541,7 +542,9 @@ class ParentMcpServerTests(ConfigCase):
         with self.subTest("JSON"):
             self.assertIn(f"{title} {package}", risk["explanation"])
         with self.subTest("Markdown"):
-            self.assertIn(f"**{title}** {package}", self.scan(folder).stdout)
+            markdown = self.scan(folder).stdout
+            self.assertIn(f"[{title}](#claude-code-finding-1)", section(markdown, "What Claude can do without asking you"))
+            self.assertIn(f"### Claude Code finding 1\n\n{package}", section(markdown, "Claude Code findings"))
 
     def test_the_current_folder_file_comes_first_and_each_parent_file_names_its_own_servers(self):
         folder = self.work("a")

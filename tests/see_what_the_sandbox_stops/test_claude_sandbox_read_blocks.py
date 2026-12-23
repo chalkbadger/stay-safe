@@ -236,7 +236,9 @@ class SandboxReadBlocks(ConfigCase):
         for user, project in (({"sandbox": {"filesystem": {"denyRead": ["~"]}}}, None),
                               (sandbox({"denyRead": ["~"]}), {"sandbox": {"enabled": False}})):
             with self.subTest(user=user, project=project):
-                self.assertNotIn("sandbox.filesystem", self.opening(self.run_scan(user, project)))
+                opening = self.opening(self.run_scan(user, project))
+                scan_results = "\n".join(line for line in opening.splitlines() if " Covers [finding " not in line)
+                self.assertNotIn("sandbox.filesystem", scan_results)
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
         self.assertNotIn("sandbox.filesystem", self.opening(self.run_scan(sandbox({"denyRead": ["~"]}))))
 

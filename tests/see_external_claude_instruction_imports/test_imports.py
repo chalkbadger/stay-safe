@@ -2,7 +2,7 @@ import subprocess
 
 from stay_safe.report import render
 from tests.instruction_support import InstructionCase, MARKER
-from tests.support import run_home, section
+from tests.support import run_home, section, with_claude_finding_titles
 
 RULE = "external_instruction_import"
 NOT_CHECKED = "Claude Code not checked"
@@ -54,7 +54,7 @@ class ExternalImports(InstructionCase):
         self.scan()
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        finding = section(run.stdout, "Claude Code findings")
+        finding = section(with_claude_finding_titles(run.stdout), "Claude Code findings")
         self.assertIn(RULE, finding)
         self.assertIn("`../CLAUDE.md`", finding)
         self.assertIn("this project", finding)
@@ -88,7 +88,7 @@ class ExternalImports(InstructionCase):
         self.scan()
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        findings = section(run.stdout, "Claude Code findings")
+        findings = section(with_claude_finding_titles(run.stdout), "Claude Code findings")
         self.assertIn(RULE, findings)
         self.assertIn("a folder above this project", findings)
         self.assertIn("`~/Downloads`", findings)

@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import ConfigCase, agent_home, closing_line, fixture_pythonpath, section
+from tests.support import ConfigCase, agent_home, closing_line, fixture_pythonpath, section, with_claude_finding_titles
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST
 
 CODEX = "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/"
@@ -500,7 +500,7 @@ class CodexMcpPackageTests(ConfigCase):
                 key = json.dumps(name) if prefix == "mcp_servers" and "." in name else name
                 setting = f":{prefix}.{key}"
                 risk, = [risk for risk in risks if risk["entry"].endswith(setting)]
-                block, = [block for block in markdown.split("\n\n---\n\n")
+                block, = [block for block in with_claude_finding_titles(markdown).split("\n\n---\n\n")
                           if f"{setting}`" in block and DOCUMENTDB in block]
                 headline = f"For the `{name}` MCP server, `{package}` `1.0.9` has a public read-only report."
                 with self.subTest(agent=prefix, server=name, format="Markdown"):
@@ -529,7 +529,7 @@ class CodexMcpPackageTests(ConfigCase):
                 "december_later": ("`2026.12.18`", "The maintainers expect the server to work with trusted repositories."),
             }.items():
                 entry = f":{prefix}.{name}"
-                markdown_findings = [item for item in markdown.split("\n\n---\n\n")
+                markdown_findings = [item for item in with_claude_finding_titles(markdown).split("\n\n---\n\n")
                                      if f"{entry}`" in item and "mcp_read_only_warning" in item]
                 json_findings = [risk["explanation"] + " " + risk["advice"] for risk in report["risks"]
                                  if risk["entry"].endswith(entry) and risk["rule"] == "mcp_read_only_warning"]

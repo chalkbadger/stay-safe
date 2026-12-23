@@ -1,6 +1,7 @@
 import json
 import sys
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.managed_settings import KEY, ManagedSettingsCase
 from tests.windows_managed_settings import WindowsManagedSettingsCase
 
@@ -79,7 +80,7 @@ class ManagedPluginHookTests(LOCAL_POLICY):
         report = json.loads(structured.stdout)
         gap, = report["inspection_gaps"]
         self.assertIn("This scan checks supported hooks in your plugins' cached copies.", gap)
-        finding_text, _, setup = rendered.stdout.partition("## Claude Code setup")
+        finding_text, _, setup = with_claude_finding_titles(rendered.stdout).partition("## Claude Code setup")
         entries = {entry["id"]: entry for entry in report["catalog"]}
         findings = [finding for finding in report["risks"] if finding["entry"].startswith("plugin-")]
         self.assertCountEqual(

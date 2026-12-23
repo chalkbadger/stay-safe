@@ -1,4 +1,5 @@
 import json
+import re
 
 from tests.managed_settings import KEY, ManagedSettingsCase
 from tests.support import ConfigCase, agent_home, plugin_home, run_home, section
@@ -17,6 +18,12 @@ def findings(run):
     return section(run.stdout, "Claude Code findings")
 
 
+def first_title(run):
+    opening = section(run.stdout, "What Claude can do without asking you")
+    title, = re.findall(r"(?m)^1\. \[(.*)\]\(#claude-code-finding-1\)$", opening)
+    return title
+
+
 class MissingHookScriptTests(ConfigCase):
     # Why: #645
     def test_three_missing_pretool_scripts_share_title_and_scope_but_keep_each_hook_effect(self):
@@ -28,7 +35,8 @@ class MissingHookScriptTests(ConfigCase):
         run = run_home(home, "--agent", "claude", USERPROFILE=str(home), STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual(run.returncode, 0, run.stderr)
         found = findings(run)
-        title = next(line.split("**")[1] for line in found.splitlines() if line.startswith("**The script file"))
+        title = first_title(run)
+        self.assertTrue(title.startswith("The script file"), title)
         for hook in range(1, 4):
             self.assertIn(f"hook {hook}", title.lower())
             self.assertIn(f"matcher group 1, hook {hook}.", found)
@@ -53,9 +61,8 @@ class MissingHookScriptTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         title = ("The script file for `PreToolUse` (matcher group 1, hook 1) "
                  "is missing, so the hook fails each time it runs.")
-        self.assertIn(f"\n**{title}** ", findings(run))
-        self.assertIn(f"\n**Fix first**\n\n- [{title}](#claude-code-finding-1) — ", run.stdout)
-        self.assertIn(f"\n1. [{title}](#claude-code-finding-1)\n", run.stdout)
+        self.assertEqual(first_title(run), title)
+        self.assertEqual(run.stdout.count(title), 1)
         self.assertIn(f"\n**Hook 1 can run before Claude uses a tool.** {MISSING} "
                       "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))
@@ -76,9 +83,12 @@ class MissingHookScriptTests(ConfigCase):
                 path.write_text(json.dumps(settings([{"command": "~/stop.sh"}, *extra], event="Stop")), encoding="utf-8")
                 run = run_home(home, "--agent", "claude", **env)
                 self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertIn(f"\n**{title}** ", findings(run))
-                self.assertIn(f"\n**Fix first**\n\n- [{title}](#claude-code-finding-1) — ", run.stdout)
-                self.assertIn(f"\n1. [{title}](#claude-code-finding-1)\n", run.stdout)
+                headline, _, detail = title.partition(". ")
+                headline = headline + "." if detail else headline
+                self.assertEqual(first_title(run), headline)
+                self.assertEqual(run.stdout.count(headline), 1)
+                if detail:
+                    self.assertIn(detail, findings(run))
                 report = run_home(home, "--agent", "claude", "--format", "json", **env)
                 self.assertEqual(report.returncode, 0, report.stderr)
                 risk, = json.loads(report.stdout)["risks"]
@@ -93,11 +103,10 @@ class MissingHookScriptTests(ConfigCase):
         run = run_home(home, "--agent", "claude", USERPROFILE=str(home), STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual(run.returncode, 0, run.stderr)
         title = ("The script file for `PreToolUse` (matcher group 1, hook 1) "
-                 "is missing, so the hook fails each time it runs. "
-                 "Hook 2 can block or change a matching tool call, or approve it without asking you.")
-        self.assertIn(f"\n**{title}** ", findings(run))
-        self.assertIn(f"\n**Fix first**\n\n- [{title}](#claude-code-finding-1) — ", run.stdout)
-        self.assertIn(f"\n1. [{title}](#claude-code-finding-1)\n", run.stdout)
+                 "is missing, so the hook fails each time it runs.")
+        self.assertEqual(first_title(run), title)
+        self.assertEqual(run.stdout.count(title), 1)
+        self.assertIn("Hook 2 can block or change a matching tool call, or approve it without asking you.", findings(run))
 
     # Why: #1253
     def test_present_guard_script_keeps_its_decision_and_entry(self):
@@ -108,9 +117,8 @@ class MissingHookScriptTests(ConfigCase):
         run = run_home(home, "--agent", "claude", USERPROFILE=str(home), STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual(run.returncode, 0, run.stderr)
         title = "Hook 1 can block or change a matching tool call, or approve it without asking you."
-        self.assertIn(f"\n**{title}** ", findings(run))
-        self.assertIn(f"\n**Fix first**\n\n- [{title}](#claude-code-finding-1) — ", run.stdout)
-        self.assertIn(f"\n1. [{title}](#claude-code-finding-1)\n", run.stdout)
+        self.assertEqual(first_title(run), title)
+        self.assertEqual(run.stdout.count(title), 1)
         self.assertIn("\n**Hook 1 can run before Claude uses a tool.** "
                       "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))
@@ -139,7 +147,7 @@ class MissingHookScriptTests(ConfigCase):
                     self.assertNotIn(private, report)
                 found = findings(run)
                 consequence = "the hook fails each time it runs"
-                self.assertEqual(found.count(consequence), int(not present))
+                self.assertEqual(first_title(run).count(consequence), int(not present))
                 missing_file = "The script file this hook runs is missing."
                 parts = [p for p in found.split("\n\n") if p.startswith("**Hook ")]
                 self.assertEqual(len(parts), 2, parts)
@@ -167,7 +175,7 @@ class MissingHookScriptTests(ConfigCase):
                 script.touch()
                 present = run_home(home, "--agent", "claude", USERPROFILE=str(home))
                 self.assertEqual(present.returncode, 0, present.stderr)
-                self.assertIn(f"on `{event}`", findings(present))
+                self.assertIn(f"on `{event}`", first_title(present))
                 self.assertNotIn(MISSING, present.stdout)
 
     # Why: #956

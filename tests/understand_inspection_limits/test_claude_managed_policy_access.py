@@ -1,6 +1,7 @@
 import json
 import sys
 
+from tests.support import with_claude_finding_titles
 from tests.managed_settings import KEY, MCP_FILE, MODE_RULE, ManagedSettingsCase
 
 
@@ -40,7 +41,7 @@ class ManagedPolicyLinkTests(ManagedSettingsCase):
                         finding = " ".join(warnings)
                     else:
                         gap = run.stdout.partition("## Claude Code not checked")[2]
-                        finding = run.stdout.partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
+                        finding = with_claude_finding_titles(run.stdout).partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
                     self.assertIn(public_path, gap)
                     self.assertIn("symbolic link", gap)
                     self.assertEqual(MODE_RULE in run.stdout, warned)

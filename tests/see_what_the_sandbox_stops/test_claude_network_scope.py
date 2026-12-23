@@ -3,7 +3,7 @@ import json
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.see_what_the_sandbox_stops.test_sockets import ALL, DOCKER, FORMATS, LIST, RULE, sandbox
-from tests.support import ConfigCase, plugin_home, run_home, section
+from tests.support import ConfigCase, plugin_home, run_home, section, with_claude_finding_titles
 
 
 SOCKET_RULE = "sandbox_unix_socket"
@@ -96,7 +96,7 @@ class ClaudeNetworkScope(ConfigCase):
         for word in ("On macOS", "sandboxed commands", "listening program", "outside the sandbox", "Linux and WSL2"):
             self.assertIn(word, risk["explanation"])
         self.assertIn(f"Remove entries you don't need from `{LIST}`", risk["advice"])
-        finding = section(render(report), "Claude Code findings")
+        finding = section(with_claude_finding_titles(render(report)), "Claude Code findings")
         for word in ("On macOS", "listening program", "outside the sandbox", "sandbox-faadcd"):
             self.assertIn(word, finding)
 

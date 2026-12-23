@@ -1,5 +1,6 @@
 import json
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import run_home
 from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import LABEL, PluginHookCase
 
@@ -42,7 +43,7 @@ class PluginMcpServerTests(PluginMcpCase):
         self.assertEqual(risk["explanation"], f"{TITLE} {STARTS}")
         self.assertIn('set `"convex@seed-market": false` under `enabledPlugins`', risk["advice"])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
-        self.assertIn(f"**{TITLE}** {STARTS}", markdown)
+        self.assertIn(without_bold(f"**{TITLE}** {STARTS}"), without_bold(with_claude_finding_titles(markdown)))
         self.assertIn("**Plugin file `.mcp.json (cached copy of convex@seed-market)` (`plugin-1-mcp`)**", markdown)
         self.assertNotIn("disabledMcpjsonServers", markdown)
         self.assertNotIn("Remove `mcpServers", markdown)

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
 from tests.instruction_support import NOTE
-from tests.support import ConfigCase, run_home, section, without_rule_links
+from tests.support import ConfigCase, run_home, section, without_rule_links, with_claude_finding_titles
 
 RULE = "unenforced_env_instruction"
 PUSH_RULE = "unenforced_push_instruction"
@@ -263,7 +263,7 @@ class EnvInstructions(ConfigCase):
         self.write("CLAUDE.md", NEVER)
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         for words in ("`CLAUDE.md`", "not to read `.env` files", "Read(**/.env)", "sandbox.filesystem.denyRead",
                       "I9", "I75", "applies when Claude Code loads this file"):
@@ -357,7 +357,7 @@ class EnvInstructions(ConfigCase):
                         finding, = self.found(json.loads(shown))
                         explanation, steps = finding["explanation"], finding["advice"]
                     else:
-                        findings = section(without_rule_links(shown), "Claude Code findings")
+                        findings = section(with_claude_finding_titles(without_rule_links(shown)), "Claude Code findings")
                         finding, = [block for block in findings.split("\n---\n") if f"`{RULE}`" in block]
                         explanation, _, steps = finding.partition("*What to do:*")
                     self.assertIn(message, explanation)

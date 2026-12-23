@@ -1903,13 +1903,14 @@ def ordered(risks):
     return sorted(risks, key=key)
 
 
+def fix_priority(rule):
+    return FIX_FIRST_PRIORITY.get(rule, len(FIX_FIRST_ORDER))
+
+
 def fix_first(risks, summaries):
     if not risks:
         return []
-    priority = sorted(
-        range(len(risks)),
-        key=lambda index: FIX_FIRST_PRIORITY.get(risks[index]["rule"], len(FIX_FIRST_ORDER)),
-    )
+    priority = sorted(range(len(risks)), key=lambda index: fix_priority(risks[index]["rule"]))
     return ["**Fix first**", "", *(summaries[index] for index in priority[:3]), ""]
 
 
@@ -2126,10 +2127,10 @@ def system_requirements_markdown(requirements):
     return [*lines, ""]
 
 
-def markdown(report, files=None):
+def markdown(report, files=None, *, claude_opening=True):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
-        return claude_markdown(report, files)
+        return claude_markdown(report, files, opening=claude_opening)
     files = files or {}
     risks = ordered(report["risks"])
     problems, gaps = report_problems(report["inspection_gaps"])
@@ -2362,7 +2363,7 @@ def plain(report, files=None):
         return "".join(pieces)
 
     lines = []
-    for line in markdown(report, files).splitlines():
+    for line in markdown(report, files, claude_opening=False).splitlines():
         if line == "---":
             continue
         line = line.removeprefix("### ").removeprefix("## ").removeprefix("# ")

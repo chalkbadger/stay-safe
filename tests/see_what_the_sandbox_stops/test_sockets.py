@@ -2,7 +2,7 @@ import json
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, run_home, section, without_rule_links
+from tests.support import ConfigCase, run_home, section, without_rule_links, with_claude_finding_titles
 
 RULE = "sandbox_docker_socket"
 LIST = "sandbox.network.allowUnixSockets"
@@ -164,7 +164,7 @@ class DockerSocket(ConfigCase):
         (home / ".claude" / "settings.json").write_text(json.dumps(sandbox(allowUnixSockets=[DOCKER])),
                                                        encoding="utf-8")
         run = run_home(home, "--agent", "claude", cwd=home)
-        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         for words in ("Docker daemon", "I16", "Docker socket", LIST):
             self.assertIn(words, block)
@@ -215,7 +215,7 @@ class DockerSocket(ConfigCase):
                 project_file.write_text(json.dumps({"sandbox": {"network": {field: value}}}), encoding="utf-8")
                 run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=project)
                 self.assertEqual(run.returncode, 2, run.stderr)
-                blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+                blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
                 block, = [block for block in blocks if f"Rule `{RULE}`" in block]
                 for words in (
                     f"`sandbox.network.{field}`", "`.claude/settings.json`", "v2.1.285 or later",

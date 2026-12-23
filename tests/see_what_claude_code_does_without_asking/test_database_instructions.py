@@ -2,7 +2,7 @@ import json
 
 from stay_safe.report import render
 from tests.instruction_support import MARKER, InstructionCase, user
-from tests.support import run_home, section, without_rule_links
+from tests.support import run_home, section, without_rule_links, with_claude_finding_titles
 
 
 RULE = "unenforced_database_instruction"
@@ -50,7 +50,7 @@ class DatabaseInstructions(InstructionCase):
                         self.assertIn(no_settings, opening)
                         self.assertEqual(run.stdout.count(no_settings), 1)
                         self.assertRegex(
-                            opening, r"(?m)^\d+\. \[`CLAUDE\.md` asks Claude to restrict direct database changes\]\(")
+                            opening, r"(?m)^\d+\. \[`CLAUDE\.md` asks Claude to restrict direct database changes\.\]\(")
                 blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
                 for rule in rules:
                     with self.subTest(output="markdown", rule=rule):
@@ -195,6 +195,6 @@ class DatabaseInstructions(InstructionCase):
         self.write("CLAUDE.md", MIGRATIONS)
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        findings = section(without_rule_links(run.stdout), "Claude Code findings")
+        findings = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings")
         self.assertIn(f"Rule `{RULE}`", findings)
         self.assertIn("`CLAUDE.md` asks Claude to restrict direct database changes", findings)

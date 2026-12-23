@@ -3,7 +3,8 @@ import sys
 from unittest.mock import patch
 
 from stay_safe import claude, claude_report
-from tests.support import ConfigCase, agent_home, items, run_home, section
+from tests.support import without_bold
+from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 from tests.split_parts_support import without_fallback, without_read_risks
 
 
@@ -24,7 +25,7 @@ class ClaudeAdviceTests(ConfigCase):
             paths.append(path)
         report = run_home(home, *args)
         self.assertEqual(report.returncode, 2)
-        found = items(section(report.stdout, "Claude Code findings").split("\n\n", 1)[1])
+        found = items(section(with_claude_finding_titles(report.stdout), "Claude Code findings").split("\n\n", 1)[1])
         fallbacks = [item for item in found if "`sandbox_fallback`" in item]
         self.assertEqual(len(fallbacks), 4)
         for number, item in zip((1, 2, 3, 5), fallbacks):
@@ -49,7 +50,9 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(len(findings), len(risks))
         for i, (finding, risk) in enumerate(zip(findings, risks)):
             self.assertIn(f"<settings-{i + 1}>", finding)
-            self.assertIn(risk["explanation"], finding)
+            expected = risk["explanation"].replace("This file selects", f"`settings-{i + 1}` selects", 1)
+            expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+            self.assertIn(expected, without_bold(finding))
         selected = json.loads(paths[0].read_text())
         selected["permissions"]["defaultMode"] = "default"
         paths[0].write_text(json.dumps(selected))
@@ -83,7 +86,9 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertIn(phrase, risk["explanation"])
         markdown = run_home(home, "--agent", "claude", cwd=project)
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
-        self.assertIn(risk["explanation"], section(markdown.stdout, "Claude Code findings"))
+        expected = risk["explanation"].replace("This file selects", "`~/.claude/settings.json` selects", 1)
+        expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+        self.assertIn(expected, without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
 
         selected, _ = report("--config", str(user), "--config", str(settings))
         self.assertNotIn("autoAllowBashIfSandboxed", selected["risks"][0]["explanation"])
@@ -184,7 +189,11 @@ class ClaudeAdviceTests(ConfigCase):
                                  "v2.1.257, project and project-local settings cannot enable this mode." + advice)
                 markdown = run_home(home, "--agent", "claude", cwd=project)
                 self.assertEqual(markdown.returncode, run.returncode, markdown.stderr)
-                self.assertIn(risk["explanation"], section(markdown.stdout, "Claude Code findings"))
+                title = "`~/.claude/settings.json`" if content is not None else "This file"
+                expected = risk["explanation"].replace("This file selects", f"{title} selects", 1)
+                expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                findings = section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")
+                self.assertIn(expected, without_bold(findings))
 
         user.write_text(json.dumps({"permissions": {"defaultMode": "auto"}, "sandbox": {"enabled": True}}))
         shared.write_text(json.dumps({"sandbox": "wrong"}))
@@ -388,8 +397,9 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(catalog["settings-2:sandbox.autoAllowBashIfSandboxed"], ["true"])
         self.assertIn("Auto-allow sandboxed Bash commands: on", section(markdown, "Claude Code setup"))
         finding = section(markdown, "Claude Code findings")
+        self.assertIn("project and project-local settings cannot enable this mode.", risk["explanation"])
+        self.assertIn("project and project-local settings cannot enable bypassPermissions.", finding)
         for output in (risk["explanation"], finding):
-            self.assertIn("From v2.1.257, project and project-local settings cannot enable this mode.", output)
             self.assertIn("Earlier versions could use this file to select bypass.", output)
             self.assertIn("user settings", output)
             for flag in ("--settings", "--permission-mode", "--dangerously-skip-permissions"):
@@ -452,8 +462,10 @@ class ClaudeAdviceTests(ConfigCase):
         data, markdown = reports()
         self.assertEqual(data["inspection_gaps"], [])
         risk, = [risk for risk in data["risks"] if risk["rule"] == "commands_without_prompts"]
-        for output in (risk["explanation"], section(markdown, "Claude Code findings")):
-            self.assertIn("From v2.1.257, project and project-local settings cannot enable this mode.", output)
+        findings = section(markdown, "Claude Code findings")
+        self.assertIn("project and project-local settings cannot enable this mode.", risk["explanation"])
+        self.assertIn("project and project-local settings cannot enable bypassPermissions.", findings)
+        for output in (risk["explanation"], findings):
             self.assertIn("Earlier versions could use this file to select bypass.", output)
         self.assertIn(advice, risk.get("advice", ""))
         self.assertIn(advice, section(markdown, "Claude Code findings"))

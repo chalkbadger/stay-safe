@@ -3,7 +3,7 @@ from html import unescape
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section
+from tests.support import ConfigCase, agent_home, run_home, section, with_claude_finding_titles
 
 RULE = "auto_mode_deletes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
@@ -43,7 +43,7 @@ class Deletes(ConfigCase):
                         self.assertIn(RULE, shown)
                         shown = unescape(shown)
                         if output == "markdown":
-                            findings = section(shown, "Claude Code findings").split("\n---\n")
+                            findings = section(with_claude_finding_titles(shown), "Claude Code findings").split("\n---\n")
                             warning, = [finding for finding in findings if f"`{RULE}`" in finding]
                             self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", warning)
                             self.assertIn(

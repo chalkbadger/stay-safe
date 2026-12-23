@@ -6,8 +6,11 @@ Use `--format markdown` for Markdown or `--save` for a formatted HTML page.
 ## The parts of a report
 
 The report opens with counts for findings and unchecked items. When stay-safe finds a setting that prevents Codex from loading the file, it counts it under **Problems in your config file** and shows how to fix it. If the file leaves `sandbox_mode` unset, the opening points to the [Codex CLI session status](https://developers.openai.com/codex/cli/slash-commands#inspect-the-session-with-status) for writable folders.
-When an agent has findings, **Fix first** puts up to three fixes below the counts.
-An introduction follows: the files stay-safe read, the number of findings in each
+When Codex has findings, **Fix first** puts up to three fixes below the counts.
+When Claude Code has findings, Markdown and the saved page open with **What Claude can do without asking you** and **What to change**.
+The first section puts the mode and sandbox context above the numbered finding titles. The second combines fixes that edit the same permission list in the same settings file and links the findings with individual fixes. In Claude Code JSON, `grouped_changes` lists the edits and the finding numbers they cover, along with the finding numbers for individual fixes.
+
+The Codex introduction gives the files stay-safe read, the number of findings in each
 group, and the number of parts it could not verify. Then a numbered list gives every
 finding's title under its group's heading, in [the order of findings](#the-order-of-findings),
 and, when checks are incomplete, one line gives the count of things not checked. When stay-safe read more than

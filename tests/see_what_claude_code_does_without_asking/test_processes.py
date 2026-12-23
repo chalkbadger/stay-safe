@@ -2,7 +2,7 @@ import json
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
+from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links, with_claude_finding_titles
 
 RULE = "unsandboxed_processes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
@@ -19,7 +19,7 @@ class Processes(ConfigCase):
         run = run_home(home, "--agent", "claude", cwd=self.root)
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("Not checked: auto mode", section(run.stdout, "Claude Code not checked"))
-        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
         self.assertIn(RULE, run.stdout)
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         for words in ("auto mode", "outside the Bash sandbox", "stop other programs", "desktop session",

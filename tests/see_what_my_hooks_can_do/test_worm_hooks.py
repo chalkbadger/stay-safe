@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import ConfigCase, agent_home, finding_items, plugin_home, fixture_pythonpath
 
 LOADER = b"console.log('harmless stand-in for a known loader');\n"
@@ -260,8 +261,8 @@ class WormHookTests(ConfigCase):
         self.assertIn(record["status"], (0, None))
         shown, _ = self.scan(home, folder)
         item, = [item for item in finding_items_any(shown.stdout) if "Mini Shai-Hulud" in item]
-        self.assertIn(f"**{I19_MATCH} {RUNS}", item)
-        self.assertIn("** When this hook runs, `.claude/setup.mjs` runs on your computer with your account's access.", item)
+        self.assertIn(f"{I19_MATCH} {RUNS}", without_bold(item))
+        self.assertIn("When this hook runs, `.claude/setup.mjs` runs on your computer with your account's access.", item)
         self.assertIn(KEEP_OFF.format(".claude/setup.mjs"), item)
         self.assertIn("`git log -p -- .claude/ .vscode/`", item)
         for output in (shown.stdout, json.dumps(report)):
@@ -279,7 +280,7 @@ class WormHookTests(ConfigCase):
                 explanation = self.worm_risk(report)["explanation"]
                 self.assertTrue(explanation.startswith(expected), explanation)
                 shown, _ = self.scan(home, folder, env=env)
-                self.assertIn(expected, shown.stdout)
+                self.assertIn(without_bold(expected), without_bold(with_claude_finding_titles(shown.stdout)))
 
     # Why: #497
     def test_an_unrecognized_loader_gives_its_reason_and_no_match(self):
@@ -319,7 +320,8 @@ class WormHookTests(ConfigCase):
                 for output in (json.dumps(report), shown.stdout):
                     for words in MATCH_WORDS:
                         self.assertNotIn(words, output)
-                self.assertIn(I19_UNRECOGNIZED.format(reason), shown.stdout)
+                finding, = [item for item in finding_items_any(shown.stdout) if "Mini Shai-Hulud" in item]
+                self.assertIn(I19_UNRECOGNIZED.format(reason), without_bold(finding))
 
     # Why: #497
     def test_a_linked_claude_folder_is_not_followed_to_the_loader(self):
@@ -342,7 +344,7 @@ class WormHookTests(ConfigCase):
         self.assertFalse([path for path in record["opened"] if ".github" in path or "setup" in path], record["opened"])
         shown, _ = self.scan(home, folder)
         self.assertIn(KEEP_OFF.format(".github/setup.js"), shown.stdout)
-        self.assertIn("**Known worm commands**\n\n1. [" + I69_MATCH, shown.stdout)
+        self.assertIn("**Known worm commands**\n\n1. [" + I69_MATCH.partition(". ")[0] + ".", shown.stdout)
         self.assertIn("`git log -p -- .claude/ .github/setup.js .vscode/`", shown.stdout)
 
     # Why: #497
@@ -387,7 +389,7 @@ class WormHookTests(ConfigCase):
         self.assertTrue(risk["explanation"].startswith(I19_MATCH + " " + HOSTED), risk["explanation"])
         shown, _ = self.scan(home, folder, env=env)
         item, = [item for item in finding_items_any(shown.stdout) if "Mini Shai-Hulud" in item]
-        self.assertIn("** When this hook runs, `.claude/setup.mjs` runs in the cloud workspace with the session's "
+        self.assertIn("When this hook runs, `.claude/setup.mjs` runs in the cloud workspace with the session's "
                       "access.", item)
         self.assertIn(HOSTED_ADVICE, item)
         for words in ("on your computer", "settings.local.json", "user hooks", "before you start"):
@@ -423,7 +425,7 @@ class WormHookTests(ConfigCase):
                         with self.subTest(surface="markdown finding"):
                             item, = [item for item in finding_items_any(shown.stdout)
                                      if item.startswith(f"**{SUBJECT} ")]
-                            self.assertIn(f"**{expected}", item)
+                            self.assertIn(expected, without_bold(item))
                             self.assertEqual((f"**{off_finding}**" in item), disabled)
                         catalog_command = (f"SessionStart: matcher group 1, hook 1; {verb} {command}, "
                                            f"the {incident} worm command")
@@ -504,4 +506,4 @@ class WormHookTests(ConfigCase):
 
 def finding_items_any(report):
     marker = "### Claude Code finding "
-    return [part.split("\n\n", 1)[1] for part in report.split(marker)[1:]]
+    return [part.split("\n\n", 1)[1] for part in with_claude_finding_titles(report).split(marker)[1:]]

@@ -402,8 +402,9 @@ class ClaudeHookFieldTests(ConfigCase):
             'checks when this hook fails or times out. `"onFailure": "block"` stops the call instead.\n\n'
             "**Where to edit:** `~/.claude/settings.json`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
             markdown)
-        headline = markdown.split("### Claude Code finding 1", 1)[1].split("\n\n", 2)[1]
-        self.assertIn("**Hook 2 can block or change a matching tool call, or approve it without asking you.**", headline)
+        headline = markdown.split("## What Claude can do without asking you", 1)[1].split("## What to change", 1)[0]
+        self.assertIn("[Hook 2 can block or change a matching tool call, or approve it without asking you.]"
+                      "(#claude-code-finding-1)", headline)
         self.assertNotIn("Hook 1 can block or change", headline)
         check = markdown.split("*Check:*", 1)[1]
         self.assertIn("Outside Code Mode, Claude Code 2.1.295 or later", check)

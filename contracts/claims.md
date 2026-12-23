@@ -11,6 +11,7 @@
 ### Read the report
 
 - [Jump from the overview to a finding](#overview_lists_findings_first-i-can-scan-the-report-and-reach-each-findings-details)
+- [Find which settings to change in a Claude Code report](#group_claude_report_changes-i-can-see-which-settings-to-change-to-address-claude-code-findings)
 - [Identify configured settings, saved approvals and defaults](#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified)
 - [Find the setting that triggered a warning](#each_risk_shows_its_cause-each-warning-identifies-the-setting-and-evidence-behind-it)
 - [Find the suggested fix for a finding](#findings_say_what_to_do-each-finding-explains-what-is-wrong-and-what-i-can-do)
@@ -220,22 +221,29 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When two files share the sandbox-off title, each of its two links on the HTML page reaches that file's details. <!-- test_overview.py::test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding -->
 - In a saved Codex and Claude Code report, each title links to that agent's finding. <!-- test_overview.py::test_saved_overview_links_reach_each_agents_own_finding_details -->
 
-### Fix first
+### Codex Fix first
 Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first.py)
 
-- When an agent has more than three findings, its Markdown report and saved page open with the three highest-priority fixes linked to their details. <!-- test_fix_first.py::test_markdown_and_saved_page_put_three_fixes_before_each_agents_full_list -->
-- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_markdown_and_saved_page_put_three_fixes_before_each_agents_full_list -->
+- When my Codex scan has more than three findings, its Markdown report and saved page open with the three highest-priority fixes linked to their details. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
+- Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list -->
 - When there are one to three findings, I see each one in priority order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
 - When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
 - Each rule ranked by Fix first has an entry in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
 
 ### Claude Code finding titles and numbering
-Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py)
+Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
 
 - When stay-safe reads my Claude Code settings and finds no risks, I see the zero count and a reminder that a scan can miss risks. <!-- test_overview.py::test_claude_settings_with_no_findings_keep_the_count_and_reminder -->
 - In Markdown and the saved page, numbering continues from one group to the next. <!-- test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html -->
 - The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
 - Credential helper, file suggestion and status line titles name where each command comes from. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
+
+- When I scan the auto-mode fixture in Markdown, I see the mode and sandbox sentences once above the grouped findings. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- When I scan the auto-mode fixture in Markdown, I see each title once as a link to its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- When I scan an auto-mode file alongside a default-mode file, Markdown names the auto-mode file in the mode and sandbox sentences. <!-- test_claude_opening.py::test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off -->
+- When I select a bypass-mode file, the linked title states the mode and the details say what happens to Bash prompts. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- When I save the auto-mode report, I can follow the opening's links to the numbered findings. <!-- test_claude_opening.py::test_saved_page_has_both_sections_and_working_links -->
+- When my selected Claude Code settings produce no findings, the Markdown leaves out both opening sections. <!-- test_claude_opening.py::test_no_findings_omit_both_sections -->
 
 ### Claude Code: sentence at the top when the Bash sandbox is off
 Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/test_claude_sandbox_summary.py)
@@ -247,6 +255,13 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 - When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
 - When I scan on native Windows with an `unsandboxed_reads` finding, the opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
 - When I scan on macOS or Linux, the sandbox-off opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_macos_and_linux_the_opening_leaves_out_the_windows_note -->
+
+## [group_claude_report_changes] I can see which settings to change to address Claude Code findings.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1249
+Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
+
+- When I scan the auto-mode fixture, Markdown links findings to the sandbox edit, the combined permission-rule edits and a line for the findings with individual fixes. `test_grouped_changes.py::test_markdown_groups_fixes_in_priority_order_and_links_the_rest`
+- When I scan two auto-mode snapshots, JSON keeps the permission-rule edits for the two snapshots separate and lists the shared user-settings rule once. `test_grouped_changes.py::test_json_keeps_independent_snapshots_and_deduplicates_user_rules`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
@@ -1329,7 +1344,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 - With auto mode and no release rule, I see in all five formats that a classifier decides whether Claude can publish a release, with advice to add `Bash(gh release create *)`. <!-- test_pushes.py::test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format -->
-- When my Markdown push or pull-request finding also covers releases, I see one sentence as its title in Fix first, the grouped index and the finding. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
+- When my Markdown push or pull-request finding also covers releases, I see its one-sentence title once in the linked Claude Code overview. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - I see that a classifier decides whether Claude can publish a release in the body of the combined Markdown finding. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
@@ -2134,11 +2149,11 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - When I discover hooks with missing scripts at an absolute or `~/` path, I see a missing-script sentence before each hook's usual failure advice. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - When several pre-tool hooks have missing scripts, the title names each script location with one shared consequence. The version and Windows conditions appear once under Check, and each hook keeps its failure behavior and action. <!-- test_missing_hook_script.py::test_three_missing_pretool_scripts_share_title_and_scope_but_keep_each_hook_effect -->
 - When I restore those scripts, the missing-script sentence disappears. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
-- With a missing `PreToolUse` guard script, I see that the script is missing in the headline and overview. <!-- test_missing_hook_script.py::test_missing_guard_script_replaces_the_decision_in_the_headline_and_overview -->
-- With a missing `Stop` script, I see that the script is missing in the headline and overview and in the JSON explanation. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
-- With one missing and one present `Stop` script, I see the missing script and the working hook's effect in the headline, overview and JSON explanation. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
-- With one missing and one present `PreToolUse` script, I see the missing script and the working hook's decision in the headline and overview. <!-- test_missing_hook_script.py::test_mixed_script_paths_keep_the_decision_for_the_working_hook -->
-- With my guard script present, I still see its decision in the headline and overview and its failure advice in the entry. <!-- test_missing_hook_script.py::test_present_guard_script_keeps_its_decision_and_entry -->
+- With a missing `PreToolUse` guard script, I see that the script is missing in the linked finding title. <!-- test_missing_hook_script.py::test_missing_guard_script_replaces_the_decision_in_the_headline_and_overview -->
+- With a missing `Stop` script, I see that the script is missing in the linked finding title and in the JSON explanation. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
+- With one missing and one present `Stop` script, I see the working hook in the linked finding title, the missing script and the working hook's effect in the details, and both in JSON. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
+- With one missing and one present `PreToolUse` script, I see the missing script in the linked finding title and the working hook's decision in the details. <!-- test_missing_hook_script.py::test_mixed_script_paths_keep_the_decision_for_the_working_hook -->
+- With my guard script present, I see its decision in the linked finding title and its failure advice in the entry. <!-- test_missing_hook_script.py::test_present_guard_script_keeps_its_decision_and_entry -->
 - A `PostToolUse` or `Stop` hook gets the missing-script sentence until I restore its script. <!-- test_missing_hook_script.py::test_post_tool_and_stop_hooks_report_a_missing_script -->
 - The report withholds the script paths and their private names. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - A relative path, shell expression or command with arguments gets no missing-script sentence. <!-- test_missing_hook_script.py::test_ambiguous_and_exec_form_commands_get_no_missing_script_sentence -->

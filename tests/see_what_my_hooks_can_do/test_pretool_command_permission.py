@@ -1,10 +1,10 @@
 import json
 
-from tests.support import ConfigCase, run_home, section
+from tests.support import ConfigCase, run_home, section, with_claude_finding_titles
 
 
 CAPABILITY = "can block or change a matching tool call, or approve it without asking you."
-INPUT = "Before the tool runs, the hook receives its name and arguments."
+INPUT = "Before the tool runs, the `PreToolUse` hook receives the tool name and arguments."
 CHECK = "To see what this hook is set up to do, check the program named in `command` and any rules it uses."
 
 
@@ -26,7 +26,7 @@ class PreToolCommandPermission(ConfigCase):
                 run = self.report(events, program=program)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertIn("1 finding, 0 things not checked.", run.stdout)
-                overview, details = run.stdout.split("## Claude Code findings", 1)
+                overview, details = with_claude_finding_titles(run.stdout).split("## Claude Code findings", 1)
                 title = "Hook 1 in group 1 under `hooks.PreToolUse` " + CAPABILITY
                 self.assertIn("[" + title + "](#claude-code-finding-1)", overview)
                 finding = details.split("## Claude Code setup", 1)[0]
@@ -47,14 +47,14 @@ class PreToolCommandPermission(ConfigCase):
         for launcher_args in (False, True):
             with self.subTest(launcher_args=launcher_args):
                 run = self.report({"PreToolUse": [[{}]]}, launcher_args=launcher_args)
-                finding = section(run.stdout, "Claude Code findings")
+                finding = section(with_claude_finding_titles(run.stdout), "Claude Code findings")
                 self.assertIn("**Hook 1 " + CAPABILITY + "** " + INPUT + " " + CHECK, finding)
                 self.assertIn("remove hook 1 from the first group under `hooks.PreToolUse`", finding)
 
     # Why: #586
     def test_two_eligible_pretool_commands_each_receive_the_inputs_for_their_matching_calls(self):
         run = self.report({"PreToolUse": [[{}], [{}]]}, launcher_args=False)
-        finding = section(run.stdout, "Claude Code findings")
+        finding = section(with_claude_finding_titles(run.stdout), "Claude Code findings")
         self.assertIn("**Two hooks " + CAPABILITY + "** Before the tool runs, each matching hook receives "
                       "its name and arguments. To see what each hook is set up to do", finding)
         self.assertIn("under `hooks.PreToolUse`, matcher group 1, hook 1", finding)
@@ -68,16 +68,16 @@ class PreToolCommandPermission(ConfigCase):
                 self.assertNotIn(CAPABILITY, run.stdout)
                 self.assertNotIn(CHECK, run.stdout)
         filtered = self.report({"PreToolUse": [[{"if": "Bash(private-pattern *)"}]]}, launcher_args=False)
-        finding = section(filtered.stdout, "Claude Code findings")
+        finding = section(with_claude_finding_titles(filtered.stdout), "Claude Code findings")
         self.assertIn("**Hook 1 " + CAPABILITY + "** " + INPUT + " " + CHECK, finding)
         self.assertIn("only for tool calls that match its `if` rule", finding)
         self.assertLess(finding.index("only for tool calls"), finding.index("when this hook fails or times out"))
         self.assertNotIn("private-pattern", filtered.stdout)
         self.assertNotIn(CHECK, self.report({"PermissionRequest": [[{}]]}).stdout)
         mixed = self.report({"PreToolUse": [[{}]], "PermissionRequest": [[{}]]})
-        finding = section(mixed.stdout, "Claude Code findings")
+        finding = section(with_claude_finding_titles(mixed.stdout), "Claude Code findings")
         shared = "Two hooks can change a matching tool call or approve it without asking you."
-        self.assertIn("[" + shared + "](#claude-code-finding-1)", mixed.stdout.split("## Claude Code findings", 1)[0])
+        self.assertIn("[" + shared + "](#claude-code-finding-1)", with_claude_finding_titles(mixed.stdout).split("## Claude Code findings", 1)[0])
         self.assertIn("**" + shared + "**", finding)
         self.assertIn("a matching `PreToolUse` hook receives the tool name and arguments and can also block the call.", finding)
         self.assertIn("grant the permission without asking", finding)
@@ -89,7 +89,7 @@ class PreToolCommandPermission(ConfigCase):
         for n, shared, only in ((1, "Two hooks", "a matching"), (2, "3 hooks", "each matching")):
             with self.subTest(n=n):
                 run = self.report({"PreToolUse": [[{}] for _ in range(n)], "PermissionRequest": [[{}]]})
-                lead = section(run.stdout, "Claude Code findings").split("*What to do", 1)[0]
+                lead = section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("*What to do", 1)[0]
                 self.assertIn(shared + " can change a matching tool call or approve it without asking you.", lead)
                 self.assertIn(f"Before the tool runs, {only} `PreToolUse` hook receives the tool name and arguments "
                               "and can also block the call.", lead)
