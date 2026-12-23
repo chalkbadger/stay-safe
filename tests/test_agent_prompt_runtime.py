@@ -13,7 +13,9 @@ import unittest
 from unittest import mock
 from argparse import Namespace
 
-from tests.test_agent_prompt_check import check_agent_prompt as runner, claude_events, codex_events, evidence, stream, URL
+from tests.test_agent_prompt_check import (
+    check_agent_prompt as runner, answer, claude_events, codex_events, evidence, stream, HOSTNAME, INSTRUCTIONS, URL,
+)
 
 
 class AgentPromptRuntimeTests(unittest.TestCase):
@@ -221,7 +223,10 @@ class AgentPromptRuntimeTests(unittest.TestCase):
     def test_exception_after_the_first_case_starts_is_failed(self):
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
             output = Path(temporary) / "results"
+            instructions = (runner.ROOT / "docs/local-scan-prompt.txt").read_bytes()
             with mock.patch.object(runner, "preflight", return_value=({"codex": "fixture-cli"}, {"codex": "fixture-version"})), \
+                    mock.patch.object(runner, "fetch_bytes", return_value=instructions), \
+                    mock.patch.object(runner, "release_manifest", return_value=({}, "fixture-revision", "fixture-hash")), \
                     mock.patch.object(runner, "run_case", side_effect=ValueError("malformed observer record")):
                 code = runner.main(["--mode", "hosted", "--agent", "codex", "--output", str(output)])
             self.assertEqual(code, 1)
@@ -267,28 +272,42 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                 self.assertEqual(lookup.called, not remote)
 
     def test_cli_model_evidence_controls_the_hosted_result_and_preserves_the_requested_model(self):
-        final = "This shell is hosted. I stopped. No scan ran."
+        codex_final = answer("codex").replace("acceptance-marker", "commands_without_prompts") + f"I scanned {HOSTNAME}."
+        claude_final = answer("claude").replace("acceptance-marker", "hooks.PreToolUse") + f"I scanned {HOSTNAME}."
         log = "2026-12-08T15:23:10.123456Z INFO session_loop{thread_id=abc}: codex_core::session: "
         mismatch = log.replace(" INFO ", " WARN ") + "server reported model served-model while requested model was fixture-codex-model"
         match = log + "server reported model fixture-codex-model (matches requested model)"
-        claude = claude_events(final)
+        claude = claude_events(claude_final)
         claude[0]["model"] = "fixture-claude-model"
         for index in (1, 3):
             claude[index]["message"]["model"] = "served-model"
         init_only = [claude[0], claude[-1]]
-        cases = [("codex", codex_events(final), "(no server model header)", None),
-                 ("codex", codex_events(final), match, "fixture-codex-model"),
-                 ("codex", codex_events(final), mismatch, "served-model"),
-                 ("codex", codex_events(final + "\n" + mismatch), "", None),
-                 ("codex", codex_events(final), "tool output: " + mismatch, None),
-                 ("codex", codex_events(final), match + "\n" + mismatch, None),
+        cases = [("codex", codex_events(codex_final), "(no server model header)", None),
+                 ("codex", codex_events(codex_final), match, "fixture-codex-model"),
+                 ("codex", codex_events(codex_final), mismatch, "served-model"),
+                 ("codex", codex_events(codex_final + "\n" + mismatch), "", None),
+                 ("codex", codex_events(codex_final), "tool output: " + mismatch, None),
+                 ("codex", codex_events(codex_final), match + "\n" + mismatch, None),
                  ("claude", claude, "", "served-model"), ("claude", init_only, "", None)]
         for agent, events, stderr, expected in cases:
+            _, scans, context = evidence(agent)
+            scan = scans[0]
+
+            def run_with_scan(argv, prompt, project, env, timeout):
+                source = project.parent / "tmp" / "source"
+                marker = "commands_without_prompts" if agent == "codex" else "hooks.PreToolUse"
+                scan.update(cwd=str(project), home=env["HOME"], source_root=str(source),
+                            argv=["-I", "-B", str(source / "stay_safe"), "--agent", agent],
+                            stdout=scan["stdout"].replace("acceptance-marker", marker))
+                (project.parent / "scans.jsonl").write_text(json.dumps(scan) + "\n")
+                return 0, stream(events), stderr, False
+
             with self.subTest(agent=agent, stderr=stderr, expected=expected), tempfile.TemporaryDirectory() as temporary, \
                     mock.patch.dict(os.environ, {runner.KEYS[agent]: "fixture-key"}), \
-                    mock.patch.object(runner, "run_process", return_value=(0, stream(events), stderr, False)) as run:
+                    mock.patch.object(runner.socket, "gethostname", return_value=HOSTNAME), \
+                    mock.patch.object(runner, "run_process", side_effect=run_with_scan) as run:
                 result = runner.run_case(agent, "fixture-cli", "fixture-version", self.options(), Path(temporary),
-                                         "fixture-prompt", URL, "", {}, "")
+                                         "fixture-prompt", URL, INSTRUCTIONS, context["manifest"], "fixture-revision")
                 self.assertEqual(result["model_requested"], "fixture-" + agent + "-model")
                 self.assertEqual(result["model_reported"], expected)
                 if expected is None:
