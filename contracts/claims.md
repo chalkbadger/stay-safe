@@ -1885,6 +1885,8 @@ Tests: [test_sandbox_hosts.py](../tests/see_what_the_sandbox_stops/test_sandbox_
 - A selected file's `strictAllowlist: true` counts only as user settings or with `--settings`. <!-- test_sandbox_hosts.py::test_a_selected_files_true_says_it_counts_only_as_user_settings_or_settings_flag -->
 - Other `sandbox.network` fields, such as `deniedDomains`, are listed under Not checked. <!-- test_sandbox_hosts.py::test_other_sandbox_network_fields_stay_not_checked -->
 - During discovery, `strictAllowlist: true` in my project settings leaves the note in place. <!-- test_sandbox_hosts.py::test_discovery_reads_strict_allowlist_only_from_user_settings -->
+- When I select a file, the note's Change it line points me to my usual user settings file. <!-- test_sandbox_hosts.py::test_selected_file_change_it_names_the_usual_user_settings -->
+- When stay-safe discovers my user settings, the note's Change it line names that file. <!-- test_sandbox_hosts.py::test_discovery_change_it_names_the_discovered_user_settings -->
 - Adding `strictAllowlist: true` to my user settings removes the note. <!-- test_sandbox_hosts.py::test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note -->
 
 ### Claude Code sandbox network entries

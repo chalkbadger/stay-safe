@@ -106,6 +106,22 @@ class SandboxHosts(ConfigCase):
         self.assert_note(risk)
         self.assertIn("`~/.claude/settings.json`", risk["advice"])
 
+    # Why: #782
+    def test_selected_file_change_it_names_the_usual_user_settings(self):
+        text = render(self.selected(SETTINGS), "markdown")
+        self.assertIn('*Change it:* Add `"strictAllowlist": true` under `sandbox.network` '
+                      'in your user settings (usually `~/.claude/settings.json`). Keep any existing entries.',
+                      text.splitlines())
+
+    # Why: #782
+    def test_discovery_change_it_names_the_discovered_user_settings(self):
+        home = agent_home(self.root, claude=json.dumps(SETTINGS))
+        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root,
+                       CLAUDE_CONFIG_DIR=str(home / ".claude"))
+        self.assertIn('*Change it:* Add `"strictAllowlist": true` under `sandbox.network` '
+                      'in `$CLAUDE_CONFIG_DIR/settings.json`. Keep any existing entries.',
+                      run.stdout.splitlines())
+
     # Why: #708
     def test_my_story_adding_strict_allowlist_to_user_settings_drops_the_note(self):
         risk, = self.discovered(SETTINGS)

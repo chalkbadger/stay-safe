@@ -30,6 +30,7 @@ from .rules import (ALLOWED_DOMAINS, AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, B
                     evaluate)
 
 HARNESS = "Claude Code"
+DEFAULT_USER_SETTINGS_LOCATION = "your user settings (usually `~/.claude/settings.json`)"
 INHERITED_CREDENTIALS_INCIDENT = "I36"
 PEER_DELIVERY = "A message from another of your sessions can start a turn while you're away"
 PEER_HOLD_ADVICE = ' — for a notice instead, set `crossSessionInbound` to `"hold"` in your user settings.'
@@ -1474,8 +1475,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             sources = (discovered_files if discovered else None) or (source,)
             gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+    user_settings_location = next((f"`{path}`" for source, path in (discovered_files or {}).items()
+                                   if source_scopes.get(source) == "user"), DEFAULT_USER_SETTINGS_LOCATION)
     mode_risks, discovered_auto = auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes,
-                                                 project_unread, competing_rules, mode_omissions)
+                                                 project_unread, competing_rules, mode_omissions,
+                                                 user_settings_location)
     risks += mode_risks
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
@@ -1828,6 +1832,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, revision),
             "_source_scopes": source_scopes,
+            "_user_settings_location": user_settings_location,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
                                                                     "private_hooks_off", "managed_hook_block")
@@ -3308,16 +3313,13 @@ def layered_instruction_risks(files, entries, competing_rules, sandbox, unread, 
     return risks
 
 
-def host_risks(entry, sources, entries, gaps, scopes, files):
+def host_risks(entry, sources, entries, gaps, scopes, location=DEFAULT_USER_SETTINGS_LOCATION):
     if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
         return []
     for source in sources:
         strict = entries.get(f"{source}:sandbox.network.strictAllowlist")
         if strict and scopes.get(source) != "project" and strict["observations"][0] == "true":
             return []
-    user = next((source for source in sources if scopes.get(source) == "user"), None)
-    location = (f"`{files[user]}`" if files and user else
-                "your user settings (usually `~/.claude/settings.json`)")
     advice = (f"To keep sandboxed commands to your allowed domains, set `sandbox.network.strictAllowlist` to `true` "
               f"in {location}; Claude Code doesn't read it from project settings. Your organization can set "
               "`sandbox.network.allowManagedDomainsOnly` in managed settings instead. `strictAllowlist` also changes "
@@ -3481,7 +3483,7 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
         state = unsandboxed((source,), entries, gaps)
         mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules)
                       + peer_risks(anchor, (source,), entries, {}, None)
-                      + host_risks(anchor, (source,), entries, gaps, {}, None)
+                      + host_risks(anchor, (source,), entries, gaps, {})
                       + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
         if mode_risks and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
@@ -3496,7 +3498,7 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
 
 
 def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
-                    mode_omissions):
+                    mode_omissions, user_settings_location):
     user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
@@ -3560,7 +3562,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                         "kind": "setting", "observations": ["absent"], "facts": {}}
             risks += mode_risks
-            risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
+            risks += host_risks(entry["id"], sources, entries, gaps, scopes, user_settings_location)
         explicit = global_modes.get(entry["source"])
         if explicit:
             global_mode = explicit["observations"][0]
@@ -3838,7 +3840,8 @@ def hook_advice(rule, details, path):
     return what, change, check, why
 
 
-def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
+def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False, *,
+            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -4079,7 +4082,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         if ENV_UNSURE in risk["explanation"]:
             change = "*Change it:* Edit a settings file only when your check finds a setting missing."
     elif rule == HOSTS.id:
-        change = "*Change it:* Add `\"strictAllowlist\": true` under `sandbox.network`. Keep any existing entries."
+        change = (f'*Change it:* Add `"strictAllowlist": true` under `sandbox.network` in {user_settings_location}. '
+                  "Keep any existing entries.")
         check = ("*Check:* Managed settings and `--settings` can also set `strictAllowlist` or "
                  "`allowManagedDomainsOnly`, and stay-safe can't see them.")
     elif rule == CREDENTIALS.id:
@@ -4524,6 +4528,7 @@ def markdown(report, files=None):
     else:
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
     cloud = report.get("_cloud", False)
+    user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
     blocks, titles, fixes, stated = [], [], [], set()
@@ -4533,7 +4538,8 @@ def markdown(report, files=None):
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
-                                         report.get("_hosted", cloud))
+                                         report.get("_hosted", cloud),
+                                         user_settings_location=user_settings_location)
         if "workspace_trust" in risk:
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
