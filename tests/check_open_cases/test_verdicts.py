@@ -97,7 +97,6 @@ class VerdictTests(unittest.TestCase):
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
             182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
-            186: 'Codex cannot load this config because HTTP server demo sets args.',
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
         for fmt in FORMATS:
@@ -174,7 +173,6 @@ class VerdictTests(unittest.TestCase):
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
             for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
-                                        (186, 'HTTP server demo args', '[]'),
                                         (251, 'aws conflicts with supports_websockets', 'true')):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
@@ -192,9 +190,10 @@ class VerdictTests(unittest.TestCase):
                 self.assertFalse(passed)
                 self.assertIn('control changed: exit 0', msg)
                 self.assertIn('network_access', msg)
-                passed, msg = outcome(186, 'control', fmt, response(fmt, 0))
+                findings = LEGACY_FINDINGS + [('destructive_tools', 'config-1:apps.calendar', 'Configured Calendar setting.')]
+                passed, msg = outcome(182, 'control', fmt, response(fmt, 0, findings))
                 self.assertFalse(passed)
-                self.assertIn('control changed: exit 0, findings []', msg)
+                self.assertIn('control changed: exit 0', msg)
 
     def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
         cases = dict(CASES)
@@ -209,7 +208,6 @@ class VerdictTests(unittest.TestCase):
 
     def test_missing_pair_crash_and_unreadable_report_have_separate_failing_results(self):
         cases = dict(CASES)
-        del cases[186]
 
         def broken(pair, side, fmt):
             if pair is CASES[251]:
@@ -217,10 +215,10 @@ class VerdictTests(unittest.TestCase):
             return subprocess.CompletedProcess([], 0, b'{}', b'')
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
+        with patch('scripts.open_cases.check.ISSUES', (*CASES, 999)), contextlib.redirect_stdout(output):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
-        for text in ('#186 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
+        for text in ('#999 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
                      '#252 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())

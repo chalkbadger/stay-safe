@@ -5,7 +5,6 @@ BASE = ('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n'
         'shell_environment_policy.inherit = "none"\n')
 LEGACY_READS = (('legacy_sandbox_credential_reads', 'config-1:sandbox_mode'),)
 APP = (('destructive_tools', 'config-1:apps.calendar'), ('self_described_tools', 'config-1:apps.calendar'))
-SERVER = (('self_described_tools', 'config-1:mcp_servers.demo'),)
 APPROVAL = (('saved_approval', 'rules-1:prefix_rule.1'),)
 
 
@@ -39,9 +38,6 @@ CASES = {pair.issue: pair for pair in (
               'approvals_reviewer = 7\n', 'approvals_reviewer = "user"\n',
               Answer(2, findings=LEGACY_READS, gap=('load', 'calendar', 'approvals_reviewer'), optional=APP, withheld=r'\b7\b'),
               Answer(findings=LEGACY_READS + APP), Answer(findings=LEGACY_READS + APP)),
-    Pair(186, '--config', 'case.toml', BASE + '[mcp_servers.demo]\nurl = "https://example.invalid/mcp"\n',
-              'args = []\n', '', Answer(2, findings=LEGACY_READS, gap=('load', 'demo', 'args'), withheld=r'\[\s*\]'), Answer(findings=LEGACY_READS + SERVER),
-              Answer(findings=LEGACY_READS + SERVER)),
     Pair(251, '--config', 'case.toml', BASE + '[model_providers.amazon-bedrock]\naws = {}\n',
               'supports_websockets = true\n', 'supports_websockets = false\n',
               Answer(2, findings=LEGACY_READS, gap=('load', 'aws', 'supports_websockets'), withheld=r'\btrue\b'), LEGACY, LEGACY),

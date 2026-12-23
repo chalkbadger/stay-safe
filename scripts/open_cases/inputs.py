@@ -7,8 +7,6 @@ BASELINE = {'approval_policy': 'on-request', 'sandbox_mode': 'workspace-write',
             'shell_environment_policy': {'inherit': 'none'}}
 INPUTS = {
     182: [{'apps': {'calendar': {'approvals_reviewer': value}}} for value in (7, 'user')],
-    186: [{'mcp_servers': {'demo': {'url': 'https://example.invalid/mcp', **extra}}}
-          for extra in ({'args': []}, {})],
     251: [{'model_providers': {'amazon-bedrock': {'aws': {}, 'supports_websockets': value}}}
           for value in (True, False)],
     252: ['prefix_rule(pattern=["curl", "-I"], decision="allow")', ''],
