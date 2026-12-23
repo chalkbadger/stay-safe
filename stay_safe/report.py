@@ -230,13 +230,13 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if entry["facts"].get("whole_shell_command"):
             risk["whole_command_note"] = WHOLE_COMMAND
             risk["explanation"] += " " + WHOLE_COMMAND
+        if risk["rule"] == "configured_program" and entry["facts"].get("synchronous_pretooluse_command"):
+            risk["terminal_scope_note"] = HOOK_TERMINAL_SCOPE
+            risk["explanation"] += " " + HOOK_TERMINAL_SCOPE
         if risk["rule"] == "configured_program" and entry["facts"].get("from_branch"):
             risk["branch_note"] = BRANCH
             risk["explanation"] += " " + BRANCH
             cite(risk, BRANCH_INCIDENT)
-        if risk["rule"] == "configured_program" and entry["facts"].get("synchronous_pretooluse_command"):
-            risk["terminal_scope_note"] = HOOK_TERMINAL_SCOPE
-            risk["explanation"] += " " + HOOK_TERMINAL_SCOPE
         if entry["facts"].get("unchecked_environment_fields"):
             risk["scope_note"] = ENV_SCOPE
             risk["explanation"] += " " + ENV_SCOPE

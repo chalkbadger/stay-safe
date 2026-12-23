@@ -1,5 +1,6 @@
 import json
 
+from tests.split_parts_support import TERMINAL_SCOPE
 from tests.support import ConfigCase, ReportRuns, finding_items, gap_items, section
 
 FAILS = ("fails to start, exits with an error, times out, or answers in a form Codex doesn't accept, such as "
@@ -13,8 +14,6 @@ BACKGROUND = ("A hook with `async = true` runs in the background and can't stop 
               'also sets `onFailure` to `"block"`.')
 SETUP_BACKGROUND = "hooks with `async = true` can't stop the tool call"
 SKIPPED = "A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't apply to it."
-TERMINAL_SCOPE = ("For shell commands, `PreToolUse` checks only commands Codex starts directly, so check "
-                  "`sandbox_mode` for the limits on commands Codex types into an open terminal.")
 SETUP_RUNS = 'when a hook fails, Codex runs the tool call anyway (`onFailure` set to `"block"` stops it)'
 SETUP_STOPS = 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure` set to `"block"`)'
 SETUP_MIXED = 'when a hook without `onFailure` set to `"block"` fails, Codex runs the tool call anyway'
