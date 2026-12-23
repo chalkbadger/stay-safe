@@ -431,6 +431,9 @@ GAPS = {
         "Check the mode you supplied when starting this session."),
     SELECTED_MISSING: (f"**{SELECTED_MISSING}**", "Check the path after `--config` and run again."),
     SELECTED_LIST: (f"**{SELECTED_LIST}**", "Check that you selected the settings file you meant to inspect."),
+    claude.CLEANUP_PERIOD_GAP: (
+        f"**{claude.CLEANUP_PERIOD_GAP.replace('cleanupPeriodDays', '`cleanupPeriodDays`')}**",
+        "Correct the setting in that file, then restart Claude Code."),
     MISSING_FILE_MODE: (
         "**Not checked: which permission mode Claude Code starts in.** The settings file was not found. "
         + BUILT_IN_MODE, CREATE_USER_SETTINGS),
@@ -1290,6 +1293,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     monitor_permissions = {}
     project_guard_sources = []
     cloud_push_notes = []
+    settings_that_may_not_load = set()
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
@@ -1308,6 +1312,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             project_unread = True
         entries.extend(found)
         gaps.extend(missing)
+        if f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
+            settings_that_may_not_load.add(source)
     if discovered and any(entry["name"] == "permissions.defaultMode" and
                           entry["observations"][0] not in ("auto", "bypassPermissions") for entry in entries):
         gaps = [gap for gap in gaps if gap.partition(": ")[2] != MISSING_FILE_MODE]
@@ -1510,6 +1516,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         if "state_note" in entry:
             risk["state_note"] = entry["state_note"]
+        if (risk["rule"] == "configured_program" and entry["kind"] == "hook"
+                and entry["source"] in settings_that_may_not_load):
+            note = "Claude Code may not load this settings file."
+            risk["state_note"] = " ".join(filter(None, (note, risk.get("state_note"))))
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if risk["rule"] == MCP_READ_ONLY_WARNING.id:

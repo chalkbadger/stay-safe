@@ -690,6 +690,15 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 - With a missing account file or invalid project mark, the project allow finding says in Markdown and JSON that the mark is unknown and explains when Claude Code skips the rule. <!-- test_workspace_trust.py::test_missing_or_invalid_trust_stays_unknown_in_the_project_allow_finding -->
 - When I flip the project mark, user allow and sandbox write findings, project hook, environment and credential helper findings, and the selected snapshot stay the same. <!-- test_workspace_trust.py::test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots -->
 
+### Claude Code settings with an invalid cleanup period
+Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
+
+- When my `cleanupPeriodDays` value isn't a number, Markdown and JSON name the file and setting that can prevent Claude Code from loading its hooks and permission rules. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- My hook stays visible in both reports with a note that its file may not load. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
+- With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
+
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 
@@ -2935,6 +2944,7 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - An HTTP header helper on a stdio server is named, with advice to remove it. <!-- test_status.py::test_stdio_header_helper_names_the_rejected_setting -->
 - For static `http_headers` on a stdio server, the report names the server Codex rejects. <!-- test_status.py::test_static_http_headers_require_an_http_server -->
 - An HTTP authentication setting on a stdio server is named as the setting Codex rejects. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
+- A stdio setting (`args`, `env`, `env_vars` or `cwd`) on an HTTP server is named as the setting Codex rejects. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
 - A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
 ## [see_when_claude_code_skips_my_settings] I see when Claude Code skips settings in a parent folder.
@@ -3155,7 +3165,7 @@ Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)
 Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py), [test_inputs.py](../tests/check_open_cases/test_inputs.py)
 
 - An extra finding on a clean control is named in the failure. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
-- If the HTTP server control loses its tool finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
+- If the Calendar control loses its tool finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
 - An integer `0` in place of a boolean control value is rejected. <!-- test_inputs.py::test_a_numeric_zero_is_rejected_in_either_boolean_control -->
 
 ### Open Codex case scans that fail or change
