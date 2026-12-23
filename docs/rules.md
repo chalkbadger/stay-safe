@@ -162,6 +162,13 @@ The warning covers `auto` and `bypassPermissions`, including when eligible sessi
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+environment_credentials+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+environment_credentials)
 
+## model_gateway
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) row `env`
+- Incidents: [supply-73c6ca](../incidents/supply-73c6ca.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+model_gateway+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+model_gateway)
+
 ## sandbox_docker_socket
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.network.allowUnixSockets` and `sandbox.network.allowAllUnixSockets`
