@@ -672,20 +672,26 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
 
 - The startup notice points to a saved approval the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli -->
+- When my project settings contain malformed JSON, I see the saved approval finding followed by `Local scan incomplete.` <!-- test_claude_plugin_startup.py::test_startup_keeps_the_saved_approval_when_the_local_scan_is_incomplete -->
 - A matching public warning appears with the publication date, and partial local coverage stays visible. <!-- test_claude_plugin_startup.py::test_startup_shows_the_affected_public_warning_before_an_inspection_gap -->
 - A pin outside the warning's affected releases gets no public warning. <!-- test_claude_plugin_startup.py::test_startup_leaves_an_unaffected_pin_without_a_public_warning -->
 - The title of a public warning ends before the rest of the notice. <!-- test_claude_plugin_startup.py::test_startup_ends_the_public_warning_title_before_the_next_sentence -->
 - A failed or unusable download leaves the public data check visibly incomplete. <!-- test_claude_plugin_startup.py::test_startup_says_when_public_data_is_missing_or_unusable -->
 - An unavailable scanner or a scan that times out yields a recovery notice and lets startup continue. <!-- test_claude_plugin_startup.py::test_startup_continues_when_the_scanner_is_unavailable_or_times_out -->
+- When the scanner returns empty output, I see a notice that its report could not be read. <!-- test_claude_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
+- When the scanner rejects the startup option, the notice gives me the install or update command. <!-- test_claude_plugin_startup.py::test_startup_shows_the_update_command_when_the_scanner_rejects_the_option -->
 
 ### What the Codex startup notice shows
 Tests: [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
 - The startup notice summarizes the first finding in the Codex JSON report. <!-- test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
+- When my Codex hooks file contains malformed JSON, the startup notice shows the first finding followed by `Local scan incomplete.` <!-- test_codex_plugin_startup.py::test_startup_keeps_the_first_finding_when_the_local_scan_is_incomplete -->
 - A matching public warning leads the notice. I see the incomplete local scan and publication date while the server name, raw arguments and credentials stay private. <!-- test_codex_plugin_startup.py::test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date -->
 - A failed or unusable download leaves the public data check visibly incomplete. <!-- test_codex_plugin_startup.py::test_startup_keeps_local_and_public_gaps_visible_and_omits_rejected_warnings -->
 - A fixed or unpinned server gets no public warning in the notice. <!-- test_codex_plugin_startup.py::test_startup_does_not_alert_for_a_fixed_or_unpinned_server -->
 - A missing, timed-out or failed scanner yields a short notice while startup continues. <!-- test_codex_plugin_startup.py::test_startup_continues_when_the_scanner_is_missing_times_out_or_fails -->
+- When the scanner returns empty output, I see a notice that its report could not be read. <!-- test_codex_plugin_startup.py::test_startup_shows_recovery_when_scanner_output_is_unusable -->
+- When the scanner rejects the startup option, the notice gives me the install or update command. <!-- test_codex_plugin_startup.py::test_startup_shows_the_update_command_when_the_scanner_rejects_the_option -->
 
 ### Claude Code system policy inspection limits
 Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py), [test_claude_managed_policy_access.py](../tests/understand_inspection_limits/test_claude_managed_policy_access.py)

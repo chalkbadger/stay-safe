@@ -20,7 +20,7 @@ with open(0, encoding="utf-8") as hook_input:
 
     def launch(command, **options):
         assert command == [sys.executable, "-I", "-B", "-m", "stay_safe",
-                           "--agent", "claude", "--fetch-data", "--format", "json"], command
+                           "--agent", "claude", "--fetch-data", "--startup-summary"], command
         if response == "missing":
             result = run([sys.executable, "-I", "-S", "-B", "-m", "stay_safe"],
                          capture_output=True, timeout=options["timeout"])
@@ -30,8 +30,12 @@ with open(0, encoding="utf-8") as hook_input:
             assert 0 < options["timeout"] < int(hook_timeout), "Scanner deadline must precede the hook timeout"
             return run([sys.executable, "-c", "import time; time.sleep(10)"],
                        timeout=0.1, capture_output=True)
+        if response == "unusable":
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+        if response == "unsupported":
+            return subprocess.CompletedProcess(command, 1, b"", b"Invalid arguments. Use --help.")
         fixture_code = %r
-        result = run([sys.executable, "-B", "-c", fixture_code, fixture, response],
+        result = run([sys.executable, "-B", "-c", fixture_code, fixture, response, *command[5:]],
                      timeout=options["timeout"], capture_output=True)
         with open(trace, "wb") as evidence:
             evidence.write(result.stderr)
