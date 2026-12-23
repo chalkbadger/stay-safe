@@ -3026,6 +3026,7 @@ Tests: [test_drift.py](../tests/track_codex_releases/test_drift.py)
 ### When the Codex release checker fails
 Tests: [test_drift.py](../tests/track_codex_releases/test_drift.py)
 
+- The checker reads every Codex source link in the published `harnesses/codex.md`. <!-- test_drift.py::test_the_published_codex_document_passes_the_citation_check -->
 - Missing or invalid scan inputs fail instead of returning clean results. <!-- test_drift.py::test_missing_refs_files_and_invalid_inputs_fail_instead_of_returning_clean_results -->
 - A checker run leaves the saved progress where it was, whether it succeeds or fails. <!-- test_drift.py::test_cli_reports_complete_scan_or_explicit_failure_without_advancing_state -->
 

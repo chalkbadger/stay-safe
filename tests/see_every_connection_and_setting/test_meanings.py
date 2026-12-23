@@ -3,15 +3,12 @@ import os
 import re
 from unittest.mock import patch
 
-from scripts import codex_drift
 from stay_safe.report import inspect
 from tests.support import ConfigCase, ROOT
 
 
 class PublishedMeaningTests(ConfigCase):
-    # Why: #1205
     def test_reader_matches_every_published_meaning_example(self):
-        codex_drift.citations(ROOT / "harnesses/codex.md")
         text = (ROOT / "harnesses/codex.md").read_text(encoding="utf-8")
         rows = {}
         for line in text.splitlines():
