@@ -10,7 +10,7 @@
         "source": "git-subdir",
         "url": "https://github.com/chalkbadger/stay-safe.git",
         "path": "plugins/stay-safe",
-        "ref": "v0.3.5"
+        "ref": "v0.3.6"
       }
     }
   ]
