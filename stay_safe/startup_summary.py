@@ -1,4 +1,3 @@
-from datetime import date
 import re
 
 from .chalkbadger_data import GAP_PREFIX
@@ -37,7 +36,7 @@ def summary(report, agent):
         if agent == "claude" and any(gap.startswith(".claude/settings.local.json") for gap in local_gaps):
             parts.append("Private local settings are unchecked.")
     if public_checked:
-        parts.append(f"Public data published {date.fromisoformat(published).isoformat()}.")
+        parts.append(f"Public data published {published}.")
     else:
         parts.append("Public data check incomplete.")
     return "Stay Safe. " + " ".join(parts)

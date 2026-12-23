@@ -518,7 +518,6 @@ def main(argv=None):
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
     parser.add_argument("--format", choices=("markdown", "json", "sarif"),
                         help="Choose the report format.")
-    parser.add_argument("--startup-summary", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--sarif-repo-locations", action="store_true",
                         help="Include verified HEAD paths and setting lines for explicitly selected configs in SARIF.")
     data = parser.add_mutually_exclusive_group()
@@ -530,13 +529,14 @@ def main(argv=None):
                              "that opens it. Use --save with Markdown output only.")
     argv = sys.argv[1:] if argv is None else list(argv)
     args, extra = parser.parse_known_args(argv)
+    startup_summary = extra == ["--startup-summary"]
     if args.check_env:
         if argv != ["--check-env"]:
             parser.exit(1, "Use --check-env on its own for a private check.\n")
         return check_environment_names()
     if args.save and len(extra) == 1 and not extra[0].startswith("-"):
         parser.exit(1, f"--save takes no path. It saves {NAME} in {SAVE_FOLDER}.\n")
-    if extra:
+    if extra and not startup_summary:
         parser.error("Unexpected arguments.")
     if args.workspace and len(args.workspace) > 1:
         parser.exit(1, "Select only one directory with --workspace.\n")
@@ -550,7 +550,7 @@ def main(argv=None):
     if args.sarif_repo_locations and args.format != "sarif":
         parser.exit(1, "--sarif-repo-locations needs --format sarif.\n")
     agents = list(dict.fromkeys(args.agent or []))
-    if args.startup_summary and (len(agents) != 1 or args.save or args.format):
+    if startup_summary and (len(agents) != 1 or args.save or args.format):
         parser.error("A startup summary requires one agent and no other output format.")
     if args.check_local_hooks and (args.config or args.rules or agents == ["codex"]
                                   or os.environ.get("CLAUDE_CODE_REMOTE") == "true"):
@@ -573,7 +573,7 @@ def main(argv=None):
         runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
-    if args.startup_summary:
+    if startup_summary:
         report, _ = runs[0]
         sys.stdout.buffer.write((summary(report, agents[0]) + "\n").encode("utf-8"))
         return status
