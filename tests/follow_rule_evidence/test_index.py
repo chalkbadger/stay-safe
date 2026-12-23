@@ -30,7 +30,8 @@ NOTES = {
         ('/anthropics/claude-code/issues/116910', ''),
         ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561'),
         ('/anthropics/claude-code/issues/117912', ''),
-        ('/anthropics/claude-code/issues/118155', '')], 'related_incidents': {
+        ('/anthropics/claude-code/issues/118155', ''),
+        ('/anthropics/claude-code/issues/118229', '')], 'related_incidents': {
         'hook-279b84': '../incidents/hook-279b84.md',
         'I59': '../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash'}, 'docs': [
         'https://code.claude.com/docs/en/hooks.md#match-monitor-commands',

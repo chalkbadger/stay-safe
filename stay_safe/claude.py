@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
 from . import mcp_read_only
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
+from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
@@ -1119,6 +1119,9 @@ COMMAND = "command withheld"
 DISABLED = "turned off by disableAllHooks in this file"
 UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
                  "--settings were not read and could turn them back on.")
+UNREAD_HTTP_LIST = ("allowedHttpHookUrls blocks HTTP hooks in the settings checked, but other settings that stay-safe "
+                    "didn't combine with these could add patterns: {}.")
+OTHER_HTTP_LISTS = ".claude/settings.local.json, managed settings and --settings"
 PROJECT = "project settings"
 HTTP = "HTTP hook"
 ADDRESS = "address withheld"
@@ -1140,6 +1143,7 @@ UNSUPPORTED = "{} isn't supported on {}, so Claude Code skips it"
 SKILL_VERSION = "needs Claude Code v2.1.332 or later"
 SKILL_BLOCK = "Claude Code can't run it and blocks each injected shell command it matches"
 ALLOWLIST = "allowedHttpHookUrls is set; whether this address matches was not checked"
+HTTP_LIST_BLOCK = "blocked by empty allowedHttpHookUrls in the settings checked"
 INVALID_FLAG = "not true or false"
 MCP_GAP = ("hooks contains MCP tool hooks, which call a tool on an MCP server without asking you; that server was not "
            "evaluated.")
@@ -1426,6 +1430,7 @@ ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names 
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    collect_hook_scripts = False
     cloud_push_notes = None
     folder = None
     marketplaces = {}
@@ -1824,9 +1829,11 @@ class SettingsReader(Reader):
         if "allowedHttpHookUrls" in data:
             patterns = data["allowedHttpHookUrls"]
             if isinstance(patterns, list) and all(isinstance(item, str) for item in patterns):
-                self.add(["allowedHttpHookUrls"], "setting", ["set; patterns withheld"], {"http_allowlist": True})
+                self.add(["allowedHttpHookUrls"], "setting", ["set; patterns withheld"],
+                         {"http_allowlist": "patterns" if patterns else "empty"})
             else:
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
+                self.add(["allowedHttpHookUrls"], "setting", ["invalid; value withheld"], {"http_allowlist": "invalid"})
         self.commands(data)
         if "hooks" in data:
             self.add_hooks(data["hooks"], disabled=data.get("disableAllHooks") is True)
@@ -1994,6 +2001,8 @@ class SettingsReader(Reader):
                             if FIELD_TABLE[field].reason:
                                 problems.setdefault((event, group, field), []).append(position)
                         record = handler_record(event, group, position, handler, bad, matcher_bad, entry.get("matcher"))
+                        if self.collect_hook_scripts and handler["type"] == "command" and "args" not in handler:
+                            record["script_command"] = handler["command"]
                         if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
                                 and entry.get("matcher", "") in ("", "*", "startup")
                                 and handler["command"] in ("true", "pwd")
@@ -2472,6 +2481,39 @@ def hook_state(record, switch):
     return "active", ""
 
 
+LITERAL_HOOK_PATH = re.compile(r"(?:~/|/|[A-Za-z]:/)[\w.+@%,=-][\w./+@%,=-]*")
+
+
+def missing_hook_script(command):
+    if not LITERAL_HOOK_PATH.fullmatch(command):
+        return False
+    path = Path(command)
+    if command.startswith("~/"):
+        home = user_home()
+        if home is None:
+            return False
+        path = home / command[2:]
+    if not path.is_absolute() or path.anchor.startswith(("//", "\\\\")):
+        return False
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def check_hook_scripts(entries, local_hook_state):
+    for entry in entries:
+        facts = entry["facts"]
+        for record in facts.get("handlers", ()):
+            command = record.pop("script_command", None)
+            if (command is not None and record["state"] == "active" and local_hook_state is not True
+                    and not facts.get("managed_hook_block") and missing_hook_script(command)):
+                record["missing_script"] = True
+
+
 def hook_notes(entries, gaps):
     notes, groups = {}, {}
     for entry in entries:
@@ -2579,7 +2621,8 @@ def resolve(entries, discovered, local=False):
                 and (entry["name"] in HELPER_USE or entry["name"] in WORKSPACE_COMMANDS)]
     winners = {entry["name"]: entry["source"] for entry in programs} if discovered else {}
     flags = [entry for entry in entries if "disable_all_hooks" in entry["facts"]]
-    lists = {entry["source"] for entry in entries if entry["facts"].get("http_allowlist")}
+    lists = {entry["source"]: entry["facts"]["http_allowlist"] for entry in entries
+             if entry["facts"].get("http_allowlist")}
     for flag in flags:
         value = flag["facts"]["disable_all_hooks"]
         flag["observations"] = [INVALID_FLAG if value == "invalid" else str(value).lower()]
@@ -2592,7 +2635,7 @@ def resolve(entries, discovered, local=False):
         if decider != entry["source"]:
             entry["observations"].append(f"overridden by {decider}")
             entry["facts"]["plugin_on"] = False
-    gaps, disabled_any = [], False
+    gaps, disabled_any, blocked_http = [], False, False
     gaps.extend(f"{source}: {UNREAD_PLUGINS_LOCAL if local else UNREAD_PLUGINS}" for source in
                 dict.fromkeys(entry["source"] for entry in plugins if entry["facts"]["plugin_on"]))
     for entry in entries:
@@ -2628,9 +2671,17 @@ def resolve(entries, discovered, local=False):
         if facts.get("worm_hooks"):
             facts["configured_program"] = False
             facts["known_worm_hook"] = True
-        facts["allowlist"] = facts["kind"] == "http" and bool(entry["source"] in lists or discovered and lists)
+        scoped_lists = [value for location, value in lists.items() if discovered or location == source]
+        facts["allowlist"] = facts["kind"] == "http" and bool(scoped_lists)
+        empty_list = facts["allowlist"] and all(value == "empty" for value in scoped_lists)
         heads = ["known worm command"] if facts.get("worm_hooks") else list(HEADS[facts["kind"]])
-        observations = heads + ([ALLOWLIST] if facts["allowlist"] else [])
+        observations = heads
+        if empty_list:
+            facts["network_access"] = False
+            blocked_http = True
+            observations.append(HTTP_LIST_BLOCK)
+        elif facts["allowlist"]:
+            observations.append(ALLOWLIST)
         observations += [handler_note(record, disabled) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
@@ -2643,6 +2694,9 @@ def resolve(entries, discovered, local=False):
             gaps.append(f"{entry['source']}: {message}")
     if discovered and disabled_any:
         gaps.append(UNREAD_ENABLE)
+    if blocked_http:
+        other = OTHER_HTTP_LISTS if discovered else f"other user and project settings, {OTHER_HTTP_LISTS}"
+        gaps.append(UNREAD_HTTP_LIST.format(other))
     return gaps
 
 
@@ -2653,6 +2707,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
+    reader.collect_hook_scripts = discovered and not cloud
     if discovered and (scope == "project" or scope == "user" and not os.environ.get("CLAUDE_CONFIG_DIR")):
         reader.cloud_push_notes = cloud_push_notes
     reader.folder = path.parent

@@ -388,6 +388,7 @@ Tests: [test_claude_project_settings_note.py](../tests/see_every_connection_and_
 Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_claude_settings.py)
 
 - Each supported mode I set appears in my settings list. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
+- When I set `plan`, Markdown setup says file edits wait until I approve the plan and shell commands can still change files, with `doesn't edit files` absent from Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_plan_mode_setup_distinguishes_file_edits_from_shell_commands -->
 - Setting the mode to `auto` adds a note that classifier decisions weren't assessed. <!-- test_claude_settings.py::test_each_permission_mode_is_listed_and_only_bypass_runs_without_asking -->
 - When my selected file leaves the mode out, setup explains why the starting mode is uncertain. <!-- test_claude_settings.py::test_missing_mode_advice_offers_an_edit_when_no_mode_is_set -->
 - When my user and project files leave the mode out and no unread local file could override them, discovery explains which sessions can start in auto mode. <!-- test_claude_settings.py::test_unread_local_settings_leave_startup_uncertain_and_withhold_mode_edit_advice -->
@@ -2065,7 +2066,11 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - A command hook in my selected settings file still gives a program finding when the file leaves out the permission mode. <!-- test_claude_program_risks.py::test_a_selected_command_hook_still_has_a_finding_without_a_mode -->
 - The same hook in my user settings gives a finding tied to my user file. <!-- test_claude_program_risks.py::test_the_same_hook_in_user_settings_is_tied_to_the_user_file -->
 - An HTTP hook in my project gives a network finding with its address withheld. <!-- test_claude_program_risks.py::test_an_http_hook_is_a_network_finding_with_its_address_withheld -->
-- With `allowedHttpHookUrls` in my user file or the hook's file, the finding says it wasn't checked. <!-- test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check -->
+- With a non-empty `allowedHttpHookUrls` in my user file or the hook's file, the finding says it wasn't checked. <!-- test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check -->
+- When the lists that cover my HTTP hook are empty, I see the hook listed as blocked, with a gap naming settings that could add patterns. <!-- test_claude_program_risks.py::test_an_empty_http_allowlist_blocks_the_hook_with_an_unread_settings_gap -->
+- When one of my user and project files has an empty list and the other has a pattern, I still see the HTTP hook's network finding. <!-- test_claude_program_risks.py::test_a_non_empty_http_allowlist_in_either_file_keeps_the_network_finding -->
+- When my project has an empty list and my user settings supply an invalid list, I still see the HTTP hook's network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_an_invalid_http_allowlist_beside_an_empty_list_keeps_the_network_finding -->
+- When I select two settings files separately with `--config`, I still see the network finding for a hook in one file when the empty list is in the other. <!-- test_claude_program_risks.py::test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file -->
 - A hook finding tells me which hook to remove and in which file. <!-- test_claude_advice.py::test_program_settings_say_how_to_remove_them_and_where_to_look -->
 - For an exec-form hook, the Check tells me to look at its `args` too. <!-- test_claude_program_risks.py::test_an_exec_form_hook_points_to_its_args -->
 - A plugin hook's advice says where to set its `enabledPlugins` entry to `false`. <!-- test_plugin_advice.py::test_plugin_hook_advice_names_the_file_the_edit_and_what_turning_the_plugin_off_costs -->
@@ -2106,9 +2111,18 @@ Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep
 - With a plugin's pre-tool hook beside mine, the managed-settings limit appears once. <!-- test_keep_a_pretool_hook.py::test_a_plugin_hook_leaves_the_limit_for_my_own_hook -->
 
 ### When a Claude Code pre-tool hook fails or times out
-Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_command_hook_failure.py), [test_hook_exit_code_hidden.py](../tests/see_what_my_hooks_can_do/test_hook_exit_code_hidden.py), [test_claude_hook_timeout.py](../tests/see_what_my_hooks_can_do/test_claude_hook_timeout.py)
+Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_command_hook_failure.py), [test_hook_exit_code_hidden.py](../tests/see_what_my_hooks_can_do/test_hook_exit_code_hidden.py), [test_claude_hook_timeout.py](../tests/see_what_my_hooks_can_do/test_claude_hook_timeout.py), [test_missing_hook_script.py](../tests/see_what_my_hooks_can_do/test_missing_hook_script.py)
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
+- When I discover hooks with missing scripts at an absolute or `~/` path, I see a missing-script sentence before each hook's usual failure advice. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- When I restore those scripts, the missing-script sentence disappears. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- A `PostToolUse` or `Stop` hook gets the missing-script sentence until I restore its script. <!-- test_missing_hook_script.py::test_post_tool_and_stop_hooks_report_a_missing_script -->
+- The report withholds the script paths and their private names. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- A relative path, shell expression or command with arguments gets no missing-script sentence. <!-- test_missing_hook_script.py::test_ambiguous_and_exec_form_commands_get_no_missing_script_sentence -->
+- A missing script gets no sentence when I select the settings file with `--config` or scan it in a hosted session. <!-- test_missing_hook_script.py::test_selected_and_hosted_settings_get_no_missing_script_sentence -->
+- A hook turned off by `disableAllHooks` in user settings or in private local settings checked with `--check-local-hooks`, a hook with an invalid `onFailure` and a startup hook with an `if` rule get no missing-script sentence. <!-- test_missing_hook_script.py::test_turned_off_invalid_and_never_running_hooks_get_no_missing_script_sentence -->
+- A user hook blocked by `allowManagedHooksOnly` gets no missing-script sentence. <!-- test_missing_hook_script.py::test_managed_hooks_only_suppresses_the_missing_script_sentence -->
+- A cached plugin hook gets no missing-script sentence. <!-- test_missing_hook_script.py::test_plugin_hook_gets_no_missing_script_sentence -->
 - `PostToolUse`, `PermissionRequest`, background or turned-off command hooks get no failure sentence. <!-- test_command_hook_failure.py::test_only_valid_foreground_pretooluse_hooks_get_failure_advice -->
 - Beside a foreground hook, a background hook gets no failure advice. <!-- test_command_hook_failure.py::test_a_background_hook_beside_a_foreground_hook_gets_no_failure_advice -->
 - A hook with `args` gets no Windows Git Bash exception in its failure advice. <!-- test_command_hook_failure.py::test_an_exec_form_hook_gets_no_windows_shell_exception -->
@@ -2487,7 +2501,8 @@ Tests: [test_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - An invalid or too large hooks file, or one without `hooks`, gives one gap. <!-- test_plugin_hooks.py::test_each_unusable_hooks_file_gives_one_gap -->
 - An invalid hook event gives the same gap as in my settings. <!-- test_plugin_hooks.py::test_an_invalid_event_gives_the_same_gap_as_in_settings -->
 - The Markdown gap for an invalid hook event names the plugin's hooks file. <!-- test_plugin_hooks.py::test_a_plugin_hooks_gap_names_the_plugin_in_markdown -->
-- With `allowedHttpHookUrls` set, a plugin's HTTP hook finding says the address wasn't checked. <!-- test_plugin_hooks.py::test_the_http_address_limit_applies_to_plugin_hooks -->
+- With a non-empty `allowedHttpHookUrls` set, a plugin's HTTP hook finding says the address wasn't checked. <!-- test_plugin_hooks.py::test_the_http_address_limit_applies_to_plugin_hooks -->
+- When my user file sets an empty `allowedHttpHookUrls`, I see the plugin's HTTP hook listed as blocked with a gap naming settings that could add patterns. <!-- test_plugin_hooks.py::test_an_empty_http_allowlist_blocks_a_plugin_hook_with_an_unread_settings_gap -->
 - A manifest declaring extra hooks, or a hooks file with `modules`, gives one gap. <!-- test_plugin_hooks.py::test_manifest_hooks_and_modules_each_give_one_gap -->
 - A symlinked hooks file or folder gives one gap, and its target's hooks give no findings. <!-- test_plugin_hooks.py::test_a_symlinked_hooks_file_or_folder_is_not_read -->
 - A symlinked manifest file or folder gives one gap, and the hooks its target declares aren't reported. <!-- test_plugin_hooks.py::test_a_symlinked_manifest_file_or_folder_is_not_read -->
