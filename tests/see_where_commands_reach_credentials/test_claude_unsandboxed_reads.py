@@ -314,7 +314,7 @@ class UnsandboxedReads(ConfigCase):
 
     # Why: #621
     def test_each_selected_file_supplies_its_own_credential_read_evidence(self):
-        settings = {"permissions": {"deny": ["Read(**/private-test.env)"]}}
+        settings = {"permissions": {"deny": ["Read(**/private-test.env)", "Bash(gh release create *)"]}}
         protected = {"sandbox": FULL, "disableAutoMode": "disable"}
         headline = f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}"
         process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "

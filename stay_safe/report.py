@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import re
 
-from .claude import BUILT_IN_MCP
+from .claude import BUILT_IN_MCP, RELEASE_COMMAND
 from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
                     CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -2338,7 +2338,8 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, PUSHES.id)
+        shows_release_advice = rule == PUSHES.id and f"`Bash({RELEASE_COMMAND} *)`" in risk["advice"]
+        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id) or shows_release_advice
                   else ("explanation", "workspace_trust", "state_note"))
         message = " ".join(risk[key] for key in fields if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
