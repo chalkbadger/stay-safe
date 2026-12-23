@@ -82,6 +82,34 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(len(found), 1, text)
         return found[0]
 
+    # Why: #645
+    def test_selected_reports_state_shared_mode_and_sandbox_conditions_once(self):
+        cases = (
+            ({}, None),
+            ({"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test:*)"]}}, "auto"),
+            ({"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True},
+             "bypassPermissions"),
+            ({"permissions": {"defaultMode": "acceptEdits", "deny": ["Bash(git push:*)"], "ask": ["Bash(rm:*)"]},
+              "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/usr/local/bin/guard.sh"}]}],
+                        "SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}]},
+              "enableAllProjectMcpServers": True,
+              "mcpServers": {"github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
+                             "fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"]}}},
+             "acceptEdits"),
+        )
+        for settings, mode in cases:
+            report = self.selected(settings).stdout
+            setup = section(report, "Claude Code setup")
+            for phrase, expected in (
+                ("a classifier, not you, approves Bash commands.", int(mode in (None, "auto"))),
+                ("The Bash sandbox is off", int(mode in ("auto", "bypassPermissions"))),
+                (WRITES, int(mode != "acceptEdits")),
+            ):
+                with self.subTest(mode=mode, phrase=phrase):
+                    self.assertEqual(report.count(phrase), expected)
+            if mode:
+                self.assertEqual(setup.count(f"Permission mode: `{mode}`"), 1)
+
     # Why: #621
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)

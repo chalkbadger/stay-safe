@@ -18,6 +18,32 @@ def findings(run):
 
 
 class MissingHookScriptTests(ConfigCase):
+    # Why: #645
+    def test_three_missing_pretool_scripts_share_title_and_scope_but_keep_each_hook_effect(self):
+        home = agent_home(self.root, claude=json.dumps(settings([
+            {"command": "~/first-absent.sh"},
+            {"command": "~/second-absent.sh"},
+            {"command": "~/third-absent.sh"},
+        ])))
+        run = run_home(home, "--agent", "claude", USERPROFILE=str(home), STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        found = findings(run)
+        title = next(line.split("**")[1] for line in found.splitlines() if line.startswith("**The script file"))
+        for hook in range(1, 4):
+            self.assertIn(f"hook {hook}", title.lower())
+            self.assertIn(f"matcher group 1, hook {hook}.", found)
+        self.assertEqual(found.count("usually continues to its normal permission checks"), 3)
+        self.assertEqual(found.count('`"onFailure": "block"` stops the call instead.'), 3)
+        for phrase, actual in (
+            ("the hook fails each time it runs", title),
+            ("Outside Code Mode, Claude Code 2.1.295 or later", run.stdout),
+            ("With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing.", run.stdout),
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(actual.count(phrase), 1)
+                if actual == run.stdout:
+                    self.assertIn(phrase, found.split("*Check:*", 1)[1])
+
     # Why: #1253
     def test_missing_guard_script_replaces_the_decision_in_the_headline_and_overview(self):
         home = agent_home(self.root, claude=json.dumps(settings([

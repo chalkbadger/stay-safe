@@ -395,6 +395,22 @@ finally:
         self.assertIn(f"- {WITHOUT_ASKING}\n- MCP server `remote`: http", listed)
         self.assertEqual(self.scan(remote, where, "--format", "json").stdout.count(WITHOUT_ASKING), 1)
 
+    # Why: #645
+    def test_three_project_approved_servers_share_the_trust_explanation(self):
+        home, folder = self.project({"files": STDIO, "other": STDIO, "third": STDIO},
+                                    project={"enableAllProjectMcpServers": True})
+        run = self.scan(home, folder)
+        for server in ("files", "other", "third"):
+            self.assertIn(f"The `{server}` MCP server in `.mcp.json` starts `npx`", run.stdout)
+        for phrase in (
+            WITHOUT_ASKING,
+            "stay-safe could not determine this project's recorded trust mark.",
+            "The repository's own approval does not count without exact-folder trust.",
+            "An interactive session then asks before connecting unless another approval or exception applies.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(run.stdout.count(phrase), 1)
+
     # Why: #632
     def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
         home, folder = self.project({"files": STDIO, "db": {"command": "./run.sh"}})
