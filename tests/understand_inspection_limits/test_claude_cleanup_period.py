@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, ReportRuns, closing_line, section
+from tests.support import ConfigCase, ReportRuns, closing_line, section, with_claude_finding_titles
 
 
 GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
@@ -30,7 +30,7 @@ class ClaudeCleanupPeriodTests(ConfigCase, ReportRuns):
                 self.assertEqual([(risk["rule"], risk["entry"], risk.get("state_note")) for risk in report["risks"]],
                                  [("configured_program", "settings-1:hooks", NOTE if needs_warning else None),
                                   ("configured_program", "settings-2:hooks", None)])
-                findings = section(markdown.stdout, "Claude Code findings")
+                findings = section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")
                 first, second = findings.split("### Claude Code finding 2", 1)
                 self.assertIn("`hooks.PreToolUse`", first)
                 self.assertIn("`SessionEnd`", second)

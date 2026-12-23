@@ -2,6 +2,8 @@ import json
 
 import re
 
+from tests.support import without_bold
+from tests.support import with_claude_finding_titles
 from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, items, run_home, section, without_rule_links
 
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
@@ -32,11 +34,11 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
 
         run = self.run_cli("--agent", "claude", "--config", str(path))
         text = without_rule_links(run.stdout)
-        found = items(section(text, "Claude Code findings").split("\n\n", 1)[1])
+        found = items(section(with_claude_finding_titles(text), "Claude Code findings").split("\n\n", 1)[1])
         self.assertTrue(all(re.match(r"### Claude Code finding \d+\n\n", item) for item in found))
         heads = [item.split("\n\n")[1].split("** ", 1)[0] + "**" for item in found]
         self.assertEqual(heads, [
-            f"**This file selects bypassPermissions, which can skip permission prompts. {BYPASS_SCOPE}**",
+            "**This file selects bypassPermissions, which can skip permission prompts.**",
             "**Bash commands outside the sandbox can read, delete or change any file your account can, "
             "including your credential files.**",
             "**When this setting starts Claude Code in `bypassPermissions`, Claude can rewrite "
@@ -45,9 +47,10 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             "**This file has an allow rule for matching Bash commands.**",
             "**This file has a WebFetch allow rule for every web address.**",
         ])
+        self.assertIn(BYPASS_SCOPE, found[0])
         self.assertIn(
             "This file selects bypassPermissions, where Bash commands run without asking you. The Bash sandbox is off.",
-            found[1].split("*Check:*", 1)[1])
+            section(text, "What Claude can do without asking you"))
         for rule, setting in (("commands_without_prompts", "settings-1:permissions.defaultMode"),
                               ("global_instructions_writable", "settings-1:permissions.defaultMode"),
                               ("saved_approval", "settings-1:permissions.allow.2"),
@@ -67,7 +70,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertIn(BYPASS_SCOPE, risk["explanation"])
         markdown = self.run_cli(*args, "--format", "markdown")
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
-        self.assertIn(risk["explanation"], section(markdown.stdout, "Claude Code findings"))
+        self.assertIn(without_bold(risk["explanation"]), without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
 
         path.write_text('{"permissions":{"defaultMode":"default"}}')
         self.assertEqual(json.loads(self.run_cli(*args, "--format", "json").stdout)["risks"], [])
@@ -88,14 +91,14 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                 self.assertIn("permissions." + key, " ".join(report["inspection_gaps"]))
                 self.assertEqual([r["rule"] for r in report["risks"]], ["saved_approval", "network_access"])
                 md = self.run_cli(*args, "--format", "markdown").stdout
-                overview, details = md.split("## Claude Code findings", 1)
+                overview, details = with_claude_finding_titles(md).split("## Claude Code findings", 1)
                 for risk in report["risks"]:
                     lead = risk["explanation"]
                     self.assertIn(key + " rules", lead)
                     self.assertIn("matches were not checked", lead)
                     self.assertNotIn("outside the sandbox", lead)
-                    self.assertIn(lead, overview)
-                    self.assertIn(lead, details)
+                    self.assertIn(f"[{lead.partition('. ')[0].removesuffix('.')}.](#claude-code-finding-", overview)
+                    self.assertIn(lead, without_bold(details))
 
     # Why: #272
     def test_discovered_allowance_names_competing_rules_in_the_other_file(self):
@@ -125,9 +128,9 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     self.assertIn("matches were not checked", lead)
                     run = run_home(home, *args, cwd=project)
                     self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
-                    overview, details = run.stdout.split("## Claude Code findings", 1)
-                    self.assertIn(lead, overview)
-                    self.assertIn(lead, details)
+                    overview, details = with_claude_finding_titles(run.stdout).split("## Claude Code findings", 1)
+                    self.assertIn(f"[{lead.partition('. ')[0].removesuffix('.')}.](#claude-code-finding-", overview)
+                    self.assertIn(lead, without_bold(details))
 
                     selected = run_home(home, *args, "--config", str(user), "--config", str(shared),
                                         "--format", "json", cwd=project)
@@ -169,6 +172,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     markdown = run_home(home, *args, cwd=project)
                     self.assertEqual((markdown.returncode, markdown.stderr), (2, closing_line(markdown.stdout)))
                     self.assertNotIn("private-competitor", markdown.stdout)
-                    overview, details = markdown.stdout.split("## Claude Code findings", 1)
-                    self.assertIn(risk["explanation"], overview)
-                    self.assertIn(risk["explanation"], details)
+                    overview, details = with_claude_finding_titles(markdown.stdout).split("## Claude Code findings", 1)
+                    title = risk["explanation"].partition(". ")[0].removesuffix(".") + "."
+                    self.assertIn(f"[{title}](#claude-code-finding-", overview)
+                    self.assertIn(risk["explanation"], without_bold(details))

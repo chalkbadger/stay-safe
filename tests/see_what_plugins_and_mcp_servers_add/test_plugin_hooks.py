@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from stay_safe import cli
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home
 
 PLUGIN = "convex@seed-market"
@@ -87,7 +88,7 @@ class PluginHookTests(PluginHookCase):
 
         def capability(home, folder):
             shown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
-            line = next(line for line in shown.splitlines() if line.startswith("**Hook 1 can"))
+            line = next(line for line in with_claude_finding_titles(shown).splitlines() if line.startswith("**Hook 1 can"))
             return line.partition(" If that command")[0]
 
         settings = capability(home2, folder2)

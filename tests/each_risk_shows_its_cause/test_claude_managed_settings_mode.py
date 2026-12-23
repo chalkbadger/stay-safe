@@ -1,6 +1,7 @@
 import json
 import sys
 
+from tests.support import with_claude_finding_titles
 from tests.managed_settings import FILE, KEY, SOURCE, SYSTEM_FOLDERS, ManagedSettingsCase
 
 
@@ -27,7 +28,7 @@ class ManagedSettingsModeTests(ManagedSettingsCase):
                 self.assertEqual(f"`{KEY}` = `true`" in markdown_run.stdout, KEY in policy)
 
                 findings = [risk["explanation"] for risk in report["risks"] if path in risk["explanation"]]
-                summary, _, markdown_findings = markdown_run.stdout.partition("## Claude Code findings")
+                summary, _, markdown_findings = with_claude_finding_titles(markdown_run.stdout).partition("## Claude Code findings")
                 markdown_findings = markdown_findings.partition("## Claude Code not checked")[0]
                 if mode == 0o646:
                     self.assertEqual(len(findings), 1, report["risks"])

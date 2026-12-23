@@ -1,6 +1,7 @@
 import json
 import sys
 
+from tests.support import with_claude_finding_titles
 from tests.managed_settings import MCP_FILE, MODE_RULE, ManagedSettingsCase
 
 
@@ -74,7 +75,7 @@ class ManagedPolicyAccessTests(ManagedSettingsCase):
                     report = json.loads(run.stdout)
                     explanations = [risk["explanation"] for risk in report["risks"] if risk["rule"] == MODE_RULE]
                 else:
-                    findings = run.stdout.partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
+                    findings = with_claude_finding_titles(run.stdout).partition("## Claude Code findings")[2].partition("## Claude Code not checked")[0]
                     explanations = [block for block in findings.split("### Claude Code finding ") if MODE_RULE in block]
                 self.assertEqual(len(explanations), len(expected), explanations)
                 for path, cause in expected.items():

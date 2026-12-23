@@ -421,7 +421,8 @@ finally:
         home, folder = self.project({"files": STDIO, "db": {"command": "./run.sh"}})
         shown = self.scan(home, folder).stdout
         first = shown.split("### Claude Code finding 1")[1].split("### Claude Code finding 2")[0]
-        self.assertIn("MCP server in `.mcp.json`", first)
+        overview = section(shown, "What Claude can do without asking you")
+        self.assertRegex(overview, r"(?m)^1\. \[.+ MCP server in `.mcp.json`.+\]\(#claude-code-finding-1\)")
         self.assertIn(WITHOUT_ASKING, first)
         self.assertEqual(shown.count(WITHOUT_ASKING), 1)
         for label, user, project, servers in (

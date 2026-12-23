@@ -1,5 +1,6 @@
 import json
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import ConfigCase, agent_home, run_home
 
 PLUGIN = "convex@seed-market"
@@ -91,7 +92,7 @@ class McpToggleTests(McpToggleCase):
         self.assertEqual(self.program_findings(report), sorted(SERVER_ENTRIES.values()))
         markdown = self.scan(home, folder, "--format", "markdown").stdout
         title = explanation.split(". ")[0] + "."
-        self.assertIn(f"**{title}**", markdown)
+        self.assertIn(without_bold(f"**{title}**"), without_bold(with_claude_finding_titles(markdown)))
         self.assertIn("- Built-in MCP server `computer-use`: off by default, enabled for this project by "
                       "`enabledMcpServers` in `~/.claude.json`\n", markdown)
 

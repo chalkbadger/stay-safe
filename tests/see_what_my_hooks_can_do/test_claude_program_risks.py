@@ -1,5 +1,7 @@
 import json
 
+from tests.support import section
+from tests.support import without_bold, with_claude_finding_titles
 from tests.agent_selection_support import HOOK, LINE, ClaudeHookReportCase
 from tests.support import closing_line, agent_home, run_home
 
@@ -75,7 +77,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertEqual((finding["entry"], finding["explanation"]), ("settings-1:hooks", START + OUTPUT))
         markdown = run_home(home, *args, "--format", "markdown", cwd=folder)
         self.assertIn("**Programs Claude Code starts**\n\n", markdown.stdout)
-        self.assertIn(START + OUTPUT, markdown.stdout)
+        self.assertIn(without_bold(START + OUTPUT), without_bold(with_claude_finding_titles(markdown.stdout)))
         self.assertIn("setting `settings-1:hooks`", markdown.stdout)
         for run in (data, markdown):
             self.assertNotIn("seed-benign", run.stdout)
@@ -109,7 +111,8 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                          (0, "", "Claude Code", [("settings-2:hooks.http", "network_access")], []))
         markdown = run_home(home, cwd=folder).stdout
         self.assertIn("**Network access**\n\n1. [This file's `hooks` setting has an HTTP hook set to send hook data to "
-                      "a web address: on `PostToolUse` (matcher group 1, hook 1)." + TRUST.format("it"), markdown)
+                      "a web address: on `PostToolUse` (matcher group 1, hook 1).](#claude-code-finding-1)", markdown)
+        self.assertIn(TRUST.format("it").strip(), section(markdown, "Claude Code findings"))
         self.assertIn("Claude Code sends each matching event's details, such as commands, file paths and prompts, to "
                       "that address without asking you.", markdown)
         self.assertIn("*What to do:* Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or set "
@@ -261,10 +264,10 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         run = run_home(home, cwd=folder)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         before, change = run.stdout.split("*Change it, one hook at a time, using a text editor:*", 1)
-        finding = before.split("### Claude Code finding 1", 1)[1]
-        self.assertIn("**Two hooks can block or change a matching tool call, or approve it without asking you.** "
+        finding = with_claude_finding_titles(before).split("### Claude Code finding 1", 1)[1]
+        self.assertIn(without_bold("**Two hooks can block or change a matching tool call, or approve it without asking you.** "
                       "Before the tool runs, each matching `PreToolUse` hook receives its name and arguments. "
-                      "To see what each of those hooks is set up to do", finding)
+                      "To see what each of those hooks is set up to do"), without_bold(finding))
         change = change.split("*Check:*")[0]
         self.assertNotIn("approve it without asking", change)
         paragraphs = change.strip().split("\n\n")

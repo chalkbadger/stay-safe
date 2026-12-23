@@ -2,8 +2,9 @@ import json
 import subprocess
 import sys
 
+from tests.support import without_bold
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import McpPackageCase
-from tests.support import fixture_pythonpath
+from tests.support import fixture_pythonpath, with_claude_finding_titles
 
 DOCUMENTDB = "awslabs.documentdb-mcp-server"
 DOCUMENTDB_SOURCE = "https://github.com/awslabs/mcp/security/advisories/GHSA-j694-4m5j-w8hc"
@@ -52,7 +53,7 @@ class McpReadOnlyWarningTests(McpPackageCase):
                     and source in risk["explanation"]]
         self.assertEqual(len(warnings), 1, f"Expected the warning for {name} to cite {source}")
         risk = warnings[0]
-        blocks = [block for block in markdown.split("\n\n---\n\n") if source in block and
+        blocks = [block for block in with_claude_finding_titles(markdown).split("\n\n---\n\n") if source in block and
                   f":mcpServers.{name}`" in block]
         self.assertEqual(len(blocks), 1, f"Expected a Markdown finding for {name} citing {source}")
         return blocks[0], risk["explanation"], risk.get("advice", "")
@@ -65,7 +66,7 @@ class McpReadOnlyWarningTests(McpPackageCase):
                                          "mysql-older": server("npx", MYSQL + "@2.0.8")})
         block, explanation, advice = self.warning(markdown, report, "documents", DOCUMENTDB_SOURCE)
         for text in (block, explanation):
-            self.assertIn("`1.0.9`", text)
+            self.assertIn(without_bold("`1.0.9`"), without_bold(text))
             self.assertIn("An aggregation operation can allow database changes in read-only mode.", text)
             self.assertIn("Fixed in `1.0.12`.", text)
             self.assertIn(CHECKED, text)
@@ -93,7 +94,7 @@ class McpReadOnlyWarningTests(McpPackageCase):
         block, explanation, _ = self.warning(markdown, report, "mysql-older", MYSQL_SOURCE + "134")
         self.assertIn("`2.0.8`", block)
         self.assertIn("`2.0.8`", explanation)
-        older_blocks = [part for part in markdown.split("\n\n---\n\n") if ":mcpServers.mysql-older`" in part]
+        older_blocks = [part for part in with_claude_finding_titles(markdown).split("\n\n---\n\n") if ":mcpServers.mysql-older`" in part]
         older_risks = [risk for risk in report["risks"] if risk["entry"].endswith(":mcpServers.mysql-older")]
         for output in ("\n".join(older_blocks), json.dumps(older_risks)):
             for issue in ("166", "168"):

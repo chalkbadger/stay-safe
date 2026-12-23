@@ -1,7 +1,7 @@
 import json
 import re
 
-from tests.support import ConfigCase, agent_home, items, run_home, section
+from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
 
 
 SCRIPT_RISK = re.compile(r"If this rule allows an npm command that runs a project script, "
@@ -13,7 +13,7 @@ class NpmAllowanceTests(ConfigCase):
         entry = f"{source}:permissions.allow.1"
         markdown = run_home(home, "--agent", "claude", *args, cwd=project)
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
-        block, = [block for block in items(section(markdown.stdout, "Claude Code findings"))
+        block, = [block for block in items(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings"))
                   if f"· setting `{entry}`" in block]
 
         json_run = run_home(home, "--agent", "claude", *args, "--format", "json", cwd=project)

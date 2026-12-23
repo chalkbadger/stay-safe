@@ -1,7 +1,8 @@
 import json
 import subprocess
 
-from tests.support import ConfigCase, agent_home, closing_line, run_home
+from tests.support import without_bold
+from tests.support import ConfigCase, agent_home, closing_line, run_home, with_claude_finding_titles
 
 USER = {"permissions": {"defaultMode": "default"}}
 STRIPE = {"type": "http", "url": "https://seed-stripe.example/mcp", "headers": {"Authorization": "Bearer seed-header"}}
@@ -103,7 +104,7 @@ class LocalMcpServerTests(LocalMcpCase):
         self.assertTrue(risk["explanation"].startswith(STARTS), risk["explanation"])
         self.assertIn("`claude mcp remove github --scope local`", risk["advice"])
         markdown = self.scan(home, folder, "--format", "markdown").stdout
-        self.assertIn(f"**{STARTS}**", markdown)
+        self.assertIn(without_bold(f"**{STARTS}**"), without_bold(with_claude_finding_titles(markdown)))
         sarif = self.scan(home, folder, "--format", "sarif").stdout
         self.assertEqual([r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
                           for r in json.loads(sarif)["runs"][0]["results"]], ["local-mcp:mcpServers.github"])
@@ -124,12 +125,12 @@ class LocalMcpServerTests(LocalMcpCase):
                 self.assertEqual((risk["rule"], risk["entry"]), ("configured_program", "local-mcp:mcpServers.vault"))
                 self.assertTrue(risk["explanation"].startswith(HELPER), risk["explanation"])
                 markdown = self.scan(home, folder, "--format", "markdown").stdout
-                self.assertIn(f"**{HELPER}**", markdown)
+                self.assertIn(without_bold(f"**{HELPER}**"), without_bold(with_claude_finding_titles(markdown)))
                 sarif = self.scan(home, folder, "--format", "sarif").stdout
                 for output in (run.stdout, markdown, sarif):
                     for private in PRIVATE:
                         self.assertNotIn(private, output)
-                outputs.append((risk["explanation"], risk["advice"], markdown.split("## Claude Code findings")[1]
+                outputs.append((risk["explanation"], risk["advice"], with_claude_finding_titles(markdown).split("## Claude Code findings")[1]
                                 .split("## Claude Code not checked")[0]))
         self.assertEqual(outputs[0], outputs[1])
 

@@ -1,5 +1,6 @@
 import json
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import run_home
 from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import LABEL, PluginHookCase
 
@@ -54,7 +55,7 @@ class PluginMonitorTests(PluginMonitorCase):
                                                   ["monitor error-log", "starts at session start",
                                                    "command withheld"])])
         markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder).stdout
-        self.assertIn(f"**{title}** {RUNS}", markdown)
+        self.assertIn(without_bold(f"**{title}** {RUNS}"), without_bold(with_claude_finding_titles(markdown)))
         self.assertIn("**Plugin file `monitors/monitors.json (cached copy of convex@seed-market)` "
                       "(`plugin-1-monitors`)**", markdown)
         self.assertIn("- Monitor `error-log`: starts at session start, command withheld", markdown)

@@ -3,7 +3,7 @@ import json
 from stay_safe.claude_report import inspect
 from stay_safe import report as codex
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, run_home, with_claude_finding_titles
 
 RULE = "environment_credentials"
 QUIET = {"permissions": {"defaultMode": "default"}}
@@ -147,7 +147,7 @@ class EnvCredentials(ConfigCase):
         self.assertNotIn("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", off["advice"])
         self.assertIn("remove it from `env`", off["advice"])
         self.assertNotIn("each", off["advice"])
-        lead, = [line for line in render(self.scan({"GH_TOKEN": "ghp_x"}), "markdown").splitlines()
+        lead, = [line for line in with_claude_finding_titles(render(self.scan({"GH_TOKEN": "ghp_x"}), "markdown")).splitlines()
                  if line.startswith("**Every command")]
         for words in ("pays", "database"):
             self.assertNotIn(words, lead)

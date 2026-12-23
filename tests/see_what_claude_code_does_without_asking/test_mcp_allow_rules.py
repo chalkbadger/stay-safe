@@ -2,7 +2,8 @@ import json
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, plugin_home, run_home, section
+from tests.support import without_bold
+from tests.support import ConfigCase, agent_home, plugin_home, run_home, section, with_claude_finding_titles
 
 RULE = "approved_mcp_tools"
 GAP = "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
@@ -32,7 +33,7 @@ class McpAllowRules(ConfigCase):
             "This file lets Claude Code use every tool on the `stripe` MCP server without asking.",
             "This file lets Claude Code use every tool on the `github` MCP server without asking.",
         ])
-        findings = section(text, "Claude Code findings")
+        findings = section(with_claude_finding_titles(text), "Claude Code findings")
         self.assertIn("**This file lets Claude Code use every tool on the `stripe` MCP server without asking.** "
                       + WHY, findings)
         self.assertIn("*What to do:* Move tools that can write or delete data to `permissions.ask`, such as "
@@ -229,7 +230,7 @@ class McpAllowRules(ConfigCase):
                 self.assertEqual(risk["explanation"], lead + unless + found)
                 self.assertEqual(risk["configured_evidence"][2:], [note + granted])
                 text = render(report, "markdown")
-                self.assertIn(lead + unless + found, section(text, "Claude Code findings"))
+                self.assertIn(without_bold(lead + unless + found), without_bold(section(with_claude_finding_titles(text), "Claude Code findings")))
                 self.assertIn(f", {note}{granted}", section(text, "Claude Code setup"))
             for name, other, folder_files, sentence in (
                     ("project hook", {"hooks": hook}, {}, unless + found),

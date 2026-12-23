@@ -108,6 +108,22 @@ def section(report, heading):
     return report[found.end():].split("\n\n## ", 1)[0].strip("\n")
 
 
+def with_claude_finding_titles(report):
+    before, separator, findings = report.partition("\n## Claude Code findings\n")
+    opening = before.partition("\n## What Claude can do without asking you\n")[2]
+    opening = opening.partition("\n## What to change\n")[0]
+    titles = dict(re.findall(r"(?m)^(\d+)\. \[(.*)\]\(#claude-code-finding-\1\)", opening))
+    return before + separator + re.sub(
+        r"(?m)^(### Claude Code finding (\d+)\n\n)",
+        lambda match: match[1] + (f"**{titles[match[2]]}** " if match[2] in titles else ""),
+        findings,
+    )
+
+
+def without_bold(text):
+    return re.sub(r"`[^\r\n`]*`|\*\*", lambda match: match[0] if match[0].startswith("`") else "", text)
+
+
 def full_scope(root=ROOT):
     guide = root / "docs" / "report.md"
     if not guide.is_file():

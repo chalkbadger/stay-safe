@@ -1,4 +1,3 @@
-import json
 import re
 
 from stay_safe.report import FIX_FIRST_ORDER, render
@@ -11,68 +10,43 @@ FIX_FIRST = "**Fix first**"
 
 
 class FixFirstTests(OverviewCase):
-    # Why: #1174
-    def test_markdown_and_saved_page_put_three_fixes_before_each_agents_full_list(self):
+    # Why: #1174, #1249
+    def test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list(self):
         codex = SANDBOX_ONLY.replace('"on-request"', '"never"') + APP
-        claude = {
-            "sandbox": {"enabled": False},
-            "permissions": {
-                "defaultMode": "auto",
-                "allow": ["mcp__github__*"],
-                "ask": ["Edit(~/.claude/CLAUDE.md)"],
-            },
-            "statusLine": {"type": "command", "command": "unused"},
-        }
-        home = agent_home(self.root, codex=codex, claude=json.dumps(claude))
+        home = agent_home(self.root, codex=codex)
         checkout = copy_checkout(self.root / "checkout")
-        result = run_checkout(checkout, "--agent", "codex", "--agent", "claude", "--format", "markdown", "--save",
+        result = run_checkout(checkout, "--agent", "codex", "--format", "markdown", "--save",
                               cwd=self.root, env={"HOME": str(home)})
         self.assertIn(result.returncode, (0, 2), result.stderr)
-        markdown = result.stdout
-        page = (checkout / REPORT).read_text(encoding="utf-8")
-        codex_markdown, claude_markdown = markdown.split("# Claude Code configuration diagnostic")
-        codex_page, claude_page = page.split("<h1>Claude Code configuration diagnostic</h1>")
-        expected = (
-            (codex_markdown, codex_page, "finding", [
-                (1, 'sandbox_mode = "workspace-write"'),
-                (3, "destructive_enabled = false"),
-                (2, 'approval_policy = "on-request"'),
-            ], ["unrestricted_filesystem", "commands_without_prompts", "destructive_tools", "automatic_tools"]),
-            ("# Claude Code configuration diagnostic" + claude_markdown, claude_page, "claude-code-finding", [
-                (1, "sandbox.enabled"),
-                (3, "Bash(git push *)"),
-                (5, "Move tools that can write or delete data to"),
-            ], ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-                "auto_mode_deletes", "approved_mcp_tools", "configured_program"]),
-        )
-        for report, html, prefix, fixes, rules in expected:
-            with self.subTest(agent=prefix):
-                total = len(rules)
-                _, counts, heading, first, *_ = report.removeprefix("\n").split("\n\n")
-                self.assertTrue(counts.startswith(f"{total} findings,"), counts)
-                self.assertEqual(heading, FIX_FIRST)
-                bullets = first.splitlines()
-                self.assertEqual(len(bullets), 3)
-                opening, summary, rest = html.partition("<p><strong>Fix first</strong></p>")
-                self.assertTrue(summary)
-                self.assertIn(f"{total} findings,", opening)
-                html_list = re.match(r"\s*<ul>\n(.*?)\n</ul>", rest, flags=re.S)
-                self.assertIsNotNone(html_list)
-                html_bullets = html_list[1].splitlines()
-                self.assertEqual(len(html_bullets), 3)
-                targets = Targets(html)
-                for bullet, html_bullet, (number, fix) in zip(bullets, html_bullets, fixes):
-                    target = f"{prefix}-{number}"
-                    self.assertRegex(bullet, rf"^- \[.+\]\(#{target}\)")
-                    self.assertIn(fix, bullet)
-                    self.assertIn(f'href="#{target}"', html_bullet)
-                    self.assertIn(fix, "".join(Targets(html_bullet).words))
-                self.assertEqual(re.findall(rf"(?m)^\d+\. \[.*\]\(#{prefix}-(\d+)\)", report),
-                                 [str(number) for number in range(1, total + 1)])
-                for number, rule in enumerate(rules, 1):
-                    target = f"{prefix}-{number}"
-                    self.assertEqual(targets.ids.count(target), 1)
-                    self.assertIn(f"Rule {rule} · ", targets.text[target])
+        report = result.stdout
+        html = (checkout / REPORT).read_text(encoding="utf-8")
+        fixes = [(1, 'sandbox_mode = "workspace-write"'), (3, "destructive_enabled = false"),
+                 (2, 'approval_policy = "on-request"')]
+        rules = ["unrestricted_filesystem", "commands_without_prompts", "destructive_tools", "automatic_tools"]
+        _, counts, heading, first, *_ = report.removeprefix("\n").split("\n\n")
+        self.assertTrue(counts.startswith("4 findings,"), counts)
+        self.assertEqual(heading, FIX_FIRST)
+        bullets = first.splitlines()
+        self.assertEqual(len(bullets), 3)
+        opening, summary, rest = html.partition("<p><strong>Fix first</strong></p>")
+        self.assertTrue(summary)
+        self.assertIn("4 findings,", opening)
+        html_list = re.match(r"\s*<ul>\n(.*?)\n</ul>", rest, flags=re.S)
+        self.assertIsNotNone(html_list)
+        html_bullets = html_list[1].splitlines()
+        self.assertEqual(len(html_bullets), 3)
+        targets = Targets(html)
+        for bullet, html_bullet, (number, fix) in zip(bullets, html_bullets, fixes):
+            target = f"finding-{number}"
+            self.assertRegex(bullet, rf"^- \[.+\]\(#{target}\)")
+            self.assertIn(fix, bullet)
+            self.assertIn(f'href="#{target}"', html_bullet)
+            self.assertIn(fix, "".join(Targets(html_bullet).words))
+        self.assertEqual(re.findall(r"(?m)^\d+\. \[.*\]\(#finding-(\d+)\)", report), ["1", "2", "3", "4"])
+        for number, rule in enumerate(rules, 1):
+            target = f"finding-{number}"
+            self.assertEqual(targets.ids.count(target), 1)
+            self.assertIn(f"Rule {rule} · ", targets.text[target])
 
     # Why: #1174
     def test_markdown_lists_every_fix_when_there_are_one_to_three_findings(self):

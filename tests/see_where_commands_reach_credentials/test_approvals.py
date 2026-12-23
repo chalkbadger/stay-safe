@@ -7,6 +7,7 @@ from stay_safe.claude_report import inspect
 from unittest.mock import patch
 
 from stay_safe.cli import main
+from tests.support import with_claude_finding_titles
 from tests.support import ConfigCase, closing_line, REPORT, agent_home, copy_checkout, run_checkout, run_home
 
 
@@ -90,7 +91,14 @@ class ClaudeSavedCredentials(ConfigCase):
                     rows = [(r["locations"][0]["logicalLocations"][0]["fullyQualifiedName"], r["message"]["text"])
                             for r in json.loads(output)["runs"][0]["results"]]
                 else:
-                    visible = re.sub(r"<[^>]*>", "", output) if fmt == "save" else output
+                    if fmt == "save":
+                        opening = output.split('id="what-claude-can-do-without-asking-you"', 1)[1].split("<h2", 1)[0]
+                        titles = dict(re.findall(r'<a href="#claude-code-finding-(\d+)">([^<]*)</a>', opening))
+                        visible = re.sub(r"<[^>]*>", "", output)
+                        visible = re.sub(r"(?m)^(Claude Code finding (\d+)\n)",
+                                         lambda match: match[1] + titles.get(match[2], "") + "\n", visible)
+                    else:
+                        visible = with_claude_finding_titles(output)
                     detail = visible.split("Claude Code findings", 1)[1].split("Claude Code not checked", 1)[0]
                     blocks = re.split(r"Claude Code finding \d+\n", detail)[1:]
                     rows = [(re.search(r"setting `?(settings-\d+:permissions\.allow\.\d+)", block)[1],

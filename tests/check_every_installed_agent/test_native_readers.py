@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import ROOT, ConfigCase, agent_home
 
 CODEX = 'approval_policy = "never"\nsandbox_mode = "read-only"\n'
@@ -34,7 +35,7 @@ class NativeReaderTests(ConfigCase):
         self.assertIn("# Codex configuration diagnostic", markdown.stdout)
         self.assertIn("# Claude Code configuration diagnostic", markdown.stdout)
         self.assertIn("With these settings, Codex runs commands without asking you.", markdown.stdout)
-        self.assertIn(f"**{claude['risks'][0]['explanation']}**", markdown.stdout)
+        self.assertIn(without_bold(f"**{claude['risks'][0]['explanation']}**"), without_bold(with_claude_finding_titles(markdown.stdout)))
         for report in (codex, claude):
             self.assertEqual(report["inspection_gaps"], [])
         if output := os.environ.get("STAY_SAFE_PLATFORM_REPORTS"):

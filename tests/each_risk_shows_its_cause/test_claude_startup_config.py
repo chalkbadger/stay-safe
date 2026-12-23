@@ -1,5 +1,6 @@
 import json
 
+from tests.support import with_claude_finding_titles
 from tests.startup_config import CHROME, IDE, KEYS, REMOTE, StartupConfigCase
 
 
@@ -27,7 +28,7 @@ class ClaudeStartupConfigCauseTests(StartupConfigCase):
                 for phrase in (key, "$CLAUDE_CONFIG_DIR/.claude.json", *words):
                     self.assertIn(phrase, risk["explanation"])
                     self.assertIn(phrase, shown)
-        section = shown.split("## Claude Code findings", 1)[1].split("## Claude Code not checked", 1)[0]
+        section = with_claude_finding_titles(shown).split("## Claude Code findings", 1)[1].split("## Claude Code not checked", 1)[0]
         blocks = section.split("\n---\n")
         browser, ide, remote = (next(block for block in blocks if f"records `{key}`" in block) for key in KEYS)
         self.assertIn("Related examples", browser)

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from stay_safe.codex import open_input
 from stay_safe.report import render
 from tests.instruction_support import MARKER, NOTE, InstructionCase
-from tests.support import items, run_home, section
+from tests.support import items, run_home, section, with_claude_finding_titles
 
 RULE = "parent_instruction_file"
 PUSH = "unenforced_push_instruction"
@@ -36,7 +36,7 @@ class ParentInstructions(InstructionCase):
         findings = self.found(report, RULE)
         self.assertEqual(len(findings), len(FILES))
         markdown = render(report, "markdown", files)
-        blocks = items(section(markdown, "Claude Code findings"))
+        blocks = items(section(with_claude_finding_titles(markdown), "Claude Code findings"))
         for name in FILES:
             with self.subTest(name=name):
                 path = f"`../{name}`"
@@ -93,8 +93,8 @@ class ParentInstructions(InstructionCase):
         self.write_parent("AGENTS.md")
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        self.assertIn("`../AGENTS.md`", section(run.stdout, "Claude Code findings"))
-        self.assertIn(RULE, section(run.stdout, "Claude Code findings"))
+        self.assertIn("`../AGENTS.md`", section(with_claude_finding_titles(run.stdout), "Claude Code findings"))
+        self.assertIn(RULE, section(with_claude_finding_titles(run.stdout), "Claude Code findings"))
 
     # Why: #485
     def test_discovery_names_home_and_downloads_in_the_warning(self):
@@ -142,7 +142,7 @@ class ParentInstructions(InstructionCase):
                      patch.object(Path, "lstat", root_entry), \
                      patch("stay_safe.instructions.open_input", side_effect=root_file):
                     report, files = self.scan()
-                blocks = items(section(render(report, "markdown", files), "Claude Code findings"))
+                blocks = items(section(with_claude_finding_titles(render(report, "markdown", files)), "Claude Code findings"))
                 warnings = [block for block in blocks if RULE in block]
                 matching = [block for block in warnings if f"`AGENTS.md` in `{label}`" in block]
                 self.assertEqual(len(matching), 1)
@@ -201,7 +201,7 @@ class ParentInstructions(InstructionCase):
                     (outer / ".git").rename(outer / "git-backup")
                     self.write_parent(".git", "gitdir: missing/.git/worktrees/outer\n")
                 run = run_home(self.home, "--agent", "claude", cwd=self.project)
-                self.assertIn("`../CLAUDE.md` in a folder above your project", section(run.stdout, "Claude Code findings"))
+                self.assertIn("`../CLAUDE.md` in a folder above your project", section(with_claude_finding_titles(run.stdout), "Claude Code findings"))
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
 
     # Why: #485
@@ -235,7 +235,7 @@ class ParentInstructions(InstructionCase):
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual(run.returncode, 2)
         notes = section(run.stdout, NOT_CHECKED)
-        blocks = items(section(run.stdout, "Claude Code findings"))
+        blocks = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings"))
         for name in ("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md"):
             with self.subTest(name=name):
                 path = f"`../{name}`"
@@ -260,7 +260,7 @@ class ParentInstructions(InstructionCase):
         with patch("stay_safe.instructions.os.listdir", side_effect=listed):
             report, files = self.scan()
         self.assertEqual(report["inspection_gaps"], [])
-        self.assertIn("`../AGENTS.md`", section(render(report, "markdown", files), "Claude Code findings"))
+        self.assertIn("`../AGENTS.md`", section(with_claude_finding_titles(render(report, "markdown", files)), "Claude Code findings"))
 
     # Why: #485
     def test_inaccessible_parent_is_named_under_not_checked(self):

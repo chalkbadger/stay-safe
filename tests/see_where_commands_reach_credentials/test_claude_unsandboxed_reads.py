@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 
+from tests.support import with_claude_finding_titles
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
@@ -85,7 +86,7 @@ class UnsandboxedReads(ConfigCase):
         return {output: run(output) for output in ("markdown", "json", "sarif")}
 
     def finding(self, run):
-        text = without_rule_links(run.stdout)
+        text = without_rule_links(with_claude_finding_titles(run.stdout))
         found = [block for block in section(text, "Claude Code findings").split("\n---\n") if f"`{RULE}`" in block]
         self.assertEqual(len(found), 1, text)
         return found[0]
@@ -125,7 +126,7 @@ class UnsandboxedReads(ConfigCase):
         block = self.finding(run)
         self.assertIn(READ_TITLE, block)
         self.assertEqual(block.count("credential files"), 1)
-        self.assertIn(SANDBOX_OFF, block.split("*Check:*", 1)[1])
+        self.assertIn(SANDBOX_OFF, section(run.stdout, "What Claude can do without asking you"))
         for words in ("`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                       "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):
@@ -146,10 +147,11 @@ class UnsandboxedReads(ConfigCase):
     # Why: #621
     def test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding(self):
         on = {**AUTO, "sandbox": {"enabled": True}}
-        block = self.finding(self.scan(on))
+        run = self.scan(on)
+        block = self.finding(run)
         self.assertIn("`sandbox.allowUnsandboxedCommands` to `false`", block)
         self.assertNotIn("sandbox is off", block)
-        self.assertIn(SANDBOX_RETRY, block.split("*Check:*", 1)[1])
+        self.assertIn(SANDBOX_RETRY, section(run.stdout, "What Claude can do without asking you"))
         for user, project in (({**AUTO, "sandbox": FULL}, None),
                               ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
@@ -165,7 +167,7 @@ class UnsandboxedReads(ConfigCase):
         run = self.scan({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}})
         block = self.finding(run)
         self.assertIn(READ_TITLE, block)
-        self.assertIn(OLDER_RETRY, block.split("*Check:*", 1)[1])
+        self.assertIn(OLDER_RETRY, section(run.stdout, "What Claude can do without asking you"))
         self.assertIn("From Claude Code 2.1.285, your `false` holds over the project's `true`.",
                       block.split("*Check:*", 1)[1])
         self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
@@ -215,7 +217,7 @@ class UnsandboxedReads(ConfigCase):
         run = self.scan({}, None)
         block = self.finding(run)
         self.assertIn(READ_TITLE, block)
-        self.assertIn(AUTO_SCOPE, block.split("*Check:*", 1)[1])
+        self.assertIn(AUTO_SCOPE, section(run.stdout, "What Claude can do without asking you"))
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
         self.assertEqual(self.risks({}), [*BUILT_IN_RISKS, BUILT_IN_GLOBAL])
         self.assertEqual(self.risks({"sandbox": FULL}),
@@ -235,7 +237,7 @@ class UnsandboxedReads(ConfigCase):
                 block = self.finding(run)
                 self.assertIn(READ_TITLE, block)
                 check = block.split("*Check:*", 1)[1]
-                self.assertIn(AUTO_SCOPE, check)
+                self.assertIn(AUTO_SCOPE, section(run.stdout, "What Claude can do without asking you"))
                 self.assertEqual(run.stdout.count("2.1.283"), 1)
                 if note:
                     self.assertIn(note, check)
@@ -253,12 +255,13 @@ class UnsandboxedReads(ConfigCase):
             for mode in ("plan", "default", "acceptEdits", "dontAsk"):
                 project = {"permissions": {"defaultMode": mode}}
                 with self.subTest(user=user, mode=mode):
-                    block = self.finding(self.scan(user, project))
+                    run = self.scan(user, project)
+                    block = self.finding(run)
                     self.assertIn(READ_TITLE, block)
                     self.assertNotIn("Your sessions start", block)
                     check = block.split("*Check:*", 1)[1]
                     self.assertIn("VS Code sessions start in auto mode, where a classifier, not you, approves Bash "
-                                  "commands.", check)
+                                  "commands.", section(run.stdout, "What Claude can do without asking you"))
                     self.assertIn(f"Terminal sessions start in the project's `{mode}` mode.", check)
                     self.assertIn("2.1.283", check)
                     self.assertEqual(self.risks(user, project), BUILT_IN_RISKS)
@@ -307,7 +310,7 @@ class UnsandboxedReads(ConfigCase):
                 self.assertIn(f"{count} findings,", run.stdout)
                 block = self.finding(run)
                 self.assertIn(READ_TITLE, block)
-                self.assertIn(condition, block.split("*Check:*", 1)[1])
+                self.assertIn(condition, section(run.stdout, "What Claude can do without asking you"))
                 for advice in ("`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                                "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`"):
                     self.assertIn(advice, block.split("*What to do:*", 1)[1].split("*Change it:*", 1)[0])
@@ -388,7 +391,7 @@ class UnsandboxedReads(ConfigCase):
                     if output == "markdown":
                         block = self.finding(run)
                         self.assertIn(f"{READ_TITLE} {READ_REACH} {SHELL_PATHS}", block)
-                        self.assertIn(SANDBOX_OFF, block.split("*Check:*", 1)[1])
+                        self.assertIn(SANDBOX_OFF, section(run.stdout, "What Claude can do without asking you"))
                         self.assertIn(f"setting `{entry}`", block)
                         self.assertIn(f"**Settings file `{source}`, the file you passed with `--config`**",
                                       section(run.stdout, "Claude Code setup"))

@@ -1,6 +1,6 @@
 from stay_safe.report import render
 from tests.instruction_support import INSTRUCTION_RULES, MARKER, NOTE, SANDBOX_ON, InstructionCase, user
-from tests.support import run_home, section, without_rule_links
+from tests.support import run_home, section, without_rule_links, with_claude_finding_titles
 
 EVERY_KIND = ("Never push to main. Never read `.env`. Never edit the `fixtures-marker-3391/` folder. "
               "Never delete files outside this project. Never use the network. Never reset the database. "
@@ -117,7 +117,7 @@ class InstructionKinds(InstructionCase):
         self.write("CLAUDE.md", EVERY_KIND)
         run = run_home(self.home, "--agent", "claude", cwd=self.project)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
         for rule, kind in KINDS.items():
             with self.subTest(rule=rule):
                 block, = [block for block in blocks if f"Rule `{rule}`" in block]

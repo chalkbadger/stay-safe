@@ -1,5 +1,6 @@
 import json
 
+from tests.support import without_bold, with_claude_finding_titles
 from tests.support import ConfigCase, agent_home, run_home
 from tests.see_what_plugins_and_mcp_servers_add.test_plugin_hooks import PluginHookCase
 
@@ -250,7 +251,7 @@ class UserMcpPackageTests(McpPackageCase):
         markdown = self.scan(home, folder).stdout
         self.assertIn("- MCP server `files`: stdio, starts `npx`, tool ID `npm:@scope/server@1.2.0`, pin `exact`, "
                       "user scope\n", markdown)
-        self.assertIn("in every project.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. ", markdown)
+        self.assertIn(without_bold("in every project.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. "), without_bold(with_claude_finding_titles(markdown)))
         self.assertNotIn("seed", markdown + json.dumps(report))
 
     def test_a_local_scope_server_gets_the_same_tool_id_as_a_project_server(self):
@@ -266,7 +267,7 @@ class UserMcpPackageTests(McpPackageCase):
         markdown = self.scan(home, folder).stdout
         self.assertIn("- MCP server `files`: stdio, starts `npx`, tool ID `npm:@scope/server@1.2.0`, pin `exact`, "
                       "local scope for this project\n", markdown)
-        self.assertIn("in this project.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. ", markdown)
+        self.assertIn(without_bold("in this project.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. "), without_bold(with_claude_finding_titles(markdown)))
         self.assertNotIn("seed", markdown + json.dumps(report))
 
 
@@ -288,8 +289,8 @@ class PluginMcpPackageTests(PluginHookCase):
         markdown = run_home(home, "--agent", "claude", cwd=folder).stdout
         self.assertIn("- MCP server `files`: stdio, starts `npx`, tool ID `npm:@scope/server@1.2.0`, pin `exact`",
                       markdown)
-        self.assertIn("starts `npx` on your computer.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. "
-                      "Claude Code starts it automatically", markdown)
+        self.assertIn(without_bold("starts `npx` on your computer.** Its tool ID is `npm:@scope/server@1.2.0`, pin `exact`. "
+                      "Claude Code starts it automatically"), without_bold(with_claude_finding_titles(markdown)))
 
     def test_a_withheld_plugin_id_withholds_its_servers_package_names(self):
         home, folder = self.plugin_server("withheld", plugin="seed-private@seed-private@seed-market")

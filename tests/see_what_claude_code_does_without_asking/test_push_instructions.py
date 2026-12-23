@@ -7,7 +7,7 @@ from unittest.mock import patch
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
 from tests.instruction_support import NOTE
-from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links
+from tests.support import ConfigCase, agent_home, run_home, section, without_rule_links, with_claude_finding_titles
 
 RULE = "unenforced_push_instruction"
 DEFAULT = {"permissions": {"defaultMode": "default"}}
@@ -86,7 +86,7 @@ class PushInstructions(ConfigCase):
         (home / ".claude" / "CLAUDE.md").write_text("Never git push.\n", encoding="utf-8")
         run = run_home(home, "--agent", "claude", cwd=home)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        finding = section(run.stdout, "Claude Code findings")
+        finding = section(with_claude_finding_titles(run.stdout), "Claude Code findings")
         self.assertIn("`.claude/CLAUDE.md` asks Claude not to push", finding)
         self.assertIn("Instruction file `.claude/CLAUDE.md`", section(run.stdout, "Claude Code setup"))
 
@@ -125,7 +125,7 @@ class PushInstructions(ConfigCase):
         self.write("AGENTS.md", FORCE)
         run = run_home(home, "--agent", "claude", cwd=self.root)
         self.assertEqual((run.returncode, run.stderr), (0, ""))
-        blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+        blocks = section(with_claude_finding_titles(without_rule_links(run.stdout)), "Claude Code findings").split("\n---\n")
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         for words in ("`AGENTS.md`", "not to force-push", "Bash(git push *)", "permissions.ask", "I67",
                       "applies when Claude Code loads this file"):
