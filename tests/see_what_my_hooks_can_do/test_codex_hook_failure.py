@@ -151,17 +151,23 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
                 self.assertIn(words, self.setup_line(markdown))
                 self.assertEqual([r for r in report["risks"] if r["entry"] == "config-1:hooks.PreToolUse"], [])
 
-    # Why: #707
+    # Why: #707, #765
     def test_an_unknown_onfailure_value_is_not_checked(self):
         cases = [(name, hooks(COMMAND + f"\nonFailure = {value}"))
                  for name, value in (("other word", '"deny"'), ("other case", '"Block"'), ("not a string", "true"))]
         cases.append(("beside a hook with block", hooks(COMMAND + '\nonFailure = "deny"', MCP + '\nonFailure = "block"')))
+        cases.append(("background command", hooks(COMMAND + '\nasync = true\nonFailure = "bogus"')))
         for name, text in cases:
             with self.subTest(name):
                 markdown, report = self.scan(text)
                 found = [item for item in gap_items(markdown) if item.startswith(UNKNOWN_TITLE)]
                 self.assertEqual(len(found), 1, gap_items(markdown))
-                self.assertIn('`onFailure` to `"block"`', found[0])
+                if name == "background command":
+                    self.assertIn("*What to do:* " + BACKGROUND, found[0])
+                    self.assertNotIn('Set `onFailure` to `"block"`', found[0])
+                else:
+                    self.assertIn('Set `onFailure` to `"block"`', found[0])
+                    self.assertNotIn(BACKGROUND, found[0])
                 self.assertNotIn(RUNS, markdown)
                 self.assertNotIn(STOPS, markdown)
                 self.assertNotIn("Codex runs the tool call anyway", self.setup_line(markdown))
