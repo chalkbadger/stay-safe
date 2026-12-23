@@ -2343,37 +2343,42 @@ def zero_ending(handler):
     return "; exit 0" if words[-3:] == [";", "exit", "0"] else None
 
 
-TOOL_LIST = re.compile(r"[A-Za-z0-9_]+(?:\|[A-Za-z0-9_]+)*")
 EDIT_RULE = re.compile(r"Edit(?:\(.*\))?", re.S)
+EXACT_MATCHER = re.compile(r"[A-Za-z0-9_\- ,|]*")
+MATCH_ALL_TOOLS = object()
+FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+
+
+def parse_matcher(matcher):
+    if matcher is None or isinstance(matcher, str) and matcher.strip() in ("", "*"):
+        return MATCH_ALL_TOOLS
+    if not isinstance(matcher, str):
+        return None
+    if EXACT_MATCHER.fullmatch(matcher):
+        return {name.strip() for name in re.split(r"[|,]", matcher)}
+    try:
+        return re.compile(matcher)
+    except (re.error, OverflowError, RecursionError):
+        return None
 
 
 def edit_if_may_skip_write(event, matcher, handler):
     if event != "PreToolUse" or not isinstance(handler.get("if"), str):
         return False
-    if matcher is None or matcher in ("", "*"):
-        sees_write = True
-    else:
-        sees_write = isinstance(matcher, str) and bool(TOOL_LIST.fullmatch(matcher)) and bool(
-            {"Write", "NotebookEdit"} & set(matcher.split("|")))
+    parsed = parse_matcher(matcher)
+    sees_write = parsed is MATCH_ALL_TOOLS or isinstance(parsed, set) and bool({"Write", "NotebookEdit"} & parsed)
     return sees_write and bool(EDIT_RULE.fullmatch(handler["if"].strip()))
 
 
-EXACT_MATCHER = re.compile(r"[A-Za-z0-9_\- ,|]*")
-FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-
-
 def matcher_coverage(matcher, *tools):
-    if matcher is None or isinstance(matcher, str) and matcher.strip() in ("", "*"):
+    parsed = parse_matcher(matcher)
+    if parsed is MATCH_ALL_TOOLS:
         return set(tools)
-    if not isinstance(matcher, str):
-        return set()
-    if EXACT_MATCHER.fullmatch(matcher):
-        return {name.strip() for name in re.split(r"[|,]", matcher)}.intersection(tools)
-    try:
-        pattern = re.compile(matcher)
-        return {tool for tool in tools if pattern.search(tool)}
-    except (re.error, OverflowError, RecursionError):
-        return set()
+    if isinstance(parsed, set):
+        return parsed.intersection(tools)
+    if isinstance(parsed, re.Pattern):
+        return {tool for tool in tools if parsed.search(tool)}
+    return set()
 
 
 def monitor_rewrite(matched, filtered, tool):
@@ -2399,9 +2404,8 @@ def pre_tool_coverage(matcher, handler):
 
 
 def mcp_matchable(matcher):
-    if not isinstance(matcher, str) or matcher.strip() in ("", "*") or not EXACT_MATCHER.fullmatch(matcher):
-        return True
-    return any(name.strip().startswith("mcp__") for name in re.split(r"[|,]", matcher))
+    parsed = parse_matcher(matcher)
+    return not isinstance(parsed, set) or any(name.startswith("mcp__") for name in parsed)
 
 
 def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
