@@ -199,6 +199,19 @@ class CodexInstructions(ConfigCase):
                     self.assertNotIn("project_instructions", report)
                     self.assertEqual(self.findings(report), [])
 
+    # Why: #1211
+    def test_network_finding_keeps_its_explanation_about_network_access(self):
+        self.configure(WORKSPACE + NETWORK + "true\n")
+        self.write(self.repo)
+        explanation, = self.findings(self.scan())
+        self.assertEqual(
+            explanation,
+            "Instructions from Repository root: AGENTS.md ask Codex to avoid the network. Configured "
+            "sandbox_workspace_write.network_access = true allows network access for shell commands. "
+            "Web search, MCP servers and apps were not compared.",
+        )
+        self.assertIn(explanation, section(self.scan("markdown"), "Findings"))
+
     # Why: #1001
     def test_report_withholds_instruction_text_and_names_an_unreadable_file(self):
         self.configure(WORKSPACE + NETWORK + "true\n")

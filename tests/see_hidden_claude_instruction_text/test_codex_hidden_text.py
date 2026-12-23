@@ -71,6 +71,14 @@ class CodexHiddenText(ConfigCase):
         self.assertIn("Repository root: AGENTS.md", clean["project_instructions"]["loaded"])
         self.assertNotIn(RULE, [risk["rule"] for risk in clean["risks"]])
 
+    # Why: #1211
+    def test_hidden_text_finding_links_use_the_headline_without_bold_marks(self):
+        (self.project / "AGENTS.md").write_text(PRIVATE_TEXT + HIDDEN + "\n", encoding="utf-8")
+        markdown = self.scan("markdown")
+        title = "Repository root: AGENTS.md contains hidden text."
+        self.assertEqual(markdown.count(f"[{title}](#finding-"), 2)
+        self.assertNotIn(f"[**{title}**](#finding-", markdown)
+
     # Why: #1113
     def test_home_warning_names_the_codex_home(self):
         (self.home / "AGENTS.md").write_text(PRIVATE_TEXT + HIDDEN + "\n", encoding="utf-8")
