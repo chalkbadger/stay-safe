@@ -22,6 +22,11 @@ WINDOWS_MODULE_ATTRIBUTES = {
 }
 WINDOWS_IMPORTS = {"contextlib": {"ExitStack", "contextmanager"}, "ctypes": {"wintypes"}}
 WINDOWS_ACCESS = {"FILE_READ_ATTRIBUTES": 0x80, "GENERIC_READ": 0x80000000, "OPEN_EXISTING": 3}
+MACOS_PROCESS_READER = "stay_safe/macos_process.py"
+MACOS_PROCESS_NAMES = {
+    "ctypes": {"CDLL", "byref", "c_int", "c_size_t", "c_uint64", "create_string_buffer", "sizeof"},
+    "system": {"proc_pidinfo", "sysctl"},
+}
 CHALKBADGER_READER = "stay_safe/chalkbadger_data.py"
 CHALKBADGER_HTTP_NAMES = {"HTTPSConnection", "HTTPException"}
 CLAUDE_READER = "stay_safe/claude.py"
@@ -65,6 +70,7 @@ def windows_access(node):
 
 def violations(source, filename):
     windows = filename == WINDOWS_READER
+    macos_process = filename == MACOS_PROCESS_READER
     writer = filename == WRITER
     modules = MODULES | WRITER_MODULES if writer else MODULES
     used_names = USED_NAMES
@@ -81,6 +87,10 @@ def violations(source, filename):
     if windows:
         used_names = used_names | {"drive"}
         os_names = os_names | {"O_BINARY", "path"}
+    if filename == "stay_safe/claude_startup.py":
+        os_names = os_names | {"getppid"}
+    if macos_process:
+        os_names = os_names | {"sysconf"}
     tree = ast.parse(source, filename)
     found = []
     exempt = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)
@@ -94,6 +104,8 @@ def violations(source, filename):
             for alias in node.names:
                 exempt.add(id(alias))
                 if windows and alias.name in {"ctypes", "msvcrt"} and alias.asname is None:
+                    continue
+                if macos_process and alias.name == "ctypes" and alias.asname is None:
                     continue
                 if filename == CHALKBADGER_READER and alias.name == "http.client" and alias.asname is None:
                     continue
@@ -120,6 +132,9 @@ def violations(source, filename):
         elif filename == CHALKBADGER_READER and isinstance(node, ast.Attribute) and ast.unparse(node.value) == "http.client":
             if node.attr not in CHALKBADGER_HTTP_NAMES:
                 report(node, f"http.client.{node.attr} is outside the allowed publish-data client names")
+        elif macos_process and isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in MACOS_PROCESS_NAMES:
+            if node.attr not in MACOS_PROCESS_NAMES[node.value.id]:
+                report(node, f"{node.value.id}.{node.attr} is outside the allowed macOS process reader names")
         elif windows and isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in WINDOWS_MODULE_ATTRIBUTES:
             if node.attr not in WINDOWS_MODULE_ATTRIBUTES[node.value.id]:
                 report(node, f"{node.value.id}.{node.attr} is outside the allowed Windows reader names")
@@ -156,6 +171,14 @@ def violations(source, filename):
             elif function == "msvcrt.open_osfhandle" and not read_only_flags(
                     argument(node, 1, "flags"), {"O_RDONLY", "O_BINARY"}):
                 report(node, "open_osfhandle flags must be read-only")
+        if macos_process and isinstance(node, ast.Call):
+            function = ast.unparse(node.func)
+            if function == "ctypes.CDLL" and (len(node.args) != 1 or not isinstance(node.args[0], ast.Constant)
+                                               or node.args[0].value != "/usr/lib/libSystem.B.dylib"):
+                report(node, "only the system library may be loaded")
+            elif function == "system.sysctl" and (len(node.args) != 6 or ast.unparse(node.args[4]) != "None"
+                                                  or ast.unparse(node.args[5]) != "0"):
+                report(node, "sysctl must use a null write buffer and zero write size")
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and is_os(node.func.value):
             read_flags = OS_READ_FLAGS | {"O_BINARY"} if filename == CHALKBADGER_READER else OS_READ_FLAGS
             if node.func.attr == "open" and not read_only_flags(argument(node, 1, "flags"), read_flags):
@@ -261,6 +284,19 @@ class ReadOnlySourceTests(unittest.TestCase):
                 self.assertIn(f"{WINDOWS_READER}:1: {message}", violations(source, WINDOWS_READER))
         for source in ("import ctypes", "import msvcrt"):
             self.assertTrue(violations(source, "stay_safe/planted.py"))
+
+    # Why: #1173
+    def test_macos_process_reader_allows_only_the_system_library_and_read_calls(self):
+        self.assertEqual(violations('ctypes.CDLL("/usr/lib/libSystem.B.dylib")', MACOS_PROCESS_READER), [])
+        self.assertEqual(violations("system.sysctl(mib, 3, buffer, size, None, 0)", MACOS_PROCESS_READER), [])
+        for source, message in {
+            'ctypes.CDLL("./other.dylib")': "only the system library may be loaded",
+            "system.sysctl(mib, 3, buffer, size, write_buffer, 1)": "sysctl must use a null write buffer and zero write size",
+            "system.kill(pid, 9)": "system.kill is outside the allowed macOS process reader names",
+            "import subprocess": "import subprocess is outside the allowed modules",
+        }.items():
+            with self.subTest(source=source):
+                self.assertEqual(violations(source, MACOS_PROCESS_READER), [f"{MACOS_PROCESS_READER}:1: {message}"])
 
     def test_the_entry_files_may_import_their_own_package_and_nothing_else_new(self):
         for filename in ("stay_safe/__init__.py", "stay_safe/__main__.py"):
