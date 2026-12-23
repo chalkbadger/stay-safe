@@ -1692,6 +1692,7 @@ Tests: [test_codex_hidden_text.py](../tests/see_hidden_claude_instruction_text/t
 
 - When a repository-root Codex instruction file contains hidden text, I see its location in Markdown, plain text, HTML, JSON and SARIF, with the file contents withheld. <!-- test_codex_hidden_text.py::test_project_warning_names_the_file_in_each_format_and_withholds_its_text -->
 - When my Codex home instruction file contains hidden text, the finding names the Codex home. <!-- test_codex_hidden_text.py::test_home_warning_names_the_codex_home -->
+- In Markdown, links to the hidden-text finding show its headline without bold marks. <!-- test_codex_hidden_text.py::test_hidden_text_finding_links_use_the_headline_without_bold_marks -->
 
 ## [see_project_instructions_to_run_without_review] I see where a project instruction asks an agent to run a program while skipping review.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1132
@@ -1710,6 +1711,9 @@ Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_r
 - The sealed-artifact example in the current folder's `AGENTS.md` gives one finding with the file and line and advice about keeping the sandbox on and adding a prompt rule. Markdown withholds the program path. When I scan from a subfolder, the finding names the root file as `../AGENTS.md`. <!-- test_codex_unreviewed_program.py::test_project_instruction_gives_one_warning_and_withholds_the_program_path -->
 - An ordinary `npm test` instruction in a project's `AGENTS.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_ordinary_project_test_command_gives_no_warning -->
 - The sealed-artifact example in Codex home's `AGENTS.md` or `AGENTS.override.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_codex_home_instructions_give_no_warning -->
+- In Markdown, links to the program finding show its headline without bold marks. <!-- test_codex_unreviewed_program.py::test_program_finding_links_use_the_headline_without_bold_marks -->
+- With `approval_policy = "never"`, the advice says the suggested prompt rule refuses a matching command. <!-- test_codex_unreviewed_program.py::test_never_advice_explains_that_the_prompt_rule_refuses_the_command -->
+- The Markdown instruction section and JSON scope name the network access and program review checks. <!-- test_codex_unreviewed_program.py::test_instruction_scope_names_network_access_and_program_review -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -1929,7 +1933,7 @@ Tests: [test_codex_instructions.py](../tests/see_what_the_sandbox_stops/test_cod
 - Not checked names custom project instruction settings or untrusted project declarations. <!-- test_codex_instructions.py::test_nondefault_discovery_records_what_was_left_unchecked -->
 - Not checked names the byte budget when the project instruction files exceed it. <!-- test_codex_instructions.py::test_project_budget_observes_total_bytes_without_claiming_truncated_files -->
 - Selecting a config or rules file leaves instruction files unopened. <!-- test_codex_instructions.py::test_explicit_config_and_rules_never_open_instruction_files -->
-- The finding from the command line limits the comparison to shell network access. <!-- test_codex_instructions.py::test_report_withholds_instruction_text_and_names_an_unreadable_file -->
+- The network finding limits its explanation to shell network access in JSON and Markdown. <!-- test_codex_instructions.py::test_network_finding_keeps_its_explanation_about_network_access -->
 - Not checked names an unreadable instruction file by location. <!-- test_codex_instructions.py::test_report_withholds_instruction_text_and_names_an_unreadable_file -->
 - Instruction text and folder names stay out of every report format. <!-- test_codex_instructions.py::test_report_withholds_instruction_text_and_names_an_unreadable_file -->
 

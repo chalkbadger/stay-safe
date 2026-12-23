@@ -8,8 +8,9 @@ from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, UNREVIEWED_PROGRAM
 OVERRIDE = "AGENTS.override.md"
 DEFAULT = "AGENTS.md"
 PROJECT_BUDGET = 32 * 1024
-SCOPE = ("The instruction comparison covers configured network access for shell commands. "
-         "Web search, MCP servers and apps were not compared.")
+NETWORK_LIMITS = "Web search, MCP servers and apps were not compared."
+SCOPE = ("The instruction comparison covers configured network access for shell commands and "
+         f"instructions to run programs while skipping review. {NETWORK_LIMITS}")
 
 
 def candidate_size(folder, name):
@@ -161,7 +162,7 @@ def inspect(home, settings):
             labels = "; ".join(sources)
             risks.append({"rule": INSTRUCTED_NETWORK.id, "entry": f"config-1:{setting}",
                           "explanation": (f"Instructions from {labels} ask Codex to avoid the network. Configured "
-                                          f"{reason} allows network access for shell commands. {SCOPE}"),
+                                          f"{reason} allows network access for shell commands. {NETWORK_LIMITS}"),
                           "incidents": list(INSTRUCTED_NETWORK.incidents)})
         elif reason:
             gaps.append(f"The network instruction wasn't compared with the configured network setting because {reason}.")
