@@ -2143,7 +2143,12 @@ def field_fix(field, event):
 
 FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
-MISSING_HOOK_SCRIPT = "The script file this hook runs is missing, so the hook fails each time it runs."
+MISSING_SCRIPT_FAILURE = "is missing, so the hook fails each time it runs."
+MISSING_HOOK_SCRIPT = f"The script file this hook runs {MISSING_SCRIPT_FAILURE}"
+
+
+def missing_script_headline(record):
+    return f"The script file for {place(record)} {MISSING_SCRIPT_FAILURE}"
 
 
 HOOKS_STAY_ON = ", as long as hooks stay on."
@@ -2327,7 +2332,7 @@ def keep_advice(place, pretool, mixed):
 
 
 def command_decision(records, place=None):
-    deciding = [record for record in records if decides(record)]
+    deciding = [record for record in records if decides(record) and not record.get("missing_script")]
     if not deciding:
         return None
     pretool = [record for record in deciding if record["event"] == "PreToolUse"]
@@ -2407,14 +2412,17 @@ def branch_notes(rule, details, cloud):
 def hook_headline(rule, facts, cloud, *, include_coverage=True):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
-    places = series([f"on {place(record)}" for record in running], " and ")
+    remaining = [record for record in running if not record.get("missing_script")]
+    places = series([f"on {place(record)}" for record in remaining], " and ") if remaining else ""
     hook_type = "command hook" if rule == "configured_program" else "HTTP hook"
     article = "a" if rule == "configured_program" else "an"
-    count = f"{article} {hook_type}" if len(running) == 1 else f"{len(running)} {hook_type}s"
+    count = f"{article} {hook_type}" if len(remaining) == 1 else f"{len(remaining)} {hook_type}s"
     invalid = any(record["invalid"] for record in running)
     plugin = f"The cached hooks file of {facts['from_plugin']}" if "from_plugin" in facts else None
     source = plugin or "This file's `hooks` setting"
-    if invalid or facts.get("private_hooks_off") or facts.get("managed_hook_block"):
+    if not remaining:
+        lead = ""
+    elif invalid or facts.get("private_hooks_off") or facts.get("managed_hook_block"):
         lead = f"{plugin or 'This file'} configures {count}: {places}."
     elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
@@ -2425,6 +2433,9 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True):
     else:
         lead = f"{source} has {count} set to send hook data to a web address: {places}."
     for record in records:
+        if record.get("missing_script"):
+            lead = f"{lead} {missing_script_headline(record)}".lstrip()
+            continue
         if decides(record) and record["event"] == "PreToolUse":
             lead += f" {subject(record)} can also {PRETOOL_DECISION}"
         elif decides(record):
@@ -4018,6 +4029,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                     if stated is not None:
                         stated.add(KEEP_LIMIT)
                 named = sum(decides(record) for record in records) if permission else 0
+                missing = [missing_script_headline(record) for record in records if record.get("missing_script")]
+                title = " ".join([*missing, title])
                 lead = f"**{title}**" + (f" {permission}" if permission else "")
                 if "from_plugin" in details:
                     held = "This hook is" if len(running) == 1 else "These hooks are"
