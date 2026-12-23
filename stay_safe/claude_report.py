@@ -2037,8 +2037,7 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hoo
     sandbox_advice = {}
     for snapshot in sandbox_snapshots:
         state = instruction_sandbox(snapshot, by_id, gaps, sources_read)
-        retries_off = sandbox_setting("allowUnsandboxedCommands", snapshot, by_id, gaps)[0] == "false"
-        sandbox_advice[None if discovered else snapshot[0]] = bash_write_fixes(state, retries_off)
+        sandbox_advice[None if discovered else snapshot[0]] = bash_write_fixes(state, state["has_deny_write"])
     covered = {entry["source"] for entry in hooks
                if any(record.get("monitor_rewrite") == "applies" for record in entry["facts"]["handlers"])}
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
@@ -2064,10 +2063,10 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hoo
                 entry["observations"][index] += "; Bash writes outside hook coverage"
 
 
-def bash_write_fixes(sandbox, retries_off):
-    conditions = ((not sandbox.get("has_deny_write"), DENY_WRITE_ADVICE),
+def bash_write_fixes(sandbox, has_deny_write):
+    conditions = ((not has_deny_write, DENY_WRITE_ADVICE),
                   (not sandbox.get("on"), TURN_ON),
-                  (not retries_off, f"set {NO_UNSANDBOXED}"),
+                  (not sandbox.get("retries_off"), f"set {NO_UNSANDBOXED}"),
                   (sandbox.get("files_off"), FILES_ON))
     return [advice for missing, advice in conditions if missing]
 
@@ -2782,6 +2781,7 @@ def instruction_sandbox(discovered_files, entries, gaps, sources_read):
     facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources if f"{source}:sandbox_reads" in entries]
     return {"on": sandbox_setting("enabled", sources, entries, gaps)[0] == "true",
             "files_off": any(fact["disabled"] is not False and not fact["project"] for fact in facts),
+            "retries_off": sandbox_setting("allowUnsandboxedCommands", sources, entries, gaps)[0] == "false",
             "deny_write": [path for fact in facts for path in fact.get("deny_write", ())],
             "has_deny_write": any(fact["has_deny_write"] for fact in facts),
             "allow_write": any(fact.get("allow_write") for fact in facts),
@@ -3198,26 +3198,31 @@ def covers(folder, path):
 def edit_state(folders, markers, sandbox):
     ruled = [any(marker.startswith("Edit(") and covers(folder, marker[5:-1]) for marker in markers)
              for folder in folders]
-    working = sandbox["on"] and not sandbox["files_off"]
-    blocked = [working and any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders]
+    covered = [any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders]
+    blocked = [not bash_write_fixes(sandbox, has_path) for has_path in covered]
     if all(ruled) and all(blocked):
         return None
-    block_advice = (DENY_WRITE_ADVICE
-                    + ("" if sandbox["on"] else f", and {TURN_ON}")
-                    + (f", and {FILES_ON}" if sandbox["on"] and sandbox["files_off"] else "")
-                    + ", so sandboxed commands can't write there.")
-    if not any(ruled) and not any(blocked):
-        return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
-    if sandbox["on"] and sandbox["files_off"] and all(
-            any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders):
-        block_advice = f"To make your `denyWrite` entry count, {FILES_ON}."
-    if all(ruled):
-        gap = ("with the sandbox off, Bash commands can still write there" if not sandbox["on"] else
-               "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there")
-        return (f"it only partly enforced: an `Edit` deny rule covers the folder it names, but {gap}.", block_advice)
+    file_tools_gap = ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to "
+                      "the folder it names, but Claude's file tools can still edit it")
     if all(blocked):
-        return ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to the "
-                "folder it names, but Claude's file tools can still edit it.", EDIT_RULE_ADVICE)
+        return f"{file_tools_gap}.", EDIT_RULE_ADVICE
+    fixes = bash_write_fixes(sandbox, sandbox["on"] and all(covered))
+    advice = series(fixes, " and ")
+    block_advice = advice[0].upper() + advice[1:] + "."
+    sandboxed = sandbox["on"] and not sandbox["files_off"]
+    retry_gap = "Claude Code can still retry commands outside the sandbox"
+    if not any(ruled) and sandboxed and all(covered):
+        return f"{file_tools_gap} and {retry_gap}.", f"{EDIT_RULE_ADVICE} {block_advice}"
+    if not any(ruled) and not (sandboxed and any(covered)):
+        return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
+    if all(ruled):
+        if not sandbox["on"]:
+            gap = "with the sandbox off, Bash commands can still write there"
+        elif sandboxed and all(covered):
+            gap = retry_gap
+        else:
+            gap = "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there"
+        return (f"it only partly enforced: an `Edit` deny rule covers the folder it names, but {gap}.", block_advice)
     return ("it only partly enforced: stay-safe found settings for only some of the folders it names.",
             f"{EDIT_RULE_ADVICE} {block_advice}")
 
