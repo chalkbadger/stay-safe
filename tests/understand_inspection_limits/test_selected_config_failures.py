@@ -48,6 +48,8 @@ class SelectedConfigFailureTests(ConfigCase, ReportRuns):
                        STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual(run.stdout.splitlines()[:3],
                          ["# Claude Code configuration diagnostic", "", "0 findings, 2 things not checked."])
+        self.assertIn("None of stay-safe's rules matched your Claude Code settings.",
+                      section(run.stdout, "Claude Code findings"))
 
     # Why: #915
     def test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings(self):

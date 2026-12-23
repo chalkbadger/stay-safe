@@ -4300,7 +4300,8 @@ def markdown(report, files=None):
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     sources = report["sources_read"]
     hook_check = report.get("_local_hook_check_requested")
-    if sources or risks or hook_check:
+    assessed = bool(sources or risks or hook_check)
+    if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
                  f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
     else:
@@ -4392,7 +4393,7 @@ def markdown(report, files=None):
         note = ("Review the named setting in the cloud checkout. If you change it, rerun stay-safe from the "
                 "repository root." if cloud else NOTE)
         lines += [note, "", "\n\n---\n\n".join(blocks), ""]
-    elif sources:
+    elif assessed:
         lines += [f"## {HARNESS} findings", "",
                   "None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
