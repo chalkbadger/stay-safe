@@ -60,10 +60,11 @@ class InboundMessages(ConfigCase):
                 with self.subTest(inbound=inbound, output=output):
                     rendered = render(report, output)
                     if output == "json":
-                        self.assertIn("auto_mode_peer_messages", [risk["rule"] for risk in json.loads(rendered)["risks"]])
+                        rules = [risk["rule"] for risk in json.loads(rendered)["risks"]]
+                        self.assertIn("auto_mode_peer_messages", rules)
                     else:
-                        self.assertIn('set crossSessionInbound to "refuse"', unescape(rendered).replace("`", "")
-                                      .replace("<code>", "").replace("</code>", ""))
+                        advice = unescape(rendered).replace("`", "").replace("<code>", "").replace("</code>", "")
+                        self.assertIn('set crossSessionInbound to "refuse"', advice)
                     setup = self.setup(report, output)
                     self.assertNotIn(HOLD_ADVICE, setup)
                     self.assertIn(f"{CAN_START}.", setup, DELIVERY_DOCS)
@@ -83,14 +84,15 @@ class InboundMessages(ConfigCase):
         home = agent_home(self.root)
         with_rule = self.config('{"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test)"]}}', "with-rule.json")
         without_rule = self.config('{"permissions": {"defaultMode": "auto"}}', "without-rule.json")
-        run = run_home(home, "--agent", "claude", "--config", str(with_rule), "--config", str(without_rule),
+        run = run_home(home, "--agent", "claude", "--config", str(without_rule), "--config", str(with_rule),
                        "--format", "json")
-        self.assertEqual(run.returncode, 0, run.stderr)
-        warned, control = json.loads(run.stdout)["reports"]
-        self.assertIn("auto_mode_peer_messages", [risk["rule"] for risk in warned["risks"]])
-        self.assertNotIn("auto_mode_peer_messages", [risk["rule"] for risk in control["risks"]])
-        self.assertEqual(warned["cross_session_inbound_defaults"]["settings-1"], f"{CAN_START}.")
-        self.assertIn(HOLD_ADVICE, control["cross_session_inbound_defaults"]["settings-1"].replace("`", ""))
+        self.assertEqual(run.returncode, 2, run.stderr)
+        report = json.loads(run.stdout)
+        warned = [risk["entry"] for risk in report["risks"] if risk["rule"] == "auto_mode_peer_messages"]
+        self.assertEqual(warned, ["settings-2:permissions.defaultMode"])
+        defaults = report["cross_session_inbound_defaults"]
+        self.assertIn(HOLD_ADVICE, defaults["settings-1"].replace("`", ""))
+        self.assertEqual(defaults["settings-2"], f"{CAN_START}.")
 
     # Why: #1030
     def test_hold_and_refuse_explain_what_happens_in_four_formats(self):
