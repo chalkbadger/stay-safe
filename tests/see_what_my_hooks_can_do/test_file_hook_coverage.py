@@ -108,3 +108,6 @@ class FileHookCoverage(PluginHookCase):
         self.assertNotIn(LIMIT, self.hook_finding(report)["explanation"])
         selected = self.hook_finding(self.report(user_file, project_file))
         self.assertIn(LIMIT, selected["explanation"])
+        project_file.write_text("{}", encoding="utf-8")
+        _, report, _ = self.scan(home, folder)
+        self.assertIn(LIMIT, self.hook_finding(report)["explanation"])

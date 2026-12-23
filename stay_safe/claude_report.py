@@ -375,8 +375,9 @@ READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a 
 WINDOWS_SANDBOX = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
                    "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, "
                    "run Claude Code in WSL2.")
+NO_UNSANDBOXED = "`sandbox.allowUnsandboxedCommands` to `false`"
 READ_WHAT = ("Set `sandbox.enabled` to `true`, which also applies your `Read` deny rules to sandboxed commands. List credential paths, such as "
-             "`~/.ssh`, in `sandbox.filesystem.denyRead`. Set `sandbox.allowUnsandboxedCommands` to `false` so Claude "
+             f"`~/.ssh`, in `sandbox.filesystem.denyRead`. Set {NO_UNSANDBOXED} so Claude "
              "can't retry a command outside the sandbox, and `sandbox.failIfUnavailable` to `true` so Claude Code stops "
              "instead of running commands unsandboxed when the sandbox can't start.")
 
@@ -1476,8 +1477,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if not discovered:
         built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
         risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto)
-    monitor_hook_coverage(entries, monitor_permissions, gaps, source_scopes, discovered, cloud, local_hook_state,
-                          built_in_auto)
+    sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
+    hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, local_hook_state,
+                  built_in_auto, sandbox_snapshots, sources_read)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
@@ -2009,15 +2011,23 @@ def monitor_permission_reason(settings, permissions, sources, gaps, scopes, clou
                 "built-in auto mode" if built_in_auto else None)
 
 
-def monitor_hook_coverage(entries, permissions, gaps, scopes, discovered, cloud, local_hook_state, built_in_auto):
+def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hook_state, built_in_auto,
+                  sandbox_snapshots, sources_read):
     if local_hook_state is True:
         return
+    entries = by_id.values()
     hooks = [entry for entry in entries if entry["kind"] == "hook" and not entry["facts"]["turned_off"]
              and not entry["facts"].get("managed_hook_block")]
-    covered = {entry["source"] for entry in hooks
-               if any(record["monitor_rewrite"] == "applies" for record in entry["facts"]["handlers"])}
-    if discovered and covered:
+    if not hooks:
         return
+    sandboxes = {}
+    for snapshot in sandbox_snapshots:
+        state = instruction_sandbox(snapshot, by_id, gaps, sources_read)
+        protected = (state["on"] and not state["files_off"] and state["has_deny_write"] and
+                     sandbox_setting("allowUnsandboxedCommands", snapshot, by_id, gaps)[0] == "false")
+        sandboxes[None if discovered else snapshot[0]] = protected, state["files_off"]
+    covered = {entry["source"] for entry in hooks
+               if any(record.get("monitor_rewrite") == "applies" for record in entry["facts"]["handlers"])}
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
                 if entry["name"] in ("permissions.defaultMode", "permissions.disableBypassPermissionsMode")}
     sources = tuple(scopes) if discovered else tuple(permissions)
@@ -2028,14 +2038,18 @@ def monitor_hook_coverage(entries, permissions, gaps, scopes, discovered, cloud,
               if discovered else None)
     for entry in hooks:
         facts = entry["facts"]
-        reason = shared if discovered else reasons.get(entry["source"])
-        if not reason or entry["source"] in covered:
-            continue
+        source = entry["source"]
+        reason = (shared if not covered else None) if discovered else reasons.get(source)
+        protected, files_off = sandboxes.get(None if discovered else source, (False, False))
         offset = len(claude.HEADS[facts["kind"]]) + int(facts["allowlist"])
         for index, record in enumerate(facts["handlers"], offset):
-            if record["monitor_rewrite"] in ("matcher", "if"):
+            if reason and source not in covered and record.get("monitor_rewrite") in ("matcher", "if"):
                 record["monitor_permission"] = reason
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
+            if record.get("misses_bash_writes") and not protected:
+                record["bash_write_limit"] = True
+                record["sandbox_files_off"] = files_off
+                entry["observations"][index] += "; Bash writes outside hook coverage"
 
 
 def effect_entries(entry, hooks, files, report):
@@ -2123,9 +2137,19 @@ def monitor_limit(record):
             "it runs without the hook's sandbox wrapping, if any.")
 
 
+BASH_WRITE_LIMIT = "This hook doesn't see files written by Bash commands."
+
+
+def hook_coverage_limit(record):
+    return BASH_WRITE_LIMIT if record.get("bash_write_limit") else monitor_limit(record)
+
+
 def hook_coverage_advice(record):
-    if not (limit := monitor_limit(record)):
+    if not (limit := hook_coverage_limit(record)):
         return ""
+    if record.get("bash_write_limit"):
+        files = f" Also {FILES_ON}." if record["sandbox_files_off"] else ""
+        return f" {limit} {DENY_WRITE_ADVICE} to protect a guarded folder, then {TURN_ON} and set {NO_UNSANDBOXED}.{files}"
     handler = "a second handler with a `Monitor(...)` `if` rule beside the existing Bash handler"
     fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
     if record["monitor_rewrite"] == "if":
@@ -2359,7 +2383,7 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True):
             lead = lead.rstrip()
         if record["if_state"] == "never_runs":
             lead += f" {subject(record)} has an `if` rule on an event without tool calls, so it never runs."
-        if include_coverage and (limit := monitor_limit(record)):
+        if include_coverage and (limit := hook_coverage_limit(record)):
             lead += " " + limit
     if facts["allowlist"] and invalid:
         lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether the configured address matches it."
@@ -2739,6 +2763,7 @@ def instruction_sandbox(discovered_files, entries, gaps, sources_read):
     return {"on": sandbox_setting("enabled", sources, entries, gaps)[0] == "true",
             "files_off": any(fact["disabled"] is not False and not fact["project"] for fact in facts),
             "deny_write": [path for fact in facts for path in fact.get("deny_write", ())],
+            "has_deny_write": any(fact["has_deny_write"] for fact in facts),
             "allow_write": any(fact.get("allow_write") for fact in facts),
             "invalid_allow_write": any(fact.get("invalid_allow_write") for fact in facts),
             "domains": any(fact.get("domains") for fact in facts)}
@@ -3132,6 +3157,7 @@ def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, u
 
 TURN_ON = "set `sandbox.enabled` to `true`"
 FILES_ON = "remove `sandbox.filesystem.disabled`, which turns off the sandbox's file limits"
+DENY_WRITE_ADVICE = "Add `./<folder>` to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`"
 EDIT_RULE_ADVICE = ("Add `Edit(./<folder>/**)` to `permissions.deny`, with `<folder>` the folder this file names, "
                     "which stops Claude's file tools from editing it.")
 
@@ -3147,7 +3173,7 @@ def edit_state(folders, markers, sandbox):
     blocked = [working and any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders]
     if all(ruled) and all(blocked):
         return None
-    block_advice = ("Add `./<folder>` to `sandbox.filesystem.denyWrite` in the project's `.claude/settings.json`"
+    block_advice = (DENY_WRITE_ADVICE
                     + ("" if sandbox["on"] else f", and {TURN_ON}")
                     + (f", and {FILES_ON}" if sandbox["on"] and sandbox["files_off"] else "")
                     + ", so sandboxed commands can't write there.")
@@ -3830,7 +3856,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + read_why())
     reliance = risk.get("project_reliance")
-    if details is not None and any(record.get("monitor_permission") for record in details["handlers"]):
+    if details is not None and any(hook_coverage_limit(record) for record in details["handlers"]):
         title = hook_headline(rule, details, cloud, include_coverage=False)
     if rule == "network_access" and details is not None:
         title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
