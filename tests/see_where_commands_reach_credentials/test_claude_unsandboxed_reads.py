@@ -5,6 +5,8 @@ import sys
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
+READ_TITLE = "**Unsandboxed Bash commands can read your credential files.**"
+AUTO_SCOPE = "Your sessions start in auto mode, where a classifier, not you, approves Bash commands."
 PROCESSES = "unsandboxed_processes"
 PUSHES = "auto_mode_pushes"
 DELETES = "auto_mode_deletes"
@@ -203,7 +205,8 @@ class UnsandboxedReads(ConfigCase):
     def test_no_mode_set_gives_the_finding_conditioned_on_the_built_in_auto_default(self):
         run = self.scan({}, None)
         block = self.finding(run)
-        self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.", block)
+        self.assertIn(READ_TITLE, block)
+        self.assertIn(AUTO_SCOPE, block.split("*Check:*", 1)[1])
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
         self.assertEqual(self.risks({}), [*BUILT_IN_RISKS, BUILT_IN_GLOBAL])
         self.assertEqual(self.risks({"sandbox": FULL}),
@@ -221,9 +224,9 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(user=user, project=project):
                 run = self.scan(user, project)
                 block = self.finding(run)
-                self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.",
-                              block)
+                self.assertIn(READ_TITLE, block)
                 check = block.split("*Check:*", 1)[1]
+                self.assertIn(AUTO_SCOPE, check)
                 self.assertEqual(run.stdout.count("2.1.283"), 1)
                 if note:
                     self.assertIn(note, check)
@@ -242,10 +245,11 @@ class UnsandboxedReads(ConfigCase):
                 project = {"permissions": {"defaultMode": mode}}
                 with self.subTest(user=user, mode=mode):
                     block = self.finding(self.scan(user, project))
-                    self.assertIn("**VS Code sessions start in auto mode, where a classifier, not you, approves Bash "
-                                  "commands.", block)
+                    self.assertIn(READ_TITLE, block)
                     self.assertNotIn("Your sessions start", block)
                     check = block.split("*Check:*", 1)[1]
+                    self.assertIn("VS Code sessions start in auto mode, where a classifier, not you, approves Bash "
+                                  "commands.", check)
                     self.assertIn(f"Terminal sessions start in the project's `{mode}` mode.", check)
                     self.assertIn("2.1.283", check)
                     self.assertEqual(self.risks(user, project), BUILT_IN_RISKS)
@@ -295,7 +299,8 @@ class UnsandboxedReads(ConfigCase):
                 self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
                 self.assertIn(f"{count} findings,", run.stdout)
                 block = self.finding(run)
-                self.assertIn(f"**{headline}**", block)
+                self.assertIn(READ_TITLE, block)
+                self.assertIn(headline, block.split("*Check:*", 1)[1])
                 for advice in ("`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                                "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`"):
                     self.assertIn(advice, block.split("*What to do:*", 1)[1].split("*Change it:*", 1)[0])
@@ -375,7 +380,8 @@ class UnsandboxedReads(ConfigCase):
                     self.assertNotIn("private-test.env", run.stdout)
                     if output == "markdown":
                         block = self.finding(run)
-                        self.assertIn(f"**{headline}** {SHELL_PATHS}", block)
+                        self.assertIn(f"{READ_TITLE} {SHELL_PATHS}", block)
+                        self.assertIn(headline, block.split("*Check:*", 1)[1])
                         self.assertIn(f"setting `{entry}`", block)
                         self.assertIn(f"**Settings file `{source}`, the file you passed with `--config`**",
                                       section(run.stdout, "Claude Code setup"))
@@ -483,7 +489,8 @@ class UnsandboxedReads(ConfigCase):
                                          RETRIED_WRITES)):
             with self.subTest(user=user, project=project):
                 block = self.finding(self.scan(user, project))
-                self.assertIn(f"{sentence}**", block)
+                self.assertIn(READ_TITLE, block)
+                self.assertIn(sentence, block.split("*Check:*", 1)[1])
                 for incident in INCIDENTS:
                     self.assertIn(incident, block)
                 self.assertIn("deleted their real home directory", block)

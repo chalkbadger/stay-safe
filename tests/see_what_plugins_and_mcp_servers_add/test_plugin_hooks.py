@@ -158,6 +158,7 @@ class PluginHookTests(PluginHookCase):
         self.assertNotIn("delete that hook", plugin)
         self.assertNotIn("**Where to edit:**", plugin)
 
+    # Why: #645
     def test_a_plugin_pretool_command_finding_explains_it_as_settings_do_in_markdown(self):
         pretool = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "seed-command"}]}]}
         home, folder, _ = self.case("pretool-plugin", hooks={"hooks": pretool})
@@ -169,18 +170,20 @@ class PluginHookTests(PluginHookCase):
             return [part.strip() for part in block.split("\n\n") if part.strip()]
 
         plugin, settings = paragraphs(home, folder), paragraphs(home2, folder2)
-        failure = ("**Hook 1 can run before Claude uses a tool.** Outside Code Mode, Claude Code 2.1.295 or later "
-                   "usually continues to its normal permission checks if this hook fails or times out. With "
-                   "`onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
-                   '`"onFailure": "block"` stops the call instead.')
+        failure = ("**Hook 1 can run before Claude uses a tool.** Claude Code usually continues to its normal "
+                   'permission checks when this hook fails or times out. `"onFailure": "block"` stops the call instead.')
+        scope = ("Outside Code Mode, Claude Code 2.1.295 or later follows the pre-tool failure behavior described in "
+                 "this report. With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing.")
         self.assertIn(failure, settings)
         self.assertIn(failure, plugin)
-        self.assertFalse([part for part in plugin if part.startswith(("**Where to edit:**", "*Check:*", "*Change it"))])
+        self.assertIn(f"*Check:* {scope}", plugin)
+        self.assertTrue(any(part.startswith("*Check:*") and part.endswith(scope) for part in settings))
+        self.assertFalse([part for part in plugin if part.startswith(("**Where to edit:**", "*Change it"))])
         settings_only = ("*What to do:*", "*Change it", "**Where to edit:**", "*Check:*")
         expected = [part.replace(" If that command", f" This hook is in the cached hooks file of {LABEL}. If that command")
                     .replace("`settings-1:hooks`", "`plugin-1:hooks`")
                     for part in settings if not part.startswith(settings_only)]
-        self.assertEqual([part for part in plugin if not part.startswith("*What to do:*")], expected)
+        self.assertEqual([part for part in plugin if not part.startswith(("*What to do:*", "*Check:*"))], expected)
         self.assertTrue(plugin[plugin.index(failure) - 1].startswith("*What to do:* Keep this plugin on"))
 
     # Why: #545

@@ -402,6 +402,8 @@ finally:
         run = self.scan(home, folder)
         for server in ("files", "other", "third"):
             self.assertIn(f"The `{server}` MCP server in `.mcp.json` starts `npx`", run.stdout)
+        findings = section(run.stdout, "Claude Code findings")
+        first_check = findings.split("*Check:*", 1)[1].split("\n\n", 1)[0]
         for phrase in (
             WITHOUT_ASKING,
             "stay-safe could not determine this project's recorded trust mark.",
@@ -410,6 +412,7 @@ finally:
         ):
             with self.subTest(phrase=phrase):
                 self.assertEqual(run.stdout.count(phrase), 1)
+                self.assertIn(phrase, first_check)
 
     # Why: #632
     def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
@@ -506,7 +509,7 @@ class ParentMcpServerTests(ConfigCase):
         for sentence in (near, far):
             self.assertIn(sentence, shown.stdout)
         self.assertIn("*Check:* In `../.mcp.json`, this server's `command` and `args` are what it runs. If they name a "
-                      "script, check that file too.\n", shown.stdout)
+                      f"script, check that file too. {WITHOUT_ASKING}\n", shown.stdout)
         self.assertNotIn("git log", shown.stdout)
         report = json.loads(self.scan(folder, "--format", "json").stdout)
         explanations = {risk["entry"]: risk["explanation"] for risk in report["risks"]}

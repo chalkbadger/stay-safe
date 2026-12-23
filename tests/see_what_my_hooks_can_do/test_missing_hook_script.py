@@ -56,9 +56,10 @@ class MissingHookScriptTests(ConfigCase):
         self.assertIn(f"\n**{title}** ", findings(run))
         self.assertIn(f"\n**Fix first**\n\n- [{title}](#claude-code-finding-1) — ", run.stdout)
         self.assertIn(f"\n1. [{title}](#claude-code-finding-1)\n", run.stdout)
-        self.assertIn(f"\n**Hook 1 can run before Claude uses a tool.** {MISSING} Outside Code Mode, "
-                      "Claude Code 2.1.295 or later blocks the matching call if this hook fails or times out.\n",
+        self.assertIn(f"\n**Hook 1 can run before Claude uses a tool.** {MISSING} "
+                      "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))
+        self.assertIn("Outside Code Mode, Claude Code 2.1.295 or later", findings(run).split("*Check:*", 1)[1])
 
     # Why: #1253
     def test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview(self):
@@ -110,9 +111,10 @@ class MissingHookScriptTests(ConfigCase):
         self.assertIn(f"\n**{title}** ", findings(run))
         self.assertIn(f"\n**Fix first**\n\n- [{title}](#claude-code-finding-1) — ", run.stdout)
         self.assertIn(f"\n1. [{title}](#claude-code-finding-1)\n", run.stdout)
-        self.assertIn("\n**Hook 1 can run before Claude uses a tool.** Outside Code Mode, "
-                      "Claude Code 2.1.295 or later blocks the matching call if this hook fails or times out.\n",
+        self.assertIn("\n**Hook 1 can run before Claude uses a tool.** "
+                      "Claude Code blocks the matching call when this hook fails or times out.\n",
                       findings(run))
+        self.assertIn("Outside Code Mode, Claude Code 2.1.295 or later", findings(run).split("*Check:*", 1)[1])
 
     # Why: #956
     def test_missing_script_is_named_at_its_hook_without_exposing_its_path(self):
@@ -135,15 +137,19 @@ class MissingHookScriptTests(ConfigCase):
                 report = run.stdout + run.stderr
                 for private in ("private-alex", "absolute-hook.sh", "tilde-hook.sh"):
                     self.assertNotIn(private, report)
-                parts = [p for p in findings(run).split("\n\n") if p.startswith("**Hook ")]
+                found = findings(run)
+                consequence = "the hook fails each time it runs"
+                self.assertEqual(found.count(consequence), int(not present))
+                missing_file = "The script file this hook runs is missing."
+                parts = [p for p in found.split("\n\n") if p.startswith("**Hook ")]
                 self.assertEqual(len(parts), 2, parts)
                 for part, effect in zip(parts, ("blocks the matching call", "continues to its normal permission checks")):
                     self.assertIn(effect, part)
                     if present:
-                        self.assertNotIn(MISSING, part)
+                        self.assertNotIn(missing_file, part)
                     else:
-                        self.assertIn(MISSING, part)
-                        self.assertLess(part.index(MISSING), part.index(effect))
+                        self.assertIn(missing_file, part)
+                        self.assertLess(part.index(missing_file), part.index(effect))
 
     # Why: #956
     def test_post_tool_and_stop_hooks_report_a_missing_script(self):

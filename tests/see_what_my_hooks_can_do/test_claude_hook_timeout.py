@@ -8,10 +8,10 @@ ADDRESS = "https://private-gate.example/check"
 HOOKS_REFERENCE = ("https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/"
                    "hooks.md#L981-L990 and #L1075-L1086")
 FAILURES = "When this hook's service is down, returns an error, or is too slow, "
-SCOPE = " Outside Code Mode, Claude Code 2.1.295 or later works this way."
-BLOCK = FAILURES + "Claude Code blocks the call." + SCOPE
+SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later follows the pre-tool failure behavior described in this report."
+BLOCK = FAILURES + "Claude Code blocks the call."
 CONTINUE = (FAILURES + "the call goes ahead to your normal permission checks. "
-            'To block it instead, set `"onFailure": "block"`.' + SCOPE)
+            'To block it instead, set `"onFailure": "block"`.')
 
 
 def settings(event="PreToolUse", *more, **fields):
@@ -25,6 +25,7 @@ class HttpHookTimeoutTests(ConfigCase):
         path = self.config(text, "settings.json")
         return run_home(self.root, "--agent", "claude", "--config", str(path), *args)
 
+    # Why: #645
     def test_a_pretooluse_http_hook_says_what_happens_when_it_fails(self):
         for value, sentence, other in (("block", BLOCK, CONTINUE), ("continue", CONTINUE, BLOCK),
                                        (None, CONTINUE, BLOCK)):
@@ -38,6 +39,8 @@ class HttpHookTimeoutTests(ConfigCase):
                     "**Hook 1 can run before Claude uses a tool.** A hook in this position can block or change a "
                     f"matching tool call, or approve it without asking you. {sentence} "
                     "To stop this hook from running, delete hook 1."))
+                self.assertIn(SCOPE, finding.split("*Check:*", 1)[1])
+                self.assertEqual(run.stdout.count(SCOPE), 1)
                 self.assertNotIn(other, run.stdout)
                 self.assertNotIn("private-gate", run.stdout + run.stderr)
                 for args in (("--format", "json"), ("--format", "sarif")):
@@ -49,10 +52,13 @@ class HttpHookTimeoutTests(ConfigCase):
                 saved = run_checkout(checkout, "--agent", "claude", "--config", str(path), "--save", cwd=self.root)
                 self.assertEqual(saved.returncode, 0, saved.stderr)
                 page = (checkout / "stay-safe-report.html").read_text(encoding="utf-8")
-                self.assertIn(sentence, " ".join(html.unescape(re.sub("<[^>]+>", "", page.replace("<code>", "`")
-                                                                         .replace("</code>", "`"))).split()))
+                text = " ".join(html.unescape(re.sub("<[^>]+>", "", page.replace("<code>", "`")
+                                                    .replace("</code>", "`"))).split())
+                self.assertIn(sentence, text)
+                self.assertIn(SCOPE, text)
                 self.assertNotIn("private-gate", page + saved.stdout + saved.stderr)
 
+    # Why: #645
     def test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure(self):
         for name, text, status in (
             ("invalid", settings(onFailure="stop"), 2),
@@ -66,6 +72,7 @@ class HttpHookTimeoutTests(ConfigCase):
                 self.assertIn("HTTP hook", run.stdout)
                 self.assertNotIn("times out", run.stdout)
                 self.assertNotIn("service is down", run.stdout)
+                self.assertNotIn(SCOPE, run.stdout)
 
     def test_a_command_hook_does_not_get_the_http_failure_sentence(self):
         hook = {"type": "command", "command": "private-check", "onFailure": "block"}
@@ -76,6 +83,7 @@ class HttpHookTimeoutTests(ConfigCase):
         self.assertNotIn(BLOCK, run.stdout)
         self.assertNotIn("service is down", run.stdout)
 
+    # Why: #645
     def test_each_http_hook_says_what_its_own_failure_does(self):
         second = {"type": "http", "url": ADDRESS, "onFailure": "continue"}
         run = self.scan(settings("PreToolUse", second, onFailure="block"))
@@ -88,3 +96,5 @@ class HttpHookTimeoutTests(ConfigCase):
         self.assertNotIn(CONTINUE, entries[0])
         self.assertIn(CONTINUE, entries[1])
         self.assertNotIn(BLOCK, entries[1])
+        self.assertIn(SCOPE, finding.split("*Check:*", 1)[1])
+        self.assertEqual(run.stdout.count(SCOPE), 1)
