@@ -66,6 +66,10 @@ class ReleaseTests(unittest.TestCase):
     def scan(self, start="rust-v0.9.0", end=None):
         return codex_drift.scan(self.repo, self.meanings, start, end)
 
+    # Why: #1205
+    def test_the_published_codex_document_passes_the_citation_check(self):
+        self.assertTrue(codex_drift.citations(ROOT / "harnesses/codex.md"))
+
     def test_each_stable_release_reports_only_changed_citations_and_schema_differences(self):
         report = self.scan()
         releases = report["releases"]
