@@ -76,11 +76,9 @@ CREDENTIALS = Rule("environment_credentials",
 
 MODEL_GATEWAY = Rule(
     "model_gateway",
-    "`{}` sets where Claude Code sends model requests. When that address is a gateway or proxy, "
-    "it can rewrite Claude's replies, including the commands Claude runs. "
-    "The Bash sandbox limits what those commands can access, and narrow allow rules limit what runs without asking.",
+    "{setting} sets where {tool} sends model requests. When that address is a gateway or proxy, "
+    "it can rewrite the model's replies, including the commands {tool} runs.",
     ("supply-73c6ca",),
-    "Keep `sandbox.enabled` on and `permissions.allow` short.",
 )
 
 
