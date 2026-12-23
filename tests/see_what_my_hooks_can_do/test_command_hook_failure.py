@@ -16,6 +16,44 @@ class CommandHookFailure(ConfigCase):
         self.assertNotIn("private-guard", run.stdout + run.stderr)
         return run
 
+    # Why: #1279
+    def test_http_and_command_findings_share_the_version_and_code_mode_scope(self):
+        path = self.config(json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "http", "url": "https://example.invalid/check", "onFailure": "block"},
+                {"type": "command", "command": "guard", "onFailure": "block"},
+                {"type": "command", "command": "audit"},
+            ]}]},
+        }), "test.json")
+        run = run_home(self.root, "--agent", "claude", "--config", str(path))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertIn("`network_access`", findings)
+        self.assertIn("`configured_program`", findings)
+        self.assertEqual(findings.count("*Check:*"), 2)
+        scope = "Outside Code Mode, Claude Code 2.1.295 or later applies the `PreToolUse` hook failure rules in the findings."
+        self.assertIn(f"- {scope}", section(run.stdout, "What the Claude Code report can't see"))
+        self.assertEqual(run.stdout.count("Outside Code Mode, Claude Code 2.1.295 or later"), 1)
+        self.assertNotIn("Outside Code Mode", findings)
+        self.assertIn(WINDOWS_EXCEPTION, findings)
+
+    # Why: #1279
+    def test_command_findings_in_two_selected_files_share_the_windows_exception(self):
+        settings = json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "guard"}]}]},
+        })
+        first = self.config(settings, "first.json")
+        second = self.config(settings, "second.json")
+        run = run_home(self.root, "--agent", "claude", "--config", str(first), "--config", str(second))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertEqual(findings.count("*Check:*"), 2)
+        self.assertIn(f"- {WINDOWS_EXCEPTION}", section(run.stdout, "What the Claude Code report can't see"))
+        self.assertEqual(run.stdout.count(WINDOWS_EXCEPTION), 1)
+        self.assertNotIn(WINDOWS_EXCEPTION, findings)
+
     # Why: #645
     def test_each_command_hook_explains_its_own_failure_policy(self):
         run = self.scan([{}, {"onFailure": "block"}, {"onFailure": "continue"}])
