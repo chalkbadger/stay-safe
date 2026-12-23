@@ -1,5 +1,6 @@
 import json
 
+from tests.managed_settings import KEY, ManagedSettingsCase
 from tests.support import ConfigCase, agent_home, plugin_home, run_home, section
 
 
@@ -49,6 +50,25 @@ class MissingHookScriptTests(ConfigCase):
                         self.assertLess(part.index(MISSING), part.index(effect))
 
     # Why: #956
+    def test_post_tool_and_stop_hooks_report_a_missing_script(self):
+        home = agent_home(self.root, claude="{}")
+        path = home / ".claude/settings.json"
+        for event in ("PostToolUse", "Stop"):
+            with self.subTest(event=event):
+                name = f"{event}.sh"
+                script = home / name
+                path.write_text(json.dumps(settings([{"command": f"~/{name}"}], event=event)), encoding="utf-8")
+                missing = run_home(home, "--agent", "claude", USERPROFILE=str(home))
+                self.assertEqual(missing.returncode, 0, missing.stderr)
+                hook, = [part for part in findings(missing).split("\n\n") if part.startswith("**Hook 1 ")]
+                self.assertIn(MISSING, hook)
+                script.touch()
+                present = run_home(home, "--agent", "claude", USERPROFILE=str(home))
+                self.assertEqual(present.returncode, 0, present.stderr)
+                self.assertIn(f"on `{event}`", findings(present))
+                self.assertNotIn(MISSING, present.stdout)
+
+    # Why: #956
     def test_ambiguous_and_exec_form_commands_get_no_missing_script_sentence(self):
         home = agent_home(self.root, claude=json.dumps(settings([
             {"command": "python3 ~/missing.sh"},
@@ -96,6 +116,22 @@ class MissingHookScriptTests(ConfigCase):
                 self.assertIn(listed, run.stdout)
                 self.assertNotIn(MISSING, run.stdout)
 
+        project = self.root / "project"
+        local = project / ".claude/settings.local.json"
+        local.parent.mkdir(parents=True)
+        (local.parent / "settings.json").write_text(json.dumps(settings([command])), encoding="utf-8")
+        path.write_text('{"permissions": {"defaultMode": "default"}}', encoding="utf-8")
+        for disabled in (False, True):
+            with self.subTest(private_switch=disabled):
+                local.write_text(json.dumps({"disableAllHooks": disabled}), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--check-local-hooks", cwd=project, USERPROFILE=str(home))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                if disabled:
+                    self.assertIn("turned off in your private local settings", run.stdout)
+                    self.assertNotIn(MISSING, run.stdout)
+                else:
+                    self.assertIn(MISSING, findings(run))
+
     # Why: #956
     def test_plugin_hook_gets_no_missing_script_sentence(self):
         hooks = settings([{"command": "~/missing.sh"}])["hooks"]
@@ -104,3 +140,19 @@ class MissingHookScriptTests(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("**Hook 1 can run before Claude uses a tool.**", findings(run))
         self.assertNotIn(MISSING, run.stdout)
+
+
+class ManagedMissingHookScriptTests(ManagedSettingsCase):
+    # Why: #956
+    def test_managed_hooks_only_suppresses_the_missing_script_sentence(self):
+        self.write_settings(settings([{"command": "~/missing.sh"}]), "user")
+        for locked in (False, True):
+            with self.subTest(locked=locked):
+                self.write_managed({KEY: locked})
+                run = self.scan("markdown")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                if locked:
+                    self.assertIn(f"Blocked by `{KEY}`", run.stdout)
+                    self.assertNotIn(MISSING, run.stdout)
+                else:
+                    self.assertIn(MISSING, findings(run))
