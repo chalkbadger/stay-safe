@@ -1,0 +1,70 @@
+name: Report size
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: report-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Measure the proposed merge
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      table: ${{ steps.measure.outputs.table }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Compare reports and write the job summary
+        id: measure
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          table="$RUNNER_TEMP/report-size.md"
+          python3 scripts/report_size.py --base "$BASE" > "$table"
+          cat "$table" >> "$GITHUB_STEP_SUMMARY"
+          printf 'table=%s\n' "$(base64 -w0 "$table")" >> "$GITHUB_OUTPUT"
+
+  comment:
+    name: Update the report-size comment
+    needs: measure
+    if: needs.measure.outputs.table != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Post or update the PR comment
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          TABLE: ${{ needs.measure.outputs.table }}
+        run: |
+          marker='<!-- report-size -->'
+          body="$RUNNER_TEMP/report-size-comment.md"
+          printf '%s\n\n' "$marker" > "$body"
+          printf '%s' "$TABLE" | base64 --decode >> "$body"
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR/comments"
+          id=$(gh api --paginate --slurp "$comments?per_page=100" --jq \
+            'first(.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- report-size -->"))) | .id) // empty')
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" --field "body=@$body" --silent
+          else
+            gh api --method POST "$comments" --field "body=@$body" --silent
+          fi

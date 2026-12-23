@@ -32,7 +32,7 @@ class ReportSizeTests(unittest.TestCase):
                     [cell.strip() for cell in line.strip("|").split("|")]
                     for line in result.stdout.splitlines() if line.startswith("|")
                 ]
-                headings = [heading for name in columns for heading in (name, f"Δ {name}")] if compare else columns
+                headings = [heading for name in columns for heading in (name, f"Change in {name}")] if compare else columns
                 self.assertEqual(rows[0], ["Fixture", *headings])
                 self.assertEqual([row[0] for row in rows[2:]], [*fixtures, "Total"])
                 for row in rows[2:]:
