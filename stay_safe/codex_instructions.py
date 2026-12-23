@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import stat
 
@@ -109,7 +108,7 @@ def project_documents(skipped, gaps):
             break
         if text.strip():
             used += size
-            path = Path(os.path.relpath(folder / name, folders[-1])).as_posix()
+            path = "../" * (len(folders) - index - 1) + name
             documents.append((f"{label}: {name}", text, path))
     return documents
 
