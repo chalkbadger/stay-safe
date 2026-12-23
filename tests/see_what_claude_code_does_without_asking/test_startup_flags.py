@@ -81,8 +81,11 @@ class StartupFlagsTests(unittest.TestCase):
         report = (self.checkout / "stay-safe-report.html").read_text(encoding="utf-8")
         exported = self.scan("--agent", "claude", "--format", "sarif", launch=launch, marker="1")
         as_json = self.scan("--agent", "claude", "--format", "json", launch=launch, marker="1")
-        result, = [item for item in json.loads(exported.stdout)["runs"][0]["results"] if item["ruleId"] == FLAG_RULE]
-        self.assertIn(OFF, result["message"]["text"])
+        sarif = json.loads(exported.stdout)["runs"][0]
+        results = [item for item in sarif["results"] if item["ruleId"] == FLAG_RULE]
+        self.assertEqual(len(results), 1)
+        self.assertIn(OFF, results[0]["message"]["text"])
+        self.assertIn(LIMIT, sarif["properties"]["startupScope"])
         self.assertEqual(len(self.findings(as_json)), 1)
         for value in (run.stdout, run.stderr, report, exported.stdout, exported.stderr, as_json.stdout, as_json.stderr):
             self.assertNotIn(SECRET, value)
@@ -116,3 +119,17 @@ class StartupFlagsTests(unittest.TestCase):
         self.assertIn("Claude Code start-up flags: stay-safe couldn't read this session's launch options.",
                       report["inspection_gaps"])
         self.assertEqual(self.findings(run), [])
+
+    # Why: #1173
+    @unittest.skipUnless(sys.platform.startswith("linux") or sys.platform == "darwin", "requires Linux or macOS")
+    def test_discovery_checks_startup_when_there_are_no_settings_in_local_or_hosted_session(self):
+        (self.home / ".claude" / "settings.json").unlink()
+        (self.home / ".claude").rmdir()
+        for remote in (False, True):
+            with self.subTest(remote=remote):
+                run = self.scan("--format", "json", launch=(OFF,), marker="1", remote=remote)
+                raw = json.loads(run.stdout)
+                reports = raw.get("reports", [raw])
+                claude = [report for report in reports if report["harness"] == "Claude Code"]
+                self.assertEqual(len(claude), 1)
+                self.assertIn(FLAG_RULE, [risk["rule"] for risk in claude[0]["risks"]])
