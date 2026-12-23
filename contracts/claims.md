@@ -1284,6 +1284,16 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 
+### Whether Claude Code in auto mode could delete files without asking
+Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
+
+- With auto mode and no covering rule, I see the warning and the `Bash(rm *)` ask rule in all five formats, with the sandbox on or off. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
+- The warning cites deletion-523d24 and deletion-a947e9. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
+- Built-in auto mode and a selected file with no mode show the warning. <!-- test_deletes.py::test_omitted_modes_show_the_warning -->
+- An ask or deny rule covering `rm` clears the warning. <!-- test_deletes.py::test_covering_ask_or_deny_rules_clear_the_warning -->
+- With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->
+- With bypass, default or disabled auto mode, I see no delete warning. <!-- test_deletes.py::test_other_modes_and_disabled_auto_give_no_warning -->
+
 ### Whether Claude Code can rewrite my global instructions without asking
 Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
 
