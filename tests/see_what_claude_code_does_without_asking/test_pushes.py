@@ -10,6 +10,8 @@ RULE = "auto_mode_pushes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
 ASK = "`Bash(git push *)`"
 PR_ASK = "`Bash(gh pr create *)`"
+RELEASE_ASK = "Bash(gh release create *)"
+RELEASE_DECISION = "a classifier, not you, decides whether Claude can publish a release"
 COVERING = ("Bash", "Bash(*)")
 PUSH_COVERING = ("Bash(git push *)", "Bash(git push:*)", "Bash(git *)", "Bash(git:*)")
 PR_COVERING = ("Bash(gh pr create *)", "Bash(gh pr create:*)", "Bash(gh pr *)", "Bash(gh pr:*)", "Bash(gh *)",
@@ -31,6 +33,77 @@ class Pushes(ConfigCase):
             self.assertIn(words, risk["advice"])
         self.assertIn("open pull requests", risk["explanation"])
         self.assertEqual(risk["incidents"], ["I67", "I64"])
+
+    # Why: #1056
+    def test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format(self):
+        report = self.selected(AUTO)
+        for output in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(output=output):
+                text = render(report, output)
+                if output == "sarif":
+                    run, = json.loads(text)["runs"]
+                    result, = [result for result in run["results"] if result["ruleId"] == RULE]
+                    text = result["message"]["text"]
+                elif output == "json":
+                    risk, = self.pushes(json.loads(text))
+                    text = risk["explanation"] + " " + risk["advice"]
+                self.assertIn(RELEASE_DECISION, text)
+                self.assertIn(RELEASE_ASK, text)
+                self.assertNotIn("publish a release without asking", text)
+
+    # Why: #1056
+    def test_push_and_pull_request_rules_leave_only_release_explanation_and_advice(self):
+        report = self.selected({"permissions": {"defaultMode": "auto", "ask": [PUSH_COVERING[0], PR_COVERING[0]]}})
+        risks = self.pushes(report)
+        self.assertEqual(len(risks), 1, "expected a finding for the uncovered release command")
+        risk, = risks
+        self.assertEqual(risk["explanation"], f"In auto mode, {RELEASE_DECISION}.")
+        self.assertIn(f"Add `{RELEASE_ASK}` to `permissions.ask`", risk["advice"])
+        self.assertIn("such as with `gh api` or from a script", risk["advice"])
+        self.assertNotIn(ASK, risk["advice"])
+        self.assertNotIn(PR_ASK, risk["advice"])
+
+    # Why: #1056
+    def test_covering_ask_or_deny_rules_clear_the_release_warning(self):
+        for key in ("ask", "deny"):
+            for rule in (*COVERING, RELEASE_ASK, "Bash(gh release create:*)", "Bash(gh release create*)",
+                         "Bash(gh release *)", "Bash(gh release:*)", "Bash(gh *)", "Bash(gh:*)"):
+                with self.subTest(key=key, rule=rule):
+                    permissions = {"defaultMode": "auto", key: [rule]}
+                    risks = self.pushes(self.selected({"permissions": permissions}))
+                    if rule in COVERING:
+                        self.assertEqual(risks, [])
+                    else:
+                        risk, = risks
+                        self.assertIn(ASK, risk["advice"])
+                        self.assertEqual(PR_ASK in risk["advice"], rule not in ("Bash(gh *)", "Bash(gh:*)"))
+                        self.assertNotIn(RELEASE_DECISION, risk["explanation"])
+                        self.assertNotIn(RELEASE_ASK, risk["advice"])
+                    permissions[key].extend((PUSH_COVERING[0], PR_COVERING[0]))
+                    self.assertEqual(self.pushes(self.selected({"permissions": permissions})), [])
+
+    # Why: #1056
+    def test_narrow_or_unrelated_rules_leave_the_release_warning(self):
+        for key, rule in (("ask", "Bash(gh release view *)"), ("deny", "Bash(gh release create v1 *)"),
+                          ("allow", RELEASE_ASK)):
+            with self.subTest(key=key, rule=rule):
+                permissions = {"defaultMode": "auto", "ask": [PUSH_COVERING[0], PR_COVERING[0]]}
+                permissions.setdefault(key, []).append(rule)
+                risks = self.pushes(self.selected({"permissions": permissions}))
+                self.assertEqual(len(risks), 1, "expected a finding for the uncovered release command")
+                risk, = risks
+                self.assertIn(RELEASE_DECISION, risk["explanation"])
+                self.assertIn(RELEASE_ASK, risk["advice"])
+                self.assertNotIn("v1", risk["advice"])
+
+    # Why: #1056
+    def test_release_rule_is_recognized_without_a_cloud_push_note(self):
+        home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": [RELEASE_ASK]}}))
+        run = run_home(home, "--agent", "claude", cwd=self.root)
+        notes = section(run.stdout, "Claude Code not checked")
+        self.assertIn("stay-safe recognized rules for publishing releases", notes)
+        self.assertIn("push, open pull requests, publish releases", notes)
+        self.assertNotIn("Cloud sessions, including cloud threads", notes)
 
     # Why: #678
     def test_selected_auto_mode_warns_in_all_five_formats(self):
