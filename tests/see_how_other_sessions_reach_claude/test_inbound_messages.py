@@ -111,4 +111,4 @@ class InboundMessages(ConfigCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual([risk["rule"] for risk in json.loads(run.stdout)["risks"]],
                                  ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-                                  "global_instructions_writable"])
+                                  "auto_mode_deletes", "global_instructions_writable"])

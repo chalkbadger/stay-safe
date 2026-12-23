@@ -26,7 +26,7 @@ from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
+from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM,
@@ -324,6 +324,9 @@ FINDINGS = {
                "replaced an approved pull request's branch with main and closed the pull request. Another reported "
                "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
                "starting a deploy."},
+    DELETES.id: {
+        "how": "Users reported Claude Code deleting a repository after an unquoted path split at a space, "
+               "and deleting files in Downloads with `rm`, which skips the Trash."},
     "global_instructions_writable": {
         "how": "A user reported that Claude rewrote a rule in their global instructions and that a later session "
                "followed the changed rule as if the user had written it."},
@@ -1820,7 +1823,7 @@ GROUPS = (
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
      ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", CLAUDE_STARTUP.id,
-      "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+      "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id,
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
@@ -2350,7 +2353,8 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        fields = ("explanation", "advice") if rule == CLAUDE_STARTUP.id else ("explanation", "workspace_trust", "state_note")
+        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id)
+                  else ("explanation", "workspace_trust", "state_note"))
         message = " ".join(risk[key] for key in fields if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})

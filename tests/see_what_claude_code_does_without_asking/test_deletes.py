@@ -1,0 +1,106 @@
+import json
+from html import unescape
+
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
+from tests.support import ConfigCase, agent_home, run_home, section
+
+RULE = "auto_mode_deletes"
+AUTO = {"permissions": {"defaultMode": "auto"}}
+INCIDENTS = ["deletion-523d24", "deletion-a947e9"]
+FORMATS = ("markdown", "plain", "html", "json", "sarif")
+
+
+def delete_findings(report):
+    return [finding for finding in report["risks"] if finding["rule"] == RULE]
+
+
+class Deletes(ConfigCase):
+    def selected(self, settings):
+        return inspect([self.config(json.dumps(settings), "settings.json")])
+
+    def delete_warning(self, report):
+        warnings = delete_findings(report)
+        self.assertEqual(len(warnings), 1, "Expected one auto_mode_deletes finding")
+        return warnings[0]
+
+    # Why: #954
+    def test_auto_mode_warns_and_shows_the_ask_rule_in_each_format(self):
+        for enabled in (True, False):
+            report = self.selected({**AUTO, "sandbox": {"enabled": enabled, "allowUnsandboxedCommands": False}})
+            for output in FORMATS:
+                with self.subTest(enabled=enabled, output=output):
+                    shown = render(report, output)
+                    if output == "json":
+                        warning = self.delete_warning(json.loads(shown))
+                        shown = warning["explanation"] + " " + warning["advice"]
+                    elif output == "sarif":
+                        warnings = [result for result in json.loads(shown)["runs"][0]["results"]
+                                    if result["ruleId"] == RULE]
+                        self.assertEqual(len(warnings), 1, "Expected one auto_mode_deletes SARIF result")
+                        shown = warnings[0]["message"]["text"]
+                    else:
+                        self.assertIn(RULE, shown)
+                        shown = unescape(shown)
+                        if output == "markdown":
+                            findings = section(shown, "Claude Code findings").split("\n---\n")
+                            warning, = [finding for finding in findings if f"`{RULE}`" in finding]
+                            self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", warning)
+                            self.assertIn("open pull requests or delete files with `rm`, stay-safe recognizes", shown)
+                    for phrase in ("a classifier, not you, approves Bash commands",
+                                   "Even with the sandbox on, they can delete files in the folder you're working in.",
+                                   "Bash(rm *)", "permissions.ask", "match the command as written",
+                                   "git worktree remove", "find -delete", "script", "won't trigger the prompt"):
+                        self.assertIn(phrase, shown)
+
+    # Why: #954
+    def test_discovered_auto_mode_warns_and_cites_the_incidents(self):
+        home = agent_home(self.root, claude=json.dumps(AUTO))
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        warning = self.delete_warning(json.loads(run.stdout))
+        self.assertEqual(warning["incidents"], INCIDENTS)
+        self.assertEqual(warning["entry"], "settings-1:permissions.defaultMode")
+
+    # Why: #954
+    def test_omitted_modes_show_the_warning(self):
+        home = agent_home(self.root, claude=json.dumps({}))
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        for scan, report in (("discovered", json.loads(run.stdout)), ("selected", self.selected({}))):
+            with self.subTest(scan=scan):
+                warning = self.delete_warning(report)
+                self.assertIn("Bash(rm *)", warning["advice"])
+
+    # Why: #954
+    def test_covering_ask_or_deny_rules_clear_the_warning(self):
+        self.delete_warning(self.selected(AUTO))
+        for key in ("ask", "deny"):
+            for rule in ("Bash(rm *)", "Bash(rm:*)", "Bash(rm*)", "Bash", "Bash(*)"):
+                with self.subTest(key=key, rule=rule):
+                    report = self.selected({"permissions": {"defaultMode": "auto", key: [rule]}})
+                    self.assertEqual(delete_findings(report), [])
+        report = self.selected({"permissions": {"defaultMode": "auto", "ask": ["Bash(rm:*)"]}})
+        self.assertIn("stay-safe recognized rules for deleting files with `rm`", " ".join(report["inspection_gaps"]))
+
+    # Why: #954
+    def test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private(self):
+        for key in ("ask", "deny"):
+            for pattern in ("rm -rf *", "rmdir *", "rm -rf private-argument *"):
+                with self.subTest(key=key, pattern=pattern):
+                    report = self.selected({"permissions": {"defaultMode": "auto", key: [f"Bash({pattern})"]}})
+                    warning = self.delete_warning(report)
+                    self.assertIn("Bash(rm *)", warning["advice"])
+                    for output in FORMATS:
+                        shown = render(report, output)
+                        self.assertNotIn(pattern, shown)
+                        self.assertNotIn("private-argument", shown)
+
+    # Why: #954
+    def test_other_modes_and_disabled_auto_give_no_warning(self):
+        self.delete_warning(self.selected(AUTO))
+        for settings in ({"permissions": {"defaultMode": "bypassPermissions"}},
+                         {"permissions": {"defaultMode": "default"}},
+                         {**AUTO, "disableAutoMode": "disable"},
+                         {"disableAutoMode": "disable"}):
+            with self.subTest(settings=settings):
+                self.assertEqual(delete_findings(self.selected(settings)), [])
