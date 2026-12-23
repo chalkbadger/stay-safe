@@ -50,7 +50,7 @@ class ParentSettingsTests(ConfigCase):
         return subprocess.run([sys.executable, "-B", "-c", SCAN, "--agent", "claude", *args],
                               cwd=folder, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                                "PYTHONPATH": fixture_pythonpath(self.source),
-                                               "UNCHECKED_SETTINGS": str(unchecked)},
+                                               "UNCHECKED_SETTINGS": str(unchecked.resolve()) if unchecked else ""},
                               capture_output=True, text=True, timeout=10)
 
     def place(self, folder, *names):
