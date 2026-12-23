@@ -55,7 +55,7 @@ class VerdictTests(unittest.TestCase):
             calls[key] += 1
             if key not in good:
                 good[key] = scan(pair, side, fmt)
-            if key == (183, 'probe', 'markdown') and calls[key] == 2:
+            if key == (251, 'probe', 'markdown') and calls[key] == 2:
                 return subprocess.CompletedProcess([], -9, b'', b'')
             return good[key]
 
@@ -66,26 +66,26 @@ class VerdictTests(unittest.TestCase):
         expected = {(issue, side, fmt): 2 for issue in CASES for side in ('probe', 'control') for fmt in FORMATS}
         self.assertEqual(calls, expected)
         self.assertEqual(status, 1)
-        self.assertIn('#183 probe markdown run 1: known wrong answer', lines)
+        self.assertIn('#251 probe markdown run 1: known wrong answer', lines)
         self.assertEqual([s.rstrip() for s in lines if not s.endswith(('known wrong answer', 'expected answer'))],
-                         ['#183 probe markdown run 2: scanner crash (exit -9):'])
+                         ['#251 probe markdown run 2: scanner crash (exit -9):'])
         self.assertEqual(lines[-1], '#252 control sarif run 2: expected answer')
 
     def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
         extra = 999
-        cases = {**CASES, extra: replace(CASES[183], issue=extra)}
+        cases = {**CASES, extra: replace(CASES[251], issue=extra)}
         output = io.StringIO()
-        with patch.dict(INPUTS, {extra: INPUTS[183]}), contextlib.redirect_stdout(output):
+        with patch.dict(INPUTS, {extra: INPUTS[251]}), contextlib.redirect_stdout(output):
             status = main(cases)
         self.assertNotEqual(status, 0)
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
 
     def test_a_load_error_can_keep_only_the_optional_findings_named_by_its_probe(self):
-        case = CASES[183]
+        case = CASES[251]
         optional = (('network_access', 'config-1:sandbox_workspace_write.network_access'),)
         pair = replace(case, expected_probe=replace(case.expected_probe, optional=optional))
         findings = [(*finding, 'Configured network access.') for finding in optional]
-        gap = 'Codex cannot load this config because exclude_slash_tmp must be a boolean.'
+        gap = 'Codex cannot load this config because aws conflicts with supports_websockets.'
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
                 passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
@@ -98,7 +98,6 @@ class VerdictTests(unittest.TestCase):
 
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
-            183: 'Codex cannot load this config because exclude_slash_tmp must be a boolean.',
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
         for fmt in FORMATS:
@@ -174,8 +173,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
-            for issue, field, value in ((183, 'exclude_slash_tmp', '"yes"'),
-                                        (251, 'aws conflicts with supports_websockets', 'true')):
+            for issue, field, value in ((251, 'aws conflicts with supports_websockets', 'true'),):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
                         setting = field + (' = ' + value if leak else '')
@@ -186,33 +184,29 @@ class VerdictTests(unittest.TestCase):
 
     def test_controls_reject_spurious_and_missing_findings_even_at_exit_zero(self):
         for fmt in FORMATS:
-            for issue in (183, 251):
-                with self.subTest(issue=issue, fmt=fmt):
-                    result = response(fmt, 0, [('network_access', 'config-1:sandbox_workspace_write', 'unexpected')])
-                    passed, msg = outcome(issue, 'control', fmt, result)
-                    self.assertFalse(passed)
-                    self.assertIn('control changed: exit 0', msg)
-                    self.assertIn('network_access', msg)
-            passed, msg = outcome(183, 'control', fmt, response(fmt, 0))
-            self.assertFalse(passed)
-            self.assertIn('control changed: exit 0', msg)
+            with self.subTest(fmt=fmt):
+                result = response(fmt, 0, [('network_access', 'config-1:sandbox_workspace_write', 'unexpected')])
+                passed, msg = outcome(251, 'control', fmt, result)
+                self.assertFalse(passed)
+                self.assertIn('control changed: exit 0', msg)
+                self.assertIn('network_access', msg)
+                passed, msg = outcome(251, 'control', fmt, response(fmt, 0))
+                self.assertFalse(passed)
+                self.assertIn('control changed: exit 0', msg)
 
     def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
-        for issue in (183, 251):
-            cases = dict(CASES)
-            cases[issue] = replace(cases[issue], probe=cases[issue].control)
-            output = io.StringIO()
-            with contextlib.redirect_stdout(output):
-                rc = main(cases, lambda pair, side, fmt: response(fmt, 0))
-            with self.subTest(issue=issue):
-                self.assertNotEqual(rc, 0)
-                for fmt in FORMATS:
-                    self.assertIn(f'#{issue} probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
-                    self.assertNotIn(f'#{issue} probe {fmt} run 1: known wrong answer', output.getvalue())
+        cases = dict(CASES)
+        cases[251] = replace(cases[251], probe=cases[251].control)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            rc = main(cases, lambda pair, side, fmt: response(fmt, 0))
+        self.assertNotEqual(rc, 0)
+        for fmt in FORMATS:
+            self.assertIn(f'#251 probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
+            self.assertNotIn(f'#251 probe {fmt} run 1: known wrong answer', output.getvalue())
 
     def test_missing_pair_crash_and_unreadable_report_have_separate_failing_results(self):
         cases = dict(CASES)
-        del cases[183]
 
         def broken(pair, side, fmt):
             if pair is CASES[251]:
@@ -220,10 +214,10 @@ class VerdictTests(unittest.TestCase):
             return subprocess.CompletedProcess([], 0, b'{}', b'')
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
+        with patch('scripts.open_cases.check.ISSUES', (*CASES, 999)), contextlib.redirect_stdout(output):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
-        for text in ('#183 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
+        for text in ('#999 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
                      '#252 probe json run 2: unreadable report', '#252 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
@@ -240,7 +234,7 @@ class VerdictTests(unittest.TestCase):
                                'print(json.dumps([sorted(os.environ), str(Path.cwd()), str(Path.home()), '
                                'sorted(p.name for p in Path.cwd().iterdir()), list(Path.home().iterdir())]))')
             with patch.dict(os.environ, {'CODEX_HOME': 'parent', 'OPENAI_API_KEY': 'synthetic', 'PYTHONPATH': 'parent'}):
-                runs = [scan(CASES[183], 'control', 'json', root) for _ in range(2)]
+                runs = [scan(CASES[251], 'control', 'json', root) for _ in range(2)]
             for run in runs:
                 self.assertEqual(run.returncode, 0, run.stderr)
             first, second = (json.loads(run.stdout) for run in runs)
@@ -255,6 +249,6 @@ class VerdictTests(unittest.TestCase):
                                 ('import socket\nsocket.socket()', 'socket.'), ('import subprocess, sys\n'
                                  'subprocess.run([sys.executable, "-c", "pass"])', 'subprocess.')]:
                 program.write_text(code)
-                run = scan(CASES[183], 'control', 'json', root)
+                run = scan(CASES[251], 'control', 'json', root)
                 self.assertEqual(run.returncode, 125)
                 self.assertIn('Forbidden scanner operation: ' + event, run.stderr.decode())

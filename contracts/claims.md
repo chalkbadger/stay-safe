@@ -690,6 +690,15 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 - With a missing account file or invalid project mark, the project allow finding says in Markdown and JSON that the mark is unknown and explains when Claude Code skips the rule. <!-- test_workspace_trust.py::test_missing_or_invalid_trust_stays_unknown_in_the_project_allow_finding -->
 - When I flip the project mark, user allow and sandbox write findings, project hook, environment and credential helper findings, and the selected snapshot stay the same. <!-- test_workspace_trust.py::test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots -->
 
+### Claude Code settings with an invalid cleanup period
+Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
+
+- When my `cleanupPeriodDays` value isn't a number, Markdown and JSON name the file and setting that can prevent Claude Code from loading its hooks and permission rules. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- My hook stays visible in both reports with a note that its file may not load. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
+- With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
+
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 
@@ -1518,6 +1527,8 @@ Tests: [test_database_instructions.py](../tests/see_what_claude_code_does_withou
 - The finding names the tools checked and keeps the original instruction text private in every report format. <!-- test_database_instructions.py::test_the_finding_names_the_tools_and_protects_instruction_text_in_every_format -->
 - With unread local settings, the warning names the file and says stay-safe couldn't confirm a rule. <!-- test_database_instructions.py::test_unread_settings_keep_the_finding_uncertain_and_name_the_file -->
 - Scanning a project with a database instruction and no recognized approval rule shows the finding with exit status 0. <!-- test_database_instructions.py::test_the_command_reports_the_finding_with_success_status -->
+- I see the supported database tools in the general permission scope, with a specific inspection note when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
+- When I scan push and database instructions, both findings say whether stay-safe read a settings file. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 
 ### Every instruction kind in Claude Code instruction files
 Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_asking/test_instruction_kinds.py)
@@ -2884,6 +2895,12 @@ Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/
 - When I disable an App with an invalid reviewer, I still see why it is off alongside the reviewer load error. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
 - When I set an accepted App or template reviewer, I see the same configured observations as when I leave the reviewer unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
 
+### Codex sandbox exclusions that stop Codex loading the file
+Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
+
+- When I set a workspace-write exclusion to a string in `workspace-write` or `read-only` mode, the scan exits 2 and the Markdown and JSON reports name the field Codex can't load while withholding its value. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+- In `workspace-write` mode, I still see my network finding when an exclusion is invalid, and setting the exclusion to `true` or `false` gives the same report as leaving it out. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
 
@@ -3159,8 +3176,8 @@ Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)
 Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py), [test_inputs.py](../tests/check_open_cases/test_inputs.py)
 
 - An extra finding on a clean control is named in the failure. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
-- If the temporary-folder control loses its credential-read finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
-- An integer `0` in place of a boolean control value is rejected. <!-- test_inputs.py::test_a_numeric_zero_is_rejected_in_either_boolean_control -->
+- If the WebSockets control loses its credential-read finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
+- An integer `0` in place of a boolean control value is rejected. <!-- test_inputs.py::test_a_numeric_zero_is_rejected_in_a_boolean_control -->
 
 ### Open Codex case scans that fail or change
 Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)

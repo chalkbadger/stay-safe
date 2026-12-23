@@ -6,11 +6,9 @@ For [#252](https://github.com/chalkbadger/stay-safe/issues/252), any change to t
 
 | Reporting requirement | What changes and why |
 | --- | --- |
-| [#183](https://github.com/chalkbadger/stay-safe/issues/183) | [Codex declares the exclusion as a boolean][tmp]. The string `"yes"` prevents the file from loading. The boolean `false` is valid and network access remains off. |
 | [#251](https://github.com/chalkbadger/stay-safe/issues/251) | With an empty AWS table on the [Bedrock override][override], [enabling WebSockets conflicts with AWS][aws]. Disabling WebSockets keeps its default and leaves a permitted override. No external credential program is configured. |
 | [#252](https://github.com/chalkbadger/stay-safe/issues/252) | The explicit saved approval permits a [basename match at any absolute path][basename] when [enabled by the caller][resolve] and unrestricted by a host-executable declaration. Removing that single rule leaves the parser’s [initially empty rule set][empty]. Neither input runs a command. |
 
-[tmp]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/types.rs#L1326-L1334
 [override]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/model-provider-info/src/lib.rs#L330-L345
 [aws]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/model-provider-info/src/lib.rs#L365-L371
 [basename]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/execpolicy/src/policy.rs#L454-L492

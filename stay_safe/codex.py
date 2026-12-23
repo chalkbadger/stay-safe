@@ -77,6 +77,7 @@ HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_A
 HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
+UNKNOWN_BACKGROUND_ON_FAILURE = UNKNOWN_ON_FAILURE + " The hook sets async = true."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
               frozenset({"continue", "block"}): "on failure: the tool call runs for some hooks"}
@@ -483,7 +484,11 @@ class Reader:
         self.settings = ("sandbox_workspace_write",)
         if "sandbox_workspace_write" in data:
             table = self.table(data["sandbox_workspace_write"], "sandbox_workspace_write")
-            self.unknown(table, {"network_access", "writable_roots", "exclude_tmpdir_env_var", "exclude_slash_tmp"}, "sandbox_workspace_write")
+            exclusions = ("exclude_tmpdir_env_var", "exclude_slash_tmp")
+            self.unknown(table, {"network_access", "writable_roots", *exclusions}, "sandbox_workspace_write")
+            for field in exclusions:
+                if field in table and type(table[field]) is not bool:
+                    self.gap(INVALID_BOOLEAN.format(label=f"sandbox_workspace_write.{field}"))
             active = mode == "workspace-write" and not profile
             if "writable_roots" in table:
                 roots = table["writable_roots"]
@@ -893,11 +898,16 @@ class Reader:
                     program = program or bool(commands)
                     if name == "PreToolUse":
                         synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
-                        policies.update("background" if runs_command(h) and h.get("async") is True
-                                        else failure_policy(h) for h in handlers
-                                        if runs_command(h) or can_stop_call(h))
+                        for handler in handlers:
+                            if runs_command(handler) or can_stop_call(handler):
+                                policy = failure_policy(handler)
+                                if handler.get("async") is True and runs_command(handler):
+                                    policy = UNKNOWN_BACKGROUND_ON_FAILURE if policy is None else "background"
+                                policies.add(policy)
                 observations = ["contents withheld"]
-                if None in policies:
+                if UNKNOWN_BACKGROUND_ON_FAILURE in policies:
+                    self.gap(UNKNOWN_BACKGROUND_ON_FAILURE)
+                elif None in policies:
                     self.gap(UNKNOWN_ON_FAILURE)
                 elif policies - {"background"}:
                     observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])

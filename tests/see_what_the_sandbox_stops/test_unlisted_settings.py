@@ -34,9 +34,8 @@ def risks(report):
 class UnlistedSettingTests(ConfigCase):
     def test_sandbox_and_app_settings_no_rule_reads_give_no_entry_risk_or_gap(self):
         cases = [(SANDBOX + f"{key}={value}\n", SANDBOX_CATALOG, SANDBOX_RISKS)
-                 for key, values in (("exclude_slash_tmp", ("true", "false", '"yes"')),
-                                     ("exclude_tmpdir_env_var", ("true", "false", '"yes"')))
-                 for value in values]
+                 for key in ("exclude_slash_tmp", "exclude_tmpdir_env_var")
+                 for value in ("true", "false")]
         base = ON_REQUEST + 'sandbox_mode="read-only"\n'
         app_settings = [("open_world_enabled", value) for value in ("true", "false")]
         app_settings.append(("approvals_reviewer", '"user"'))

@@ -27,10 +27,8 @@ class InputTests(unittest.TestCase):
                         received_args, contents = json.loads(run.stdout)
                         check_input(issue, side, 'json', received_args, contents)
 
-    def test_a_numeric_zero_is_rejected_in_either_boolean_control(self):
-        for issue in (183, 251):
-            pair = CASES[issue]
-            mistyped = replace(pair, control=pair.control.replace('false', '0'))
-            with self.subTest(issue=issue):
-                with self.assertRaisesRegex(ValueError, 'invalid input'):
-                    scan(mistyped, 'control', 'json')
+    def test_a_numeric_zero_is_rejected_in_a_boolean_control(self):
+        pair = CASES[251]
+        mistyped = replace(pair, control=pair.control.replace('false', '0'))
+        with self.assertRaisesRegex(ValueError, 'invalid input'):
+            scan(mistyped, 'control', 'json')
