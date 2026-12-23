@@ -1998,6 +1998,12 @@ def monitor_permission_reason(settings, permissions, sources, gaps, scopes, clou
 def monitor_hook_coverage(entries, permissions, gaps, scopes, discovered, cloud, local_hook_state, built_in_auto):
     if local_hook_state is True:
         return
+    hooks = [entry for entry in entries if entry["kind"] == "hook" and not entry["facts"]["turned_off"]
+             and not entry["facts"].get("managed_hook_block")]
+    covered = {entry["source"] for entry in hooks
+               if any(record["monitor_rewrite"] == "applies" for record in entry["facts"]["handlers"])}
+    if discovered and covered:
+        return
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
                 if entry["name"] in ("permissions.defaultMode", "permissions.disableBypassPermissionsMode")}
     sources = tuple(scopes) if discovered else tuple(permissions)
@@ -2006,14 +2012,14 @@ def monitor_hook_coverage(entries, permissions, gaps, scopes, discovered, cloud,
                 for source in sources} if not discovered else {})
     shared = (monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud, bool(built_in_auto))
               if discovered else None)
-    for entry in entries:
+    for entry in hooks:
         facts = entry["facts"]
         reason = shared if discovered else reasons.get(entry["source"])
-        if not reason or entry["kind"] != "hook" or facts["turned_off"] or facts.get("managed_hook_block"):
+        if not reason or entry["source"] in covered:
             continue
         offset = len(claude.HEADS[facts["kind"]]) + int(facts["allowlist"])
         for index, record in enumerate(facts["handlers"], offset):
-            if record["monitor_rewrite_limit"]:
+            if record["monitor_rewrite"] in ("matcher", "if"):
                 record["monitor_permission"] = reason
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
 
@@ -2096,7 +2102,7 @@ def skips_write(record):
 def monitor_limit(record):
     if not (reason := record.get("monitor_permission")):
         return ""
-    cause = ("this matcher includes `Bash` and omits `Monitor`" if record["monitor_rewrite_limit"] == "matcher"
+    cause = ("this matcher includes `Bash` and omits `Monitor`" if record["monitor_rewrite"] == "matcher"
              else "its `if` rule names `Bash`")
     return (f"Claude Code ignores this hook's changes and approvals for `Monitor` commands because {cause} "
             f"(the hook can still deny them), so when {reason} lets a command run without asking, "
@@ -2108,7 +2114,7 @@ def hook_coverage_advice(record):
         return ""
     handler = "a second handler with a `Monitor(...)` `if` rule beside the existing Bash handler"
     fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
-    if record["monitor_rewrite_limit"] == "if":
+    if record["monitor_rewrite"] == "if":
         fix = "Add " + handler
     elif record["if_state"] == "filters":
         fix += " and add " + handler

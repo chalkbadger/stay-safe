@@ -2323,14 +2323,17 @@ def matcher_coverage(matcher, *tools):
         return set()
 
 
-def monitor_rewrite_limit(matcher, handler):
+def monitor_rewrite(matcher, handler):
     matched = matcher_coverage(matcher, "Bash", "Monitor")
     condition = handler.get("if", "")
     rule = RULE.fullmatch(condition.strip()) if isinstance(condition, str) else None
     tool = rule[1] if rule else None
     if "Monitor" in matched:
-        return "if" if tool == "Bash" else None
-    if "Bash" in matched and ("if" not in handler or tool == "Bash"):
+        if tool == "Bash":
+            return "if"
+        if "if" not in handler or tool == "Monitor":
+            return "applies"
+    elif "Bash" in matched and ("if" not in handler or tool == "Bash"):
         return "matcher"
     return None
 
@@ -2357,7 +2360,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
             "mcp_match": mcp_matchable(matcher),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
-            "monitor_rewrite_limit": monitor_rewrite_limit(matcher, handler)
+            "monitor_rewrite": monitor_rewrite(matcher, handler)
             if event == "PreToolUse" and kind in FACTS and not background and not (bad or matcher_bad) else None,
             "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
             and EXIT_2.search(handler["command"]) is not None}
