@@ -1282,6 +1282,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     mode_omissions = {}
     monitor_permissions = {}
     project_guard_sources = []
+    cloud_push_notes = []
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
         selected = (repo_files or {}).get(path)
@@ -1292,7 +1293,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                                    scope=file_scope, location=selected, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces, remote_control_overrides=overrides,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
-                                   project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions)
+                                   project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
+                                   cloud_push_notes=cloud_push_notes)
         if selected and selected.lines:
             repo_locations[source] = (selected.uri, selected.lines)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
