@@ -404,8 +404,10 @@ finally:
             self.assertIn(f"The `{server}` MCP server in `.mcp.json` starts `npx`", run.stdout)
         findings = section(run.stdout, "Claude Code findings")
         first_check = findings.split("*Check:*", 1)[1].split("\n\n", 1)[0]
+        self.assertNotIn("once you trust this folder, an interactive session starts it without asking.", run.stdout)
         for phrase in (
             WITHOUT_ASKING,
+            "When you trust this folder, an interactive session starts the servers your project approves without asking.",
             "stay-safe could not determine this project's recorded trust mark.",
             "The repository's own approval does not count without exact-folder trust.",
             "An interactive session then asks before connecting unless another approval or exception applies.",

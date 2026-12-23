@@ -3,7 +3,7 @@ import json
 from tests.support import ConfigCase, run_home, section
 
 
-SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later follows the pre-tool failure behavior described in this report."
+SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
 WINDOWS_EXCEPTION = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 
 

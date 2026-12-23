@@ -838,6 +838,10 @@ def package_sentence(tool):
     return f" Its {ECOSYSTEM_NAMES[tool['ecosystem']]} package is withheld, {pin}"
 
 
+MCP_AFTER_TRUST = ", so once you trust this folder, an interactive session starts it without asking."
+MCP_PROJECT_TRUST = "When you trust this folder, an interactive session starts the servers your project approves without asking."
+
+
 def mcp_headline(facts):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
@@ -851,8 +855,8 @@ def mcp_headline(facts):
     if overriding:
         return title, (f"`{setting}` in `{file}` approves it until you trust this folder. Once you do, `false` in "
                        f"`{overriding}` takes over, and an interactive session asks you before starting it.")
-    trust = "once you trust this folder, " if project else ""
-    return title, f"`{setting}` in `{file}` approves it, so {trust}an interactive session starts it without asking."
+    startup = MCP_AFTER_TRUST if project else ", so an interactive session starts it without asking."
+    return title, f"`{setting}` in `{file}` approves it{startup}"
 
 
 STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is already running; it stops when that session "
@@ -2141,8 +2145,7 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-FAILURE_SCOPE = ("Outside Code Mode, Claude Code 2.1.295 or later follows the pre-tool failure behavior "
-                 "described in this report.")
+FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
 WINDOWS_HOOK_FAILURE = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
 MISSING_SCRIPT_FAILURE = "is missing, so the hook fails each time it runs."
@@ -3911,7 +3914,7 @@ def hook_advice(rule, details, path, stated):
 
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated,
-            push_settings_detail=PUSH_SETTINGS_DETAIL,
+            shared_project_approval, push_settings_detail=PUSH_SETTINGS_DETAIL,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION):
     from .report import FINDINGS
     rule = risk["rule"]
@@ -4032,9 +4035,14 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
         startup = ""
+        if shared_project_approval and MCP_AFTER_TRUST in approval:
+            approval = approval.replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
+            if MCP_PROJECT_TRUST not in stated:
+                startup += f" {MCP_PROJECT_TRUST}"
+                stated.add(MCP_PROJECT_TRUST)
         if MCP_WITHOUT_ASKING in approval:
             approval = approval.replace(" " + MCP_WITHOUT_ASKING, "")
-            startup = " " + MCP_WITHOUT_ASKING
+            startup += " " + MCP_WITHOUT_ASKING
         if (trust := risk.get("workspace_trust")) and trust not in stated:
             startup += f" {trust}"
             stated.add(trust)
@@ -4046,6 +4054,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     how = FINDINGS[rule]["how"]
     if details is not None:
         what, change, check, why, failure_notes = hook_advice(rule, details, path, stated)
+        if failure_notes:
+            check += f" {failure_notes}"
         if from_branch(rule, details, cloud):
             check += BRANCH_REVIEW
             if not (details.get("private_hooks_off") or details.get("managed_hook_block")):
@@ -4094,8 +4104,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             return (title, f"{lead} {why}", how,
                     "\n\n".join(filter(None, [f"*What to do:* {details['plugin_advice']}", change,
                                                  f"*Check:* {failure_notes}" if failure_notes else ""])))
-        if failure_notes:
-            check += f" {failure_notes}"
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
@@ -4614,6 +4622,8 @@ def markdown(report, files=None):
     from .report import PLACE, count, fix_first, fix_line, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
+                                  for risk in risks) > 1
     sources = report["sources_read"]
     hook_check = report.get("_local_hook_check_requested")
     assessed = bool(sources or risks or hook_check)
@@ -4654,6 +4664,7 @@ def markdown(report, files=None):
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud,
                                          report.get("_hosted", cloud), stated=stated,
+                                         shared_project_approval=shared_project_approval,
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location)
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):

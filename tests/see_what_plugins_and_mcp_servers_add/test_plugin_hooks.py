@@ -172,8 +172,8 @@ class PluginHookTests(PluginHookCase):
         plugin, settings = paragraphs(home, folder), paragraphs(home2, folder2)
         failure = ("**Hook 1 can run before Claude uses a tool.** Claude Code usually continues to its normal "
                    'permission checks when this hook fails or times out. `"onFailure": "block"` stops the call instead.')
-        scope = ("Outside Code Mode, Claude Code 2.1.295 or later follows the pre-tool failure behavior described in "
-                 "this report. With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing.")
+        scope = ("Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules. "
+                 "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing.")
         self.assertIn(failure, settings)
         self.assertIn(failure, plugin)
         self.assertIn(f"*Check:* {scope}", plugin)
