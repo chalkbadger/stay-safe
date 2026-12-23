@@ -695,6 +695,7 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
+- When I select Claude Code settings with `--config`, the scope leaves out the discovery bullet about reading my instruction files. <!-- test_scope.py::test_instruction_file_scope_appears_in_claude_discovery_only -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)

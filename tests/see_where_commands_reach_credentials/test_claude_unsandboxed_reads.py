@@ -14,7 +14,7 @@ USER_GLOBAL = (GLOBAL, "settings-1:permissions.defaultMode")
 AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "settings-1:permissions.defaultMode"),
               (PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode")]
 BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled"),
-                  (PUSHES, "settings-1:sandbox.enabled"), (DELETES, "settings-1:sandbox.enabled")]
+                  (PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode")]
 BUILT_IN_GLOBAL = (GLOBAL, "settings-1:sandbox.enabled")
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
 FULL = {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}
@@ -179,7 +179,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
         self.assertEqual(self.risks({}), [*BUILT_IN_RISKS, BUILT_IN_GLOBAL])
         self.assertEqual(self.risks({"sandbox": FULL}),
-                         [(PUSHES, "settings-1:sandbox.enabled"), (DELETES, "settings-1:sandbox.enabled"),
+                         [(PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode"),
                           (HOSTS, "settings-1:sandbox.enabled"),
                           BUILT_IN_GLOBAL])
 
@@ -201,8 +201,10 @@ class UnsandboxedReads(ConfigCase):
                     self.assertIn(note, check)
                 else:
                     self.assertNotIn("`.claude/settings.json` and uses", block)
-                expected = BUILT_IN_RISKS if user == {"permissions": {"defaultMode": "default"}} else [
-                    *BUILT_IN_RISKS, BUILT_IN_GLOBAL]
+                expected = [*BUILT_IN_RISKS, BUILT_IN_GLOBAL]
+                if user == {"permissions": {"defaultMode": "default"}}:
+                    expected = [*BUILT_IN_RISKS[:2], (PUSHES, "settings-1:sandbox.enabled"),
+                                (DELETES, "settings-1:sandbox.enabled")]
                 self.assertEqual(self.risks(user, project), expected)
 
     # Why: #621
