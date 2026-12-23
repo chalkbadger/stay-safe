@@ -206,7 +206,7 @@ class Pushes(ConfigCase):
                 folder = self.root / str(index)
                 folder.mkdir()
                 home = agent_home(folder, claude=json.dumps(settings))
-                run = run_home(home, "--format", "json", cwd=folder)
+                run = run_home(home, "--agent", "claude", "--format", "json", cwd=folder)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 report = json.loads(run.stdout)
                 risk, = self.pushes(report)
@@ -215,7 +215,7 @@ class Pushes(ConfigCase):
                 self.assertEqual(entries["auto_mode_deletes"], mode)
                 self.assertEqual(entries["unsandboxed_reads"], sandbox)
                 self.assertEqual(entries["unsandboxed_processes"], sandbox)
-                run = run_home(home, "--format", "markdown", cwd=folder)
+                run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=folder)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 block, = [block for block in run.stdout.split("\n\n")
                           if f"`{RULE}`" in block and "· setting" in block]
