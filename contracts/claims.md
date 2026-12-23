@@ -696,6 +696,7 @@ Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/tes
 
 - When my `cleanupPeriodDays` value isn't a number, Markdown and JSON name the file and setting that can prevent Claude Code from loading its hooks and permission rules. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - My hook stays visible in both reports with a note that its file may not load. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- When my HTTP hook's file has a non-numeric cleanup period, its network finding carries the file-loading note in Markdown and JSON. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_http_hook_in_its_own_file -->
 - The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
 - With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
@@ -1529,7 +1530,8 @@ Tests: [test_database_instructions.py](../tests/see_what_claude_code_does_withou
 - With unread local settings, the warning names the file and says stay-safe couldn't confirm a rule. <!-- test_database_instructions.py::test_unread_settings_keep_the_finding_uncertain_and_name_the_file -->
 - Scanning a project with a database instruction and no recognized approval rule shows the finding with exit status 0. <!-- test_database_instructions.py::test_the_command_reports_the_finding_with_success_status -->
 - I see the supported database tools in the general permission scope, with a specific inspection note when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
-- When I scan push and database instructions, both findings say whether stay-safe read a settings file. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
+- When I scan push and database instructions and stay-safe reads no settings file, the Markdown opening says so once and both findings omit that sentence in Markdown, JSON and SARIF. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
+- When stay-safe reads a settings file and recognizes no rule for my push or database instructions, both Markdown findings say so about the settings it read. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 
 ### Every instruction kind in Claude Code instruction files
 Tests: [test_instruction_kinds.py](../tests/see_what_claude_code_does_without_asking/test_instruction_kinds.py)
@@ -2080,6 +2082,8 @@ Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_cla
 - An HTTP hook in my project gives a network finding with its address withheld. <!-- test_claude_program_risks.py::test_an_http_hook_is_a_network_finding_with_its_address_withheld -->
 - With a non-empty `allowedHttpHookUrls` in my user file or the hook's file, the finding says it wasn't checked. <!-- test_claude_program_risks.py::test_an_http_hook_names_the_allowlist_it_did_not_check -->
 - When the lists that cover my HTTP hook are empty, I see the hook listed as blocked, with a gap naming settings that could add patterns. <!-- test_claude_program_risks.py::test_an_empty_http_allowlist_blocks_the_hook_with_an_unread_settings_gap -->
+- In Markdown Setup, I see whether my HTTP hook allowlist is empty or has patterns withheld. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
+- When my empty allowlist blocks an HTTP Stop or PreToolUse hook, Markdown Setup shows the block and the hook's location without describing what the hook can do. <!-- test_claude_program_risks.py::test_http_hook_setup_shows_allowlist_state_and_omits_the_blocked_hooks_effect -->
 - When one of my user and project files has an empty list and the other has a pattern, I still see the HTTP hook's network finding. <!-- test_claude_program_risks.py::test_a_non_empty_http_allowlist_in_either_file_keeps_the_network_finding -->
 - When my project has an empty list and my user settings supply an invalid list, I still see the HTTP hook's network finding and that the match wasn't checked. <!-- test_claude_program_risks.py::test_an_invalid_http_allowlist_beside_an_empty_list_keeps_the_network_finding -->
 - When I select two settings files separately with `--config`, I still see the network finding for a hook in one file when the empty list is in the other. <!-- test_claude_program_risks.py::test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file -->
@@ -2960,6 +2964,14 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - An HTTP authentication setting on a stdio server is named as the setting Codex rejects. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
 - A stdio setting (`args`, `env`, `env_vars` or `cwd`) on an HTTP server is named as the setting Codex rejects. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
 - A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
+
+### Codex model-provider settings that stop Codex loading the file
+Tests: [test_provider_settings.py](../tests/see_when_codex_skips_my_settings/test_provider_settings.py)
+
+- For rejected model-provider settings, I see one load error that names the provider and settings with their values withheld. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
+- When I correct the rejected setting, its load error disappears and credential-command gaps stay. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
+- The Markdown report gives a removal step for each rejected Bedrock field or misplaced AWS table and identifies withheld providers by table number. <!-- test_provider_settings.py::test_report_names_each_conflict_with_an_edit_and_withholds_private_provider_names -->
+- When a provider sets a rejected pair, the Markdown report tells me to remove either setting. <!-- test_provider_settings.py::test_markdown_names_the_rejected_pair_and_offers_to_remove_either_setting -->
 
 ## [see_when_claude_code_skips_my_settings] I see when Claude Code skips settings in a parent folder.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1031
