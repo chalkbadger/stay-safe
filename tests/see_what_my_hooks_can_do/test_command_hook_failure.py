@@ -4,6 +4,7 @@ from tests.support import ConfigCase, run_home, section
 
 
 SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
+SHARED_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies the `PreToolUse` hook failure rules in the findings."
 WINDOWS_EXCEPTION = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 
 
@@ -15,6 +16,43 @@ class CommandHookFailure(ConfigCase):
         run = run_home(self.root, "--agent", "claude", "--config", str(path))
         self.assertNotIn("private-guard", run.stdout + run.stderr)
         return run
+
+    # Why: #1279
+    def test_http_and_command_findings_share_the_version_and_code_mode_scope(self):
+        path = self.config(json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "http", "url": "https://example.invalid/check", "onFailure": "block"},
+                {"type": "command", "command": "guard", "onFailure": "block"},
+                {"type": "command", "command": "audit"},
+            ]}]},
+        }), "test.json")
+        run = run_home(self.root, "--agent", "claude", "--config", str(path))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertIn("`network_access`", findings)
+        self.assertIn("`configured_program`", findings)
+        self.assertEqual(findings.count("*Check:*"), 2)
+        self.assertIn(f"- {SHARED_SCOPE}", section(run.stdout, "What the Claude Code report can't see"))
+        self.assertEqual(run.stdout.count("Outside Code Mode, Claude Code 2.1.295 or later"), 1)
+        self.assertNotIn("Outside Code Mode", findings)
+        self.assertIn(WINDOWS_EXCEPTION, findings)
+
+    # Why: #1279
+    def test_command_findings_in_two_selected_files_share_the_windows_exception(self):
+        settings = json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "guard"}]}]},
+        })
+        first = self.config(settings, "first.json")
+        second = self.config(settings, "second.json")
+        run = run_home(self.root, "--agent", "claude", "--config", str(first), "--config", str(second))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertEqual(findings.count("*Check:*"), 2)
+        self.assertIn(f"- {WINDOWS_EXCEPTION}", section(run.stdout, "What the Claude Code report can't see"))
+        self.assertEqual(run.stdout.count(WINDOWS_EXCEPTION), 1)
+        self.assertNotIn(WINDOWS_EXCEPTION, findings)
 
     # Why: #645
     def test_each_command_hook_explains_its_own_failure_policy(self):
@@ -84,10 +122,30 @@ class CommandHookFailure(ConfigCase):
         self.assertNotIn(WINDOWS_EXCEPTION, self.scan([{"args": ["private-arg"]}]).stdout)
         self.assertNotIn("private-arg", run.stdout + run.stderr)
 
+    # Why: #1279
+    def test_one_blocking_hook_finding_keeps_the_unread_local_note_in_check(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "settings.json").write_text(json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "guard", "onFailure": "block"}]}]},
+        }), encoding="utf-8")
+        project_settings = self.root / "work" / ".claude"
+        project_settings.mkdir(parents=True)
+        (project_settings / "settings.local.json").write_text("{}", encoding="utf-8")
+        run = run_home(self.root, "--agent", "claude", cwd=project_settings.parent)
+        findings = section(run.stdout, "Claude Code findings")
+        checks = [part for part in findings.split("\n\n") if part.startswith("*Check:*")]
+        local = "`.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+        self.assertEqual((findings.count("### Claude Code finding "), len(checks)), (1, 1))
+        self.assertIn(local, checks[0])
+        self.assertEqual(run.stdout.count(local), 1)
+        self.assertNotIn("which stay-safe didn't read, can turn",
+                         section(run.stdout, "What the Claude Code report can't see"))
+
     # Why: #645
     def test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off(self):
         failures = "When this hook's service is down, returns an error, or is too slow, "
-        local = "`.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+        local = "`.claude/settings.local.json`, which stay-safe didn't read, can turn hooks off with `disableAllHooks`."
         command = "Claude Code blocks the matching call when this hook fails or times out"
         http = failures + "Claude Code blocks the call"
         hooks = [{"type": "command", "command": "private-guard", "onFailure": "block"},
@@ -110,9 +168,12 @@ class CommandHookFailure(ConfigCase):
                 self.assertNotIn("private-guard", run.stdout + run.stderr)
                 parts = section(run.stdout, "Claude Code findings").split("\n\n")
                 checks = " ".join(part for part in parts if part.startswith("*Check:*"))
-                self.assertIn(SCOPE, checks)
-                self.assertEqual(run.stdout.count(SCOPE), 1)
-                self.assertEqual(checks.count(local), int(unread))
+                limits = section(run.stdout, "What the Claude Code report can't see")
+                self.assertIn(f"- {SHARED_SCOPE}", limits)
+                self.assertEqual(run.stdout.count("Outside Code Mode, Claude Code 2.1.295 or later"), 1)
+                self.assertNotIn("Outside Code Mode", checks)
+                self.assertNotIn("which stay-safe didn't read, can turn", checks)
+                self.assertEqual(limits.count(local), int(unread))
                 self.assertEqual(run.stdout.count(local), int(unread))
                 blocking = [p for p in parts if p.startswith("**Hook 1 ")]
                 http_entry = [p for p in parts if p.startswith("**Hook 2 ")]

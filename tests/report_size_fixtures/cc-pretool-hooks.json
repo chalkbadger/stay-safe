@@ -1,0 +1,15 @@
+{
+  "permissions": {"defaultMode": "default"},
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "http", "url": "https://example.invalid/check", "onFailure": "block"},
+          {"type": "command", "command": "guard", "onFailure": "block"},
+          {"type": "command", "command": "audit"}
+        ]
+      }
+    ]
+  }
+}
