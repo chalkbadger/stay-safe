@@ -314,8 +314,8 @@ overrides and live connections are outside discovery.
 [sandbox network isolation]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#network-isolation
 [Bash rule limits]: https://github.com/pleaseai/claude-code-docs/blob/f9601552d956c07dfdd661ceedc80a276f96f36a/docs/permissions.md#L282-L290
 [Auto mode and ask rules]: https://github.com/pleaseai/claude-code-docs/blob/f9601552d956c07dfdd661ceedc80a276f96f36a/docs/permissions.md#L806-L817
-[Settings in cloud sessions]: https://code.claude.com/docs/en/settings#settings-in-cloud-sessions
-[GitHub proxy]: https://code.claude.com/docs/en/cloud-environments#github-proxy
+[Settings in cloud sessions]: https://github.com/pleaseai/claude-code-docs/blob/8e6cc478ed555b5a66c7c0f48562714dcacdadae/docs/settings.md#L351-L358
+[GitHub proxy]: https://github.com/pleaseai/claude-code-docs/blob/8e6cc478ed555b5a66c7c0f48562714dcacdadae/docs/cloud-environments.md#L417-L424
 [cloud-3ba8aa]: ../incidents/cloud-3ba8aa.md
 [Auto mode pushes]: https://github.com/pleaseai/claude-code-docs/blob/f9601552d956c07dfdd661ceedc80a276f96f36a/docs/permission-modes.md#L527
 [Sandboxed host requests]: https://github.com/pleaseai/claude-code-docs/blob/f9601552d956c07dfdd661ceedc80a276f96f36a/docs/permission-modes.md#L536
