@@ -99,6 +99,16 @@ class Targets(HTMLParser):
 
 
 class OverviewTests(OverviewCase):
+    # Why: #1172
+    def test_claude_settings_with_no_findings_keep_the_count_and_reminder(self):
+        path = self.config('{"permissions":{"defaultMode":"default"}}', "settings.json")
+        run = run_home(agent_home(self.root), "--agent", "claude", "--config", str(path), "--format", "markdown",
+                       cwd=self.root, STAY_SAFE_TEST_NO_NETWORK="1")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("0 findings, 0 things not checked.", run.stdout.splitlines()[:3])
+        self.assertIn("None of stay-safe's rules matched your Claude Code settings.",
+                      section(run.stdout, "Claude Code findings"))
+
     # Why: #351
     def test_claude_command_titles_name_the_source_and_trigger(self):
         settings = {"permissions": {"defaultMode": "default"}, "apiKeyHelper": "private-helper",
