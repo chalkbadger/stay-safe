@@ -1606,9 +1606,10 @@ Tests: [tests/see_how_other_sessions_reach_claude/](../tests/see_how_other_sessi
 Tests: [test_inbound_messages.py](../tests/see_how_other_sessions_reach_claude/test_inbound_messages.py)
 
 - When `crossSessionInbound` is unset or `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
-- When I leave permission mode unset, those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
+- When the report has no peer-message finding, those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
 - When I scan auto mode with `Bash(npm test)` allowed and `crossSessionInbound` unset or `accept`, the setup note in Markdown, plain text, HTML and JSON still says a message can start a turn. <!-- test_inbound_messages.py::test_peer_finding_replaces_hold_advice_in_four_formats -->
 - In those reports, the peer-message finding gives advice and the setup note leaves out the advice to set `"hold"`. <!-- test_inbound_messages.py::test_peer_finding_replaces_hold_advice_in_four_formats -->
+- When my user settings select auto mode and my project allows `Bash(npm test)`, the discovery scan keeps the turn sentence and leaves the `"hold"` advice out of the setup note while showing the peer-message finding. <!-- test_inbound_messages.py::test_discovery_peer_finding_replaces_hold_advice -->
 - When I scan auto mode without a narrow allow rule, the setup note still points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_auto_without_narrow_rules_and_bypass_keep_hold_advice -->
 - When I scan bypass mode with `crossSessionInbound` unset, the setup note still says a message can start a turn and points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_auto_without_narrow_rules_and_bypass_keep_hold_advice -->
 - When I select two files and only one gets the peer-message finding, the other snapshot keeps its setup advice. <!-- test_inbound_messages.py::test_peer_finding_only_replaces_advice_in_its_own_snapshot -->

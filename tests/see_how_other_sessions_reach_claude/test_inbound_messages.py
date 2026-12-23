@@ -114,6 +114,17 @@ class InboundMessages(ConfigCase):
         run = run_home(home, "--agent", "claude", cwd=project)
         self.assertIn(CAN_START, section(run.stdout, "Claude Code setup"), DELIVERY_DOCS)
 
+    # Why: #1210
+    def test_discovery_peer_finding_replaces_hold_advice(self):
+        home = agent_home(self.root, claude='{"permissions": {"defaultMode": "auto"}}')
+        (self.root / ".claude").mkdir()
+        self.config('{"permissions": {"allow": ["Bash(npm test)"]}}', ".claude/settings.json")
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        report = json.loads(run.stdout)
+        self.assertIn("auto_mode_peer_messages", [risk["rule"] for risk in report["risks"]])
+        self.assertEqual(list(report["cross_session_inbound_defaults"].values()), [f"{CAN_START}."])
+
     # Why: #1030
     def test_discovery_stops_the_turn_note_when_project_settings_stop_delivery(self):
         user = self.config("{}", "user.json")
