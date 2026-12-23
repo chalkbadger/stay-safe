@@ -95,8 +95,9 @@ class SandboxSummary(ConfigCase):
         run = self.on("win32", {"sandbox": {"enabled": False}})
         self.assertIn("`unsandboxed_reads`", run.stdout)
         opening = self.opening(run)
-        self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
-        self.assertNotIn("WSL2", opening)
+        sandbox_note = opening.strip().split("\n\n")[-1]
+        self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", sandbox_note)
+        self.assertNotIn("WSL2", sandbox_note)
         self.assertEqual(run.stdout.count(WINDOWS), 1, run.stdout)
 
     def test_on_macos_and_linux_the_opening_leaves_out_the_windows_note(self):

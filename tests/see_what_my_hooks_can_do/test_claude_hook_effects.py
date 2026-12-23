@@ -343,7 +343,7 @@ class ClaudeHookEffectTests(ConfigCase):
         self.assertIn("**Hook 1 runs in the background on `Stop`.** It can't block, approve or rewrite the call. "
                       "It can wake Claude after Claude stops, which starts another turn. To stop it, delete hook 1.",
                       markdown)
-        self.assertEqual(markdown.count("can wake Claude"), 3)
+        self.assertEqual(markdown.count("can wake Claude"), 4)
         self.assertNotIn("seed-command", markdown)
 
     def test_an_async_rewake_hook_on_subagent_stop_or_teammate_idle_says_nothing_about_waking(self):

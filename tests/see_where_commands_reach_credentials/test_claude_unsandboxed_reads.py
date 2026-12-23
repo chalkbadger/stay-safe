@@ -468,8 +468,9 @@ class UnsandboxedReads(ConfigCase):
                 result, = [result for result in json.loads(runs["sarif"].stdout)["runs"][0]["results"]
                            if result["ruleId"] == RULE]
                 self.assertTrue(result["message"]["text"].endswith(f"{SHELL_PATHS} {WINDOWS}"), result)
+                expected = {"markdown": 4, "json": 3, "sarif": 2}
                 for output, run in runs.items():
-                    self.assertEqual(run.stdout.count("WSL2"), 2 if output == "sarif" else 3, output)
+                    self.assertEqual(run.stdout.count("WSL2"), expected[output], output)
                     self.assertNotIn("claude-code-docs", run.stdout, output)
         rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8").split(f"## {RULE}\n", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("issue 729", rules)

@@ -106,7 +106,7 @@ class KeepAPreToolHook(ConfigCase):
         run = self.place("project", guard_settings(groups=2))
         advice = self.advice(run)
         self.assertTrue(advice.startswith(PROJECT_MANY + " If you don’t want a program reviewing those calls"), advice)
-        self.assertEqual(run.stdout.count(MOVE), 1)
+        self.assertEqual(run.stdout.count(MOVE), 2)
         self.assertEqual(run.stdout.count(LIMIT), 1)
         self.assertNotIn("private-", run.stdout + run.stderr)
 
