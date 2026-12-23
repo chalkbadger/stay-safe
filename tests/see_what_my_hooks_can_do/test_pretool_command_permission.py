@@ -71,7 +71,7 @@ class PreToolCommandPermission(ConfigCase):
         finding = section(filtered.stdout, "Claude Code findings")
         self.assertIn("**Hook 1 " + CAPABILITY + "** " + INPUT + " " + CHECK, finding)
         self.assertIn("only for tool calls that match its `if` rule", finding)
-        self.assertLess(finding.index("only for tool calls"), finding.index("if this hook fails"))
+        self.assertLess(finding.index("only for tool calls"), finding.index("when this hook fails or times out"))
         self.assertNotIn("private-pattern", filtered.stdout)
         self.assertNotIn(CHECK, self.report({"PermissionRequest": [[{}]]}).stdout)
         mixed = self.report({"PreToolUse": [[{}]], "PermissionRequest": [[{}]]})
