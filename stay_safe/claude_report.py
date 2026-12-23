@@ -1416,7 +1416,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
             monitor_permissions.clear()
-    monitor_hook_coverage(entries, monitor_permissions, gaps, source_scopes, discovered, cloud, local_hook_state)
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
         environment = claude.SettingsReader("environment")
@@ -1459,13 +1458,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             sources = (discovered_files if discovered else None) or (source,)
             gaps[index] += subagent_workflow_advice(sources, by_id, usage_asks)
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
-    risks += auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes, project_unread,
-                            competing_rules, mode_omissions)
+    mode_risks, discovered_auto = auto_mode_risks(by_id, gaps, discovered_files, sources_read, source_scopes,
+                                                 project_unread, competing_rules, mode_omissions)
+    risks += mode_risks
     risks += socket_risks(by_id, gaps, discovered_files, sources_read, source_scopes)
     risks += allowed_domain_risks(by_id, gaps, discovered_files, sources_read)
     risks += configured_sandbox_exceptions(discovered_files, sources_read, by_id, gaps, project_unread)
+    built_in_auto = set(source_scopes) if discovered_auto else set()
     if not discovered:
-        risks += selected_default_risks(by_id, gaps, competing_rules, mode_omissions)
+        built_in_auto = tuple(source for source in mode_omissions if f"{source}: {DISABLE_AUTO_GAP}" not in gaps)
+        risks += selected_default_risks(by_id, gaps, competing_rules, built_in_auto)
+    monitor_hook_coverage(entries, monitor_permissions, gaps, source_scopes, discovered, cloud, local_hook_state,
+                          built_in_auto)
     risks += fallback_risks(by_id, gaps, discovered_files, sources_read, project_unread, paths)
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
@@ -1973,7 +1977,7 @@ def disabled_hook(entry):
     return any(note.startswith("turned off by disableAllHooks") for note in entry["observations"])
 
 
-def monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud):
+def monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud, built_in_auto):
     rules = [permissions[source] for source in sources if source in permissions]
     if any(blocked for _, blocked in rules):
         return None
@@ -1985,18 +1989,21 @@ def monitor_permission_reason(settings, permissions, sources, gaps, scopes, clou
     if "auto" in modes and not any(f"{source}: {DISABLE_AUTO_GAP}" in gaps for source in sources):
         return "auto mode"
     allows = set().union(*(tools for tools, _ in rules))
-    return next((f"a `{tool}` allow rule" for tool in ("Monitor", "Bash") if tool in allows), None)
+    return next((f"a `{tool}` allow rule" for tool in ("Monitor", "Bash") if tool in allows),
+                "built-in auto mode" if built_in_auto else None)
 
 
-def monitor_hook_coverage(entries, permissions, gaps, scopes, discovered, cloud, local_hook_state):
+def monitor_hook_coverage(entries, permissions, gaps, scopes, discovered, cloud, local_hook_state, built_in_auto):
     if local_hook_state is True:
         return
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
                 if entry["name"] in ("permissions.defaultMode", "permissions.disableBypassPermissionsMode")}
     sources = tuple(scopes) if discovered else tuple(permissions)
-    reasons = ({source: monitor_permission_reason(settings, permissions, (source,), gaps, scopes, cloud)
+    reasons = ({source: monitor_permission_reason(settings, permissions, (source,), gaps, scopes, cloud,
+                                                  source in built_in_auto)
                 for source in sources} if not discovered else {})
-    shared = monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud) if discovered else None
+    shared = (monitor_permission_reason(settings, permissions, sources, gaps, scopes, cloud, bool(built_in_auto))
+              if discovered else None)
     for entry in entries:
         facts = entry["facts"]
         reason = shared if discovered else reasons.get(entry["source"])
@@ -2089,19 +2096,20 @@ def monitor_limit(record):
         return ""
     cause = ("this matcher includes `Bash` and omits `Monitor`" if record["monitor_rewrite_limit"] == "matcher"
              else "its `if` rule names `Bash`")
-    return (f"When {reason} lets commands run without asking, Claude Code ignores this hook's changes and approvals "
-            f"for `Monitor` commands because {cause}, and the hook can still deny them.")
+    return (f"Claude Code ignores this hook's changes and approvals for `Monitor` commands because {cause} "
+            f"(the hook can still deny them), so when {reason} lets a command run without asking, "
+            "it runs without the hook's sandbox wrapping, if any.")
 
 
 def hook_coverage_advice(record):
     if not (limit := monitor_limit(record)):
         return ""
-    if record["monitor_rewrite_limit"] == "matcher":
-        fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
-        if record["if_state"] == "filters":
-            fix += " and use a `Monitor(...)` `if` rule"
-    else:
-        fix = "Update the hook to use a `Monitor(...)` `if` rule"
+    handler = "a second handler with a `Monitor(...)` `if` rule beside the existing Bash handler"
+    fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
+    if record["monitor_rewrite_limit"] == "if":
+        fix = "Add " + handler
+    elif record["if_state"] == "filters":
+        fix += " and add " + handler
     return (f" {limit} {fix} and have the hook rewrite or deny Monitor commands, "
             "or add `Monitor` to `permissions.deny` when you don't use it.")
 
@@ -2330,7 +2338,7 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True):
         if record["if_state"] == "never_runs":
             lead += f" {subject(record)} has an `if` rule on an event without tool calls, so it never runs."
         if include_coverage and (limit := monitor_limit(record)):
-            lead += f" For {subject(record).replace('The ', 'the ', 1)}, {limit[0].lower() + limit[1:]}"
+            lead += " " + limit
     if facts["allowlist"] and invalid:
         lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether the configured address matches it."
     elif facts["allowlist"]:
@@ -3360,11 +3368,9 @@ def mode_omission(source, discovered, explains_auto, offer_edit):
             "observations": observations, "facts": {}}
 
 
-def selected_default_risks(entries, gaps, competing_rules, mode_omissions):
+def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
     risks = []
-    for source in mode_omissions:
-        if f"{source}: {DISABLE_AUTO_GAP}" in gaps:
-            continue
+    for source in built_in_auto:
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
         state = unsandboxed((source,), entries, gaps)
@@ -3389,7 +3395,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
     if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
             source not in sources_read and not (fresh and source == user) for source in discovered_files)):
-        return []
+        return [], False
     disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
     if disabled and discovered_files:
         disabled.update(discovered_files)
@@ -3403,11 +3409,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
     project = project_modes[0] if project_modes else None
     user_mode = len(project_modes) < len(mode_entries)
     built_in = None
+    discovered_auto = False
     if (user and not disabled and project != "bypassPermissions" and (project == "auto" or not user_mode)
             and not any(gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.")
                         for gap in gaps)):
         anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")
         modes = [anchor] if anchor else []
+        discovered_auto = anchor is not None
         built_in = None if project in (None, "auto") else "VS Code"
     risks = []
     for entry in modes:
@@ -3449,7 +3457,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
         elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
             risks += global_instruction_risks(entry["id"], sources, competing_rules, version_reported=bool(state))
-    return risks
+    return risks, discovered_auto
 
 
 def subagent_workflow_advice(sources, entries, usage_asks):
