@@ -1833,7 +1833,7 @@ class SettingsReader(Reader):
         if "allowedHttpHookUrls" in data:
             patterns = data["allowedHttpHookUrls"]
             if isinstance(patterns, list) and all(isinstance(item, str) for item in patterns):
-                self.add(["allowedHttpHookUrls"], "setting", ["set; patterns withheld"],
+                self.add(["allowedHttpHookUrls"], "setting", ["set; patterns withheld" if patterns else "empty"],
                          {"http_allowlist": "patterns" if patterns else "empty"})
             else:
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
@@ -2577,14 +2577,15 @@ def option_gaps(kind, records, disabled):
     return gaps
 
 
-def handler_note(record, disabled):
+def handler_note(record, disabled, *, blocked):
+    inactive = disabled or blocked
     notes = [f"{record['event']}: matcher group {record['group']}, hook {record['position']}"]
     if record["invalid"]:
         if record["exec"]:
             notes.append(EXEC)
         if record["event"] == "PreSkillShellCommand":
             notes.append(SKILL_VERSION)
-        if not disabled:
+        if not inactive:
             for observed, fields in invalid_field_groups(record):
                 outcome = ("Claude Code skipped such a hook in our test" if observed
                            else "stay-safe can't tell whether Claude Code runs it")
@@ -2595,10 +2596,10 @@ def handler_note(record, disabled):
     notes += [EXEC] if record["exec"] else []
     notes += {"filters": [FILTERED], "never_runs": [NEVER]}.get(record["if_state"], [])
     notes += [BACKGROUND] if record["background"] and runs(record) else []
-    notes += ["may wake Claude after it stops"] if not disabled and wakes(record) else []
+    notes += ["may wake Claude after it stops"] if not inactive and wakes(record) else []
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
-    notes += [effect(record, disabled)] if effect(record, disabled) else []
+    notes += [effect(record, inactive)] if effect(record, inactive) else []
     if "worm" in record:
         verb = "specifies" if disabled else "runs"
         notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
@@ -2614,6 +2615,8 @@ def handler_note(record, disabled):
             notes.append(BLOCKS)
         if record["kind"] == "agent" and runs(record):
             notes.append(READS)
+    if blocked:
+        return "; ".join(note for note in notes if note not in CAPABILITIES)
     first = next((index for index, note in enumerate(notes) if note in CAPABILITIES), None)
     if disabled and first is not None:
         notes[first] = "if enabled: " + notes[first]
@@ -2686,7 +2689,7 @@ def resolve(entries, discovered, local=False):
             observations.append(HTTP_LIST_BLOCK)
         elif facts["allowlist"]:
             observations.append(ALLOWLIST)
-        observations += [handler_note(record, disabled) for record in facts["handlers"]]
+        observations += [handler_note(record, disabled, blocked=empty_list) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
             observations.append(DISABLED if winner["source"] == entry["source"]
