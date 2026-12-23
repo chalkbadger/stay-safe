@@ -13,7 +13,7 @@ class Processes(ConfigCase):
     def selected(self, *settings):
         return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
 
-    # Why: #682
+    # Why: #682, #1266
     def test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         run = run_home(home, "--agent", "claude", cwd=self.root)
@@ -23,9 +23,10 @@ class Processes(ConfigCase):
         self.assertIn(RULE, run.stdout)
         block, = [block for block in blocks if f"Rule `{RULE}`" in block]
         for words in ("auto mode", "outside the Bash sandbox", "stop other programs", "desktop session",
-                      "without asking", "permissions.deny", *BOTH, "as written", "inside a script",
+                      "without asking", "permissions.deny", *BOTH, "These rules can't see commands inside a script",
                       "I76", "reported, not verified", "settings-1:permissions.defaultMode"):
             self.assertIn(words, block)
+        self.assertIn("Bash rules match the command as written.", section(run.stdout, "What to change"))
         self.assertIn("unsandboxed_reads", run.stdout)
 
         process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "

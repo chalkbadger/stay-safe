@@ -132,7 +132,7 @@ class Pushes(ConfigCase):
                       section(run.stdout, "What the Claude Code report can't see"))
         self.assertNotIn("Cloud sessions, including cloud threads", notes)
 
-    # Why: #678
+    # Why: #678, #1266
     def test_selected_auto_mode_warns_in_all_five_formats(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)"]}})
         self.assertNotIn("unsandboxed_processes", [risk["rule"] for risk in report["risks"]])
@@ -148,9 +148,14 @@ class Pushes(ConfigCase):
                 else:
                     self.assertIn("Bash(git push *)", text)
                     self.assertIn("Bash(gh pr create *)", text)
-                    self.assertIn("match the command as written, so a push written another way", text)
+                    if output in ("markdown", "html"):
+                        self.assertIn("Bash rules match the command as written.", text)
+                        self.assertIn("A push written another way", text)
+                        self.assertEqual(text.count("Bash rules match the command as written"), 1)
+                    else:
+                        self.assertIn("match the command as written, so a push written another way", text)
 
-    # Why: #678
+    # Why: #678, #1266
     def test_discovered_auto_mode_shows_the_push_finding(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         run = run_home(home, "--agent", "claude", cwd=self.root)
@@ -161,9 +166,10 @@ class Pushes(ConfigCase):
         title = re.search(rf"(?m)^{number}\. \[(.*)\]\(#claude-code-finding-{number}\)", run.stdout)[1]
         for words in ("default branch", "without asking"):
             self.assertIn(words, title)
-        for words in ("Bash(git push *)", "Bash(gh pr create *)", "permissions.ask",
-                      "as written", "I67", "I64", "settings-1:permissions.defaultMode"):
+        for words in ("Bash(git push *)", "Bash(gh pr create *)", "permissions.ask", "A push written another way",
+                      "I67", "I64", "settings-1:permissions.defaultMode"):
             self.assertIn(words, block)
+        self.assertIn("Bash rules match the command as written.", section(run.stdout, "What to change"))
 
     # Why: #678
     def test_built_in_auto_mode_warns(self):

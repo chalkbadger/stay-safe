@@ -3083,7 +3083,7 @@ def process_risks(entry, sources, competing_rules):
     edits = [f"Bash({name} *)" for name in PROCESS_COMMANDS if name not in covered]
     if not edits:
         return []
-    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. Bash rules match the command as written. "
+    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. {claude.BASH_RULE_LIMIT}. "
               "They can't see commands inside a script or prevent a program from stopping other processes itself.")
     return [{"rule": PROCESSES.id, "entry": entry, "incidents": list(PROCESSES.incidents),
              "explanation": PROCESSES.explanation, "advice": advice,
@@ -4673,8 +4673,9 @@ def grouped_changes(risks, source_scopes):
     edits, individual = {}, []
     targets = {"user": "user settings", "project": ".claude/settings.json"}
     targets.update({scope: source for source, scope in source_scopes.items() if scope in targets})
-    ranked = sorted(enumerate(ordered(risks), 1), key=lambda item: fix_priority(item[1]["rule"]))
-    for number, risk in ranked:
+    positions = {id(risk): number for number, risk in enumerate(risks, 1)}
+    for risk in sorted(ordered(risks), key=lambda risk: fix_priority(risk["rule"])):
+        number = positions[id(risk)]
         rule = risk["rule"]
         source = risk["entry"].partition(":")[0]
         permission = risk.get("_permission_change")
@@ -4683,6 +4684,9 @@ def grouped_changes(risks, source_scopes):
             extra = {"set": {"sandbox.enabled": True, "sandbox.failIfUnavailable": True,
                              "sandbox.allowUnsandboxedCommands": False},
                      "add_examples": {"sandbox.filesystem.denyRead": ["~/.ssh"]}}
+        elif rule == PROCESSES.id and (source, "sandbox") in edits:
+            edits[source, "sandbox"]["findings"].append(number)
+            continue
         elif permission:
             target, setting, _ = permission
             key = (targets.get(target, source), setting)
@@ -4712,12 +4716,41 @@ def finding_links(numbers, *, capitalized=False):
     return f"{noun} " + series([f"[{number}](#{finding_target(number)})" for number in numbers], " and ")
 
 
-def changes_markdown(changes, files):
-    lines = ["## What to change", ""]
-    for number, edit in enumerate(changes["edits"], 1):
+def change_location(source, files):
+    if source == "user settings":
+        return "your user settings"
+    alternate = source if source == ".claude/settings.json" else f"<{source}>"
+    return f"`{files.get(source, alternate)}`"
+
+
+def individual_change(risk, report, files):
+    rule = risk["rule"]
+    source = risk["entry"].partition(":")[0]
+    location = change_location(source, files)
+    if rule == PEERS.id:
+        return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
+                'or set `crossSessionInbound` to `"refuse"` there.')
+    if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
+        return f"Set `permissions.defaultMode` to `default` in {location}."
+    details = report.get("_hooks", {}).get(risk["entry"])
+    if details and "from_plugin" not in details and any(
+        decides(record) and record.get("monitor_permission") and record["monitor_rewrite"] == "matcher"
+        for record in details["handlers"]
+    ):
+        return ("Include `Monitor` in each `PreToolUse` matcher with `Bash` and without `Monitor` "
+                f"(such as `Bash|Monitor`) in {location}, "
+                "or add `Monitor` to `permissions.deny`.")
+    return ""
+
+
+def changes_markdown(report, risks, files, stated):
+    changes = report["grouped_changes"]
+    markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
+    links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)}
+    steps = []
+    for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
-        alternate = source if source == ".claude/settings.json" else f"<{source}>"
-        location = "your user settings" if source == "user settings" else f"`{files.get(source, alternate)}`"
+        location = change_location(source, files)
         if setting == "sandbox":
             step = (f"Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
                     f"{NO_UNSANDBOXED} in {location}, and list credential paths such as `~/.ssh` in "
@@ -4727,13 +4760,37 @@ def changes_markdown(changes, files):
         else:
             rules = series([f"`{rule}`" for rule in edit["rules"]], " and ")
             step = f"Add {rules} to `{setting}` in {location}."
-        lines.append(f"{number}. {step} Covers {finding_links(edit['findings'])}.")
-    if changes["edits"]:
+        step += f" Covers {finding_links(sorted(links[position] for position in edit['findings']))}."
+        if claude.BASH_RULE_LIMIT not in stated and any(
+            rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())
+        ):
+            step += f" {claude.BASH_RULE_LIMIT}."
+            stated.add(claude.BASH_RULE_LIMIT)
+        steps.append(step)
+    remaining = []
+    for finding_number in sorted(links[position] for position in changes["individual_findings"]):
+        if step := individual_change(risks[finding_number - 1], report, files):
+            steps.append(f"{step} Covers {finding_links([finding_number])}.")
+        else:
+            remaining.append(finding_number)
+    lines = ["## What to change", "", *(f"{number}. {step}" for number, step in enumerate(steps, 1))]
+    if steps:
         lines.append("")
-    if numbers := changes["individual_findings"]:
-        ending = "has its own fix" if len(numbers) == 1 else "each have their own fix"
-        lines += [f"{finding_links(numbers, capitalized=True)} {ending}.", ""]
+    if remaining:
+        ending = "has its own fix" if len(remaining) == 1 else "each have their own fix"
+        lines += [f"{finding_links(remaining, capitalized=True)} {ending}.", ""]
     return lines
+
+
+def bash_limit_once(text, stated):
+    if claude.BASH_RULE_LIMIT not in text:
+        return text
+    if claude.BASH_RULE_LIMIT not in stated:
+        stated.add(claude.BASH_RULE_LIMIT)
+        return text
+    text = text.replace(f"{claude.BASH_RULE_LIMIT}. They can't see", "These rules can't see")
+    return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
+                  lambda match: match[1].upper(), text)
 
 
 SENTENCE_TOKEN = re.compile(r"`[^`]*`|[.!?](?=\s)")
@@ -4847,6 +4904,7 @@ def markdown(report, files=None, *, opening=True):
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
     blocks, titles, fixes, stated = [], [], [], set()
+    change_lines = changes_markdown(report, risks, files, stated) if opening and risks else []
     conditions = {} if opening else None
     bypass_sources = set()
     for number, risk in enumerate(risks, 1):
@@ -4860,6 +4918,7 @@ def markdown(report, files=None, *, opening=True):
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location, opening_conditions=conditions)
         if opening:
+            step = bash_limit_once(step, stated)
             title, lead = opening_title(title, lead, path)
             if risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions"):
                 bypass_sources.add(source)
@@ -4926,7 +4985,7 @@ def markdown(report, files=None, *, opening=True):
             lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
                                                 *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off),
                                                 *overview,
-                                                *changes_markdown(report["grouped_changes"], files)]
+                                                *change_lines]
         else:
             lines.extend(overview)
     if gaps:
@@ -4944,7 +5003,10 @@ def markdown(report, files=None, *, opening=True):
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))), ""]
+        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))
+        if opening:
+            gap_details = [bash_limit_once(detail, stated) for detail in gap_details]
+        lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
