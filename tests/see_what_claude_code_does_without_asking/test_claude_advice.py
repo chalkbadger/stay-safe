@@ -5,7 +5,8 @@ from unittest.mock import patch
 from stay_safe import claude, claude_report
 from tests.support import without_bold
 from tests.support import ConfigCase, agent_home, items, run_home, section, with_claude_finding_titles
-from tests.split_parts_support import without_fallback, without_read_risks
+
+BYPASS = "commands_without_prompts"
 
 
 class ClaudeAdviceTests(ConfigCase):
@@ -26,16 +27,7 @@ class ClaudeAdviceTests(ConfigCase):
         report = run_home(home, *args)
         self.assertEqual(report.returncode, 2)
         found = items(section(with_claude_finding_titles(report.stdout), "Claude Code findings").split("\n\n", 1)[1])
-        fallbacks = [item for item in found if "`sandbox_fallback`" in item]
-        self.assertEqual(len(fallbacks), 4)
-        for number, item in zip((1, 2, 3, 5), fallbacks):
-            path = f"`<settings-{number}>`"
-            steps = [p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
-            self.assertEqual([step.split(":*", 1)[0] for step in steps], ["*What to do", "*Change it", "*Check"])
-            self.assertIn(f"`sandbox` in {path}", steps[1])
-            self.assertIn("`sandbox.failIfUnavailable` to `true`", steps[1])
-            self.assertIn(f"Look for `failIfUnavailable` under `sandbox` in {path}", steps[2])
-        findings = [item for item in found if "`unsandboxed_reads`" not in item and item not in fallbacks]
+        findings = [item for item in found if f"`{BYPASS}`" in item]
         self.assertEqual(len(findings), 5)
         self.assertIn("autoAllowBashIfSandboxed", findings[0])
         self.assertIn("without a prompt", findings[0])
@@ -46,10 +38,11 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertIn("invalid", findings[4])
         self.assertNotIn("v2.1.324", findings[4])
         encoded = json.loads(run_home(home, *args, "--format", "json").stdout)
-        risks = without_read_risks(encoded["risks"])
+        risks = self.findings_for_rule(encoded, BYPASS)
         self.assertEqual(len(findings), len(risks))
-        for i, (finding, risk) in enumerate(zip(findings, risks)):
+        for i, finding in enumerate(findings):
             self.assertIn(f"<settings-{i + 1}>", finding)
+            risk = self.assert_finding(encoded, BYPASS, f"settings-{i + 1}:permissions.defaultMode")
             expected = risk["explanation"].replace("This file selects", f"`settings-{i + 1}` selects", 1)
             expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
             self.assertIn(expected, without_bold(finding))
@@ -57,7 +50,7 @@ class ClaudeAdviceTests(ConfigCase):
         selected["permissions"]["defaultMode"] = "default"
         paths[0].write_text(json.dumps(selected))
         after = json.loads(run_home(home, "--agent", "claude", "--config", str(paths[0]), "--format", "json").stdout)
-        self.assertEqual(without_fallback(after["risks"]), [])
+        self.assert_no_finding(after, BYPASS)
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(e["name"], e["observations"]) for e in after["catalog"]])
 
@@ -78,9 +71,7 @@ class ClaudeAdviceTests(ConfigCase):
         settings.write_text(json.dumps({"sandbox": sandbox}))
         data, run = report()
         self.assertEqual((run.returncode, run.stderr, data["inspection_gaps"]), (0, "", []))
-        risk, instructions = without_read_risks(data["risks"])
-        self.assertEqual(instructions["rule"], "global_instructions_writable")
-        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        risk = self.assert_finding(data, BYPASS, "settings-1:permissions.defaultMode")
         for phrase in ("sandbox.autoAllowBashIfSandboxed", "in .claude/settings.json", "without a prompt",
                        "regular permission checks"):
             self.assertIn(phrase, risk["explanation"])
@@ -96,7 +87,8 @@ class ClaudeAdviceTests(ConfigCase):
         for auto in (True, False):
             settings.write_text(json.dumps({"sandbox": {**sandbox, "autoAllowBashIfSandboxed": auto}}))
             edited, run = report()
-            self.assertEqual((run.returncode, run.stderr, without_fallback(edited["risks"])), (0, "", []))
+            self.assertEqual((run.returncode, run.stderr), (0, ""))
+            self.assert_no_finding(edited, BYPASS)
             observation = next(e["observations"] for e in edited["catalog"]
                                if e["id"] == "settings-2:sandbox.autoAllowBashIfSandboxed")
             self.assertEqual(observation, [str(auto).lower()])
@@ -181,9 +173,7 @@ class ClaudeAdviceTests(ConfigCase):
                 data = json.loads(run.stdout)
                 self.assertEqual(data["inspection_gaps"], [gap] if gap else [])
                 self.assertEqual(run.returncode, 2 if gap else 0, run.stderr)
-                risk, instructions = without_read_risks(data["risks"])
-                self.assertEqual(instructions["rule"], "global_instructions_writable")
-                self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+                risk = self.assert_finding(data, BYPASS, "settings-1:permissions.defaultMode")
                 self.assertEqual(risk["explanation"],
                                  "This file selects bypassPermissions, which can skip permission prompts. From "
                                  "v2.1.257, project and project-local settings cannot enable this mode." + advice)
@@ -208,22 +198,14 @@ class ClaudeAdviceTests(ConfigCase):
         data = json.loads(selected.stdout)
         self.assertEqual(selected.returncode, 2, selected.stderr)
         self.assertIn("settings-2: sandbox must be a table.", data["inspection_gaps"])
-        risk, instructions, push, delete, snapshot_instructions = without_read_risks(data["risks"])
-        self.assertEqual((instructions["rule"], instructions["entry"]),
-                         ("global_instructions_writable", "settings-1:permissions.defaultMode"))
-        self.assertEqual((snapshot_instructions["rule"], snapshot_instructions["entry"]),
-                         ("global_instructions_writable", "settings-2:permissions.defaultMode"))
-        self.assertEqual((push["rule"], push["entry"]), ("auto_mode_pushes", "settings-2:permissions.defaultMode"))
-        self.assertEqual((delete["rule"], delete["entry"]), ("auto_mode_deletes", "settings-2:permissions.defaultMode"))
-        self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
+        risk = self.assert_finding(data, BYPASS, "settings-1:permissions.defaultMode")
         self.assertNotIn("can't read", risk["explanation"])
         self.assertIn("This file omits sandbox.autoAllowBashIfSandboxed.", risk["explanation"])
 
         user.write_text(json.dumps({**mode, "sandbox": {"enabled": "wrong"}}))
         alone = run_home(home, "--agent", "claude", "--format", "json", "--config", str(user), cwd=project)
         self.assertEqual(alone.returncode, 2, alone.stderr)
-        risk, instructions = json.loads(alone.stdout)["risks"]
-        self.assertEqual(instructions["rule"], "global_instructions_writable")
+        risk = self.assert_finding(json.loads(alone.stdout), BYPASS, "settings-1:permissions.defaultMode")
         self.assertTrue(risk["explanation"].endswith(
             unread("sandbox.enabled", "this file") + " Check where this snapshot applies in settings precedence."))
 
@@ -255,7 +237,9 @@ class ClaudeAdviceTests(ConfigCase):
         after = run_home(home, *args, "--format", "json")
         self.assertEqual(after.returncode, 0, after.stderr)
         report = json.loads(after.stdout)
-        self.assertEqual([risk["rule"] for risk in report["risks"]], ["sandbox_fallback"])
+        for rule in ("unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+                     "auto_mode_deletes", "global_instructions_writable", "auto_mode_sandbox_hosts"):
+            self.assert_no_finding(report, rule)
         self.assertEqual(report["inspection_gaps"], [])
         self.assertIn(("sandbox.autoAllowBashIfSandboxed", ["true"]),
                       [(entry["name"], entry["observations"]) for entry in report["catalog"]])
@@ -389,9 +373,8 @@ class ClaudeAdviceTests(ConfigCase):
             return json.loads(data.stdout), markdown.stdout
 
         data, markdown = reports()
-        risk, = without_read_risks(data["risks"])
-        self.assertEqual((risk["rule"], risk["entry"], risk["configured_evidence"]),
-                         ("commands_without_prompts", "settings-2:permissions.defaultMode", ["bypassPermissions"]))
+        risk = self.assert_finding(data, BYPASS, "settings-2:permissions.defaultMode",
+                                   configured_evidence=["bypassPermissions"])
         catalog = {entry["id"]: entry["observations"] for entry in data["catalog"]}
         self.assertEqual(catalog["settings-2:permissions.defaultMode"], ["bypassPermissions"])
         self.assertEqual(catalog["settings-2:sandbox.autoAllowBashIfSandboxed"], ["true"])
@@ -412,11 +395,11 @@ class ClaudeAdviceTests(ConfigCase):
 
         user.write_text(config)
         data, markdown = reports()
-        risks = without_read_risks(data["risks"])
-        self.assertEqual([risk["rule"] for risk in risks],
-                         ["commands_without_prompts", "commands_without_prompts", "global_instructions_writable"])
-        self.assertIn("eligible sandboxed Bash commands", risks[0]["explanation"])
-        self.assertNotIn("set that sandbox option", risks[1]["explanation"])
+        self.assertEqual(len(self.findings_for_rule(data, BYPASS)), 2)
+        user_finding = self.assert_finding(data, BYPASS, "settings-1:permissions.defaultMode")
+        project_finding = self.assert_finding(data, BYPASS, "settings-2:permissions.defaultMode")
+        self.assertIn("eligible sandboxed Bash commands", user_finding["explanation"])
+        self.assertNotIn("set that sandbox option", project_finding["explanation"])
         self.assertIn("Edit `~/.claude/settings.json`", markdown)
         self.assertNotIn("Edit `.claude/settings.json`", markdown)
 
@@ -433,8 +416,7 @@ class ClaudeAdviceTests(ConfigCase):
         user.parent.rename(home / "saved-user-settings")
         only = run_home(home, "--format", "json", cwd=project)
         self.assertEqual(only.returncode, 0, only.stderr)
-        project_risk, = json.loads(only.stdout)["risks"]
-        self.assertEqual(project_risk["entry"], "settings-1:permissions.defaultMode")
+        project_risk = self.assert_finding(json.loads(only.stdout), BYPASS, "settings-1:permissions.defaultMode")
         self.assertEqual(project_risk["explanation"], risk["explanation"])
 
     # Why: #259

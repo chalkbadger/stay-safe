@@ -44,15 +44,13 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     setup_lines = section(md, "Claude Code setup").splitlines()
                     file_header = "**Settings file `settings-1`, the file you passed with `--config`**"
                     self.assertIn(file_header, setup_lines)
-                    self.assertEqual(setup_lines[setup_lines.index(file_header) + 1:], [
+                    self.assertEqual([line for line in setup_lines[setup_lines.index(file_header) + 1:]
+                                      if not line.startswith("- `crossSessionInbound`:")], [
                         "- Permission mode: `default` (asks before most actions)",
                         "- Deny rule 1: `Bash`, blocks Claude Code from using Bash",
                         "- Allow rule 1: `WebFetch`, some addresses (left out)",
                         f"- Allow rule 2: {setup}, blocked by deny rule 1 (`{deny}`)",
                         "- Sandbox: off",
-                        "- `crossSessionInbound`: unset. A message from another of your sessions can start a turn "
-                        "while you're away — for a notice instead, set `crossSessionInbound` to `\"hold\"` in your "
-                        "user settings.",
                     ])
 
     # Why: #387

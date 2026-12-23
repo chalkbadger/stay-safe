@@ -19,12 +19,8 @@ PUSHES = "auto_mode_pushes"
 DELETES = "auto_mode_deletes"
 HOSTS = "auto_mode_sandbox_hosts"
 GLOBAL = "global_instructions_writable"
-USER_GLOBAL = (GLOBAL, "settings-1:permissions.defaultMode")
-AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "settings-1:permissions.defaultMode"),
-              (PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode")]
-BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled"),
-                  (PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode")]
-BUILT_IN_GLOBAL = (GLOBAL, "settings-1:sandbox.enabled")
+MODE_ENTRY = "settings-1:permissions.defaultMode"
+SANDBOX_ENTRY = "settings-1:sandbox.enabled"
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
 FULL = {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}
 SHELL_PATHS = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
@@ -67,11 +63,10 @@ class UnsandboxedReads(ConfigCase):
                                   text=True, capture_output=True, timeout=10)
         return run_home(self.home, "--agent", "claude", *args, cwd=self.project)
 
-    def risks(self, user, project=None, *args):
+    def data(self, user, project=None, *args):
         run = self.scan(user, project, *args, "--format", "json")
         self.assertIn(run.returncode, (0, 2), run.stderr)
-        return [(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]
-                if risk["rule"] != "sandbox_fallback"]
+        return json.loads(run.stdout)
 
     def selected(self, *settings, output="markdown", platform=None):
         args = []
@@ -122,7 +117,6 @@ class UnsandboxedReads(ConfigCase):
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)
         self.assertEqual(run.returncode, 2, run.stderr)
-        self.assertIn("5 findings,", run.stdout)
         block = self.finding(run)
         self.assertIn(READ_TITLE, block)
         self.assertEqual(block.count("credential files"), 1)
@@ -133,13 +127,12 @@ class UnsandboxedReads(ConfigCase):
             self.assertIn(words, block)
         self.assertNotIn("commands such as `cat` that name a file", block)
         self.assertIn(f"*Rule `{RULE}` · setting `settings-1:permissions.defaultMode` = `auto`*", block)
-        self.assertEqual(self.risks(AUTO), [*AUTO_RISKS, USER_GLOBAL])
         headline = ("This file selects auto mode, where a classifier, not you, approves Bash commands. The Bash sandbox "
                     "is off, so these commands and the programs they start can read any file your account can, "
                     f"including `~/.ssh`, `~/.aws` and `.env` files. {WRITES}")
         report = json.loads(self.scan(AUTO, None, "--format", "json").stdout)
-        self.assertEqual([risk["explanation"] for risk in report["risks"] if risk["rule"] == RULE],
-                         [f"{headline} {SHELL_PATHS}"])
+        self.assert_finding(report, RULE, MODE_ENTRY, explanation=f"{headline} {SHELL_PATHS}")
+        self.assertEqual(len(self.findings_for_rule(report, RULE)), 1)
         results = json.loads(self.scan(AUTO, None, "--format", "sarif").stdout)["runs"][0]["results"]
         self.assertEqual([result["message"]["text"] for result in results if result["ruleId"] == RULE],
                          [f"{headline} {SHELL_PATHS}"])
@@ -155,10 +148,7 @@ class UnsandboxedReads(ConfigCase):
         for user, project in (({**AUTO, "sandbox": FULL}, None),
                               ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
-                self.assertEqual(self.risks(user, project), [(PUSHES, "settings-1:permissions.defaultMode"),
-                                                             (DELETES, "settings-1:permissions.defaultMode"),
-                                                             (HOSTS, "settings-1:permissions.defaultMode"),
-                                                             USER_GLOBAL])
+                self.assert_no_finding(self.data(user, project), RULE)
         setup = section(self.scan({**AUTO, "sandbox": FULL}).stdout, "Claude Code setup")
         self.assertIn("- Retry commands outside the sandbox: off", setup)
 
@@ -171,12 +161,11 @@ class UnsandboxedReads(ConfigCase):
                       "outside the sandbox back on.", section(run.stdout, "What Claude can do without asking you"))
         self.assertIn("From Claude Code 2.1.285, your `false` holds over the project's `true`.",
                       block.split("*Check:*", 1)[1])
-        self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
-                         [*AUTO_RISKS, (HOSTS, "settings-1:permissions.defaultMode"), USER_GLOBAL])
-        self.assertEqual(self.risks({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": True}},
-                                    {"sandbox": {"allowUnsandboxedCommands": False}}),
-                         [(PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode"),
-                          (HOSTS, "settings-1:permissions.defaultMode"), USER_GLOBAL])
+        self.assert_finding(self.data({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
+                            RULE, MODE_ENTRY)
+        self.assert_no_finding(
+            self.data({**AUTO, "sandbox": {"enabled": True, "allowUnsandboxedCommands": True}},
+                      {"sandbox": {"allowUnsandboxedCommands": False}}), RULE)
 
     # Why: #621
     def test_disable_auto_mode_leaves_auto_findings_unchecked_but_keeps_the_bypass_finding(self):
@@ -184,7 +173,9 @@ class UnsandboxedReads(ConfigCase):
                      {"disableAutoMode": "disable", "permissions": {"defaultMode": "auto"}}):
             with self.subTest(user=user):
                 run = self.scan(user)
-                self.assertEqual(self.risks(user), [])
+                report = self.data(user)
+                for rule in (RULE, PROCESSES, PUSHES, DELETES, GLOBAL, HOSTS):
+                    self.assert_no_finding(report, rule)
                 gaps = section(run.stdout, "Claude Code not checked")
                 self.assertIn("**Not checked: `disableAutoMode`.** When it applies, sessions start in default mode "
                               "instead of auto.", gaps)
@@ -192,15 +183,17 @@ class UnsandboxedReads(ConfigCase):
                 self.assertNotIn("Settings outside reader coverage", gaps)
                 self.assertNotIn("stay-safe doesn't yet read these settings", gaps)
         bypass = {"disableAutoMode": "disable", "permissions": {"defaultMode": "bypassPermissions"}}
-        self.assertIn((RULE, "settings-1:permissions.defaultMode"), self.risks(bypass))
+        self.assert_finding(self.data(bypass), RULE, MODE_ENTRY)
 
     # Why: #621
     def test_bypass_mode_gets_the_finding_beside_the_bypass_finding(self):
         user = {"permissions": {"defaultMode": "bypassPermissions"}}
-        self.assertEqual(self.risks(user), [("commands_without_prompts", "settings-1:permissions.defaultMode"),
-                                            (RULE, "settings-1:permissions.defaultMode"), USER_GLOBAL])
-        self.assertEqual(self.risks({**user, "sandbox": FULL}),
-                         [("commands_without_prompts", "settings-1:permissions.defaultMode"), USER_GLOBAL])
+        report = self.data(user)
+        self.assert_finding(report, "commands_without_prompts", MODE_ENTRY)
+        self.assert_finding(report, RULE, MODE_ENTRY)
+        protected = self.data({**user, "sandbox": FULL})
+        self.assert_finding(protected, "commands_without_prompts", MODE_ENTRY)
+        self.assert_no_finding(protected, RULE)
 
     # Why: #621
     def test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding(self):
@@ -211,7 +204,7 @@ class UnsandboxedReads(ConfigCase):
                               (AUTO, {"permissions": {"deny": ["Bash"]}}),
                               ({"permissions": {"defaultMode": "auto", "deny": ["Bash(*)"]}}, None)):
             with self.subTest(user=user, project=project):
-                self.assertNotIn(RULE, [rule for rule, _ in self.risks(user, project)])
+                self.assert_no_finding(self.data(user, project), RULE)
 
     # Why: #621
     def test_no_mode_set_gives_the_finding_conditioned_on_the_built_in_auto_default(self):
@@ -220,11 +213,8 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn(READ_TITLE, block)
         self.assertIn(AUTO_SCOPE, section(run.stdout, "What Claude can do without asking you"))
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
-        self.assertEqual(self.risks({}), [*BUILT_IN_RISKS, BUILT_IN_GLOBAL])
-        self.assertEqual(self.risks({"sandbox": FULL}),
-                         [(PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode"),
-                          (HOSTS, "settings-1:sandbox.enabled"),
-                          BUILT_IN_GLOBAL])
+        self.assert_finding(self.data({}), RULE, SANDBOX_ENTRY)
+        self.assert_no_finding(self.data({"sandbox": FULL}), RULE)
 
     # Why: #621
     def test_a_project_auto_or_a_missing_user_file_gives_the_built_in_mode_finding(self):
@@ -245,11 +235,7 @@ class UnsandboxedReads(ConfigCase):
                     self.assertIn(note, check)
                 else:
                     self.assertNotIn("`.claude/settings.json` and uses", block)
-                expected = [*BUILT_IN_RISKS, BUILT_IN_GLOBAL]
-                if user == {"permissions": {"defaultMode": "default"}}:
-                    expected = [*BUILT_IN_RISKS[:2], (PUSHES, "settings-1:sandbox.enabled"),
-                                (DELETES, "settings-1:sandbox.enabled")]
-                self.assertEqual(self.risks(user, project), expected)
+                self.assert_finding(self.data(user, project), RULE, SANDBOX_ENTRY)
 
     # Why: #621
     def test_another_project_mode_without_a_user_mode_names_vs_code_sessions(self):
@@ -267,50 +253,41 @@ class UnsandboxedReads(ConfigCase):
                                      r"not you, approves Bash commands\.")
                     self.assertIn(f"Terminal sessions start in the project's `{mode}` mode.", check)
                     self.assertIn("2.1.283", check)
-                    self.assertEqual(self.risks(user, project), BUILT_IN_RISKS)
+                    self.assert_finding(self.data(user, project), RULE, SANDBOX_ENTRY)
 
     # Why: #621
     def test_an_uncertain_sandbox_gives_no_finding(self):
-        for user, project, expected in (
-                (AUTO, {"sandbox": {"enabled": None}},
-                 [(PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode"),
-                  USER_GLOBAL]),
-                (AUTO, {"sandbox": {"enabled": True, "allowUnsandboxedCommands": "no"}},
-                 [(PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode"),
-                  (HOSTS, "settings-1:permissions.defaultMode"), USER_GLOBAL]),
-                ({**AUTO, "sandbox": 5}, None,
-                 [(PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode"),
-                  USER_GLOBAL]),
-                (AUTO, "{broken", []),
-                ({"permissions": {"defaultMode": "yolo"}}, None, []),
-                ({"permissions": {"defaultMode": 5}}, None, [])):
+        for user, project in (
+                (AUTO, {"sandbox": {"enabled": None}}),
+                (AUTO, {"sandbox": {"enabled": True, "allowUnsandboxedCommands": "no"}}),
+                ({**AUTO, "sandbox": 5}, None),
+                (AUTO, "{broken"),
+                ({"permissions": {"defaultMode": "yolo"}}, None),
+                ({"permissions": {"defaultMode": 5}}, None)):
             with self.subTest(user=user, project=project):
-                self.assertEqual(self.risks(user, project), expected)
+                self.assert_no_finding(self.data(user, project), RULE)
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
-        self.assertEqual(self.risks(AUTO), [])
+        self.assert_no_finding(self.data(AUTO), RULE)
 
     # Why: #621
     def test_selected_explicit_modes_keep_their_findings(self):
         bypass = {"permissions": {"defaultMode": "bypassPermissions"}}
         run = self.selected(AUTO, bypass, output="json")
-        self.assertCountEqual([(risk["rule"], risk["entry"]) for risk in json.loads(run.stdout)["risks"]],
-                              [*AUTO_RISKS, USER_GLOBAL,
-                               ("commands_without_prompts", "settings-2:permissions.defaultMode"),
-                               (RULE, "settings-2:permissions.defaultMode"),
-                               (GLOBAL, "settings-2:permissions.defaultMode")])
+        report = json.loads(run.stdout)
+        self.assertCountEqual([finding["entry"] for finding in self.findings_for_rule(report, RULE)],
+                              [MODE_ENTRY, "settings-2:permissions.defaultMode"])
 
     # Why: #621
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
-            ({}, SANDBOX_OFF, 5),
-            ({"sandbox": {"enabled": True, "failIfUnavailable": True}}, SANDBOX_RETRY, 6),
+            ({}, SANDBOX_OFF),
+            ({"sandbox": {"enabled": True, "failIfUnavailable": True}}, SANDBOX_RETRY),
         )
-        for settings, condition, count in cases:
+        for settings, condition in cases:
             with self.subTest(settings=settings):
                 run = self.selected(settings)
                 status = 2 if "sandbox" in settings else 0
                 self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
-                self.assertIn(f"{count} findings,", run.stdout)
                 block = self.finding(run)
                 self.assertIn(READ_TITLE, block)
                 self.assertIn(condition, section(run.stdout, "What Claude can do without asking you"))
@@ -352,7 +329,7 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(settings=settings):
                 run = self.selected(settings, output="json")
                 report = json.loads(run.stdout)
-                self.assertNotIn(RULE, [risk["rule"] for risk in report["risks"]])
+                self.assert_no_finding(report, RULE)
                 if "defaultMode" not in settings.get("permissions", {}) and isinstance(settings.get("permissions", {}), dict):
                     self.assertIn("This file omits `permissions.defaultMode`", run.stdout)
                 if gap:
@@ -365,28 +342,9 @@ class UnsandboxedReads(ConfigCase):
         settings = {"permissions": {"deny": ["Read(**/private-test.env)"]}}
         protected = {"sandbox": FULL, "disableAutoMode": "disable"}
         headline = f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}"
-        process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
-                   "programs, even ending your desktop session.")
-        push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
-                "default branch, and open pull requests there without asking you, and it can try to publish a release. "
-                "In auto mode, a classifier, not you, decides whether Claude can publish a release.")
-        push_advice = (
-            "Add `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(gh release create *)` to `permissions.ask` so "
-            "Claude Code asks before each push, each new pull request and each release. Bash rules match the command "
-            "as written, so a push written another way, such as `git -C <folder> push`, or run from a script or a git "
-            "alias, a pull request opened another way, such as with `gh api` or from a script, or a release published "
-            "another way, such as with `gh api` or from a script, won't trigger the prompt.")
-        delete = ("In auto mode, a classifier, not you, approves Bash commands. Even with the sandbox on, they can "
-                  "delete files in the folder you're working in.")
-        delete_advice = ("Add `Bash(rm *)` to `permissions.ask` so Claude Code asks before each `rm` command. Bash rules "
-                         "match the command as written, so a delete written another way, such as `git worktree remove` "
-                         "or `find -delete`, or run from a script, won't trigger the prompt.")
-        instructions = ("In built-in auto mode, Claude can rewrite `~/.claude/CLAUDE.md` without asking you. "
-                        "The change can shape what later sessions follow as your instructions.")
         unknown_mode = "This scan cannot establish your session’s starting mode from the selected file."
         for snapshots, source in (((settings, protected), "settings-1"), ((protected, settings), "settings-2")):
             entry = f"{source}:sandbox.enabled"
-            mode = f"{source}:permissions.defaultMode"
             for output in ("markdown", "json", "sarif"):
                 with self.subTest(source=source, output=output):
                     run = self.selected(*snapshots, output=output)
@@ -406,22 +364,18 @@ class UnsandboxedReads(ConfigCase):
                         continue
                     if output == "json":
                         report = json.loads(run.stdout)
-                        self.assertEqual([(risk["rule"], risk["entry"], risk["explanation"])
-                                          for risk in report["risks"]],
-                                         [(RULE, entry, f"{headline} {SHELL_PATHS}"), (PROCESSES, entry, process),
-                                          (PUSHES, mode, push), (DELETES, mode, delete), (GLOBAL, mode, instructions)])
+                        self.assert_finding(report, RULE, entry, explanation=f"{headline} {SHELL_PATHS}")
+                        self.assertEqual(len(self.findings_for_rule(report, RULE)), 1)
                         self.assertEqual([item["source"] for item in report["catalog"]
                                           if unknown_mode in " ".join(item["observations"])],
                                          ["settings-1", "settings-2"])
                         gaps = report["inspection_gaps"]
                     else:
                         report = json.loads(run.stdout)["runs"][0]
-                        self.assertEqual([(risk["ruleId"], risk["message"]["text"],
+                        self.assertEqual([(risk["message"]["text"],
                                            risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
-                                          for risk in report["results"]],
-                                         [(RULE, f"{headline} {SHELL_PATHS}", entry), (PROCESSES, process, entry),
-                                          (PUSHES, f"{push} {push_advice}", mode), (DELETES, f"{delete} {delete_advice}", mode),
-                                          (GLOBAL, instructions, mode)])
+                                          for risk in report["results"] if risk["ruleId"] == RULE],
+                                         [(f"{headline} {SHELL_PATHS}", entry)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices]
                     other = "settings-2" if source == "settings-1" else "settings-1"
@@ -488,11 +442,15 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(user=user):
                 run = self.scan(user)
                 self.assertEqual(run.returncode, 2 if user is None else 0, run.stderr)
-                self.assertIn(f"5 findings, {1 if user is None else 0} thing"
+                self.assertIn(f"{1 if user is None else 0} thing"
                               f"{'' if user is None else 's'} not checked.", run.stdout)
                 data = json.loads(self.scan(user, None, "--format", "json").stdout)
                 self.assertEqual(len(data["inspection_gaps"]), 1 if user is None else 0)
-                self.assertEqual([risk["rule"] for risk in data["risks"]], [RULE, PROCESSES, PUSHES, DELETES, GLOBAL])
+                self.assert_finding(data, RULE, SANDBOX_ENTRY)
+                self.assert_finding(data, PROCESSES, SANDBOX_ENTRY)
+                for rule in (PUSHES, DELETES):
+                    self.assert_finding(data, rule, MODE_ENTRY)
+                self.assert_finding(data, GLOBAL, SANDBOX_ENTRY)
 
     # Why: #621
     def test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can(self):

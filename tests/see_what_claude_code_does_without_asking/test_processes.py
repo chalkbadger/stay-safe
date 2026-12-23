@@ -28,6 +28,20 @@ class Processes(ConfigCase):
             self.assertIn(words, block)
         self.assertIn("unsandboxed_reads", run.stdout)
 
+        process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
+                   "programs, even ending your desktop session.")
+        protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
+                     "disableAutoMode": "disable"}
+        for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
+            with self.subTest(source=source):
+                report = self.selected(*snapshots)
+                entry = f"{source}:sandbox.enabled"
+                self.assert_finding(report, RULE, entry, explanation=process)
+                results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+                                   item["message"]["text"]) for item in results if item["ruleId"] == RULE],
+                                 [(entry, process)])
+
     # Why: #682
     def test_ask_or_deny_leaves_only_the_other_edit(self):
         for key in ("ask", "deny"):
@@ -63,10 +77,11 @@ class Processes(ConfigCase):
             with self.subTest(rules=rules):
                 report = self.selected({"permissions": {"defaultMode": "auto", **rules}})
                 blocked = rules.get("deny") in (["Bash"], ["Bash(*)"])
-                auto_commands = ([] if rules.get("ask") in (["Bash"], ["Bash(*)"])
-                                 else ["auto_mode_pushes", "auto_mode_deletes"])
-                bash_risks = [] if blocked else ["unsandboxed_reads", *auto_commands]
-                self.assertEqual([r["rule"] for r in report["risks"]], [*bash_risks, "global_instructions_writable"])
+                self.assert_no_finding(report, RULE)
+                if blocked:
+                    self.assert_no_finding(report, "unsandboxed_reads")
+                else:
+                    self.assert_finding(report, "unsandboxed_reads", "settings-1:permissions.defaultMode")
                 self.assertTrue(any("classifier" in gap for gap in report["inspection_gaps"]))
 
     # Why: #682
@@ -83,8 +98,7 @@ class Processes(ConfigCase):
         self.assertNotIn(BOTH[0], risks[0]["advice"])
         self.config(json.dumps(project), ".claude/settings.json")
         run = run_home(home, *args, cwd=self.root)
-        self.assertEqual([r["rule"] for r in json.loads(run.stdout)["risks"]],
-                         ["unsandboxed_reads", "auto_mode_pushes", "auto_mode_deletes", "global_instructions_writable"])
+        self.assert_no_finding(json.loads(run.stdout), RULE)
         report = self.selected(user, project)
         edits = {r["entry"]: r["advice"] for r in report["risks"] if r["rule"] == RULE}
         self.assertEqual(set(edits), {"settings-1:sandbox.enabled", "settings-2:sandbox.enabled"})
