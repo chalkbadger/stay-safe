@@ -55,7 +55,11 @@ class ClaudeAdviceTests(ConfigCase):
              "to set `sandbox.enabled` to `true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you "
              "change.\"",
              "*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in `~/.claude/settings.json`. "
-             "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
+             "`.claude/settings.local.json`, `--settings` and managed settings can change them. "
+             "This file selects bypassPermissions, where Bash commands run without asking you. The Bash sandbox is off, "
+             "so these commands and the programs they start can read any file your account can, including `~/.ssh`, "
+             "`~/.aws` and `.env` files. These commands can also delete or change any file your account can, including "
+             "your home directory."],
             ["*What to do:* Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings to ask before "
              "Claude edits this file. Bash commands that run outside the sandbox can still change the file.",
              "*Change it:* Edit `~/.claude/settings.json` and keep your existing rules.",
