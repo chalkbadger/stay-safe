@@ -381,8 +381,8 @@ class Reader:
             return None
         return value
 
-    def named(self, table, label, *, include_withheld=False):
-        for name, value in table.items():
+    def named(self, table, label, *, include_withheld=False, include_position=False):
+        for position, (name, value) in enumerate(table.items(), 1):
             if not public_name(name, tool=label == "tools"):
                 self.gap(f"{label} contains a name that cannot be included in a shareable report.")
                 if not include_withheld or not isinstance(value, dict):
@@ -391,7 +391,7 @@ class Reader:
             if not isinstance(value, dict):
                 self.gap(f"{label} contains an entry that is not a table.")
                 continue
-            yield name, value
+            yield (position, name, value) if include_position else (name, value)
 
     def approval(self, data):
         if "approval_policy" not in data:
@@ -990,8 +990,8 @@ class Reader:
         if "model_providers" in data:
             providers = self.table(data["model_providers"], "model_providers")
             selected = providers.get(selector) if isinstance(selector, str) else None
-            tables = self.named(providers, "model_providers", include_withheld=True)
-            for position, (name, provider) in enumerate(tables, 1):
+            tables = self.named(providers, "model_providers", include_withheld=True, include_position=True)
+            for position, name, provider in tables:
                 self.provider_conflicts(name, provider, position)
                 valid_base_url = isinstance(provider.get("base_url"), str)
                 if provider is selected and "base_url" in provider and not valid_base_url:

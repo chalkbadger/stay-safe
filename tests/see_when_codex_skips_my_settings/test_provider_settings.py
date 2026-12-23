@@ -66,7 +66,8 @@ class ProviderSettingsTests(ReportLayoutCase):
 
     # Why: #251
     def test_report_names_each_conflict_with_an_edit_and_withholds_private_provider_names(self):
-        settings = (BASE + BEDROCK + 'supports_websockets = true\nenv_key = "PRIVATE_FIXTURE"\n'
+        settings = (BASE + '[model_providers]\nskipped = "not a table"\n'
+                    + BEDROCK + 'supports_websockets = true\nenv_key = "PRIVATE_FIXTURE"\n'
                     '[model_providers."sk-private-first"]\n' + AWS
                     + '[model_providers."sk-private-second"]\n' + AWS)
         run = self.run_cli(settings)
@@ -76,8 +77,8 @@ class ProviderSettingsTests(ReportLayoutCase):
         self.assertIn("`env_key`", unchecked)
         self.assertIn("remove `supports_websockets`", unchecked.lower())
         self.assertIn("remove `env_key`", unchecked.lower())
-        self.assertIn("table 2 (name withheld)", unchecked)
         self.assertIn("table 3 (name withheld)", unchecked)
+        self.assertIn("table 4 (name withheld)", unchecked)
         self.assertEqual(unchecked.lower().count("remove `aws`"), 2)
         self.assertNotIn("sk-private", run.stdout)
         self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
@@ -90,4 +91,10 @@ class ProviderSettingsTests(ReportLayoutCase):
         unchecked = section(run.stdout, "Not checked")
         self.assertIn("`model_providers.custom`", unchecked)
         self.assertRegex(unchecked.lower(), r"remove (?:either )?`auth` or `env_key`")
+        self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
+        run = self.run_cli(BASE + BEDROCK + 'aws.profile = "PRIVATE_FIXTURE"\n'
+                           'aws.credential_export = {command = "PRIVATE_FIXTURE"}\n')
+        self.assertEqual(run.returncode, 2)
+        unchecked = section(run.stdout, "Not checked")
+        self.assertIn("remove either `aws.credential_export` or `aws.profile`", unchecked.lower())
         self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
