@@ -33,6 +33,7 @@
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
 - [Ship current chalkbadger data](#ship_current_chalkbadger_data-i-can-prepare-a-release-with-the-current-published-chalkbadger-data)
 - [See when Codex won't load your settings](#see_when_codex_skips_my_settings-i-see-when-codex-wont-load-my-settings)
+- [See when Claude Code skips settings in a parent folder](#see_when_claude_code_skips_my_settings-i-see-when-claude-code-skips-settings-in-a-parent-folder)
 
 ### Share and verify a report
 
@@ -147,7 +148,7 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - If `.git` points to a missing directory, I'm warned the file's location couldn't be checked. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
 - With a broken `.git` file, my starting folder's copy is still listed as unread. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
 - With a broken `.git` file and no agent settings, I get the default Codex report. <!-- test_local_settings.py::test_an_unresolved_git_marker_alone_keeps_the_default_codex_report -->
-- Outside Git, a copy only in a parent folder gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
+- Outside Git, a copy only in a parent folder produces no finding or inspection gap. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - When my home folder is the Git root, a copy there gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - With `--check-local-hooks` in a subfolder or linked worktree, the copy at the repository root or main checkout stays unopened. <!-- test_local_settings.py::test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout -->
 - When I check the starting folder's switch and an unchecked repository-root copy remains, the blocking-hook advice still says the other copy leaves the hook state uncertain. <!-- test_local_settings.py::test_an_unchecked_root_copy_still_qualifies_the_hook_failure_advice -->
@@ -2851,6 +2852,25 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - For static `http_headers` on a stdio server, the report names the server Codex rejects. <!-- test_status.py::test_static_http_headers_require_an_http_server -->
 - An HTTP authentication setting on a stdio server is named as the setting Codex rejects. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
 - A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
+
+## [see_when_claude_code_skips_my_settings] I see when Claude Code skips settings in a parent folder.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1031
+Tests: [tests/see_when_claude_code_skips_my_settings/](../tests/see_when_claude_code_skips_my_settings/)
+
+### Parent folders during discovery
+Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings/test_parent_settings.py)
+
+- When I scan from my repository, Markdown, the saved page and JSON name the settings files Claude Code skips in the folder above by relative path and point me to `~/.claude/settings.json`. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When I scan outside Git, the setup note names settings two folders up. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When I scan from a Git subfolder, the setup note names the repository root's shared settings file. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When Claude Code uses the repository root's local settings, the scan keeps that copy under Not checked and leaves it out of the setup note. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The setup note leaves out settings in my home folder's `.claude`. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The report keeps my folder names private. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The report leaves the skipped files' contents out. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The scan leaves the skipped settings files unopened. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When the scan can't determine the Git root, it reports the uncertain local settings location under Not checked and leaves parent local copies out of the setup note. <!-- test_parent_settings.py::test_unknown_repository_root_leaves_parent_local_settings_under_the_location_gap -->
+- When I set `CLAUDE_CONFIG_DIR` to a parent folder's `.claude`, the scan reads its shared file as user settings and leaves it out of the setup note. <!-- test_parent_settings.py::test_parent_config_directory_supplies_user_settings -->
+- When the scan can't check a parent settings path, it names the relative path under Not checked and exits 2. <!-- test_parent_settings.py::test_unreadable_parent_settings_path_is_an_inspection_gap -->
 
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
