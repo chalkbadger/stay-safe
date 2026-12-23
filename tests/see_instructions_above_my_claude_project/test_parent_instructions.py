@@ -114,6 +114,67 @@ class ParentInstructions(InstructionCase):
                     self.assertTrue(any(f"`{filename}` in `{folder}`" in risk["explanation"] for risk in findings))
                 self.assertEqual(self.found(report, PUSH), [])
 
+    # Why: #1016
+    def test_warning_names_the_broad_folder_where_i_start(self):
+        downloads = self.home / "Downloads"
+        downloads.mkdir()
+        root = Path(self.project.anchor)
+        fixture = self.write_parent("root-fixture.md")
+        self.write_parent(".claude/CLAUDE.md", folder=self.home)
+        listdir, lstat = os.listdir, Path.lstat
+
+        def entries(folder):
+            return ["AGENTS.md"] if Path(folder) == root else listdir(folder)
+
+        def root_entry(path):
+            return lstat(fixture if path == root / "AGENTS.md" else path)
+
+        def root_file(path, **kwargs):
+            return open_input(fixture if path == root / "AGENTS.md" else path, **kwargs)
+
+        for folder, label in ((downloads, "~/Downloads"), (self.home, "~"), (root, "/")):
+            with self.subTest(folder=label):
+                if folder != root:
+                    self.write_parent("AGENTS.md", folder=folder)
+                os.chdir(folder)
+                with patch("stay_safe.instructions.os.listdir", side_effect=entries), \
+                     patch.object(Path, "lstat", root_entry), \
+                     patch("stay_safe.instructions.open_input", side_effect=root_file):
+                    report, files = self.scan()
+                blocks = items(section(render(report, "markdown", files), "Claude Code findings"))
+                warnings = [block for block in blocks if RULE in block]
+                matching = [block for block in warnings if f"`AGENTS.md` in `{label}`" in block]
+                self.assertEqual(len(matching), 1)
+                self.assertIn("started in that folder or below it", matching[0])
+                self.assertNotIn("found above the project", matching[0])
+                self.assertFalse(any(".claude/CLAUDE.md" in block for block in warnings))
+
+    # Why: #1016
+    def test_nested_submodule_uses_the_outermost_superproject(self):
+        source = self.root / "submodule-source"
+        source.mkdir()
+        self.git(source, "init", "-q")
+        self.git(source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com",
+                 "commit", "--allow-empty", "-qm", "init")
+        outer = self.project
+        self.git(outer, "init", "-q")
+        self.git(outer, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(source), "lib")
+        middle = outer / "lib"
+        self.git(middle, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(source), "nested")
+        self.write_parent("CLAUDE.md", "Never push to main.", folder=outer)
+        self.write_parent("AGENTS.md", folder=outer.parent)
+        self.project = middle / "nested" / "src"
+        self.project.mkdir()
+        os.chdir(self.project)
+
+        report, files = self.scan()
+        warnings = [risk["explanation"] for risk in self.found(report, RULE)]
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("`../../../../AGENTS.md` in a folder above your project", warnings[0])
+        push, = self.found(report, PUSH)
+        self.assertIn("`../../../CLAUDE.md` asks Claude not to push", push["explanation"])
+        self.assertIn("`../../../CLAUDE.md`", section(render(report, "markdown", files), SCOPE))
+
     # Why: #485
     def test_discovery_reaches_the_filesystem_root(self):
         root = Path(self.project.anchor)
