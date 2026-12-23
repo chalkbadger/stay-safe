@@ -1746,10 +1746,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
-    scope = CLOUD_SCOPE if cloud else SCOPE
-    if not discovered:
-        scope = scope[1:]
-    report_scope = [*scope, *startup_scope]
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
