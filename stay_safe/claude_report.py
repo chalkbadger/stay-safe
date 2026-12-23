@@ -4729,9 +4729,9 @@ def individual_change(risk, report, files):
     if rule == PEERS.id:
         return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
                 'or set `crossSessionInbound` to `"refuse"` there.')
-    if rule == "commands_without_prompts" and report["_source_scopes"].get(source) not in (None, "project"):
+    if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
         return f"Set `permissions.defaultMode` to `default` in {location}."
-    details = report["_hooks"].get(risk["entry"])
+    details = report.get("_hooks", {}).get(risk["entry"])
     if details and "from_plugin" not in details and any(
         decides(record) and record.get("monitor_permission") and record["monitor_rewrite"] == "matcher"
         for record in details["handlers"]

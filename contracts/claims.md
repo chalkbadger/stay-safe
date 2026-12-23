@@ -1390,7 +1390,7 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)
 
 - With the sandbox off, the warning says I could lose my desktop session. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
-- The warning says rules match commands as written, so a script can get around them. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
+- What to change says Bash rules match commands as written, and the process finding says the rules can't see commands inside scripts. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - An ask or deny rule for one command leaves the edit for only the other. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
 - With one command covered, how my rules match other commands is under Not checked. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
 - I add `Bash(pkill*)` or `Bash(killall*)` to ask or deny and see the edit for only the other. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->

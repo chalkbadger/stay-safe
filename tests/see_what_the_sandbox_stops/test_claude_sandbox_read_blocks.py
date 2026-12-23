@@ -231,13 +231,14 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn(ALL, opening)
         self.assertNotIn("didn't check whether", opening)
 
-    # Why: #633
+    # Why: #633, #1266
     def test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read(self):
         for user, project in (({"sandbox": {"filesystem": {"denyRead": ["~"]}}}, None),
                               (sandbox({"denyRead": ["~"]}), {"sandbox": {"enabled": False}})):
             with self.subTest(user=user, project=project):
                 opening = self.opening(self.run_scan(user, project))
-                scan_results = "\n".join(line for line in opening.splitlines() if " Covers [finding " not in line)
+                scan_results = "\n".join(line for line in opening.splitlines()
+                                         if "`sandbox.enabled` and `sandbox.failIfUnavailable`" not in line)
                 self.assertNotIn("sandbox.filesystem", scan_results)
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
         self.assertNotIn("sandbox.filesystem", self.opening(self.run_scan(sandbox({"denyRead": ["~"]}))))
