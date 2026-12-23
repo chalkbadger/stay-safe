@@ -2093,9 +2093,16 @@ Tests: [test_keep_a_pretool_hook.py](../tests/see_what_my_hooks_can_do/test_keep
 - With a plugin's pre-tool hook beside mine, the managed-settings limit appears once. <!-- test_keep_a_pretool_hook.py::test_a_plugin_hook_leaves_the_limit_for_my_own_hook -->
 
 ### When a Claude Code pre-tool hook fails or times out
-Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_command_hook_failure.py), [test_hook_exit_code_hidden.py](../tests/see_what_my_hooks_can_do/test_hook_exit_code_hidden.py), [test_claude_hook_timeout.py](../tests/see_what_my_hooks_can_do/test_claude_hook_timeout.py)
+Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_command_hook_failure.py), [test_hook_exit_code_hidden.py](../tests/see_what_my_hooks_can_do/test_hook_exit_code_hidden.py), [test_claude_hook_timeout.py](../tests/see_what_my_hooks_can_do/test_claude_hook_timeout.py), [test_missing_hook_script.py](../tests/see_what_my_hooks_can_do/test_missing_hook_script.py)
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
+- When I discover hooks with missing scripts at an absolute or `~/` path, I see a missing-script sentence before each hook's usual failure advice. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- When I restore those scripts, the missing-script sentence disappears. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- The report withholds the script paths and their private names. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- A relative path, shell expression or command with arguments gets no missing-script sentence. <!-- test_missing_hook_script.py::test_ambiguous_and_exec_form_commands_get_no_missing_script_sentence -->
+- A missing script gets no sentence when I select the settings file with `--config` or scan it in a hosted session. <!-- test_missing_hook_script.py::test_selected_and_hosted_settings_get_no_missing_script_sentence -->
+- A hook turned off by `disableAllHooks`, a hook with an invalid `onFailure` and a startup hook with an `if` rule get no missing-script sentence. <!-- test_missing_hook_script.py::test_turned_off_invalid_and_never_running_hooks_get_no_missing_script_sentence -->
+- A cached plugin hook gets no missing-script sentence. <!-- test_missing_hook_script.py::test_plugin_hook_gets_no_missing_script_sentence -->
 - `PostToolUse`, `PermissionRequest`, background or turned-off command hooks get no failure sentence. <!-- test_command_hook_failure.py::test_only_valid_foreground_pretooluse_hooks_get_failure_advice -->
 - Beside a foreground hook, a background hook gets no failure advice. <!-- test_command_hook_failure.py::test_a_background_hook_beside_a_foreground_hook_gets_no_failure_advice -->
 - A hook with `args` gets no Windows Git Bash exception in its failure advice. <!-- test_command_hook_failure.py::test_an_exec_form_hook_gets_no_windows_shell_exception -->

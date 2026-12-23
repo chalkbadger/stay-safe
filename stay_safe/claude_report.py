@@ -1430,6 +1430,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                         and entry["kind"] in ("allow rule", "ask rule", "deny rule")):
                     entry["state_note"] = " ".join(filter(None, (note, entry.get("state_note"))))
             monitor_permissions.clear()
+    claude.check_hook_scripts(entries, local_hook_state)
     memory = auto_memory(entries, paths, scopes, discovered_files, discovered, memory_project)
     if discovered and claude.MEMORY_DISABLE_ENV in os.environ:
         environment = claude.SettingsReader("environment")
@@ -2104,6 +2105,7 @@ def field_fix(field, event):
 
 FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
+MISSING_HOOK_SCRIPT = "The script file this hook runs is missing, so the hook fails each time it runs."
 
 
 HOOKS_STAY_ON = ", as long as hooks stay on."
@@ -2195,6 +2197,8 @@ def command_failure(value, exec_form, failure_context):
 def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT_FAILURE_CONTEXT):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
+    missing = MISSING_HOOK_SCRIPT + " " if record.get("missing_script") else ""
+    decision = decides(record)
     if record["invalid"]:
         outcomes = []
         groups = list(invalid_field_groups(record))
@@ -2208,7 +2212,7 @@ def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT
         fixes = " and ".join(field_fix(field, event) for field in record["invalid"])
         text = f"**{label} has an invalid {field_names(record['invalid'])}.** {outcome}"
         stop = f"If you want this hook to run, {fixes}. If you want the hook gone, delete {short}."
-    elif decides(record):
+    elif decision:
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
             detail = (zero_ending_advice(record["zero_ending"], record["on_failure"], plugin) if record["zero_ending"]
@@ -2221,7 +2225,7 @@ def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT
             if record["if_state"] == "filters":
                 detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
             detail += " " + http_failure(record["on_failure"], failure_context)
-        text = f"**{label} {lead}.** {detail}" + hook_coverage_advice(record)
+        text = f"**{label} {lead}.** {missing}{detail}" + hook_coverage_advice(record)
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
         text, stop = effect_text(record, label, short)
@@ -2237,6 +2241,8 @@ def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT
         else:
             trigger = " when a session starts" if event == "SessionStart" else on
             text = f"**{label} runs a command{trigger}.**"
+    if missing and not decision:
+        text += " " + MISSING_HOOK_SCRIPT
     if plugin:
         return text
     return " ".join(filter(None, [text, stop])) + f"\n\n{where_to_edit(record, path)}"
@@ -3780,7 +3786,8 @@ def hook_advice(rule, details, path):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
     plugin = "from_plugin" in details
-    if len(running) > 1 or any(record["invalid"] or decides(record) or effect(record, False) for record in running):
+    if len(running) > 1 or any(record["invalid"] or record.get("missing_script") or decides(record)
+                              or effect(record, False) for record in running):
         change = hook_entries(running, path, plugin, details.get("failure_context", DEFAULT_FAILURE_CONTEXT))
     elif plugin:
         change = ""
