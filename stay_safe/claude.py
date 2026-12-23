@@ -2350,7 +2350,7 @@ FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
 def parse_matcher(matcher):
-    if matcher is None or isinstance(matcher, str) and matcher.strip() in ("", "*"):
+    if matcher is None or matcher in ("", "*"):
         return MATCH_ALL_TOOLS
     if not isinstance(matcher, str):
         return None

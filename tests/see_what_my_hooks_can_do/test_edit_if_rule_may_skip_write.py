@@ -71,7 +71,9 @@ class EditIfRuleMaySkipWrite(ConfigCase):
             ("Edit|Wri.*", {"Edit", "Write", "NotebookEdit"}, False, True),
             ("Write-x|Edit", {"Edit"}, False, False),
             ("Write|tool-name", {"Write"}, True, False),
-            (" * ", set(tools), True, True),
+            ("*", set(tools), True, True),
+            (" * ", set(), False, True),
+            ("   ", set(), False, False),
             ("mcp__memory__.*", {mcp_read, mcp_list}, False, True),
             (mcp_read, {mcp_read}, False, True),
         ]
