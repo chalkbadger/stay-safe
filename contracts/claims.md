@@ -2865,8 +2865,8 @@ Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/
 - An invalid tool setting drops that App's findings and keeps a valid sibling App's findings. <!-- test_named_app_validation.py::test_app_tool_load_errors_name_the_field_in_both_formats -->
 - An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it -->
 - An invalid `apps._default.destructive_enabled` marks destructive tools unknown for apps my file doesn't name. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
-- An invalid reviewer on an App or the App template makes the scan exit 2. Markdown and JSON name the field and withhold the value while keeping findings from a valid sibling App. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
-- An accepted App or template reviewer keeps the same configured observations as leaving the reviewer unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
+- When I set an invalid App or template reviewer, the scan exits 2 and both reports name the field, withhold the value and keep the configured findings for a valid sibling App. <!-- test_app_reviewers.py::test_invalid_app_reviewers_name_the_field_and_withhold_the_value_in_both_formats -->
+- When I set an accepted App or template reviewer, I see the same configured observations as when I leave the reviewer unset. <!-- test_app_reviewers.py::test_accepted_app_reviewers_keep_the_same_configured_observations_as_omission -->
 
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
@@ -3133,7 +3133,7 @@ Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)
 - A fixed setting probe is reported as no longer reproducing its bug. <!-- test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result -->
 - A setting probe with another wrong answer is reported as a different wrong answer. <!-- test_verdicts.py::test_fix_is_named_only_for_the_issue_specific_result -->
 - A load error that repeats the malformed value still counts as a different wrong answer. <!-- test_verdicts.py::test_load_error_with_the_supplied_invalid_value_is_still_wrong -->
-- A load error counts as fixed when the probe's optional finding appears. A finding from another server counts as a different wrong answer. <!-- test_verdicts.py::test_a_load_error_can_keep_only_the_optional_findings_named_by_its_probe -->
+- I see a fixed verdict when a load error comes with the probe's optional finding and a different wrong answer when that finding names another server. <!-- test_verdicts.py::test_a_load_error_can_keep_only_the_optional_findings_named_by_its_probe -->
 - Replacing a probe with its clean control fails the run as identical inputs. <!-- test_verdicts.py::test_copying_a_clean_control_over_its_probe_fails_the_run -->
 - A changed saved-approval explanation is flagged with a link to its tracking issue. <!-- test_verdicts.py::test_a_changed_saved_approval_explanation_points_to_252_without_judging_the_wording -->
 - The saved-approval wording change is still flagged when other report changes come with it. <!-- test_verdicts.py::test_identifiable_approval_wording_changes_are_reported_alongside_other_changes -->
