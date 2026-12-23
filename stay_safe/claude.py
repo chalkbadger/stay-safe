@@ -1833,7 +1833,7 @@ class SettingsReader(Reader):
         if "allowedHttpHookUrls" in data:
             patterns = data["allowedHttpHookUrls"]
             if isinstance(patterns, list) and all(isinstance(item, str) for item in patterns):
-                self.add(["allowedHttpHookUrls"], "setting", ["set; patterns withheld"],
+                self.add(["allowedHttpHookUrls"], "setting", ["set; patterns withheld" if patterns else "empty"],
                          {"http_allowlist": "patterns" if patterns else "empty"})
             else:
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
@@ -2686,7 +2686,7 @@ def resolve(entries, discovered, local=False):
             observations.append(HTTP_LIST_BLOCK)
         elif facts["allowlist"]:
             observations.append(ALLOWLIST)
-        observations += [handler_note(record, disabled) for record in facts["handlers"]]
+        observations += [handler_note(record, disabled or empty_list) for record in facts["handlers"]]
         if disabled:
             disabled_any = True
             observations.append(DISABLED if winner["source"] == entry["source"]

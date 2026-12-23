@@ -1525,8 +1525,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         risk["configured_evidence"] = list(entry["observations"])
         if "state_note" in entry:
             risk["state_note"] = entry["state_note"]
-        if (risk["rule"] == "configured_program" and entry["kind"] == "hook"
-                and entry["source"] in settings_that_may_not_load):
+        if entry["kind"] == "hook" and entry["source"] in settings_that_may_not_load:
             note = "Claude Code may not load this settings file."
             risk["state_note"] = " ".join(filter(None, (note, risk.get("state_note"))))
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
