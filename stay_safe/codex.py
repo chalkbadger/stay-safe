@@ -484,7 +484,11 @@ class Reader:
         self.settings = ("sandbox_workspace_write",)
         if "sandbox_workspace_write" in data:
             table = self.table(data["sandbox_workspace_write"], "sandbox_workspace_write")
-            self.unknown(table, {"network_access", "writable_roots", "exclude_tmpdir_env_var", "exclude_slash_tmp"}, "sandbox_workspace_write")
+            exclusions = ("exclude_tmpdir_env_var", "exclude_slash_tmp")
+            self.unknown(table, {"network_access", "writable_roots", *exclusions}, "sandbox_workspace_write")
+            for field in exclusions:
+                if field in table and type(table[field]) is not bool:
+                    self.gap(INVALID_BOOLEAN.format(label=f"sandbox_workspace_write.{field}"))
             active = mode == "workspace-write" and not profile
             if "writable_roots" in table:
                 roots = table["writable_roots"]

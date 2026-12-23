@@ -2892,6 +2892,12 @@ Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/
 - An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it -->
 - An invalid `apps._default.destructive_enabled` marks destructive tools unknown for apps my file doesn't name. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
 
+### Codex sandbox exclusions that stop Codex loading the file
+Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
+
+- When I set a workspace-write exclusion to a string in `workspace-write` or `read-only` mode, the scan exits 2 and the Markdown and JSON reports name the field Codex can't load while withholding its value. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+- In `workspace-write` mode, I still see my network finding when an exclusion is invalid, and setting the exclusion to `true` or `false` gives the same report as leaving it out. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
 
@@ -3168,7 +3174,7 @@ Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py), [test_inp
 
 - An extra finding on a clean control is named in the failure. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
 - If the Calendar control loses its tool finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
-- An integer `0` in place of a boolean control value is rejected. <!-- test_inputs.py::test_a_numeric_zero_is_rejected_in_either_boolean_control -->
+- An integer `0` in place of a boolean control value is rejected. <!-- test_inputs.py::test_a_numeric_zero_is_rejected_in_a_boolean_control -->
 
 ### Open Codex case scans that fail or change
 Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)
