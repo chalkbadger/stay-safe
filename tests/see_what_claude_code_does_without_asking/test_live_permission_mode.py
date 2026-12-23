@@ -62,12 +62,10 @@ class LivePermissionModeTests(unittest.TestCase):
         return json.loads(result.stdout) if "json" in args else result.stdout
 
     def assert_live_mode(self, report, mode):
-        self.assertIn(f"Claude Code reported `{mode}` for the latest Stay Safe command in this session, just before this scan.",
-                      report["scope"])
+        self.assertIn(f"Claude Code reported `{mode}` for the latest Stay Safe command in this session, just before this scan, "
+                      "and this report cannot see how Claude Code starts from other terminals, aliases or apps.", report["scope"])
         self.assertIn(AGENT_LIMIT, report["scope"])
         self.assertNotIn(LIMIT, report["scope"])
-        self.assertIn("This report cannot see how Claude Code starts from other terminals, aliases or apps.",
-                      report["scope"])
         return [risk for risk in report["risks"] if risk["rule"] == RULE]
 
     # Why: #1175
@@ -106,6 +104,7 @@ class LivePermissionModeTests(unittest.TestCase):
         for record in self.home.glob("stay-safe-claude-mode-*/*"):
             os.utime(record, (1, 1))
         self.assertEqual(self.scan(*ARGS), baseline)
+        self.hook("bypassPermissions")
         self.hook("unrecognized-private-mode")
         self.assertEqual(self.scan(*ARGS), baseline)
 

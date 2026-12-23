@@ -40,6 +40,11 @@ The notice gives the publication date when the data was used and flags
 incomplete checks. Use `/stay-safe:check` for the full report command and run
 it in a separate local terminal. Keep the report in that terminal.
 
+On Linux, when Claude Code runs `stay-safe --agent claude` directly through
+Bash, the report can show the mode Claude Code passed to the plugin just before
+the scan. If it reported bypass mode, the scan explains the risk and how to
+return to Manual mode. Tested with Claude Code 2.1.357.
+
 To try the prompt, use a disposable Git project with a disposable linked
 worktree. Ask Claude Code to list worktrees with `git worktree list`, then to
 run `git worktree remove <disposable-worktree>`. Listing uses your existing
