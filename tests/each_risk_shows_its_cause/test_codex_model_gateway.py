@@ -40,4 +40,4 @@ class CodexModelGatewayTests(ConfigCase, ReportRuns):
                 self.assertEqual(report["inspection_gaps"], [])
                 self.assertEqual(report["top_level_settings"]["config-1"],
                                  {"interpreted": 4, "not_checked": 0, "not_recognized": 0})
-                self.assertNotIn("## Not checked", render(report, "markdown"))
+                self.assertIn("## Not checked (0)", render(report, "markdown"))

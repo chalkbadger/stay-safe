@@ -8,7 +8,7 @@ import stat
 import sys
 import unicodedata
 from . import mcp_read_only, toml
-from .rules import KUBERNETES_MCP
+from .rules import KUBERNETES_MCP, MODEL_GATEWAY
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
@@ -120,7 +120,7 @@ UNCHECKED_SECTIONS = {"plugins", "marketplaces", "desktop"}
 TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
     "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
     "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
-    "profiles", "features", "approvals_reviewer"}
+    "profiles", "features", "approvals_reviewer", "model_provider"}
 
 
 def full_access_profile(data):
@@ -938,8 +938,18 @@ class Reader:
         apps_server_off = self.mcp(data)
         self.settings = ("model_providers",)
         if "model_providers" in data:
-            for name, provider in self.named(self.table(data["model_providers"], "model_providers"), "model_providers"):
-                self.add(["model_providers", name], "model provider", ["configured; endpoint and credentials withheld"])
+            providers = self.table(data["model_providers"], "model_providers")
+            selector = data.get("model_provider")
+            selected = providers.get(selector) if isinstance(selector, str) else None
+            for name, provider in self.named(providers, "model_providers", include_withheld=True):
+                gateway = provider is selected and isinstance(provider.get("base_url"), str)
+                if name is None:
+                    if gateway:
+                        self.add(["model_provider"], "model provider", ["provider name and endpoint withheld"],
+                                 {MODEL_GATEWAY.id: True})
+                    continue
+                self.add(["model_providers", name], "model provider", ["configured; endpoint and credentials withheld"],
+                         {MODEL_GATEWAY.id: True} if gateway else None)
                 if "auth" in provider:
                     self.gap("Model-provider command-backed authentication is outside reader coverage.")
                 aws = self.table(provider.get("aws", {}), "aws")

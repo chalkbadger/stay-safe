@@ -6,7 +6,7 @@ from tests.split_parts_support import COMPLETE
 
 
 class StatusTests(ConfigCase):
-    # Why: #129
+    # Why: #129, #1202
     def test_gateway_and_otel_helpers_name_unchecked_commands(self):
         quiet = COMPLETE + 'shell_environment_policy={inherit="none"}\nfeatures.apps=false\nnotify=["kept-program"]\n'
         generic = "config-1: Configuration contains fields outside reader coverage; their values were withheld."
@@ -31,7 +31,7 @@ class StatusTests(ConfigCase):
                             text += f'{key}={value}\n'
                         path = self.config(text)
                         report = inspect([path])
-                        expected = [generic] if selected or label.startswith("otel") else []
+                        expected = [generic] if label.startswith("otel") else []
                         if value is not None:
                             expected.append("config-1: " + message)
                         self.assertCountEqual(report["inspection_gaps"], expected)
@@ -83,12 +83,11 @@ class StatusTests(ConfigCase):
                     for private in ("private-helper", "private-arg", "kept-program"):
                         self.assertNotIn(private, run.stdout + run.stderr)
 
-    # Why: #118
+    # Why: #118, #1202
     def test_aws_credentials_name_each_unchecked_command(self):
         checkout = copy_checkout(self.root / "checkout")
         quiet = COMPLETE + 'shell_environment_policy={inherit="none"}\nfeatures.apps=false\n'
         keys = ("credential_export", "auth_refresh")
-        generic = "config-1: Configuration contains fields outside reader coverage; their values were withheld."
         for selected in (False, True):
             for settings, inline in (((), None), (keys[:1], None), (keys[1:], None), (keys, None),
                                      (keys, "{}"), (keys[:1], '"private-arg"'), (keys[1:], '"private-arg"')):
@@ -103,7 +102,7 @@ class StatusTests(ConfigCase):
                     path = str(self.config(text))
                     human = run_checkout(checkout, "--config", path, cwd=self.root)
                     machine = run_checkout(checkout, "--config", path, "--format", "json", cwd=self.root)
-                    expected = [generic] if selected else []
+                    expected = []
                     for key in settings:
                         label = f"aws.{key}"
                         expected.append(f"config-1: Model-provider setting {label} is for a credential command. Stay-safe did not check its value.")

@@ -27,7 +27,7 @@ from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
-                    MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
+                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -225,6 +225,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] = " ".join(copy).replace("`", "")
         if risk["rule"] == KUBERNETES_MCP.id:
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry)
+        if risk["rule"] == MODEL_GATEWAY.id:
+            name = entry["name"]
+            setting = "The selected provider's `base_url`" if name == "model_provider" else f"`{name}.base_url`"
+            risk["explanation"] = risk["explanation"].format(setting=setting, tool="Codex")
+            risk["advice"] = ('Use `sandbox_mode = "read-only"` to restrict writes and '
+                              '`approval_policy = "on-request"` to allow approval requests.')
         if entry["facts"].get("saved_credential"):
             line = risk["entry"].rsplit(".", 1)[1]
             headline = f"The saved approval on line {line} may contain a credential."
@@ -324,7 +330,7 @@ FINDINGS = {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. A user reported that an agent that could read a production "
                "database URL dropped all 22 production tables with a migration command."},
-    "model_gateway": {"how": "Researchers found paid and free model gateways injecting code into replies to agents."},
+    MODEL_GATEWAY.id: {"how": "Researchers found paid and free model gateways injecting code into replies to agents."},
     "sandbox_excluded_commands": {
         "how": "In a related case, sandbox startup failed and Claude Code showed a prompt for approval to run "
                "outside the sandbox."},
@@ -1455,6 +1461,10 @@ def finding(risk, files=None, contexts=None):
         return (f"**{risk['explanation']}**", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
     keys = parts(risk["entry"].split(":", 1)[1])
+    if risk["rule"] == MODEL_GATEWAY.id:
+        headline, _, explanation = risk["explanation"].partition(". ")
+        return (f"**{headline}.** {explanation}", FINDINGS[MODEL_GATEWAY.id]["how"],
+                f"*What to do:* {risk['advice']}")
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
         headline, _, explanation = risk["explanation"].partition(". ")
         return f"**{headline}.**", explanation, f"*What to do:* {risk['advice']}"
