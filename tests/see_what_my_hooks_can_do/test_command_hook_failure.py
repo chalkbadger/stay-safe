@@ -122,6 +122,26 @@ class CommandHookFailure(ConfigCase):
         self.assertNotIn(WINDOWS_EXCEPTION, self.scan([{"args": ["private-arg"]}]).stdout)
         self.assertNotIn("private-arg", run.stdout + run.stderr)
 
+    # Why: #1279
+    def test_one_blocking_hook_finding_keeps_the_unread_local_note_in_check(self):
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "settings.json").write_text(json.dumps({
+            "permissions": {"defaultMode": "default"},
+            "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "guard", "onFailure": "block"}]}]},
+        }), encoding="utf-8")
+        project_settings = self.root / "work" / ".claude"
+        project_settings.mkdir(parents=True)
+        (project_settings / "settings.local.json").write_text("{}", encoding="utf-8")
+        run = run_home(self.root, "--agent", "claude", cwd=project_settings.parent)
+        findings = section(run.stdout, "Claude Code findings")
+        checks = [part for part in findings.split("\n\n") if part.startswith("*Check:*")]
+        local = "`.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
+        self.assertEqual((findings.count("### Claude Code finding "), len(checks)), (1, 1))
+        self.assertIn(local, checks[0])
+        self.assertEqual(run.stdout.count(local), 1)
+        self.assertNotIn("which stay-safe didn't read, can turn",
+                         section(run.stdout, "What the Claude Code report can't see"))
+
     # Why: #645
     def test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off(self):
         failures = "When this hook's service is down, returns an error, or is too slow, "

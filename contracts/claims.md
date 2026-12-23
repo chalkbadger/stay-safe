@@ -2181,6 +2181,7 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 - Two HTTP hooks with different `onFailure` values each say what their own failure does. <!-- test_claude_hook_timeout.py::test_each_http_hook_says_what_its_own_failure_does -->
 - An invalid or turned-off HTTP hook, or one on `PostToolUse` or `PermissionRequest`, gets no failure sentence. <!-- test_claude_hook_timeout.py::test_an_invalid_turned_off_or_other_event_http_hook_says_nothing_about_failure -->
 - In Markdown, with an unread `.claude/settings.local.json`, a blocking command or HTTP hook's failure sentence adds "as long as hooks stay on". <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
+- With one blocking hook finding and an unread local file, I see once in Check that the file can turn off hooks with `disableAllHooks`. <!-- test_command_hook_failure.py::test_one_blocking_hook_finding_keeps_the_unread_local_note_in_check -->
 - When the local file could turn off blocking hooks in both findings with `disableAllHooks`, I see that condition once in the report's limits. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
 - Without that file, or for a hook that continues on failure, the failure sentence has no such condition. <!-- test_command_hook_failure.py::test_a_blocking_hook_says_unread_local_settings_can_turn_hooks_off -->
 
