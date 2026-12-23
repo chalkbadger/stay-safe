@@ -12,7 +12,7 @@ from .git_objects import metadata
 from .git_local_status import status as local_git_status
 from .instructions import read_instructions
 from .report import count, inspect, render_all, report_problems
-from .repo_locations import selected_files
+from .repo_locations import index_entries, selected_files
 from .save import NAME, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
@@ -372,6 +372,25 @@ def parent_mcp_files():
     return found, gaps
 
 
+def claude_instruction_project(checkout):
+    project, gitdir, common = checkout[:3]
+    while project != project.parent and gitdir == common:
+        enclosing = git_checkout(project.parent)
+        if enclosing is None:
+            break
+        root, index_dir = enclosing[:2]
+        relative = os.fsencode(project.relative_to(root).as_posix())
+        try:
+            index = metadata(index_dir / "index", 64 * 1024 * 1024)
+        except FileNotFoundError:
+            break
+        entry = index_entries(index, {relative}, sparse=True).get(relative)
+        if entry is None or entry[0] != 0o160000 or entry[1] & 0x3000:
+            break
+        project, gitdir, common = enclosing[:3]
+    return project
+
+
 def claude_instructions():
     try:
         start = Path(".").resolve(strict=True)
@@ -384,15 +403,17 @@ def claude_instructions():
             home = home.resolve()
         except (OSError, RuntimeError):
             home = None
+    memory_project = None
     try:
         checkout = git_checkout(start)
-        project = checkout[0] if checkout is not None else start
-    except (OSError, ValueError, RuntimeError):
+        memory_project = start if checkout is None else checkout[0]
+        project = start if checkout is None else claude_instruction_project(checkout)
+    except (OSError, ValueError, RuntimeError, IndexError):
         project = None
     read, gaps = read_instructions(start, project, home)
     if project is None and any(record.name.startswith("../") for record in read):
         gaps.append("Parent instruction files: stay-safe couldn't determine which files are above the Git project.")
-    return read, gaps, project
+    return read, gaps, memory_project
 
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None):
@@ -412,13 +433,13 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
         gaps.append(project_gap)
     parents, unchecked = parent_mcp_files()
     gaps.extend(unchecked)
-    instructions, unchecked, project = claude_instructions()
+    instructions, unchecked, memory_project = claude_instructions()
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
-                                 local_hook_state=local_hook_state, memory_project=project), files
+                                 local_hook_state=local_hook_state, memory_project=memory_project), files
 
 
 def discover_runs(args, agents, *, check_local_hooks=False):

@@ -175,6 +175,18 @@ class ParentInstructions(InstructionCase):
         self.assertIn("`../../../CLAUDE.md` asks Claude not to push", push["explanation"])
         self.assertIn("`../../../CLAUDE.md`", section(render(report, "markdown", files), SCOPE))
 
+    # Why: #1016
+    def test_unregistered_nested_repository_keeps_its_own_project_root(self):
+        self.git(self.project.parent, "init", "-q")
+        self.write_parent("tracked.txt")
+        self.git(self.project.parent, "add", "tracked.txt")
+        self.git(self.project, "init", "-q")
+        self.write_parent("CLAUDE.md")
+
+        report, _ = self.scan()
+        warning, = self.found(report, RULE)
+        self.assertIn("`../CLAUDE.md` in a folder above your project", warning["explanation"])
+
     # Why: #485
     def test_discovery_reaches_the_filesystem_root(self):
         root = Path(self.project.anchor)
