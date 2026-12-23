@@ -1260,11 +1260,13 @@ def project_memory_finding(facts, place):
 PROJECT_SETTINGS_NOTE = ("Start Claude Code in this project to load its settings. "
                          "Working here from a session started elsewhere does not load them by itself. "
                          "Use ~/.claude/settings.json for guards you need across local projects.")
+UNLOADED_SETTINGS_NOTE = ("Claude Code doesn't load {} for sessions started here. "
+                          "Hooks and rules meant for every project belong in `~/.claude/settings.json`.")
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            local_hook_state=None, memory_project=None):
+            local_hook_state=None, memory_project=None, unloaded_settings=()):
     entries, gaps, sources_read = [], list(gaps), []
     project_unread = PROJECT_FOLDER_GAP in gaps
     scopes = list(scopes) + [None] * (len(paths) - len(scopes))
@@ -1780,6 +1782,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     if hook_check_requested:
         report_scope.append("The opt-in checks disableAllHooks in the current folder's private local settings.")
     gap_advice = {gap: SELECTED_WORM_STEP for gap in gaps if SELECTED_WORM_GAP.search(gap)}
+    unloaded_note = UNLOADED_SETTINGS_NOTE.format(", ".join(f"`{path}`" for path in unloaded_settings))
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
             "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_note(mcp_labels),
             "_startup_scope": startup_scope,
@@ -1789,6 +1792,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
             "auto_memory": memory,
+            **({"unloaded_parent_settings": unloaded_note} if unloaded_settings else {}),
             **({"cross_session_inbound_defaults": peer_defaults} if peer_defaults else {}),
             **({"project_settings_note": {"source": project_guard_sources[0], "message": PROJECT_SETTINGS_NOTE}}
                if project_guard_sources else {}),
@@ -4523,6 +4527,8 @@ def markdown(report, files=None):
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
     lines += [f"## {HARNESS} setup", ""]
+    if unloaded := report.get("unloaded_parent_settings"):
+        lines += [unloaded, ""]
     if memory := report.get("auto_memory"):
         directory = memory.get("directory", {})
         lines += [memory["default"]]

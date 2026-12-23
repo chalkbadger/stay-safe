@@ -293,12 +293,13 @@ def git_checkout(start):
 
 def repository_local_gap(local_gaps, local_hook_state=None):
     if sys.platform == "win32":
-        return None
+        return None, None
+    root = None
     try:
         start = Path(".").resolve(strict=True)
         checkout = git_checkout(start)
         if checkout is None:
-            return None
+            return None, None
         worktree, gitdir, common, root, label = checkout
         if local_gaps:
             status = local_git_status(worktree, gitdir, common, start)
@@ -308,14 +309,14 @@ def repository_local_gap(local_gaps, local_hook_state=None):
                 local_gaps[0] = claude_report.LOCAL_GIT["starting folder", status][0]
         home = user_home()
         if root == start or (home is not None and folder_identity(root) == folder_identity(home)):
-            return None
+            return None, root
         try:
             (root / ".claude" / "settings.local.json").lstat()
         except (FileNotFoundError, NotADirectoryError):
-            return None
-        return claude_report.LOCAL_GIT[label, local_git_status(root, common, common, root)][0]
+            return None, root
+        return claude_report.LOCAL_GIT[label, local_git_status(root, common, common, root)][0], root
     except (OSError, ValueError, RuntimeError):
-        return claude_report.LOCAL_LOCATION_GAP
+        return claude_report.LOCAL_LOCATION_GAP, root
 
 
 def claude_project(home):
@@ -372,6 +373,40 @@ def parent_mcp_files():
     return found, gaps
 
 
+def unloaded_parent_settings(config_home, root_gap, root):
+    try:
+        folders = Path().absolute().parents
+    except OSError:
+        return [], ["Parent settings files: stay-safe couldn't determine the starting folder."]
+    home = user_home()
+    home_id = folder_identity(home) if home is not None else None
+    root_id = folder_identity(root) if root is not None else None
+    config_id = folder_identity(config_home) if config_home is not None else None
+    unknown_root = root is None and root_gap == claude_report.LOCAL_LOCATION_GAP
+    found, gaps = [], []
+    for level, folder in enumerate(folders, 1):
+        identity = folder_identity(folder)
+        if identity == home_id:
+            continue
+        settings = folder / ".claude"
+        names = []
+        if config_id is None or folder_identity(settings) != config_id:
+            names.append("settings.json")
+        if identity != root_id and not unknown_root:
+            names.append("settings.local.json")
+        for name in names:
+            label = "../" * level + ".claude/" + name
+            try:
+                (settings / name).lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            except OSError:
+                gaps.append(f"stay-safe couldn't check whether {label} exists.")
+            else:
+                found.append(label)
+    return found, gaps
+
+
 def claude_instruction_project(checkout):
     project, gitdir, common = checkout[:3]
     while project != project.parent and gitdir == common:
@@ -416,7 +451,8 @@ def claude_instructions():
     return read, gaps, memory_project
 
 
-def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None):
+def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, local_hook_state=None,
+               root_gap=None, root=None):
     paths, scopes, files, gaps = [], [], {}, []
     if status == "directory":
         paths, scopes, files = [home / "settings.json"], ["user"], {"settings-1": f"{label}/settings.json"}
@@ -433,13 +469,16 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
         gaps.append(project_gap)
     parents, unchecked = parent_mcp_files()
     gaps.extend(unchecked)
+    unloaded, unchecked = unloaded_parent_settings(home, root_gap, root)
+    gaps.extend(unchecked)
     instructions, unchecked, memory_project = claude_instructions()
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
                                  plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
-                                 local_hook_state=local_hook_state, memory_project=memory_project), files
+                                 local_hook_state=local_hook_state, memory_project=memory_project,
+                                 unloaded_settings=unloaded), files
 
 
 def discover_runs(args, agents, *, check_local_hooks=False):
@@ -457,7 +496,7 @@ def discover_runs(args, agents, *, check_local_hooks=False):
     if has_local:
         local_hook_state = read_local_hook_switch() if check_local_hooks else "skipped"
         local_gaps.append(claude_report.LOCAL_SWITCH_GAPS.get(local_hook_state, claude_report.PROJECT_LOCAL_GAP))
-    root_gap = repository_local_gap(local_gaps, local_hook_state)
+    root_gap, root = repository_local_gap(local_gaps, local_hook_state)
     if root_gap:
         local_gaps.append(root_gap)
     has_mcp = has_mcp_json()
@@ -476,7 +515,7 @@ def discover_runs(args, agents, *, check_local_hooks=False):
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         runs.append(claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                               local_hook_state=local_hook_state))
+                               local_hook_state=local_hook_state, root_gap=root_gap, root=root))
     return runs
 
 
