@@ -2087,7 +2087,8 @@ def markdown(report, files=None):
         headline = re.search(r"^\*\*(.+?)\*\* ", lead)
         titles.append(headline[1] if headline else lead)
         label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
-        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), step, label))
+        summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
+        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), summary_step, label))
         rule = f"`{risk['rule']}`"
         rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if rule_url:
