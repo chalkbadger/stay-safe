@@ -50,7 +50,6 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 ## auto_mode_pushes
 
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `git push` and `gh pr create`
-- Cloud scope sources: [Settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions) and [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy). The reported incident [cloud-3ba8aa](../incidents/cloud-3ba8aa.md) links [anthropics/claude-code#119087](https://github.com/anthropics/claude-code/issues/119087) and [#119126](https://github.com/anthropics/claude-code/issues/119126).
 - Incidents: [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy); prompted by anthropics/claude-code#117131, reported, not verified, and our reply there; both linked from the meanings row
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+auto_mode_pushes+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+auto_mode_pushes)
