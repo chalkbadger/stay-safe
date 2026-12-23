@@ -1,5 +1,3 @@
-"""Regression coverage for anthropics/claude-code#118331 (incident deletion-523d24)."""
-
 import json
 from html import unescape
 
