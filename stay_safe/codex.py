@@ -886,9 +886,12 @@ class Reader:
                     program = program or bool(commands)
                     if name == "PreToolUse":
                         synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
-                        policies.update("background" if runs_command(h) and h.get("async") is True
-                                        else failure_policy(h) for h in handlers
-                                        if runs_command(h) or can_stop_call(h))
+                        for handler in handlers:
+                            if runs_command(handler) or can_stop_call(handler):
+                                policy = failure_policy(handler)
+                                if policy is not None and handler.get("async") is True and runs_command(handler):
+                                    policy = "background"
+                                policies.add(policy)
                 observations = ["contents withheld"]
                 if None in policies:
                     self.gap(UNKNOWN_ON_FAILURE)
