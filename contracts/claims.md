@@ -1314,6 +1314,8 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 - With auto mode and no release rule, I see in all five formats that a classifier decides whether Claude can publish a release, with advice to add `Bash(gh release create *)`. <!-- test_pushes.py::test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format -->
+- When my Markdown push or pull-request finding also covers releases, I see one sentence as its title in Fix first, the grouped index and the finding. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
+- I see that a classifier decides whether Claude can publish a release in the body of the combined Markdown finding. <!-- test_pushes.py::test_push_and_release_title_and_body_in_markdown -->
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
