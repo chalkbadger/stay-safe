@@ -568,6 +568,7 @@ class ClaudeSettingsTests(ConfigCase):
             ("ask", ["Bash(git reset --hard*)", "Bash(git clean*)"], "reset --hard"),
             ("deny", ["Bash(git clean*)", "Bash(git reset --hard*)"], "clean"),
             ("ask", ["Bash(git reset --hard *)"], "reset --hard"),
+            ("deny", ["Bash(git  reset   --hard)"], "reset --hard"),
             ("deny", ["Bash(git clean:*)"], "clean"),
             ("deny", ["Bash(git clean)"], "clean"),
             ("deny", ["Bash(git checkout -- private-path)"], "checkout --"),
@@ -600,6 +601,8 @@ class ClaudeSettingsTests(ConfigCase):
         for rule, detail in (
             ("Bash(git *)", "stay-safe recognized rules for pushing but did not check which other commands match."),
             ("Bash(git)", "Their matches were not checked."),
+            ("Bash(git restore-mtime *)", "Their matches were not checked."),
+            ("Bash(git checkout --ours *)", "Their matches were not checked."),
         ):
             with self.subTest(rule=rule):
                 _, gaps = self.read({"permissions": {"ask": [rule]}})
