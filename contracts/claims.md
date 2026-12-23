@@ -152,6 +152,7 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - When my home folder is the Git root, a copy there gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - With `--check-local-hooks` in a subfolder or linked worktree, the copy at the repository root or main checkout stays unopened. <!-- test_local_settings.py::test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout -->
 - When I check the starting folder's switch and an unchecked repository-root copy remains, the blocking-hook advice still says the other copy leaves the hook state uncertain. <!-- test_local_settings.py::test_an_unchecked_root_copy_still_qualifies_the_hook_failure_advice -->
+- When I scan from a Git subfolder with empty user settings and the root copy is unread or its location is unknown, I see neither the Bash sandbox-off summary nor the advice to set `permissions.defaultMode`. <!-- test_local_settings.py::test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages -->
 
 ## [nothing_in_my_setup_changes] stay-safe leaves my settings unchanged. It writes the report to a file only when I use `--save`.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1

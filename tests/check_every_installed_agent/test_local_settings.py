@@ -142,6 +142,44 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.local(self.sub)
         self.check(self.sub, "could not", "was not inspected")
 
+    # Why: #602
+    def test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages(self):
+        (self.home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+        self.git(self.repo, "init", "-q")
+        local = self.repo / ".claude" / "settings.local.json"
+        git_marker = self.repo / ".git"
+        sandbox = "leave the Bash sandbox off"
+        mode = "If you want to choose a mode in this file, set `permissions.defaultMode`"
+        for case, gap in (
+            ("working repo without a local copy", ""),
+            ("unread repository root copy", "`.claude/settings.local.json` at the repository root were not inspected"),
+            ("unknown location", "the location of `.claude/settings.local.json`.** The repository metadata or "
+             "settings folder could not be checked."),
+        ):
+            if case == "unread repository root copy":
+                self.local(self.repo)
+            elif case == "unknown location":
+                local.unlink()
+                git_marker.rename(self.root / "fixture-git")
+                git_marker.write_text("gitdir: missing\n", encoding="utf-8")
+            with self.subTest(case=case):
+                status = 2 if gap else 0
+                markdown = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.sub)
+                self.assertEqual(markdown.returncode, status, markdown.stderr)
+                if gap:
+                    self.assertIn(gap, markdown.stdout)
+                json_run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.sub)
+                self.assertEqual(json_run.returncode, status, json_run.stderr)
+                note, = [entry for entry in json.loads(json_run.stdout)["catalog"]
+                         if entry["name"] == "permission_mode_omitted"]
+                for output_format, message, report in (
+                    ("markdown", sandbox, markdown.stdout),
+                    ("markdown", mode, markdown.stdout),
+                    ("json", mode, " ".join(note["observations"])),
+                ):
+                    with self.subTest(message=message, output_format=output_format):
+                        self.assertEqual(message in report, not gap, message)
+
     # Why: #331
     def test_an_unresolved_git_marker_alone_keeps_the_default_codex_report(self):
         (self.repo / ".git").write_text("gitdir: missing\n")
