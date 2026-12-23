@@ -199,6 +199,30 @@ class Pushes(ConfigCase):
                          {"unsandboxed_reads": "settings-1:sandbox.enabled",
                           "unsandboxed_processes": "settings-1:sandbox.enabled"})
 
+    # Why: #712
+    def test_discovery_without_a_mode_names_the_mode_for_pushes_and_deletes(self):
+        mode = "settings-1:permissions.defaultMode"
+        sandbox = "settings-1:sandbox.enabled"
+        for index, settings in enumerate(({}, {"sandbox": {"enabled": True}})):
+            with self.subTest(settings=settings):
+                folder = self.root / str(index)
+                folder.mkdir()
+                home = agent_home(folder, claude=json.dumps(settings))
+                run = run_home(home, "--format", "json", cwd=folder)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                report = json.loads(run.stdout)
+                risk, = self.pushes(report)
+                self.assertEqual((risk["entry"], risk["configured_evidence"]), (mode, ["absent"]))
+                entries = {risk["rule"]: risk["entry"] for risk in report["risks"]}
+                self.assertEqual(entries["auto_mode_deletes"], mode)
+                self.assertEqual(entries["unsandboxed_reads"], sandbox)
+                self.assertEqual(entries["unsandboxed_processes"], sandbox)
+                run = run_home(home, "--format", "markdown", cwd=folder)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                block, = [block for block in run.stdout.split("\n\n")
+                          if f"`{RULE}`" in block and "· setting" in block]
+                self.assertIn(f"setting `{mode}` = `absent`", block)
+
     # Why: #678
     def test_the_sandbox_does_not_hide_the_warning(self):
         for settings in ({**AUTO, **STRICT}, STRICT):

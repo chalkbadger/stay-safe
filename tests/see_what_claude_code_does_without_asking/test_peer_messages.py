@@ -148,6 +148,12 @@ class PeerMessages(ConfigCase):
                   if f"`{RULE}`" in block and "· setting" in block]
         self.assertIn("setting `settings-1:permissions.defaultMode` = `absent`", block)
 
+    # Why: #712
+    def test_discovery_without_a_mode_names_the_mode_in_the_peer_warning(self):
+        risk, = self.discovered({"permissions": {"allow": ["Bash(ls)"]}})
+        self.assertEqual((risk["entry"], risk["configured_evidence"]),
+                         ("settings-1:permissions.defaultMode", ["absent"]))
+
     # Why: #699
     def test_rule_arguments_and_unrecognized_values_stay_private(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "allow": ["Bash(git push --private-flag:*)"]},
