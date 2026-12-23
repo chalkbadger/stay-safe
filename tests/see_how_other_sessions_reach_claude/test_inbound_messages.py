@@ -158,11 +158,15 @@ class InboundMessages(ConfigCase):
     def test_setup_notes_leave_findings_and_exit_status_as_on_main(self):
         home = agent_home(self.root)
         selected = self.root / "settings.json"
-        for data in ({}, *({"crossSessionInbound": value} for value in ("accept", "hold", "refuse", "private"))):
+        for data, note in (({}, CAN_START), ({"crossSessionInbound": "accept"}, CAN_START),
+                           ({"crossSessionInbound": "hold"}, HOLD), ({"crossSessionInbound": "refuse"}, REFUSE),
+                           ({"crossSessionInbound": "private"}, UNRECOGNIZED)):
             with self.subTest(data=data):
                 selected.write_text(json.dumps(data), encoding="utf-8")
                 run = run_home(home, "--agent", "claude", "--config", str(selected), "--format", "json")
                 self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertEqual([risk["rule"] for risk in json.loads(run.stdout)["risks"]],
+                report = json.loads(run.stdout)
+                self.assertIn(note, self.setup(report, "json"))
+                self.assertEqual([risk["rule"] for risk in report["risks"]],
                                  ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
                                   "auto_mode_deletes", "global_instructions_writable"])
