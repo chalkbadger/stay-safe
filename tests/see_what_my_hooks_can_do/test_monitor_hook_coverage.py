@@ -113,7 +113,7 @@ class MonitorHookCoverage(PluginHookCase):
         _, report, _ = self.scan(home, folder)
         findings = {risk["entry"]: risk["explanation"] for risk in report["risks"]
                     if risk["rule"] == "configured_program"}
-        self.assertEqual(set(findings), {"settings-1:hooks.command", "settings-2:hooks.command",
-                                        "plugin-1:hooks.command"})
+        self.assertEqual(set(findings), {"settings-1:hooks", "settings-2:hooks",
+                                        "plugin-1:hooks"})
         for explanation in findings.values():
             self.assertIn(LIMIT, explanation)
