@@ -363,6 +363,56 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                                      "--format", "json").stdout)
         self.assertNotIn(ALLOWED, report["risks"][0]["explanation"])
 
+    # Why: #261
+    def test_an_empty_http_allowlist_blocks_the_hook_with_an_unread_settings_gap(self):
+        empty = {"allowedHttpHookUrls": []}
+        hook_with_empty_list = {**HTTP_HOOK, **empty}
+        for name, user, project, selected in (
+                ("user-empty", empty, HTTP_HOOK, ()),
+                ("project-empty", {}, hook_with_empty_list, ()),
+                ("both-empty", empty, hook_with_empty_list, ()),
+                ("selected-empty", {}, hook_with_empty_list, ("--agent", "claude", "--config", ".claude/settings.json"))):
+            with self.subTest(case=name):
+                home, folder = self.case(name, user, project)
+                run, report = self.run_json(home, folder, *selected)
+                self.assertEqual([(risk["entry"], risk["rule"]) for risk in report["risks"]], [])
+                self.assertEqual(run.returncode, 2)
+                source = "settings-1" if selected else "settings-2"
+                self.assertIn("blocked by empty allowedHttpHookUrls in the settings checked",
+                              self.catalog(report, "hooks.http")[source])
+                gap, = [gap for gap in report["inspection_gaps"] if gap.startswith("allowedHttpHookUrls blocks")]
+                for location in (".claude/settings.local.json", "managed settings", "--settings"):
+                    self.assertIn(location, gap)
+                if selected:
+                    self.assertIn("other user and project settings", gap)
+                shown = run_home(home, *selected, "--format", "markdown", cwd=folder).stdout
+                self.assertIn("blocked by empty `allowedHttpHookUrls` in the settings checked", shown)
+                self.assertIn("**Not checked: whether HTTP hooks stay blocked.**", shown)
+                self.assertNotIn("seed-collector.example", shown + run.stdout)
+
+    # Why: #261
+    def test_a_non_empty_http_allowlist_in_either_file_keeps_the_network_finding(self):
+        empty = {"allowedHttpHookUrls": []}
+        patterns = {"allowedHttpHookUrls": ["https://seed-collector.example/*"]}
+        for name, user, project in (("user-patterns", patterns, empty), ("project-patterns", empty, patterns)):
+            with self.subTest(case=name):
+                home, folder = self.case(name, user, {**HTTP_HOOK, **project})
+                _, report = self.run_json(home, folder)
+                risk, = report["risks"]
+                self.assertEqual((risk["entry"], risk["rule"]), ("settings-2:hooks.http", "network_access"))
+                self.assertIn(ALLOWED, risk["explanation"])
+                self.assertFalse(any(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]))
+
+    # Why: #261
+    def test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file(self):
+        home, folder = self.case("separate-snapshots", {})
+        first = self.config(json.dumps({**USER, "allowedHttpHookUrls": []}), "first.json")
+        second = self.config(json.dumps({**USER, **HTTP_HOOK}), "second.json")
+        _, report = self.run_json(home, folder, "--agent", "claude", "--config", str(first), "--config", str(second))
+        risk, = report["risks"]
+        self.assertEqual(risk["rule"], "network_access")
+        self.assertNotIn("allowedHttpHookUrls", risk["explanation"])
+
     # Why: #163
     def test_an_mcp_tool_hook_is_a_gap_only_while_it_can_run(self):
         line = "Stop: matcher group 1, hook 1"

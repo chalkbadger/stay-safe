@@ -288,6 +288,20 @@ class PluginHookTests(PluginHookCase):
                 self.assertEqual(risk["rule"], "network_access")
                 self.assertIn(sentence, risk["explanation"])
 
+    # Why: #261
+    def test_an_empty_http_allowlist_blocks_a_plugin_hook_with_an_unread_settings_gap(self):
+        http = {"PostToolUse": HOOKS["PostToolUse"]}
+        home, folder, _ = self.case("empty-plugin-list", hooks={"hooks": http},
+                                    user={"allowedHttpHookUrls": []})
+        run, report, _ = self.scan(home, folder)
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual([risk for risk in report["risks"] if risk["rule"] == "network_access"], [])
+        hook, = [entry for entry in report["catalog"] if entry["id"] == "plugin-1:hooks.http"]
+        self.assertIn("blocked by empty allowedHttpHookUrls in the settings checked", hook["observations"])
+        gap, = [gap for gap in report["inspection_gaps"] if gap.startswith("allowedHttpHookUrls blocks")]
+        for location in (".claude/settings.local.json", "managed settings", "--settings"):
+            self.assertIn(location, gap)
+
     # Why: #545
     def test_a_plugin_hooks_gap_names_the_plugin_in_markdown(self):
         home, folder, _ = self.case("gap-markdown", hooks={"hooks": {"NotAnEvent": []}})
