@@ -39,7 +39,7 @@ with patch.object(Path, "lstat", checked_lstat):
 class ParentSettingsTests(ConfigCase):
     def setUp(self):
         super().setUp()
-        self.home = agent_home(self.root, claude="{}")
+        self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
         self.workspace = self.home / "private-workspace-name"
         self.repo = self.workspace / "private-repo-name"
         self.start = self.repo / "private-subfolder-name"
