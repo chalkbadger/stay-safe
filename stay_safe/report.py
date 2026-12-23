@@ -324,6 +324,7 @@ FINDINGS = {
         "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
                "commands' environment, without asking. A user reported that an agent that could read a production "
                "database URL dropped all 22 production tables with a migration command."},
+    "model_gateway": {"how": "Researchers found paid and free model gateways injecting code into replies to agents."},
     "sandbox_excluded_commands": {
         "how": "In a related case, sandbox startup failed and Claude Code showed a prompt for approval to run "
                "outside the sandbox."},
@@ -1818,7 +1819,8 @@ GROUPS = (
       "are about network access, credentials, or connected tools"),
      ("destructive_tools", "network_access", "sandbox_allowed_domains", "unenforced_network_instruction",
       "auto_mode_sandbox_hosts", "environment_inheritance",
-      "environment_credentials", "automatic_tools", "approved_mcp_tools", "computer_use", "startup_connection",
+      "environment_credentials", "model_gateway", "automatic_tools", "approved_mcp_tools", "computer_use",
+      "startup_connection",
       "inline_bearer_token", KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id)),
     ("Something else has to be tampered with first",
      ("matters only if something else is tampered with first", "matter only if something else is tampered with first"),
