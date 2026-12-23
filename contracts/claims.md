@@ -1286,6 +1286,12 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
 - I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 
+### Push and pull-request rules in Claude Code user settings
+Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
+
+- When discovery recognizes a push or pull-request ask or deny rule in `~/.claude/settings.json`, I see one note beside the recognized rules under Not checked in Markdown, plain text, HTML, JSON and SARIF explaining where my rules apply and what limits cloud pushes. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
+- With no recognized push or pull-request ask or deny rule in the discovered `~/.claude/settings.json`, I see no cloud note, even when a project or selected file has those rules. <!-- test_cloud_push_rules.py::test_rules_outside_discovered_user_settings_leave_out_the_cloud_note -->
+
 ### Whether Claude Code in auto mode could delete files without asking
 Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
 
