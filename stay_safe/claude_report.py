@@ -17,7 +17,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .codex import user_home
 from .instructions import HIDDEN_TEXT_ADVICE, IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
-from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
+from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
                     INSTRUCTED_PUSHES,
@@ -178,7 +178,7 @@ CLOUD_CONTEXT = ("The file findings describe the checked-out repository in a sta
                  "session type, open a standalone hosted "
                  "session outside Projects and select just this repository.")
 CLOUD_SCOPE = [CLOUD_CONTEXT,
-               "Discovery reads only `.claude/settings.json` in the current cloud checkout. Laptop settings, "
+               "Hosted discovery reads `.claude/settings.json` in the current cloud checkout. Laptop settings, "
                "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
 COLON_EDIT = "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`."
 WHAT = {
@@ -3656,7 +3656,7 @@ def hook_advice(rule, details, path):
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False):
     from .report import FINDINGS
     rule = risk["rule"]
-    if rule == claude_startup.RULE:
+    if rule == CLAUDE_STARTUP.id:
         title = ("Bypass mode is available from startup" if risk["configured_evidence"] == [claude_startup.ALLOW]
                  else "Claude Code started with a flag that turns off permission prompts")
         return title, risk["explanation"], "The launch options of this Claude Code session.", f"*What to do:* {risk['advice']}"
@@ -4336,7 +4336,7 @@ def markdown(report, files=None):
         url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if url:
             rule = f"[{rule}]({url})"
-        if risk["rule"] in ("startup_connection", claude_startup.RULE, KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
+        if risk["rule"] in ("startup_connection", CLAUDE_STARTUP.id, KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, PROJECT_MEMORY.id,
                             MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             evidence = f"*Evidence:* {how}"
             if citations:
@@ -4344,7 +4344,7 @@ def markdown(report, files=None):
         else:
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
-        if risk["rule"] == claude_startup.RULE:
+        if risk["rule"] == CLAUDE_STARTUP.id:
             kind = "start-up option"
         elif risk["rule"] in (MANAGED_SETTINGS_MODE.id, *WINDOWS_MANAGED_RULES):
             kind = "policy access"

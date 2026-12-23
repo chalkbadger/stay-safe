@@ -26,7 +26,9 @@ For Codex `approval_policy = "never"`, the finding also links to [sandbox-faadcd
 
 ## claude_startup_permission_flag
 
-- Evidence: [Claude Code session start-up flags](../harnesses/claude-code.md#session-start-up-flags)
+- Settings: [Claude Code session start-up flags](../harnesses/claude-code.md#session-start-up-flags)
+- Incidents: [I18](../incidents.md#i18-malware-tried-installed-agents-with-approvals-skipped)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+claude_startup_permission_flag+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+claude_startup_permission_flag)
 
 ## unsandboxed_reads

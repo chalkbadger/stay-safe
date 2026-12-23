@@ -3,9 +3,9 @@ from pathlib import Path, PurePosixPath
 import sys
 
 from .git_objects import metadata
+from .rules import CLAUDE_STARTUP
 
 
-RULE = "claude_startup_permission_flag"
 MARKER = "CLAUDECODE"
 OFF = "--dangerously-skip-permissions"
 ALLOW = "--allow-dangerously-skip-permissions"
@@ -91,8 +91,8 @@ def finding(flag):
     else:
         meaning = "Claude Code requested permission prompts off at start-up. Commands and edits can run without asking."
     advice = f"Restart Claude Code without `{flag}`."
-    return {"rule": RULE, "entry": f"startup:{flag}", "configured_evidence": [flag],
-            "explanation": f"Started with `{flag}`. {meaning}", "incidents": [], "advice": advice}
+    return {"rule": CLAUDE_STARTUP.id, "entry": f"startup:{flag}", "configured_evidence": [flag],
+            "explanation": f"Started with `{flag}`. {meaning}", "incidents": list(CLAUDE_STARTUP.incidents), "advice": advice}
 
 
 def inspect(discovered):
@@ -102,7 +102,7 @@ def inspect(discovered):
         return [OUTSIDE, LIMIT], [], []
     try:
         options = running_options()
-    except (OSError, ValueError, IndexError, ImportError):
+    except (OSError, ValueError, IndexError, ImportError, AttributeError):
         options = None
     if options is None:
         return [LIMIT], [], [UNREADABLE]
