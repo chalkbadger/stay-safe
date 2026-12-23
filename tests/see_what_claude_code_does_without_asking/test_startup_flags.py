@@ -24,13 +24,7 @@ result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *json.loads(sy
 raise SystemExit(result.returncode)
 """
 
-PARENT = """
-import subprocess
-import sys
-
-result = subprocess.run([sys.argv[1], "-B", "-c", sys.argv[2], sys.argv[3]], timeout=12)
-raise SystemExit(result.returncode)
-"""
+PARENT = '"$1" -B -c "$2" "$3"; status=$?; exit "$status"'
 
 
 class StartupFlagsTests(unittest.TestCase):
@@ -44,20 +38,19 @@ class StartupFlagsTests(unittest.TestCase):
         (settings / "settings.json").write_text(
             '{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
         self.env = {"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath(self.checkout)}
-        self.parent = self.home / "claude"
 
     def scan(self, *args, launch=None, marker=None, remote=False):
         command = [sys.executable, "-B", "-m", "stay_safe", *args]
+        executable = None
         if launch is not None:
-            if not self.parent.exists():
-                self.parent.symlink_to(sys.executable)
-            command = [str(self.parent), "-B", "-c", PARENT, sys.executable, WRAPPER, json.dumps(args), *launch]
+            executable = "/bin/bash"
+            command = ["claude", "-c", PARENT, "launcher", sys.executable, WRAPPER, json.dumps(args), *launch]
         env = dict(self.env)
         if marker is not None:
             env["CLAUDECODE"] = marker
         if remote:
             env["CLAUDE_CODE_REMOTE"] = "true"
-        return subprocess.run(command, cwd=self.home, env=env, capture_output=True, text=True, timeout=15)
+        return subprocess.run(command, executable=executable, cwd=self.home, env=env, capture_output=True, text=True, timeout=15)
 
     @staticmethod
     def findings(run):
