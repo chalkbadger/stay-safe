@@ -25,6 +25,8 @@ def scan_args(command):
             args = args[1:]
         if args[:2] == ["-m", "stay_safe"]:
             return args[2:]
+        if args and Path(args[0]).name == "stay_safe":
+            return args[1:]
     return None
 
 

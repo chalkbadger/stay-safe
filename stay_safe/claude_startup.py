@@ -139,7 +139,8 @@ def live_evidence():
     if mode == "bypassPermissions":
         risks.append({"rule": CLAUDE_STARTUP.id, "entry": LIVE_BYPASS, "configured_evidence": [mode],
                       "explanation": f"Claude Code reported `{mode}` before this scan. {WITHOUT_PROMPTS}",
-                      "incidents": list(CLAUDE_STARTUP.incidents), "advice": "Press Shift+Tab to switch to Manual mode."})
+                      "incidents": list(CLAUDE_STARTUP.incidents),
+                      "advice": "Leave bypass mode (in the CLI, Shift+Tab cycles modes)."})
     return scope, risks
 
 

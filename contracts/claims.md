@@ -1171,8 +1171,8 @@ Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking
 ### Claude Code permission mode during a Bash scan on Linux (tested with Claude Code 2.1.357)
 Tests: [test_live_permission_mode.py](../tests/see_what_claude_code_does_without_asking/test_live_permission_mode.py)
 
-- I scan after the plugin records bypass mode and see why commands and edits can run without asking, how to return to Manual mode, and that other agents in this session can run in another mode. <!-- test_live_permission_mode.py::test_bash_bypass_mode_names_the_risk_and_how_to_leave_it -->
-- I scan after the plugin records another supported mode and see the mode and the limit about other agents. <!-- test_live_permission_mode.py::test_other_hook_modes_are_named_without_a_bypass_finding -->
+- I scan after the plugin records bypass mode and see why commands and edits can run without asking, how to leave bypass mode, and that other agents in this session can run in another mode. <!-- test_live_permission_mode.py::test_bash_bypass_mode_names_the_risk_and_how_to_leave_it -->
+- I scan after the plugin records another supported mode and see the mode, the limit about other agents, and no bypass finding. <!-- test_live_permission_mode.py::test_other_hook_modes_are_named_without_a_bypass_finding -->
 - I scan without a recent usable record for my command and see the existing inspection limit. <!-- test_live_permission_mode.py::test_no_recent_record_for_this_scan_keeps_the_original_limit -->
 - I run a Bash scan with the plugin and Claude Code receives no permission decision or changed input from the mode observation hook. <!-- test_live_permission_mode.py::test_bash_hook_emits_no_tool_decision_or_changed_input -->
 

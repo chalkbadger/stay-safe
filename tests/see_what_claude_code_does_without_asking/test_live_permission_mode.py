@@ -16,7 +16,7 @@ RULE = "claude_startup_permission_flag"
 LIMIT = "This report cannot see mode changes after startup or how Claude Code starts from other terminals, aliases or apps."
 AGENT_LIMIT = "Other agents in this session, including the main conversation or a subagent, can run in another mode."
 ARGS = ("--agent", "claude", "--format", "json")
-PARENT = '"$1" -B -m stay_safe "${@:2}"; status=$?; exit "$status"'
+PARENT = '"$@"; status=$?; exit "$status"'
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "live permission mode is supported on Linux")
@@ -47,11 +47,12 @@ class LivePermissionModeTests(unittest.TestCase):
             output.append(run.stdout)
         return output
 
-    def scan(self, *args, session=None, terminal=False):
+    def scan(self, *args, session=None, terminal=False, directory_entry=False):
         env = dict(self.env)
         if session is not None:
             env["CLAUDE_CODE_SESSION_ID"] = session
-        command = ["claude", "-c", PARENT, "launcher", sys.executable, *args]
+        entry = ["-I", "-B", str(ROOT / "stay_safe")] if directory_entry else ["-B", "-m", "stay_safe"]
+        command = ["claude", "-c", PARENT, "launcher", sys.executable, *entry, *args]
         executable = "/bin/bash"
         if terminal:
             env.pop("CLAUDECODE")
@@ -74,12 +75,15 @@ class LivePermissionModeTests(unittest.TestCase):
         text = self.scan("--agent", "claude")
         self.assertIn("Claude Code reported `bypassPermissions` for the latest Stay Safe command", text)
         self.assertIn("Commands and edits can run without asking.", text)
-        self.assertIn("Press Shift+Tab to switch to Manual mode.", text)
+        self.assertIn("Leave bypass mode (in the CLI, Shift+Tab cycles modes).", text)
         self.assertIn(AGENT_LIMIT, text)
         self.hook("bypassPermissions")
         findings = self.assert_live_mode(self.scan(*ARGS), "bypassPermissions")
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0]["configured_evidence"], ["bypassPermissions"])
+        self.hook("bypassPermissions", f'python3 -I -B "{ROOT / "stay_safe"}" --agent claude --format json')
+        findings = self.assert_live_mode(self.scan(*ARGS, directory_entry=True), "bypassPermissions")
+        self.assertEqual([finding["configured_evidence"] for finding in findings], [["bypassPermissions"]])
 
     # Why: #1175
     def test_other_hook_modes_are_named_without_a_bypass_finding(self):
