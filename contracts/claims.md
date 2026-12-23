@@ -688,6 +688,14 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 - With a missing account file or invalid project mark, the project allow finding says in Markdown and JSON that the mark is unknown and explains when Claude Code skips the rule. <!-- test_workspace_trust.py::test_missing_or_invalid_trust_stays_unknown_in_the_project_allow_finding -->
 - When I flip the project mark, user allow and sandbox write findings, project hook, environment and credential helper findings, and the selected snapshot stay the same. <!-- test_workspace_trust.py::test_changing_the_mark_does_not_change_other_findings_or_selected_snapshots -->
 
+### Claude Code settings with an invalid cleanup period
+Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
+
+- When my `cleanupPeriodDays` value isn't a number, Markdown and JSON name the file and setting that can prevent Claude Code from loading its hooks and permission rules. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- My hook stays visible in both reports with a note that its file may not load. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
+
 ### What a report says it covers
 Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 
