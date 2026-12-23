@@ -491,5 +491,4 @@ class UnsandboxedReads(ConfigCase):
                     self.assertNotIn("WSL2", mac[output].stdout)
                     if output != "sarif":
                         self.assertIn(WHAT, mac[output].stdout)
-                    self.assertNotIn("native Windows",
-                                     mac[output].stdout.replace("(v2.1.234 on native Windows)", ""))
+                    self.assertNotIn("native Windows", mac[output].stdout)

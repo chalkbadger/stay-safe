@@ -108,4 +108,4 @@ class SandboxSummary(ConfigCase):
                 self.assertTrue(opening.rstrip().endswith("To enable the Bash sandbox, set `sandbox.enabled` to `true`."),
                                 opening)
                 self.assertNotIn("WSL2", run.stdout)
-                self.assertNotIn("native Windows", run.stdout.replace("(v2.1.234 on native Windows)", ""))
+                self.assertNotIn("native Windows", run.stdout)

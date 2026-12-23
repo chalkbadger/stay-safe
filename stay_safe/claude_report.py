@@ -30,10 +30,8 @@ from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_START
 
 HARNESS = "Claude Code"
 INHERITED_CREDENTIALS_INCIDENT = "I36"
-PEER_VERSION = "Claude Code v2.1.224 or later (v2.1.234 on native Windows)"
-PEER_DELIVERY = ("A message from another of your sessions can start a turn while you're away. "
-                 'For a notice instead, set `crossSessionInbound` to `"hold"` in your user settings. '
-                 f"Applies to {PEER_VERSION}.")
+PEER_DELIVERY = ("A message from another of your sessions can start a turn while you're away"
+                 ' — for a notice instead, set `crossSessionInbound` to `"hold"` in your user settings.')
 PEER_ACTIONS = {
     "hold": "Claude Code shows a notice for each message instead of delivering it.",
     "refuse": "Claude Code drops each message.",
@@ -3233,8 +3231,8 @@ def peer_risks(entry, sources, entries, scopes, files):
     advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
               f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
               "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
-              f"set `crossSessionInbound` to `\"refuse\"`. This applies to {PEER_VERSION}, "
-              "which delivers messages between your sessions.")
+              "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
+              "native Windows), which delivers messages between your sessions.")
     shells = " and ".join(sorted(tools))
     return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
              "explanation": PEERS.explanation.replace("your Bash allow rules", f"your {shells} allow rules"),

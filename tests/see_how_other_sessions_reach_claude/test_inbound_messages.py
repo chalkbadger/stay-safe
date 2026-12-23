@@ -12,12 +12,11 @@ DELIVERY_DOCS = ("https://github.com/pleaseai/claude-code-docs/blob/313b2687eebb
 INBOUND_DOCS = ("https://github.com/pleaseai/claude-code-docs/blob/313b2687eebb76281612782b9e90b11ac41dfc56/"
                 "docs/cross-session-messaging.md#L204-L219")
 FORMATS = ("markdown", "plain", "html", "json")
-CAN_START = "A message from another of your sessions can start a turn while you're away."
+CAN_START = "A message from another of your sessions can start a turn while you're away"
 HOLD_ADVICE = 'set crossSessionInbound to "hold" in your user settings'
 HOLD = "Claude Code shows a notice for each message instead of delivering it."
 REFUSE = "Claude Code drops each message."
 UNRECOGNIZED = "v2.1.248 or later holds messages while it's present"
-VERSION = "Claude Code v2.1.224 or later (v2.1.234 on native Windows)"
 
 
 class InboundMessages(ConfigCase):
@@ -50,7 +49,6 @@ class InboundMessages(ConfigCase):
                     setup = self.setup(report, output)
                     self.assertIn(CAN_START, setup, f"{INCIDENT} · {UPSTREAM_REPORT} · {DELIVERY_DOCS}")
                     self.assertIn(HOLD_ADVICE, setup, INBOUND_DOCS)
-                    self.assertIn(VERSION, setup, DELIVERY_DOCS)
 
     # Why: #1030
     def test_hold_and_refuse_explain_what_happens_in_four_formats(self):
