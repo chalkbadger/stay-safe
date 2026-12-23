@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
 from . import mcp_read_only
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
+from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
@@ -1426,6 +1426,7 @@ ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names 
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    collect_hook_scripts = False
     cloud_push_notes = None
     folder = None
     marketplaces = {}
@@ -1994,6 +1995,8 @@ class SettingsReader(Reader):
                             if FIELD_TABLE[field].reason:
                                 problems.setdefault((event, group, field), []).append(position)
                         record = handler_record(event, group, position, handler, bad, matcher_bad, entry.get("matcher"))
+                        if self.collect_hook_scripts and handler["type"] == "command" and "args" not in handler:
+                            record["script_command"] = handler["command"]
                         if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
                                 and entry.get("matcher", "") in ("", "*", "startup")
                                 and handler["command"] in ("true", "pwd")
@@ -2472,6 +2475,39 @@ def hook_state(record, switch):
     return "active", ""
 
 
+LITERAL_HOOK_PATH = re.compile(r"(?:~/|/|[A-Za-z]:/)[\w.+@%,=-][\w./+@%,=-]*")
+
+
+def missing_hook_script(command):
+    if not LITERAL_HOOK_PATH.fullmatch(command):
+        return False
+    path = Path(command)
+    if command.startswith("~/"):
+        home = user_home()
+        if home is None:
+            return False
+        path = home / command[2:]
+    if not path.is_absolute() or path.anchor.startswith(("//", "\\\\")):
+        return False
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def check_hook_scripts(entries, local_hook_state):
+    for entry in entries:
+        facts = entry["facts"]
+        for record in facts.get("handlers", ()):
+            command = record.pop("script_command", None)
+            if (command is not None and record["state"] == "active" and local_hook_state is not True
+                    and not facts.get("managed_hook_block") and missing_hook_script(command)):
+                record["missing_script"] = True
+
+
 def hook_notes(entries, gaps):
     notes, groups = {}, {}
     for entry in entries:
@@ -2653,6 +2689,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
+    reader.collect_hook_scripts = discovered and not cloud
     if discovered and (scope == "project" or scope == "user" and not os.environ.get("CLAUDE_CONFIG_DIR")):
         reader.cloud_push_notes = cloud_push_notes
     reader.folder = path.parent
