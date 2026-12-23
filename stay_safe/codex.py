@@ -80,6 +80,7 @@ HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_A
 HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
+UNKNOWN_BACKGROUND_ON_FAILURE = UNKNOWN_ON_FAILURE + " The hook sets async = true."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
               frozenset({"continue", "block"}): "on failure: the tool call runs for some hooks"}
@@ -889,11 +890,13 @@ class Reader:
                         for handler in handlers:
                             if runs_command(handler) or can_stop_call(handler):
                                 policy = failure_policy(handler)
-                                if policy is not None and handler.get("async") is True and runs_command(handler):
-                                    policy = "background"
+                                if handler.get("async") is True and runs_command(handler):
+                                    policy = UNKNOWN_BACKGROUND_ON_FAILURE if policy is None else "background"
                                 policies.add(policy)
                 observations = ["contents withheld"]
-                if None in policies:
+                if UNKNOWN_BACKGROUND_ON_FAILURE in policies:
+                    self.gap(UNKNOWN_BACKGROUND_ON_FAILURE)
+                elif None in policies:
                     self.gap(UNKNOWN_ON_FAILURE)
                 elif policies - {"background"}:
                     observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])

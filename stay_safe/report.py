@@ -17,7 +17,7 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
-                    TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
@@ -1591,6 +1591,8 @@ def gap(text, absent, files, contexts=None):
                 "Stay-safe didn't check whether commands in your current session can write there.")
         step = (f"If your commands don't need to change those settings or approvals, remove {entries} "
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
+    elif message == UNKNOWN_BACKGROUND_ON_FAILURE:
+        lead, step = GAPS[UNKNOWN_ON_FAILURE], HOOK_BACKGROUND + ' Set `onFailure` to `"continue"` or remove it.'
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
     if message == UNTRUSTED_PROJECT_SKILLS and contexts:
