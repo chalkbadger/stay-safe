@@ -413,7 +413,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
 - An ask rule on its own gets a note that its matches weren't checked. <!-- test_claude_settings.py::test_ask_only_rules_name_the_unchecked_list_without_a_finding -->
-- When I ask before a hard reset or deny Git clean, Not checked explains how changing the command spelling can miss my rule in Markdown, JSON and SARIF. <!-- test_claude_settings.py::test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats -->
+- When I ask before `git reset --hard` or deny `git clean`, Not checked warns in Markdown, JSON and SARIF that my rule can miss another spelling of the command. <!-- test_claude_settings.py::test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats -->
 - When I ask before Git commands with a broad rule, Not checked gives the usual note about unchecked matches. <!-- test_claude_settings.py::test_broad_git_ask_rules_keep_the_unchecked_note_without_a_command_spelling_caveat -->
 
 ### Claude Code helper commands listed with the command withheld
