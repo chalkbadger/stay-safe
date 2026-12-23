@@ -15,7 +15,7 @@ from xml.parsers.expat import ExpatError
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, MODEL_GATEWAY, SHELL_PREFIX, TRUST_INCIDENT
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -1163,7 +1163,6 @@ DESTRUCTIVE_GIT_RULE = re.compile(
     r"git[ \t]+(reset[ \t]+--hard|clean|checkout[ \t]+--|restore|sparse-checkout)(?=\Z|[ \t*]|:\*\Z)")
 DATABASE_CLIENTS = ("psql", "mysql", "sqlite3")
 DATABASE_MCP_TOOL = "execute_sql"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, PUSH_COMMAND, PR_COMMAND, *DATABASE_CLIENTS)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -1214,6 +1213,23 @@ def mcp_reach(competing, allowed):
 
 def git_command_alternative(subject, subcommand):
     return f"{subject} written another way, such as `git -C <folder> {subcommand}`, or run from a script or a git alias,"
+
+
+AUTO_MODE_COMMANDS = {
+    PUSHES: {
+        PUSH_COMMAND: ("pushing", "each push",
+                       git_command_alternative("a push", "push")),
+        PR_COMMAND: ("opening pull requests", "each new pull request",
+                     "a pull request opened another way, such as with `gh api` or from a script,"),
+    },
+    DELETES: {
+        "rm": ("deleting files with `rm`", "each `rm` command",
+               "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
+    },
+}
+
+
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMANDS[PUSHES], *AUTO_MODE_COMMANDS[DELETES], *DATABASE_CLIENTS)
 
 
 def covered_commands(specifier):
@@ -1655,10 +1671,11 @@ class SettingsReader(Reader):
                 self.competing_kinds.append(key)
             self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
-                kinds = [kind for kind, commands in (("stopping programs", PROCESS_COMMANDS), ("pushing", (PUSH_COMMAND,)),
-                                                       ("opening pull requests", (PR_COMMAND,)),
-                                                       ("direct database tools", (*DATABASE_CLIENTS, DATABASE_MCP_TOOL)))
-                         if unchecked_covered.intersection(commands)]
+                kinds = (["stopping programs"] if unchecked_covered.intersection(PROCESS_COMMANDS) else [])
+                kinds.extend(kind for group in AUTO_MODE_COMMANDS.values() for command, (kind, _, _) in group.items()
+                             if command in unchecked_covered)
+                if unchecked_covered.intersection((*DATABASE_CLIENTS, DATABASE_MCP_TOOL)):
+                    kinds.append("direct database tools")
                 listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
                 if covered.intersection(GLOBAL_INSTRUCTION_RULES):
                     if kinds:
@@ -2099,6 +2116,7 @@ class SettingsReader(Reader):
         if "allowWrite" not in invalid_lists:
             self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
         deny_read = filesystem.get("denyRead")
+        deny_write = filesystem.get("denyWrite")
         allow_read = filesystem.get("allowRead")
         allow_write = filesystem.get("allowWrite")
         facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
@@ -2112,8 +2130,9 @@ class SettingsReader(Reader):
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),
                  "block_reads": permissions.get(MEMORY_READ_BLOCK, False) is not False,
-                 "deny_write": [path for item in read_list(filesystem.get("denyWrite"))
+                 "deny_write": [path for item in read_list(deny_write)
                                 if self.scope == "project" and (path := project_path(item)) is not None],
+                 "has_deny_write": text_list(deny_write) and any(nonempty(item) for item in deny_write),
                  "allow_write": any(isinstance(item, str) for item in read_list(allow_write)),
                  "invalid_allow_write": "allowWrite" in filesystem and not text_list(allow_write),
                  "domains": isinstance(table.get("network"), dict) and any(
@@ -2324,6 +2343,7 @@ def edit_if_may_skip_write(event, matcher, handler):
 
 
 EXACT_MATCHER = re.compile(r"[A-Za-z0-9_\- ,|]*")
+FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
 def matcher_coverage(matcher, *tools):
@@ -2340,19 +2360,26 @@ def matcher_coverage(matcher, *tools):
         return set()
 
 
-def monitor_rewrite(matcher, handler):
-    matched = matcher_coverage(matcher, "Bash", "Monitor")
-    condition = handler.get("if", "")
-    rule = RULE.fullmatch(condition.strip()) if isinstance(condition, str) else None
-    tool = rule[1] if rule else None
+def monitor_rewrite(matched, filtered, tool):
     if "Monitor" in matched:
         if tool == "Bash":
             return "if"
-        if "if" not in handler or tool == "Monitor":
+        if not filtered or tool == "Monitor":
             return "applies"
-    elif "Bash" in matched and ("if" not in handler or tool == "Bash"):
+    elif "Bash" in matched and (not filtered or tool == "Bash"):
         return "matcher"
     return None
+
+
+def pre_tool_coverage(matcher, handler):
+    matched = matcher_coverage(matcher, "Bash", "Monitor", *FILE_TOOLS)
+    condition = handler.get("if")
+    rule = RULE.fullmatch(condition.strip()) if isinstance(condition, str) else None
+    tool = rule[1] if rule else None
+    filtered = "if" in handler
+    calls = matched & {tool} if filtered else matched
+    return {"monitor_rewrite": monitor_rewrite(matched, filtered, tool),
+            "misses_bash_writes": "Bash" not in calls and bool(calls & FILE_TOOLS)}
 
 
 def mcp_matchable(matcher):
@@ -2369,6 +2396,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
         condition = "filters" if event in TOOL_EVENTS else "never_runs"
     background = any(kind in FIELD_TABLE[name].kinds and handler.get(name) is True for name in ("async", "asyncRewake"))
     rewake = kind in FIELD_TABLE["asyncRewake"].kinds and handler.get("asyncRewake") is True
+    coverage = (pre_tool_coverage(matcher, handler)
+                if event == "PreToolUse" and kind in FACTS and not background and not (bad or matcher_bad) else {})
     return {"event": event, "group": group, "position": position, "kind": kind, "background": background,
             "rewake": rewake,
             "if_state": condition, "exec": "args" in handler,
@@ -2377,8 +2406,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
             "mcp_match": mcp_matchable(matcher),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
-            "monitor_rewrite": monitor_rewrite(matcher, handler)
-            if event == "PreToolUse" and kind in FACTS and not background and not (bad or matcher_bad) else None,
+            **coverage,
             "rejects_prompt": event == "UserPromptSubmit" and kind == "command" and "args" not in handler
             and EXIT_2.search(handler["command"]) is not None}
 

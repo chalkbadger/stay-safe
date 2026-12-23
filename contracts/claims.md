@@ -1306,6 +1306,16 @@ Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_ask
 - When discovery recognizes those rules only in `.claude/settings.json`, I see one note beside them under Not checked in all five formats explaining that project cloud threads skip the rules and what limits pushes and pull requests there. <!-- test_cloud_push_rules.py::test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report -->
 - I see no cloud note without recognized push or pull-request ask or deny rules in the discovered user or project settings, including when the rules are in `.claude/settings.local.json` or I select a file with `--config`. <!-- test_cloud_push_rules.py::test_rules_outside_discovered_user_and_project_settings_leave_out_the_cloud_note -->
 
+### Whether Claude Code in auto mode could delete files without asking
+Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
+
+- With auto mode and no covering rule, I see the warning and the `Bash(rm *)` ask rule in all five formats, with the sandbox on or off. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
+- The warning cites deletion-523d24 and deletion-a947e9. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
+- Built-in auto mode and a selected file with no mode show the warning. <!-- test_deletes.py::test_omitted_modes_show_the_warning -->
+- An ask or deny rule covering `rm` clears the warning. <!-- test_deletes.py::test_covering_ask_or_deny_rules_clear_the_warning -->
+- With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->
+- With bypass, default or disabled auto mode, I see no delete warning. <!-- test_deletes.py::test_other_modes_and_disabled_auto_give_no_warning -->
+
 ### Whether Claude Code can rewrite my global instructions without asking
 Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
 
@@ -2301,6 +2311,15 @@ Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_mo
 - The note clears when a deciding handler in the same file can rewrite Monitor commands. <!-- test_monitor_hook_coverage.py::test_the_note_clears_when_another_handler_in_the_file_can_rewrite_monitor_calls -->
 - A handler in another file can clear the note in discovery. Selected files keep their own hook coverage. <!-- test_monitor_hook_coverage.py::test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate -->
 - In discovery, the note uses permissions from the settings scanned together for settings and plugin hooks. Selected files keep separate permission snapshots. <!-- test_monitor_hook_coverage.py::test_selected_files_do_not_share_permissions_but_discovered_hooks_do -->
+
+### Claude Code pre-tool hooks that miss Bash writes
+Tests: [test_file_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_file_hook_coverage.py)
+
+- My file hook's finding names the Bash write limit in Markdown, JSON and SARIF, and Markdown tells me how to set up a sandbox write block. <!-- test_file_hook_coverage.py::test_hook_279b84_warning_and_sandbox_advice_appear_on_the_hook_in_every_report -->
+- When my pre-tool hook's matcher or `if` rule reaches only file tools, I see the Bash write note; when it reaches `Bash` or every tool, I don't. <!-- test_file_hook_coverage.py::test_warning_tracks_which_calls_reach_each_deciding_pre_tool_hook -->
+- Adding a second hook that sees Bash leaves the file hook's warning in place. <!-- test_file_hook_coverage.py::test_another_bash_hook_does_not_clear_the_file_hooks_warning -->
+- The note clears when I configure the sandbox write block, even when stay-safe has no guarded folder from the hook to compare with my `denyWrite` path. <!-- test_file_hook_coverage.py::test_only_a_configured_deny_write_with_the_sandbox_enforced_clears_the_warning -->
+- In discovery, a `denyWrite` path in my project settings can clear the note on a user hook when the scanned settings together configure a sandbox write block. With both files selected using `--config`, I still see the note. <!-- test_file_hook_coverage.py::test_discovery_combines_sandbox_settings_while_selected_files_keep_separate_snapshots -->
 
 ### Invalid `timeout`, `async`, `asyncRewake` or `onFailure` on a Claude Code hook
 Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py)
