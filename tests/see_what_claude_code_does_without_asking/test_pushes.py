@@ -179,7 +179,7 @@ class Pushes(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
 
-    # Why: #678
+    # Why: #678, #712
     def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):
         line = "setting `settings-1:permissions.defaultMode` = `absent`"
         for settings in ({}, {"sandbox": {"enabled": True}}):
@@ -199,8 +199,6 @@ class Pushes(ConfigCase):
                          {"unsandboxed_reads": "settings-1:sandbox.enabled",
                           "unsandboxed_processes": "settings-1:sandbox.enabled"})
 
-    # Why: #712
-    def test_discovery_without_a_mode_names_the_mode_for_pushes_and_deletes(self):
         mode = "settings-1:permissions.defaultMode"
         sandbox = "settings-1:sandbox.enabled"
         for index, settings in enumerate(({}, {"sandbox": {"enabled": True}})):

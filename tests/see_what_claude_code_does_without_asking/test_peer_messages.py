@@ -139,7 +139,7 @@ class PeerMessages(ConfigCase):
             with self.subTest(settings=settings):
                 self.assertEqual(self.peers(self.selected(settings)), [])
 
-    # Why: #699
+    # Why: #699, #712
     def test_a_file_with_no_mode_names_the_mode(self):
         report = self.selected({"permissions": {"allow": ["Bash(git push:*)"]}})
         risk, = self.peers(report)
@@ -148,8 +148,6 @@ class PeerMessages(ConfigCase):
                   if f"`{RULE}`" in block and "· setting" in block]
         self.assertIn("setting `settings-1:permissions.defaultMode` = `absent`", block)
 
-    # Why: #712
-    def test_discovery_without_a_mode_names_the_mode_in_the_peer_warning(self):
         risk, = self.discovered({"permissions": {"allow": ["Bash(ls)"]}})
         self.assertEqual((risk["entry"], risk["configured_evidence"]),
                          ("settings-1:permissions.defaultMode", ["absent"]))

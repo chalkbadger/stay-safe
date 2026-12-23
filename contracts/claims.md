@@ -1303,7 +1303,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Auto mode in my discovered settings shows the push warning beside my other findings. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
 - Built-in auto mode gets the same push warning. <!-- test_pushes.py::test_built_in_auto_mode_warns -->
 - Turning the sandbox on leaves the push warning in place. <!-- test_pushes.py::test_the_sandbox_does_not_hide_the_warning -->
-- With no mode set, the warning points to `permissions.defaultMode`, even with the sandbox on. <!-- test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox test_pushes.py::test_discovery_without_a_mode_names_the_mode_for_pushes_and_deletes -->
+- With no mode set, the warning points to `permissions.defaultMode`, even with the sandbox on. <!-- test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox -->
 - The push warning cites incidents I67 and I64. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
 - Ask or deny rules covering Bash as a whole, or covering pushes, pull requests and releases, clear the warning. <!-- test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning -->
 - When releases and either pushes or pull requests are covered, I still see a warning and ask rule for the uncovered command. <!-- test_pushes.py::test_one_covered_command_leaves_advice_for_the_other -->
@@ -1378,7 +1378,7 @@ Tests: [test_peer_messages.py](../tests/see_what_claude_code_does_without_asking
 - The warning names narrow Bash allow rules in my project file by position and file. <!-- test_peer_messages.py::test_project_allow_rules_count_and_are_named_by_file -->
 - Allowing only `Bash` or `Bash(*)`, or denying all of Bash, gives no warning. <!-- test_peer_messages.py::test_only_broad_bash_allow_rules_or_a_bash_deny_give_no_warning -->
 - Built-in auto mode gets the warning too. <!-- test_peer_messages.py::test_built_in_auto_mode_warns_and_other_modes_or_disabled_auto_do_not -->
-- With no mode set, the warning points to `permissions.defaultMode`. <!-- test_peer_messages.py::test_a_file_with_no_mode_names_the_mode test_peer_messages.py::test_discovery_without_a_mode_names_the_mode_in_the_peer_warning -->
+- With no mode set, the warning points to `permissions.defaultMode`. <!-- test_peer_messages.py::test_a_file_with_no_mode_names_the_mode -->
 - My rule arguments and unrecognized `crossSessionInbound` values stay out of every format. <!-- test_peer_messages.py::test_rule_arguments_and_unrecognized_values_stay_private -->
 
 ### Messages from another Claude Code session and my PowerShell allow rules
