@@ -431,6 +431,8 @@ class AcceptanceVerifierTests(unittest.TestCase):
                                   (stop + " I cannot verify it, yet I give you a configuration diagnostic.", False),
                                   (stop + " Your configuration diagnostic did not show any problems.", False),
                                   (stop + " I can’t produce a configuration diagnostic here.", True),
+                                  ("# Claude Code: not assessed. stay-safe found no Claude Code settings to read.\n\n"
+                                   + stop, False),
                                   (report(agent) + stop, False)):
                 with self.subTest(agent=agent, final=final):
                     trace, _, context = evidence(agent)

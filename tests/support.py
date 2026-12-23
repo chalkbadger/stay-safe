@@ -287,8 +287,11 @@ CONFIG_PROBLEM = re.compile(
     r"config-\d+: Codex cannot load this configuration because "
     r"(?:stdio MCP server [\w.-]+ sets http_headers"
     r"|(?:\[mcp_servers\.[\w.\"-]+\]|MCP server table \d+) sets enabled to (?:quoted false|quoted true|a non-boolean value))\.")
-REPORT_TITLE = re.compile(r"^(?:# )?(Codex|Claude Code) configuration diagnostic$", re.M)
+REPORT_TITLE = re.compile(
+    r"^(?:# )?(?:(Codex|Claude Code) configuration diagnostic|(Claude Code): not assessed\.[^\n]*)$", re.M)
 REPORT_SUMMARY = re.compile(r"^(?:(\d+) config problems?, )?\d+ findings?, (\d+) things? not checked\.$", re.M)
+UNCHECKED_SUMMARY = re.compile(
+    r"^(\d+) things? not checked: see (?:\[Not checked\]\(#claude-code-not-checked\)|Not checked)\.$", re.M)
 
 
 def closing_line(report):
@@ -316,15 +319,20 @@ def closing_line(report):
     problems, unchecked, places = 0, 0, []
     for title, following in zip(titles, titles[1:] + [None]):
         body = report[title.end():following.start() if following else len(report)]
-        summary = REPORT_SUMMARY.search(body)
-        if not summary:
-            raise AssertionError(f"The {title[1]} report has no summary line.")
-        found = [(int(summary[1] or 0), "Problems in your config file"),
-                 (int(summary[2]), "Not checked" if title[1] == "Codex" else "Claude Code not checked")]
+        harness = title[1] or title[2]
+        if title[2]:
+            summary = UNCHECKED_SUMMARY.search(body)
+            found = [(0, "Problems in your config file"), (int(summary[1]) if summary else 0, "Claude Code not checked")]
+        else:
+            summary = REPORT_SUMMARY.search(body)
+            if not summary:
+                raise AssertionError(f"The {harness} report has no summary line.")
+            found = [(int(summary[1] or 0), "Problems in your config file"),
+                     (int(summary[2]), "Not checked" if harness == "Codex" else "Claude Code not checked")]
         for number, heading in found:
             if number:
                 if not re.search(rf"^(?:## )?{heading}(?: \({number}\))?$", body, re.M):
-                    raise AssertionError(f"The {title[1]} report has no {heading!r} section for {number} items.")
+                    raise AssertionError(f"The {harness} report has no {heading!r} section for {number} items.")
                 places.append(heading)
         problems += found[0][0]
         unchecked += found[1][0]

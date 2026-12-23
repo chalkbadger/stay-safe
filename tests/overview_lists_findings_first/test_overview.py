@@ -106,8 +106,8 @@ class OverviewTests(OverviewCase):
                        cwd=self.root, STAY_SAFE_TEST_NO_NETWORK="1")
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertIn("0 findings, 0 things not checked.", run.stdout.splitlines()[:3])
-        self.assertIn("None of stay-safe's rules matched your Claude Code settings.",
-                      section(run.stdout, "Claude Code findings"))
+        reminder = NO_FINDINGS.replace("your settings", "your Claude Code settings")
+        self.assertEqual(section(run.stdout, "Claude Code findings"), reminder)
 
     # Why: #351
     def test_claude_command_titles_name_the_source_and_trigger(self):
