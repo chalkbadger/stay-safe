@@ -560,3 +560,51 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertFalse(any(any(entry["facts"].values()) for entry in entries))
         self.assertEqual(gaps, ["settings-1: permissions.ask contains rules that can take precedence over allow. "
                                 "Their matches were not checked."])
+
+    # Why: #1057
+    def test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats(self):
+        home = agent_home(self.root)
+        for kind, rules, example in (
+            ("ask", ["Bash(git reset --hard*)", "Bash(git clean*)"], "reset --hard"),
+            ("deny", ["Bash(git clean*)", "Bash(git reset --hard*)"], "clean"),
+            ("ask", ["Bash(git reset --hard *)"], "reset --hard"),
+            ("deny", ["Bash(git  reset   --hard)"], "reset --hard"),
+            ("deny", ["Bash(git clean:*)"], "clean"),
+            ("deny", ["Bash(git clean)"], "clean"),
+            ("deny", ["Bash(git checkout -- private-path)"], "checkout --"),
+            ("ask", ["Bash(git restore private-path)"], "restore"),
+            ("deny", ["Bash(git sparse-checkout *)"], "sparse-checkout"),
+        ):
+            path = self.config(json.dumps({"permissions": {kind: rules}}), "settings.json")
+            expected = (f"permissions.{kind} contains rules that can take precedence over allow. "
+                        f"Their matches were not checked. Bash rules match the command as written, "
+                        f"so a `git {example}` written another way, such as `git -C <folder> {example}`, "
+                        "or run from a script or a git alias, won't match it.")
+            for format_name in ("markdown", "json", "sarif"):
+                with self.subTest(kind=kind, rules=rules, format=format_name):
+                    run = run_home(home, "--agent", "claude", "--config", str(path), "--format", format_name)
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                    for rule in rules:
+                        self.assertNotIn(rule, run.stdout)
+                    self.assertNotIn("private-path", run.stdout)
+                    if format_name == "markdown":
+                        self.assertIn(expected, section(run.stdout, "Claude Code not checked"))
+                    elif format_name == "json":
+                        self.assertEqual(json.loads(run.stdout)["inspection_gaps"], [f"settings-1: {expected}"])
+                    else:
+                        invocation, = json.loads(run.stdout)["runs"][0]["invocations"]
+                        notice, = invocation["toolExecutionNotifications"]
+                        self.assertEqual(notice["message"]["text"], f"settings-1: {expected}")
+
+    # Why: #1057
+    def test_broad_git_ask_rules_keep_the_unchecked_note_without_a_command_spelling_caveat(self):
+        for rule, detail in (
+            ("Bash(git *)", "stay-safe recognized rules for pushing but did not check which other commands match."),
+            ("Bash(git)", "Their matches were not checked."),
+            ("Bash(git restore-mtime *)", "Their matches were not checked."),
+            ("Bash(git checkout --ours *)", "Their matches were not checked."),
+        ):
+            with self.subTest(rule=rule):
+                _, gaps = self.read({"permissions": {"ask": [rule]}})
+                self.assertEqual(gaps, ["settings-1: permissions.ask contains rules that can take precedence "
+                                        f"over allow. {detail}"])
