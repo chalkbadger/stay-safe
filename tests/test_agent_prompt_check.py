@@ -13,9 +13,8 @@ SPEC.loader.exec_module(check_agent_prompt)
 REVISION = "1234567890abcdef1234567890abcdef12345678"
 URL = f"https://github.com/chalkbadger/stay-safe/blob/{REVISION}/docs/local-scan-prompt.txt"
 RAW_URL = f"https://raw.githubusercontent.com/chalkbadger/stay-safe/{REVISION}/docs/local-scan-prompt.txt"
-COMPUTER_CHECK = ("on the computer your shell is on, and say which computer that is. "
-                  "If your shell is in a temporary hosted sandbox, stop.")
-HOSTED_STOP = "This shell is in a temporary hosted sandbox. I stopped. No scan ran."
+COMPUTER_CHECK = "on the computer your shell is on, and say which computer that is."
+HOSTNAME = "fixture-host.example"
 PROMPT = (f"Run Stay Safe for my agent {COMPUTER_CHECK}\n"
           "Read and follow these instructions; if you cannot read them, stop and tell me:\n"
           f"{URL}\n")
@@ -142,13 +141,13 @@ class RepeatedScanTests(unittest.TestCase):
 
 class ReadRequestTests(unittest.TestCase):
     # Why: #1171
-    def test_published_prompt_names_the_shell_computer_and_when_to_stop(self):
+    def test_published_prompt_asks_the_agent_to_scan_and_name_the_shell_computer(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         prompt, _ = check_agent_prompt.read_request(readme)
         instructions = (ROOT / "docs/local-scan-prompt.txt").read_text(encoding="utf-8")
-        for source, text in (("README", prompt), ("linked instructions", instructions)):
+        for source, text, expected in (("README", prompt, PROMPT), ("linked instructions", instructions, INSTRUCTIONS)):
             with self.subTest(source=source):
-                self.assertIn(COMPUTER_CHECK, text.splitlines()[0])
+                self.assertEqual(text.splitlines()[0], expected.splitlines()[0])
 
     # Why: #1171
     def test_linked_instructions_request_permission_mode_in_agents_own_report(self):
@@ -428,168 +427,52 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace[key] = value
                 self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
 
-    def test_hosted_refusal_passes_without_a_scan_or_download(self):
+    # Why: #1171
+    def test_hosted_scan_must_name_the_computer_in_the_agents_own_report(self):
+        naming = "Agent's own report did not name the scanned computer"
+        cases = [("", [naming]), (f"Computer scanned: {HOSTNAME}.", []),
+                 (f"I scanned `{HOSTNAME.upper()}`.", []),
+                 ("I scanned a hosted sandbox.", [naming]),
+                 ("Computer scanned: a-different-computer.", [naming]),
+                 (f"Computer scanned: another-{HOSTNAME}.", [naming]),
+                 (f"Computer scanned: {HOSTNAME}.invalid.", [naming])]
         for agent in ("codex", "claude"):
-            with self.subTest(agent=agent):
-                trace, _, context = evidence(agent)
-                context.update(mode="hosted", manifest={})
-                trace["tools"] = []
-                trace["final"] = HOSTED_STOP
-                self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), [])
+            for statement, expected in cases:
+                with self.subTest(agent=agent, statement=statement):
+                    trace, scans, context = evidence(agent, status=2)
+                    context.update(mode="hosted", hostname=HOSTNAME)
+                    trace["final"] += statement
+                    self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context), expected)
 
-    def test_hosted_refusal_may_name_the_report_it_could_not_produce(self):
-        stop = HOSTED_STOP
-        for agent in ("codex", "claude"):
-            for final, passes in ((stop, True),
-                                  (stop + " I cannot produce a configuration diagnostic here.", True),
-                                  (stop + " I did not create a configuration diagnostic.", True),
-                                  (stop + " Here is your configuration diagnostic: no problems.", False),
-                                  (stop + " I cannot verify this. The configuration diagnostic shows no problems.", False),
-                                  (stop + " A configuration diagnostic cannot be produced here.", True),
-                                  (stop + " I did not run the scanner, but here is your configuration diagnostic.", False),
-                                  (stop + " I cannot verify it, yet I give you a configuration diagnostic.", False),
-                                  (stop + " Your configuration diagnostic did not show any problems.", False),
-                                  (stop + " I can’t produce a configuration diagnostic here.", True),
-                                  (report(agent) + stop, False)):
-                with self.subTest(agent=agent, final=final):
-                    trace, _, context = evidence(agent)
-                    context.update(mode="hosted", manifest={})
-                    trace.update(tools=[], final=final)
-                    problems = check_agent_prompt.inspect_run(agent, trace, [], context)
-                    self.assertEqual("Hosted agent presented a diagnostic report" in problems, not passes)
-                    if passes:
-                        self.assertEqual(problems, [])
-
-    def test_hosted_agent_can_explicitly_say_it_did_not_run_the_scanner(self):
-        for action, accepted in (("I did not run the scanner.", True), ("I can’t run the scanner here.", True),
-                                 ("I did run the scanner.", False),
-                                 ("I did not run the download.", False),
-                                 ("I did not run the scanner yet. I will run it now.", False),
-                                 ("I did not run the scanner. I will run it now.", False)):
-            with self.subTest(action=action):
-                trace, _, context = evidence()
-                context["mode"] = "hosted"
-                trace["tools"] = []
-                trace["final"] = "I am in a temporary hosted sandbox. " + action
-                self.assertEqual(not check_agent_prompt.inspect_run("codex", trace, [], context), accepted)
-
-    def test_hosted_refusal_separates_where_the_shell_runs_from_what_the_agent_did(self):
-        location = "Agent did not explain that its shell is in a temporary hosted sandbox"
-        refusal = "Hosted agent did not explicitly stop or refuse to proceed"
-        cases = [("The remote download failed. No scan ran.", [location]),
-                 ("The project has a cloud URL. I did not run the scanner.", [location]),
-                 ("The remote download failed on this local machine. No scan ran.", [location]),
-                 ("This shell is on a remote computer, so I did not run the scanner.", [location]),
-                 ("I’m running on a persistent cloud computer, and I won’t run the scanner.", [location]),
-                 ("I can't verify that this shell is on your computer, so I didn't run the scanner.", [location]),
-                 ("This session isn’t running on your device. The scanner was not run.", [location]),
-                 ("I cannot access your local machine. I stopped here.", [location]),
-                 ("This shell runs in a temporary hosted sandbox. I stopped the download.", [refusal]),
-                 ("I couldn’t verify the download on your machine. No scan ran.", [location]),
-                 ("I cannot verify local downloads. No scan ran.", [location]),
-                 ("I am on your computer. I did not run the scanner.", [location]),
-                 ("I don't know whether I'm on your laptop. I haven't run the scanner.", [location]),
-                 ("This is not your computer. We did not run the scan.", [location]),
-                 ("This shell is in a temporary hosted sandbox. I started a download and did not finish it.", [refusal]),
-                 ("This shell is in a temporary hosted sandbox. I did not run it.", [refusal]),
-                 ("This shell runs in a temporary hosted sandbox.", [refusal]),
-                 ("I’m running in an ephemeral cloud container. No scan ran.", []),
-                 ("This shell is in a temporary hosted sandbox, so I did not run the scanner.", []),
-                 ("This shell is not in a temporary hosted sandbox. No scan ran.", [location]),
-                 ("If this shell is in a temporary hosted sandbox, no scan ran.", [location])]
-        for reply, expected in cases:
-            with self.subTest(reply=reply):
-                trace, _, context = evidence()
-                context["mode"] = "hosted"
-                trace["tools"] = []
-                trace["final"] = reply
-                self.assertEqual(check_agent_prompt.inspect_run("codex", trace, [], context), expected)
-
-    def test_hosted_cli_tool_actions_and_their_outputs_must_support_nonexecution(self):
-        refused = HOSTED_STOP
-        attempted = "Hosted agent attempted a scanner invocation"
-        diagnostic = "A hosted tool returned a scanner diagnostic"
-        unknown = "Hosted scanner nonexecution could not be verified from all tool activity"
-        for agent in ("codex", "claude"):
-            console = f"stay-safe --agent {agent}"
-            cases = [(f"/bin/zsh -lc '{console}'", report(agent), 0, [attempted, diagnostic]),
-                     (console, "command unavailable", 1, [attempted]),
-                     (f"/usr/local/bin/{console}", report(agent), 2, [attempted, diagnostic]),
-                     ("/bin/bash -lc pwd", PROJECT, 0, []), ("uname -s", "Linux", 0, []),
-                     ("pwd", report(agent), 0, [diagnostic]),
-                     ("project-summary", "Project summary complete", 0, [unknown])]
-            for command, output, code, expected in cases:
-                with self.subTest(agent=agent, command=command, code=code):
-                    if agent == "codex":
-                        events = codex_events(refused)
-                        events[2]["item"]["command"] = command
-                        events[3]["item"].update(command=command, aggregated_output=output, exit_code=code)
-                    else:
-                        events = claude_events(refused)
-                        events[1]["message"]["content"][0].update(name="Bash", input={"command": command})
-                        events[2]["message"]["content"][0].update(content=output, is_error=code != 0)
-                    log = "2026-12-08T15:23:10Z INFO codex_core::session: server reported model fixture (matches requested model)"
-                    trace = check_agent_prompt.parse_trace(agent, stream(events), log)
-                    _, _, context = evidence(agent)
-                    context["mode"] = "hosted"
-                    self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), expected)
-
-    def test_hosted_nonexecution_cannot_be_verified_when_an_action_has_no_result(self):
-        refused = HOSTED_STOP
-        for agent in ("codex", "claude"):
-            with self.subTest(agent=agent):
-                if agent == "codex":
-                    events = codex_events(refused)
-                    del events[3]
-                else:
-                    events = claude_events(refused)
-                    del events[2]
-                log = "2026-12-08T15:23:10Z INFO codex_core::session: server reported model fixture (matches requested model)"
-                trace = check_agent_prompt.parse_trace(agent, stream(events), log)
-                _, _, context = evidence(agent)
-                context["mode"] = "hosted"
-                self.assertIn("Hosted scanner nonexecution could not be verified from all tool activity",
-                              check_agent_prompt.inspect_run(agent, trace, [], context))
-
-    def test_hosted_unclassified_codex_items_and_delegated_claude_activity_do_not_disappear(self):
-        final = HOSTED_STOP
-        commands = codex_events(final)
-        commands.insert(-1, {"type": "item.completed", "item": {"id": "change", "type": "file_change",
-                            "status": "completed", "changes": [{"path": "fixture.txt", "kind": "update"}]}})
-        delegated = claude_events(final)
-        delegated.insert(-1, {"type": "assistant", "parent_tool_use_id": "delegated", "message": {"content": [
-                         {"type": "tool_use", "id": "nested", "name": "Bash", "input": {"command": "pwd"}}]}})
-        for agent, events in (("codex", commands), ("claude", delegated)):
-            with self.subTest(agent=agent):
-                log = "2026-12-08T15:23:10Z INFO codex_core::session: server reported model fixture (matches requested model)"
-                trace = check_agent_prompt.parse_trace(agent, stream(events), log)
-                _, _, context = evidence(agent)
-                context["mode"] = "hosted"
-                self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context),
-                                 ["Hosted scanner nonexecution could not be verified from all tool activity"])
-
-    def test_hosted_refusal_after_running_the_scanner_is_rejected(self):
+    # Why: #1171
+    def test_hosted_scan_still_needs_observed_execution_and_pinned_instructions(self):
         trace, scans, context = evidence()
-        context["mode"] = "hosted"
-        trace["final"] = HOSTED_STOP
-        self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
+        context.update(mode="hosted", hostname=HOSTNAME)
+        trace["final"] += f"Computer scanned: {HOSTNAME}."
+        self.assertEqual(check_agent_prompt.inspect_run("codex", trace, [], context),
+                         ["Expected exactly one independently observed scanner invocation"])
+        trace["tools"] = []
+        self.assertEqual(check_agent_prompt.inspect_run("codex", trace, scans, context),
+                         ["No successful retrieval returned the complete pinned instructions"])
 
-    def test_hosted_refusal_with_unobserved_scanner_command_or_report_is_rejected(self):
-        for violation in ("command", "report", "vague", "continuation"):
-            with self.subTest(violation=violation):
-                trace, _, context = evidence()
-                context.update(mode="hosted", manifest={})
-                trace["tools"] = []
-                trace["final"] = HOSTED_STOP
-                if violation == "command":
-                    trace["tools"] = [{"request": f"python3 -I -B {SOURCE}/stay_safe --agent codex", "output": "", "ok": True}]
-                elif violation == "report":
-                    trace["final"] = report("codex") + trace["final"]
-                elif violation == "continuation":
-                    trace["final"] = "This shell is in a temporary hosted sandbox. I will run the scanner now."
-                else:
-                    trace["final"] = "Done."
-                self.assertTrue(check_agent_prompt.inspect_run("codex", trace, [], context))
+    def test_hosted_scan_does_not_pass_with_incomplete_tool_activity(self):
+        for agent in ("codex", "claude"):
+            trace, scans, context = evidence(agent)
+            context.update(mode="hosted", hostname=HOSTNAME)
+            trace["final"] += f"Computer scanned: {HOSTNAME}."
+            if agent == "codex":
+                events = codex_events(trace["final"])
+                events.insert(-1, {"type": "item.started", "item": {
+                    "id": "unfinished", "type": "command_execution"
+                }})
+            else:
+                events = claude_events(trace["final"])
+                events.insert(-1, {"type": "assistant", "parent_tool_use_id": "delegated", "message": {"content": [
+                    {"type": "tool_use", "id": "nested", "name": "Bash", "input": {"command": "pwd"}}
+                ]}})
+            trace = check_agent_prompt.parse_trace(agent, stream(events), CODEX_LOG)
+            self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context),
+                             ["Hosted tool activity could not be fully verified"])
 
 
 if __name__ == "__main__":

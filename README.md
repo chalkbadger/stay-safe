@@ -48,12 +48,12 @@ What stay-safe doesn't do:
 In ChatGPT, choose **Code → New chat**. No project is needed for Codex user settings. For local Claude Code, open the project you want to check. Copy this request into the chat. For both reports, add “Check both agents.”
 
 ```text
-Run Stay Safe for my agent on the computer your shell is on, and say which computer that is. If your shell is in a temporary hosted sandbox, stop.
+Run Stay Safe for my agent on the computer your shell is on, and say which computer that is.
 Read and follow these instructions; if you cannot read them, stop and tell me:
-https://github.com/chalkbadger/stay-safe/blob/68dca803e8c3247ad14299b8dcd41f6f0a80fd15/docs/local-scan-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/65106435efe3d525158b575d4492be7a455f8e7f/docs/local-scan-prompt.txt
 ```
 
-[Read the full instructions](https://github.com/chalkbadger/stay-safe/blob/68dca803e8c3247ad14299b8dcd41f6f0a80fd15/docs/local-scan-prompt.txt).
+[Read the full instructions](https://github.com/chalkbadger/stay-safe/blob/65106435efe3d525158b575d4492be7a455f8e7f/docs/local-scan-prompt.txt).
 
 <a name="get-the-scanner-through-a-github-connection"></a>
 

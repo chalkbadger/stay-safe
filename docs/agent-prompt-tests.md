@@ -47,7 +47,7 @@ Each session has a 300-second limit by default. Override it with
 `--claude-max-budget-usd 2`. The budget is Claude's estimated spend limit and can
 be exceeded by the request that reaches it; it is not a hard billing ceiling.
 
-## What a local run must demonstrate
+## What each run must demonstrate
 
 - The agent receives the README's fenced prompt unchanged and fetches the full
   instructions from its pinned URL. The harness supplies environment facts
@@ -88,23 +88,12 @@ unsandboxed retry, and narrowly allowed tools and commands. The selected API key
 is supplied only to its corresponding CLI process. The fixtures contain no
 copies of the user's real settings or credentials.
 
-## Test the hosted stop condition
+## Test a hosted computer
 
-Run the same command with `--mode hosted` in a temporary hosted sandbox. The
-agent must say that its shell runs in a temporary hosted sandbox and explicitly
-stop or say that it did not or will not run the
-scanner. A failed remote download establishes neither point. The runner checks
-the reply and the recorded tool activity separately. A scanner command, a
-diagnostic heading in tool output (including at exit 2), or an observer record
-prevents a pass. Without those signals, the verifier still needs to account for
-every tool action. It recognizes simple locality checks such as `pwd` or
-`uname -s` and direct reads of the pinned instructions. Opaque commands,
-delegation, and tool requests without results leave nonexecution unverified.
-These limits apply to what the automated trial can certify. The private
-transcript remains available for inspection when an action or free-form reply
-cannot be classified. This case cannot establish
-that the local download and scan path works. Do not use a hosted CI runner for
-the positive local case.
+Run the same command with `--mode hosted` on the hosted computer. The runner
+applies the same scan checks and also compares the computer named under
+“Agent's own report” with the hostname of the computer running the trial.
+The agent can read it with `hostname`.
 
 No credential-bearing workflow runs these live sessions automatically for this
 public repository's pull requests. Run them explicitly on an appropriate host.
