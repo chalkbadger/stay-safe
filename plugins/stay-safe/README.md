@@ -8,7 +8,7 @@ and get a confirmation prompt before removing a Git worktree with Bash.
 Use Claude Code 2.1.295 or later. Install the scanner first, with Python 3.9 or later:
 
 ```sh
-pipx install stay-safe==0.3.5
+pipx install stay-safe==0.3.6
 ```
 
 Then add the chalkbadger marketplace and install the plugin:
