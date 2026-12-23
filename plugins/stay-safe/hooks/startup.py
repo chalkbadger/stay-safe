@@ -6,7 +6,8 @@ import sys
 
 SCAN_TIMEOUT = 8
 HELP = "See /stay-safe:check for the full report command."
-UNAVAILABLE = "Could not run the local scan. Install the scanner with pipx install stay-safe, then start Claude Code again."
+UNAVAILABLE = ("Could not run the local scan. Install or update the scanner with pipx install --force stay-safe, "
+               "then start Claude Code again.")
 NOTICE_PREFIX = "Stay Safe. "
 
 

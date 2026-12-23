@@ -30,6 +30,10 @@ with open(0, encoding="utf-8") as hook_input:
             assert 0 < options["timeout"] < int(hook_timeout), "Scanner deadline must precede the hook timeout"
             return run([sys.executable, "-c", "import time; time.sleep(10)"],
                        timeout=0.1, capture_output=True)
+        if response == "unusable":
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+        if response == "unsupported":
+            return subprocess.CompletedProcess(command, 1, b"", b"Invalid arguments. Use --help.")
         fixture_code = %r
         result = run([sys.executable, "-B", "-c", fixture_code, fixture, response, *command[5:]],
                      timeout=options["timeout"], capture_output=True)

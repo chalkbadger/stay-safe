@@ -71,6 +71,14 @@ class ClaudePluginStartupTests(StartupCase):
         self.assertIn("install", self.startup("missing"))
         self.assertIn("timed out", self.startup("timeout"))
 
+    # Why: #1164
+    def test_startup_shows_recovery_when_scanner_output_is_unusable(self):
+        self.assertIn("Could not read the scanner report", self.startup("unusable"))
+
+    # Why: #1164
+    def test_startup_shows_the_update_command_when_the_scanner_rejects_the_option(self):
+        self.assertIn("pipx install --force stay-safe", self.startup("unsupported"))
+
     def pin_zotero(self, version):
         (self.root / ".mcp.json").write_text(json.dumps({"mcpServers": {
             "fixture-server-name": {"command": "uvx", "args": [f"zotero-mcp-server=={version}"],

@@ -12,6 +12,12 @@ class CodexPluginStartupTests(CodexStartupCase):
         self.assertEqual(json.loads(scan.stdout)["risks"][0]["rule"], "legacy_sandbox_credential_reads")
         self.assertIn("Legacy sandbox credential reads finding in Codex settings.", message)
 
+    # Why: #1164
+    def test_startup_keeps_the_first_finding_when_the_local_scan_is_incomplete(self):
+        (self.home / ".codex" / "hooks.json").write_text("{", encoding="utf-8")
+        self.assertIn("Legacy sandbox credential reads finding in Codex settings. Local scan incomplete.",
+                      self.startup(200))
+
     def test_startup_puts_the_affected_warning_before_ordinary_findings_and_shows_the_data_date(self):
         self.pin("1.19.0")
         message = self.startup(200)
@@ -53,3 +59,11 @@ class CodexPluginStartupTests(CodexStartupCase):
         for response, expected in (("missing", "install"), ("timeout", "timed out"), ("failed", "Could not run")):
             with self.subTest(response=response):
                 self.assertIn(expected, self.startup(response))
+
+    # Why: #1164
+    def test_startup_shows_recovery_when_scanner_output_is_unusable(self):
+        self.assertIn("Could not read the scanner report", self.startup("unusable"))
+
+    # Why: #1164
+    def test_startup_shows_the_update_command_when_the_scanner_rejects_the_option(self):
+        self.assertIn("pipx install --force stay-safe", self.startup("unsupported"))

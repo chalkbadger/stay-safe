@@ -29,6 +29,10 @@ def launch(command, **options):
                    timeout=0.1, capture_output=True)
     if response == "failed":
         return subprocess.CompletedProcess(command, 1, b"fixture-raw-arg", b"fixture-secret")
+    if response == "unusable":
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+    if response == "unsupported":
+        return subprocess.CompletedProcess(command, 1, b"", b"Invalid arguments. Use --help.")
     result = run([sys.executable, "-B", "-c", %r, fixture, response, *command[5:]],
                  timeout=options["timeout"], capture_output=True)
     with open(trace, "wb") as evidence:
