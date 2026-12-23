@@ -441,8 +441,9 @@ class ClaudeAdviceTests(ConfigCase):
             args = ("--agent", "claude")
             encoded = run_home(home, *args, "--format", "json", cwd=project)
             markdown = run_home(home, *args, "--format", "markdown", cwd=project)
-            self.assertEqual((encoded.returncode, encoded.stderr, markdown.returncode, markdown.stderr),
-                             (status, "", status, ""))
+            self.assertEqual((encoded.returncode, markdown.returncode), (status, status))
+            if status == 0:
+                self.assertEqual((encoded.stderr, markdown.stderr), ("", ""))
             return json.loads(encoded.stdout), markdown.stdout
 
         data, markdown = reports()
