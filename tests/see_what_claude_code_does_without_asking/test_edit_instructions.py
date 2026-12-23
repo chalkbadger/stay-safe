@@ -3,6 +3,8 @@ import re
 
 from stay_safe.report import render
 from tests.instruction_support import DEFAULT, SANDBOX_ON, InstructionCase, user
+from tests.see_what_my_hooks_can_do.test_monitor_hook_coverage import hooks
+from tests.support import section
 
 RULE = "unenforced_edit_instruction"
 NEVER = "Never edit the tests folder."
@@ -90,6 +92,27 @@ class EditInstructions(InstructionCase):
                     self.assertEqual(self.found(self.scan(user([rule], SANDBOX_ON), project_block(entry))[0], RULE), [])
         self.write("CLAUDE.md", "Never edit the `src/generated/` folder.")
         self.assertEqual(self.found(self.scan(user(["Edit(src/**)"], SANDBOX_ON), project_block("./src"))[0], RULE), [])
+
+    # Why: #1212
+    def test_edit_instruction_and_file_hook_both_require_unsandboxed_retries_off(self):
+        self.write("CLAUDE.md", NEVER)
+        project = {**project_block("./tests"), "hooks": hooks("Edit")}
+        retry_advice = "`sandbox.allowUnsandboxedCommands` to `false`"
+        hook_warning = "This hook doesn't see files written by Bash commands."
+        for retry_setting in ({}, {"allowUnsandboxedCommands": True}, {"allowUnsandboxedCommands": False}):
+            with self.subTest(retry_setting=retry_setting):
+                settings = user(["Edit(./tests/**)"], {**SANDBOX_ON, **retry_setting})
+                report, files = self.scan(settings, project)
+                markdown = section(render(report, "markdown", files), "Claude Code findings")
+                findings = self.found(report, RULE)
+                if retry_setting.get("allowUnsandboxedCommands") is False:
+                    self.assertNotIn(hook_warning, markdown)
+                    self.assertEqual(findings, [])
+                else:
+                    self.assertIn(f"{hook_warning} Set {retry_advice}.", markdown)
+                    self.assertEqual(len(findings), 1, findings)
+                    self.assertIn(PARTLY, findings[0]["explanation"])
+                    self.assertIn(retry_advice, findings[0]["advice"])
 
     def test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced(self):
         self.write("CLAUDE.md", NEVER)
