@@ -50,6 +50,21 @@ class ClaudeCleanupPeriodTests(ConfigCase, ReportRuns):
                                      (2, closing_line(run.stdout)) if needs_warning else (0, ""))
 
     # Why: #283
+    def test_cleanup_period_leaves_default_based_findings_unqualified(self):
+        path = self.settings("settings.json", cleanupPeriodDays="wrong", permissions={})
+        args = ("--agent", "claude", "--config", str(path))
+        markdown = self.run_cli(*args, "--format", "markdown")
+        structured = self.run_cli(*args, "--format", "json")
+        risks = {risk["rule"]: risk for risk in json.loads(structured.stdout)["risks"]}
+        self.assertEqual(risks["configured_program"]["state_note"], NOTE)
+        self.assertEqual(risks["unsandboxed_processes"]["entry"], "settings-1:sandbox.enabled")
+        self.assertEqual(risks["unsandboxed_processes"]["configured_evidence"], ["false (default)"])
+        self.assertNotIn("state_note", risks["unsandboxed_processes"])
+        findings = section(markdown.stdout, "Claude Code findings")
+        self.assertEqual(findings.count(NOTE), 1)
+        self.assertIn("`hooks.PreToolUse`", next(block for block in findings.split("\n---\n") if NOTE in block))
+
+    # Why: #283
     def test_malformed_permission_entry_leaves_the_hook_unqualified(self):
         path = self.settings("settings.json", permissions={"defaultMode": "default", "allow": ["Read("]})
         args = ("--agent", "claude", "--config", str(path))

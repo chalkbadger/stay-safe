@@ -693,6 +693,7 @@ Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/tes
 
 - When my `cleanupPeriodDays` value isn't a number, Markdown and JSON name the file and setting that can prevent Claude Code from loading its hooks and permission rules. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - My hook stays visible in both reports with a note that its file may not load. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
+- The finding about the default sandbox state stays unqualified when the same file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_leaves_default_based_findings_unqualified -->
 - With a numeric cleanup period, both reports leave the hook finding unqualified, including when a different file has an invalid cleanup period. <!-- test_claude_cleanup_period.py::test_cleanup_period_qualifies_the_hook_in_its_own_file -->
 - When a malformed permission rule is the problem in my file, both reports keep the hook finding free of the file-loading note and show the gap about the rule. <!-- test_claude_cleanup_period.py::test_malformed_permission_entry_leaves_the_hook_unqualified -->
 
