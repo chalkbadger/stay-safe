@@ -179,7 +179,7 @@ class Pushes(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
 
-    # Why: #678
+    # Why: #678, #712
     def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):
         line = "setting `settings-1:permissions.defaultMode` = `absent`"
         for settings in ({}, {"sandbox": {"enabled": True}}):
@@ -198,6 +198,28 @@ class Pushes(ConfigCase):
                           if risk["rule"] in ("unsandboxed_reads", "unsandboxed_processes")},
                          {"unsandboxed_reads": "settings-1:sandbox.enabled",
                           "unsandboxed_processes": "settings-1:sandbox.enabled"})
+
+        mode = "settings-1:permissions.defaultMode"
+        sandbox = "settings-1:sandbox.enabled"
+        for status, settings in ((0, {}), (2, {"sandbox": {"enabled": True}})):
+            with self.subTest(settings=settings):
+                folder = self.root / str(status)
+                folder.mkdir()
+                home = agent_home(folder, claude=json.dumps(settings))
+                run = run_home(home, "--format", "json", cwd=folder)
+                self.assertEqual(run.returncode, status, run.stderr)
+                report = json.loads(run.stdout)
+                risk, = self.pushes(report)
+                self.assertEqual((risk["entry"], risk["configured_evidence"]), (mode, ["absent"]))
+                entries = {risk["rule"]: risk["entry"] for risk in report["risks"]}
+                self.assertEqual(entries["auto_mode_deletes"], mode)
+                self.assertEqual(entries["unsandboxed_reads"], sandbox)
+                self.assertEqual(entries["unsandboxed_processes"], sandbox)
+                run = run_home(home, "--format", "markdown", cwd=folder)
+                self.assertEqual(run.returncode, status, run.stderr)
+                block, = [block for block in run.stdout.split("\n\n")
+                          if f"`{RULE}`" in block and "· setting" in block]
+                self.assertIn(f"setting `{mode}` = `absent`", block)
 
     # Why: #678
     def test_the_sandbox_does_not_hide_the_warning(self):

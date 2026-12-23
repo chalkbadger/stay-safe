@@ -355,11 +355,13 @@ READ_SANDBOX = {
                    "Outside the sandbox, commands and the programs they start can read any "
                    f"file your account can, including `~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
 }
+AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
+                         "2.1.325, and sessions where auto mode isn't available, start in `default`.")
 READ_CHECKS = {
     "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
     "auto": "Claude Code ignores `auto` in `.claude/settings.json` and uses its built-in mode.",
     "project": "Terminal sessions start in the project's `{}` mode.",
-    "version": "Claude Code starts sessions in auto mode by default from version 2.1.283.",
+    "version": f"Claude Code starts sessions in auto mode by default from version 2.1.283. {AUTO_START_EXCEPTIONS}",
 }
 SELECTED_READ_TITLES = {
     "off": f"In auto mode, Bash commands can read your credential files when the sandbox is off. {READ_WRITES}",
@@ -367,7 +369,7 @@ SELECTED_READ_TITLES = {
 }
 AUTO_START_CHECK = ("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
                     "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
-                    "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
+                    f"`claude -p` and the Agent SDK start in `default` when no mode is selected. {AUTO_START_EXCEPTIONS}")
 SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
                        + AUTO_START_CHECK)
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
@@ -403,7 +405,7 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
 AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
-              "Agent SDK start in `default`.")
+              f"Agent SDK start in `default`. {AUTO_START_EXCEPTIONS}")
 MISSING_FILE_AUTO = "Settings file was not found, " + AUTO_START
 MODE_OMITTED = "permission_mode_omitted"
 CHOOSE_MODE = ("If you want to choose a mode in this file, set `permissions.defaultMode` to the mode you want, "
@@ -1490,6 +1492,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
     local_unread = bool(discovered_files) and local_settings_gap
+    managed_mode = any(isinstance(permissions := (document.data or {}).get("permissions"), dict)
+                       and "defaultMode" in permissions for document in documents)
     if local_unread:
         failure_context = local_hook_failure_context(local_hook_state, gaps)
         for entry in entries:
@@ -1631,6 +1635,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             source = entry["source"]
             if source_scopes.get(source) == "project":
                 risk["explanation"] = PROJECT_BYPASS
+                if not local_unread and not managed_mode:
+                    user = next((key for key, scope in source_scopes.items() if scope == "user"), None)
+                    mode = by_id.get(f"{user}:permissions.defaultMode")
+                    if mode and mode["observations"][0] not in ("bypassPermissions", "default", "manual"):
+                        risk["advice"] = ("When Claude Code ignores this project request, a new terminal session starts "
+                                          "in Manual mode. Remove `permissions.defaultMode` from `.claude/settings.json` "
+                                          f"to restore `{mode['observations'][0]}` from your user settings.")
             else:
                 risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
@@ -1747,7 +1758,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
-    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE), *startup_scope]
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -3549,8 +3560,13 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             if mode != "bypassPermissions":
                 risks += process_risks(entry["id"], sources, competing_rules)
         if mode != "bypassPermissions":
-            risks += auto_mode_command_risks(entry["id"], sources, competing_rules)
-            risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
+            mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
+            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules)
+                          + peer_risks(mode_anchor, sources, entries, scopes, discovered_files))
+            if mode_risks and mode_anchor not in entries:
+                entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
+                                        "kind": "setting", "observations": ["absent"], "facts": {}}
+            risks += mode_risks
             risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
         explicit = global_modes.get(entry["source"])
         if explicit:
@@ -3908,7 +3924,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"{lead} {why}", FINDINGS[rule]["how"],
                 "*What to do:* Run `claude --version`. If the session uses bypass, change the setting or startup "
                 "flag that selects it for that version. Keep bypass only for work you intend to run unattended "
-                "with access you control.")
+                "with access you control." + (f"\n\n{what}" if "advice" in risk else ""))
     if risk["entry"].startswith("plugin-") and ":monitors." in risk["entry"]:
         reach = MONITOR_IF_ALLOWED if "state_note" in risk else MONITOR_RUNS
         title = risk["explanation"].removesuffix(" " + reach)

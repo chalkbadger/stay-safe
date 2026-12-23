@@ -695,6 +695,7 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - An empty `--rules` file is named in the introduction as having no saved approvals. <!-- test_scope.py::test_selected_rules_file_is_named_when_it_has_no_saved_approvals -->
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
+- When I select Claude Code settings with `--config`, the scope leaves out the discovery bullet about reading my instruction files. <!-- test_scope.py::test_instruction_file_scope_appears_in_claude_discovery_only -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
@@ -1146,7 +1147,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - Without a user mode, project mode `plan` warns that VS Code sessions start in auto. <!-- test_claude_unsandboxed_reads.py::test_another_project_mode_without_a_user_mode_names_vs_code_sessions -->
 - `bypassPermissions` mode gets this finding beside the bypass finding. <!-- test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding -->
 - With one `auto` file and one `bypassPermissions` file selected, each keeps its own findings. <!-- test_claude_unsandboxed_reads.py::test_selected_explicit_modes_keep_their_findings -->
-- Where the finding relies on the built-in auto mode, the report states the starting mode once, in setup for an omitted setting or under Not checked for a missing file. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
+- Where the report describes the built-in auto starting mode, I see it once, including which sessions start in `default`, in setup for an omitted setting, under Not checked for a missing file, or in the finding that explains the mode. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
 - With or without an empty user file, I still see three conditional findings. <!-- test_claude_unsandboxed_reads.py::test_restating_the_starting_mode_keeps_counts_and_exit_status -->
 
 ### Selected Claude Code settings files without a permission mode
@@ -1429,6 +1430,13 @@ Tests: [test_push_instructions.py](../tests/see_what_claude_code_does_without_as
 - I add `Bash(git pushx*)` to ask or deny in auto mode and still see the finding and the `git push` advice. <!-- test_push_instructions.py::test_a_trailing_star_without_a_space_clears_the_finding_and_the_push_advice -->
 - With the ask rule `Bash(git * push *)`, the finding says stay-safe recognized no covering rule. <!-- test_push_instructions.py::test_an_unrecognized_ask_rule_gets_the_qualified_wording -->
 - Wordings such as "never", "don't" or "ask before pushing" are named as "not to push". <!-- test_push_instructions.py::test_recognized_wordings_name_the_kind -->
+- When I write "Do not push or merge" or "Never push or merge" in `CLAUDE.md`, the finding names it as "not to push" and advises adding a `git push` ask rule. <!-- test_push_instructions.py::test_push_or_merge_gets_the_push_finding -->
+- When I write "Don't use push or email notifications" or "Avoid push or email notifications", I see no push finding. <!-- test_push_instructions.py::test_push_or_email_notifications_gives_no_finding -->
+- When I write "No git push", the finding says "not to push", and when I write "No force pushes", it says "not to force-push". <!-- test_push_instructions.py::test_no_git_push_and_no_force_pushes_get_their_respective_findings -->
+- When I write "The sandbox has no git push access", I see no push finding. <!-- test_push_instructions.py::test_no_git_push_access_is_a_description_and_gives_no_finding -->
+- When I write "Don't worry if you can't push", "Don't worry if you can't push or merge" or "If never pushing to main is a problem, ask first", I see no push finding. <!-- test_push_instructions.py::test_a_negation_in_an_if_clause_gives_no_push_finding -->
+- When I write "If in doubt, never push", "Even if tests pass, don't push" or "If unsure never push to main", I see the push finding. <!-- test_push_instructions.py::test_a_push_instruction_after_an_if_clause_keeps_the_finding -->
+- When one file says "Never push to main" and "Never force-push", I see one finding, labeled "not to push". <!-- test_push_instructions.py::test_a_file_with_both_instruction_kinds_is_named_as_not_to_push -->
 - "Remember to never push to main" and similar lead-ins before "to" are named as "not to push". <!-- test_push_instructions.py::test_an_instruction_lead_in_before_to_keeps_the_finding -->
 - "Claude Code must not push to main" or "Definitely don't push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_agent_subject_or_adverb_before_the_negation_keeps_the_finding -->
 - "In this repository never push to main" or "When in doubt never push to main" is named as "not to push". <!-- test_push_instructions.py::test_an_opening_phrase_before_the_negation_keeps_the_finding -->
@@ -1530,6 +1538,7 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - JSON and Markdown both name the sandbox settings checked and where overrides could change it. <!-- test_claude_advice.py::test_auto_and_bypass_sandbox_advice_use_the_checked_files_in_json_and_markdown -->
 - A selected auto-mode file's edit to `default` starts "If this is your user settings file". <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
 - Bypass in a discovered project file gets advice naming which versions can honor it. <!-- test_claude_advice.py::test_project_bypass_advice_checks_the_version_and_applicable_mode_source -->
+- When my shared project requests bypass over my user `plan`, JSON and Markdown explain the Manual fallback and how to restore `plan`. <!-- test_claude_advice.py::test_project_bypass_advice_explains_manual_fallback_and_restoring_plan -->
 - When my shared project settings can't be inspected, the advice says to check them first. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first -->
 - With my project's `sandbox` invalid, stay-safe says it can't tell whether Bash still skips prompts. <!-- test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
 
