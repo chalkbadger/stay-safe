@@ -2806,6 +2806,9 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 Issue: https://github.com/chalkbadger/stay-safe/issues/1031
 Tests: [tests/see_when_claude_code_skips_my_settings/](../tests/see_when_claude_code_skips_my_settings/)
 
+### Parent folders during discovery
+Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings/test_parent_settings.py)
+
 - Markdown, the saved page and JSON identify unloaded copies by relative path and point me to the user settings for hooks and rules across projects. The scan leaves those copies unopened and keeps my folder names private. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
 - When the scan can't check a parent settings path, it names the relative path under Not checked and exits 2. <!-- test_parent_settings.py::test_unreadable_parent_settings_path_is_an_inspection_gap -->
 
