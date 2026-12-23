@@ -542,9 +542,18 @@ Tests: [test_claude_api_key_helper_risk.py](../tests/each_risk_shows_its_cause/t
 Tests: [test_claude_model_gateway.py](../tests/each_risk_shows_its_cause/test_claude_model_gateway.py)
 
 - When I set a documented gateway override in `env`, the warning names the setting and cites a case of gateways injecting code into replies. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
-- The warning explains that a gateway can rewrite commands Claude runs and says what limits those commands. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
+- The warning explains that a gateway can rewrite commands Claude Code runs and names safeguards. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
 - With only a gateway override and a recognized token in `env`, the report leaves `env` out of Not checked. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
 - With a gateway override beside the Foundry and Bedrock Mantle endpoints, the report warns for the gateway and lists the gap for other names in `env`. <!-- test_claude_model_gateway.py::test_other_endpoint_names_stay_in_not_checked_next_to_a_gateway -->
+
+### Codex model gateway warnings
+Tests: [test_codex_model_gateway.py](../tests/each_risk_shows_its_cause/test_codex_model_gateway.py)
+
+- When I select a provider with a `base_url`, the finding names its setting, explains that a gateway can rewrite the commands Codex runs, and cites a related incident. <!-- test_codex_model_gateway.py::test_only_the_selected_gateway_gets_a_warning_naming_its_setting_and_incident -->
+- I get no gateway finding for an address my top-level `model_provider` does not select in the same file. <!-- test_codex_model_gateway.py::test_provider_definitions_warn_only_for_an_explicit_local_selection_with_a_base_url -->
+- A `base_url` that Codex ignores for a selected built-in provider gives no gateway finding. <!-- test_codex_model_gateway.py::test_built_in_providers_that_ignore_base_url_get_no_gateway_warning -->
+- A string `model_provider` counts as interpreted even when the selected provider has no custom address. <!-- test_codex_model_gateway.py::test_string_selector_leaves_not_checked_even_without_a_custom_address -->
+- When `model_provider` or the selected provider's `base_url` is not a string, the report names the setting under Not checked and exits 2. <!-- test_codex_model_gateway.py::test_non_string_selector_or_selected_base_url_is_not_checked_and_exits_two -->
 
 ### Claude Code `fileSuggestion` and `statusLine` warnings
 Tests: [test_claude_file_suggestion_risk.py](../tests/each_risk_shows_its_cause/test_claude_file_suggestion_risk.py), [test_claude_status_line_risk.py](../tests/each_risk_shows_its_cause/test_claude_status_line_risk.py)
@@ -601,6 +610,12 @@ Tests: [test_what_to_do.py](../tests/findings_say_what_to_do/test_what_to_do.py)
 
 - Codex sandbox, approval, MCP server, app, hook, `notify`, environment, network and saved-approval findings tell me what to do and which setting to change. <!-- test_what_to_do.py::test_each_finding_gives_lower_friction_then_stricter_option_then_how_to_change_it -->
 - A report with findings adds one note saying it doesn't test which calls Codex allows. <!-- test_what_to_do.py::test_shared_note_keeps_approval_outcomes_unassessed_for_each_policy -->
+
+### Model gateway advice
+Tests: [test_model_gateway_advice.py](../tests/findings_say_what_to_do/test_model_gateway_advice.py)
+
+- With the Claude Code sandbox off, the finding says what it limits when on and advises turning it on. <!-- test_model_gateway_advice.py::test_claude_gateway_advice_accounts_for_the_bash_sandbox_being_off -->
+- The Codex finding advises restricting writes and allowing approval requests whether those settings are present or absent. <!-- test_model_gateway_advice.py::test_codex_gateway_advice_says_how_to_limit_writes_and_ask_for_approval -->
 
 ### Codex administrator advice
 Tests: [test_codex_requirement_advice.py](../tests/findings_say_what_to_do/test_codex_requirement_advice.py)
@@ -1304,6 +1319,16 @@ Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_ask
 
 - When discovery recognizes a push or pull-request ask or deny rule in `~/.claude/settings.json`, I see one note beside the recognized rules under Not checked in Markdown, plain text, HTML, JSON and SARIF explaining where my rules apply and what limits cloud pushes. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
 - With no recognized push or pull-request ask or deny rule in the discovered `~/.claude/settings.json`, I see no cloud note, even when a project or selected file has those rules. <!-- test_cloud_push_rules.py::test_rules_outside_discovered_user_settings_leave_out_the_cloud_note -->
+
+### Whether Claude Code in auto mode could delete files without asking
+Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
+
+- With auto mode and no covering rule, I see the warning and the `Bash(rm *)` ask rule in all five formats, with the sandbox on or off. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
+- The warning cites deletion-523d24 and deletion-a947e9. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
+- Built-in auto mode and a selected file with no mode show the warning. <!-- test_deletes.py::test_omitted_modes_show_the_warning -->
+- An ask or deny rule covering `rm` clears the warning. <!-- test_deletes.py::test_covering_ask_or_deny_rules_clear_the_warning -->
+- With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->
+- With bypass, default or disabled auto mode, I see no delete warning. <!-- test_deletes.py::test_other_modes_and_disabled_auto_give_no_warning -->
 
 ### Whether Claude Code can rewrite my global instructions without asking
 Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
@@ -2301,6 +2326,15 @@ Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_mo
 - A handler in another file can clear the note in discovery. Selected files keep their own hook coverage. <!-- test_monitor_hook_coverage.py::test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate -->
 - In discovery, the note uses permissions from the settings scanned together for settings and plugin hooks. Selected files keep separate permission snapshots. <!-- test_monitor_hook_coverage.py::test_selected_files_do_not_share_permissions_but_discovered_hooks_do -->
 
+### Claude Code pre-tool hooks that miss Bash writes
+Tests: [test_file_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_file_hook_coverage.py)
+
+- My file hook's finding names the Bash write limit in Markdown, JSON and SARIF, and Markdown tells me how to set up a sandbox write block. <!-- test_file_hook_coverage.py::test_hook_279b84_warning_and_sandbox_advice_appear_on_the_hook_in_every_report -->
+- When my pre-tool hook's matcher or `if` rule reaches only file tools, I see the Bash write note; when it reaches `Bash` or every tool, I don't. <!-- test_file_hook_coverage.py::test_warning_tracks_which_calls_reach_each_deciding_pre_tool_hook -->
+- Adding a second hook that sees Bash leaves the file hook's warning in place. <!-- test_file_hook_coverage.py::test_another_bash_hook_does_not_clear_the_file_hooks_warning -->
+- The note clears when I configure the sandbox write block, even when stay-safe has no guarded folder from the hook to compare with my `denyWrite` path. <!-- test_file_hook_coverage.py::test_only_a_configured_deny_write_with_the_sandbox_enforced_clears_the_warning -->
+- In discovery, a `denyWrite` path in my project settings can clear the note on a user hook when the scanned settings together configure a sandbox write block. With both files selected using `--config`, I still see the note. <!-- test_file_hook_coverage.py::test_discovery_combines_sandbox_settings_while_selected_files_keep_separate_snapshots -->
+
 ### Invalid `timeout`, `async`, `asyncRewake` or `onFailure` on a Claude Code hook
 Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py)
 
@@ -2889,10 +2923,12 @@ Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_wo
 
 - When I share a scan with a project allow trust note, Markdown, JSON, SARIF and the saved page withhold the project keys and adjacent account values. <!-- test_workspace_trust.py::test_project_allow_trust_explanation_keeps_project_keys_and_account_values_private -->
 
-### Claude Code model gateway addresses
-Tests: [test_claude_gateway_privacy.py](../tests/share_without_exposing_secrets/test_claude_gateway_privacy.py)
+### Model gateway addresses
+Tests: [test_claude_gateway_privacy.py](../tests/share_without_exposing_secrets/test_claude_gateway_privacy.py), [test_codex_gateway_privacy.py](../tests/share_without_exposing_secrets/test_codex_gateway_privacy.py)
 
 - When I scan a public or loopback gateway address in `env`, the warning appears and the address stays out of every report format. <!-- test_claude_gateway_privacy.py::test_public_and_loopback_gateway_addresses_stay_out_of_every_format -->
+- When I scan a selected Codex provider with a custom address, the warning appears and the address stays out of every report format. <!-- test_codex_gateway_privacy.py::test_selected_gateway_address_stays_out_of_every_format -->
+- When the report withholds the selected Codex provider's name, the Markdown warning refers to its `base_url` without naming the provider. <!-- test_codex_gateway_privacy.py::test_selected_gateway_address_stays_out_of_every_format -->
 
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)
