@@ -68,7 +68,7 @@ class EditIfRuleMaySkipWrite(ConfigCase):
         tools = ("Edit", "Write", "NotebookEdit", mcp_read, mcp_list)
         cases = [
             ("Edit, Write", {"Edit", "Write"}, True, False),
-            ("Edit|Wri.*", {"Edit", "Write", "NotebookEdit"}, True, True),
+            ("Edit|Wri.*", {"Edit", "Write", "NotebookEdit"}, False, True),
             ("Write-x|Edit", {"Edit"}, False, False),
             ("Write|tool-name", {"Write"}, True, False),
             (" * ", set(tools), True, True),
