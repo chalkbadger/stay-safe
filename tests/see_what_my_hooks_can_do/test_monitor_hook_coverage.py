@@ -102,6 +102,45 @@ class MonitorHookCoverage(PluginHookCase):
                     self.assertIn("commands_without_prompts", {item["rule"] for item in report["risks"]})
 
     # Why: #848
+    def test_the_note_clears_when_another_handler_in_the_file_can_rewrite_monitor_calls(self):
+        bash = {**HOOK, "if": "Bash(git *)"}
+        monitor = {**HOOK, "if": "Monitor(git *)"}
+        cases = (
+            ([{"matcher": "Bash|Monitor", "hooks": [bash, monitor]}], False),
+            ([{"matcher": "Bash", "hooks": [bash]}, {"matcher": "Monitor", "hooks": [monitor]}], False),
+            ([{"matcher": "Bash", "hooks": [bash]}, {"matcher": "Monitor", "hooks": [HTTP_HOOK]}], False),
+            ([{"matcher": "Bash|Monitor", "hooks": [bash, {**monitor, "async": True}]}], True),
+            ([{"matcher": "Bash|Monitor", "hooks": [bash, {**monitor, "if": "Read"}]}], True),
+        )
+        for groups, warned in cases:
+            with self.subTest(groups=groups):
+                path = self.config(json.dumps({"permissions": {"allow": ["Bash"]},
+                                               "hooks": {"PreToolUse": groups}}), "settings.json")
+                result = run_home(self.root, "--agent", "claude", "--config", str(path), "--format", "json")
+                report = json.loads(result.stdout)
+                finding, = [item for item in report["risks"] if item["rule"] == "configured_program"]
+                self.assertEqual(LIMIT in finding["explanation"], warned, finding)
+                self.assertEqual("Monitor changes and approvals ignored" in " ".join(finding["configured_evidence"]),
+                                 warned, finding)
+
+    # Why: #848
+    def test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate(self):
+        settings = {"permissions": {"allow": ["Bash"]}, "hooks": hooks("Bash")}
+        home, folder, _ = self.case("coverage", user={"enabledPlugins": {}, **settings})
+        project = folder / ".claude"
+        project.mkdir()
+        user_file = home / ".claude" / "settings.json"
+        project_file = project / "settings.json"
+        project_file.write_text(json.dumps({"hooks": hooks("Monitor", HTTP_HOOK)}), encoding="utf-8")
+        _, report, _ = self.scan(home, folder)
+        finding, = [item for item in report["risks"] if item["rule"] == "configured_program"]
+        self.assertNotIn(LIMIT, finding["explanation"])
+        selected = run_home(home, "--agent", "claude", "--config", str(user_file), "--config", str(project_file),
+                            "--format", "json", cwd=folder)
+        finding, = [item for item in json.loads(selected.stdout)["risks"] if item["rule"] == "configured_program"]
+        self.assertIn(LIMIT, finding["explanation"])
+
+    # Why: #848
     def test_selected_files_do_not_share_permissions_but_discovered_hooks_do(self):
         path = self.selected("Bash", {"defaultMode": "default"})
         rules = self.config(json.dumps({"permissions": {"allow": ["Monitor"]}}), "rules.json")
