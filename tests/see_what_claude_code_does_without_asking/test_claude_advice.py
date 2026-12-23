@@ -434,8 +434,8 @@ class ClaudeAdviceTests(ConfigCase):
         bypass = '{"permissions":{"defaultMode":"bypassPermissions"}}'
         shared.write_text(bypass)
         fallback = "a new terminal session starts in Manual mode"
-        advice = (f"When this project request does not take effect, {fallback} instead of your user settings' `plan` mode. "
-                  "Remove `permissions.defaultMode` from `.claude/settings.json` to let your user mode apply again.")
+        advice = (f"When Claude Code ignores this project request, {fallback}. "
+                  "Remove `permissions.defaultMode` from `.claude/settings.json` to restore `plan` from your user settings.")
 
         def reports(status=0):
             args = ("--agent", "claude")
@@ -463,13 +463,14 @@ class ClaudeAdviceTests(ConfigCase):
         modes = {entry["id"]: entry["observations"] for entry in data["catalog"]
                  if entry["name"] == "permissions.defaultMode"}
         self.assertEqual(modes, {"settings-1:permissions.defaultMode": ["plan"]})
-        self.assertIn("Permission mode: plan", section(markdown, "Claude Code setup"))
+        self.assertIn("`settings-1`)**\n- Permission mode: `plan`", section(markdown, "Claude Code setup"))
 
         shared.write_text(bypass)
         local = shared.with_name("settings.local.json")
         local.write_text('{"permissions":{"defaultMode":"acceptEdits"}}')
         data, markdown = reports(2)
         self.assertTrue(any(".claude/settings.local.json" in gap for gap in data["inspection_gaps"]))
+        self.assertIn("commands_without_prompts", [risk["rule"] for risk in data["risks"]])
         for output in (json.dumps(data), markdown):
             self.assertNotIn(fallback, output)
 
