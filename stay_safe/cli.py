@@ -375,17 +375,17 @@ def parent_mcp_files():
 def claude_instruction_project(checkout):
     project, gitdir, common = checkout[:3]
     while project != project.parent and gitdir == common:
-        enclosing = git_checkout(project.parent)
-        if enclosing is None:
-            break
-        root, index_dir = enclosing[:2]
-        relative = os.fsencode(project.relative_to(root).as_posix())
         try:
+            enclosing = git_checkout(project.parent)
+            if enclosing is None:
+                break
+            root, index_dir = enclosing[:2]
+            relative = os.fsencode("/".join(project.relative_to(root).parts))
             index = metadata(index_dir / "index", 64 * 1024 * 1024)
-        except FileNotFoundError:
+            entry = index_entries(index, {relative}, sparse=True).get(relative)
+        except (OSError, ValueError, RuntimeError, IndexError):
             break
-        entry = index_entries(index, {relative}, sparse=True).get(relative)
-        if entry is None or entry[0] != 0o160000 or entry[1] & 0x3000:
+        if entry is None or entry[0] != 0o160000:
             break
         project, gitdir, common = enclosing[:3]
     return project
@@ -408,7 +408,7 @@ def claude_instructions():
         checkout = git_checkout(start)
         memory_project = start if checkout is None else checkout[0]
         project = start if checkout is None else claude_instruction_project(checkout)
-    except (OSError, ValueError, RuntimeError, IndexError):
+    except (OSError, ValueError, RuntimeError):
         project = None
     read, gaps = read_instructions(start, project, home)
     if project is None and any(record.name.startswith("../") for record in read):

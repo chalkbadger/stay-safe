@@ -23,8 +23,9 @@ class ParentInstructions(InstructionCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def git(self, folder, *args):
-        subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True, timeout=10)
+    def git(self, folder, *args, input=None):
+        return subprocess.run(["git", "-C", str(folder), *args], input=input, text=True,
+                              check=True, capture_output=True, timeout=10).stdout.strip()
 
     # Why: #485
     def test_every_documented_name_above_a_git_project_gets_its_own_finding(self):
@@ -167,25 +168,41 @@ class ParentInstructions(InstructionCase):
         self.project.mkdir()
         os.chdir(self.project)
 
-        report, files = self.scan()
-        warnings = [risk["explanation"] for risk in self.found(report, RULE)]
-        self.assertEqual(len(warnings), 1, warnings)
-        self.assertIn("`../../../../AGENTS.md` in a folder above your project", warnings[0])
-        push, = self.found(report, PUSH)
-        self.assertIn("`../../../CLAUDE.md` asks Claude not to push", push["explanation"])
-        self.assertIn("`../../../CLAUDE.md`", section(render(report, "markdown", files), SCOPE))
+        for conflicted in (False, True):
+            with self.subTest(conflicted=conflicted):
+                if conflicted:
+                    oid = self.git(middle, "rev-parse", "HEAD")
+                    self.git(outer, "update-index", "--force-remove", "lib")
+                    entries = "".join(f"160000 {oid} {stage}\tlib\n" for stage in (1, 2, 3))
+                    self.git(outer, "update-index", "--index-info", input=entries)
+                report, files = self.scan()
+                warnings = [risk["explanation"] for risk in self.found(report, RULE)]
+                self.assertEqual(len(warnings), 1, warnings)
+                self.assertIn("`../../../../AGENTS.md` in a folder above your project", warnings[0])
+                push, = self.found(report, PUSH)
+                self.assertIn("`../../../CLAUDE.md` asks Claude not to push", push["explanation"])
+                self.assertIn("`../../../CLAUDE.md`", section(render(report, "markdown", files), SCOPE))
 
     # Why: #1016
     def test_unregistered_nested_repository_keeps_its_own_project_root(self):
-        self.git(self.project.parent, "init", "-q")
+        outer = self.project.parent
+        self.git(outer, "init", "-q")
         self.write_parent("tracked.txt")
-        self.git(self.project.parent, "add", "tracked.txt")
+        self.git(outer, "add", "tracked.txt")
         self.git(self.project, "init", "-q")
         self.write_parent("CLAUDE.md")
+        self.scan()
 
-        report, _ = self.scan()
-        warning, = self.found(report, RULE)
-        self.assertIn("`../CLAUDE.md` in a folder above your project", warning["explanation"])
+        for layout in ("ordinary", "split index", "stale worktree pointer"):
+            with self.subTest(layout=layout):
+                if layout == "split index":
+                    self.git(outer, "update-index", "--split-index")
+                elif layout == "stale worktree pointer":
+                    (outer / ".git").rename(outer / "git-backup")
+                    self.write_parent(".git", "gitdir: missing/.git/worktrees/outer\n")
+                run = run_home(self.home, "--agent", "claude", cwd=self.project)
+                self.assertIn("`../CLAUDE.md` in a folder above your project", section(run.stdout, "Claude Code findings"))
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
 
     # Why: #485
     def test_discovery_reaches_the_filesystem_root(self):
