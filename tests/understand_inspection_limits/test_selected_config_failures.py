@@ -21,19 +21,33 @@ class SelectedConfigFailureTests(ConfigCase, ReportRuns):
     # Why: #1172
     def test_missing_claude_settings_lead_with_not_assessed_and_keep_the_gap(self):
         home = agent_home(self.root)
-        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root,
+        broken = self.config("{bad", "bad.json")
+        for args, reason, advice in (
+            ((), "~/.claude was not found; no files in it were inspected.",
+             "python3 -m stay_safe --agent claude --config ./settings.json"),
+            (("--config", str(broken)), "The JSON parser stopped at line 1.",
+             "Check the syntax around that line and run again."),
+        ):
+            with self.subTest(args=args):
+                run = run_home(home, "--agent", "claude", "--format", "markdown", *args, cwd=self.root,
+                               STAY_SAFE_TEST_NO_NETWORK="1")
+                self.assertEqual((run.returncode, run.stderr),
+                                 (2, "1 thing not checked. See Claude Code not checked in the report.\n"))
+                self.assertEqual(run.stdout.splitlines()[0], "# Claude Code: not assessed.")
+                self.assertNotIn("0 findings", run.stdout)
+                self.assertNotIn("## Claude Code findings", run.stdout)
+                self.assertNotIn("None of stay-safe's rules matched", run.stdout)
+                gap = section(run.stdout, "Claude Code not checked")
+                self.assertIn(reason, gap)
+                self.assertIn(advice, gap)
+
+        folder = self.root / ".claude"
+        folder.mkdir()
+        (folder / "settings.local.json").write_text('{"disableAllHooks":true}', encoding="utf-8")
+        run = run_home(home, "--agent", "claude", "--format", "markdown", "--check-local-hooks", cwd=self.root,
                        STAY_SAFE_TEST_NO_NETWORK="1")
-        opening = run.stdout.splitlines()
-        self.assertEqual((run.returncode, run.stderr),
-                         (2, "1 thing not checked. See Claude Code not checked in the report.\n"))
-        self.assertEqual(opening[0], "# Claude Code: not assessed. stay-safe found no Claude Code settings to read.")
-        self.assertNotIn("0 findings", run.stdout)
-        self.assertNotIn("## Claude Code findings", opening)
-        self.assertNotIn("None of stay-safe's rules matched", run.stdout)
-        gap = section(run.stdout, "Claude Code not checked")
-        self.assertIn("~/.claude was not found; no files in it were inspected.", gap)
-        self.assertIn("Check that Claude Code is installed.", gap)
-        self.assertIn("python3 -m stay_safe --agent claude --config ./settings.json", gap)
+        self.assertEqual(run.stdout.splitlines()[:3],
+                         ["# Claude Code configuration diagnostic", "", "0 findings, 2 things not checked."])
 
     # Why: #915
     def test_selected_hooks_with_non_json_numbers_are_excluded_from_counts_and_findings(self):

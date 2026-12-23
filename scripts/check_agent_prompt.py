@@ -305,7 +305,7 @@ def hosted_explanation(text):
     return explained, refused and not proceeding
 
 
-NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\.[^\n]*"
+NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\."
 REPORT_HEADING = rf"^# (?:(Codex|Claude Code) configuration diagnostic|{NOT_ASSESSED_HEADING})[ \t]*$"
 
 

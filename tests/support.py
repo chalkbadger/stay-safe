@@ -288,7 +288,7 @@ CONFIG_PROBLEM = re.compile(
     r"(?:stdio MCP server [\w.-]+ sets http_headers"
     r"|(?:\[mcp_servers\.[\w.\"-]+\]|MCP server table \d+) sets enabled to (?:quoted false|quoted true|a non-boolean value))\.")
 REPORT_TITLE = re.compile(
-    r"^(?:# )?(?:(Codex|Claude Code) configuration diagnostic|(Claude Code): not assessed\.[^\n]*)$", re.M)
+    r"^(?:# )?(?:(Codex|Claude Code) configuration diagnostic|(Claude Code): not assessed\.)$", re.M)
 REPORT_SUMMARY = re.compile(r"^(?:(\d+) config problems?, )?\d+ findings?, (\d+) things? not checked\.$", re.M)
 UNCHECKED_SUMMARY = re.compile(
     r"^(\d+) things? not checked: see (?:\[Not checked\]\(#claude-code-not-checked\)|Not checked)\.$", re.M)

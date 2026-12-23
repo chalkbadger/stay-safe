@@ -4304,7 +4304,7 @@ def markdown(report, files=None):
         lines = [f"# {HARNESS} configuration diagnostic", "",
                  f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
     else:
-        lines = [f"# {HARNESS}: not assessed. stay-safe found no {HARNESS} settings to read.", ""]
+        lines = [f"# {HARNESS}: not assessed.", ""]
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     for number, subject in enumerate(report.get("_sandbox_off", [])):
         note = f" {WINDOWS_SANDBOX}" if windows and number == 0 else ""
