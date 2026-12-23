@@ -115,6 +115,9 @@ LOCAL_LOCATION_GAP = ("The location of .claude/settings.local.json could not be 
 UNREAD_LOCAL_GAPS = {PROJECT_LOCAL_GAP, LOCAL_LOCATION_GAP, *ROOT_LOCAL_GAPS.values(),
                      *(message for message, _ in LOCAL_GIT.values())}
 LOCAL_GAPS = UNREAD_LOCAL_GAPS | {*LOCAL_SWITCH_GAPS.values(), *(message for message, _ in LOCAL_SWITCH_GIT.values())}
+DATABASE_COMMAND_SCOPE = "direct `psql`, `mysql` or `sqlite3` commands"
+DATABASE_MCP_SCOPE = f"an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"
+NO_SETTINGS_READ = "stay-safe read no Claude Code settings file."
 SCOPE = [
     "Discovery reads the user settings file, the top-level `mcpServers`, `claudeInChromeDefaultEnabled`, "
     "`autoConnectIde` and older `remoteControlAtStartup` in your `.claude.json` and this project's "
@@ -140,7 +143,8 @@ SCOPE = [
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
     "are configured and which deny rules block a whole tool. For commands that stop programs, push, open pull requests, "
     "publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes. "
-    "It also recognizes some rules that cover edits to your global instructions. Other matches were not checked.",
+    f"The same check covers {DATABASE_COMMAND_SCOPE}. Stay-safe also recognizes rules for {DATABASE_MCP_SCOPE} "
+    "and some rules that cover edits to your global instructions. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
     "`node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :` "
@@ -264,9 +268,10 @@ GOAL_LOOP = (" In a related case, an unattended `/goal` run, not a hook in a set
 KEEP_WORKING = ("Stop", "SubagentStop", "TeammateIdle")
 WAKES = "can wake Claude after Claude stops, which starts another turn."
 PLUGIN_TRUST = " Claude Code can run this plugin's hooks in a `claude -p` run without asking you to trust the folder."
-INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules, and stay-safe recognized no "
-                   "`permissions.ask` or `permissions.deny` rule covering `git push` in the settings it read. This "
-                   "applies when Claude Code loads this file.")
+INSTRUCTION_WHY = ("Claude Code treats instruction files as context, not enforced rules{} "
+                   "This applies when Claude Code loads this file.")
+PUSH_SETTINGS_DETAIL = (", and stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering "
+                        "`git push` in the settings it read.")
 DATABASE_INSTRUCTION = "asks Claude to restrict direct database changes"
 DATABASE_INSTRUCTION_WHY = ("Claude Code uses instruction files as context. Permission rules apply to the matching "
                             "command or tool. This finding applies when Claude Code loads this file.")
@@ -1457,13 +1462,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
     risks += instruction_risks(recognized_files, by_id, competing_rules)
+    settings_file_read = bool(sources_read) or any(
+        document.source in ("file", "drop-ins", "plist") and not document.gap for document in documents
+    )
     hook_check_requested = local_hook_state in LOCAL_SWITCH_RESULTS
     unread_action = "didn't check the relevant settings in" if hook_check_requested else "didn't read"
     if recognized_files:
         sandbox_on = sandbox_setting("enabled", list(discovered_files or ()), by_id, gaps)[0] == "true"
         env_status = sandbox_project_env(discovered_files, by_id, gaps, sources_read)
         unread = unread_settings(discovered_files or {}, gaps, sources_read)
-        risks += database_instruction_risks(recognized_files, by_id, competing_rules, unread, unread_action)
+        risks += database_instruction_risks(recognized_files, by_id, competing_rules, unread, unread_action,
+                                           settings_file_read)
         risks += env_instruction_risks(recognized_files, by_id, competing_rules, sandbox_on, env_status, unread,
                                        unread_action)
         risks += layered_instruction_risks(recognized_files, by_id, competing_rules,
@@ -1831,6 +1840,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             "_startup_scope": startup_scope,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
+            "_settings_file_read": settings_file_read,
             "_cloud": cloud,
             "_local_hook_check_requested": hook_check_requested,
             "_hosted": cloud or hosted,
@@ -3118,12 +3128,11 @@ def instruction_risks(files, entries, competing_rules):
     return risks
 
 
-def database_instruction_risks(files, entries, competing_rules, unread, unread_action):
+def database_instruction_risks(files, entries, competing_rules, unread, unread_action, settings_file_read):
     if any(rules[2].intersection((*claude.DATABASE_CLIENTS, claude.DATABASE_MCP_TOOL))
            for rules in competing_rules.values()):
         return []
-    tools = series([f"`{client}`" for client in claude.DATABASE_CLIENTS], " or ")
-    scope = f"direct {tools} commands in Bash or an explicitly named MCP `{claude.DATABASE_MCP_TOOL}` tool"
+    scope = f"{DATABASE_COMMAND_SCOPE} in Bash or {DATABASE_MCP_SCOPE}"
     permission_lists = "`permissions.ask` and `permissions.deny`"
     if unread:
         names = series([f"`{name}`" for name in unread], " and ")
@@ -3131,7 +3140,10 @@ def database_instruction_risks(files, entries, competing_rules, unread, unread_a
                   f"because it {unread_action} {names}.")
         advice = f"Check {permission_lists} in {names} yourself."
     else:
-        detail = f"stay-safe recognized no `permissions.ask` or `permissions.deny` rule for {scope} in the settings it read."
+        detail = NO_SETTINGS_READ
+        if settings_file_read:
+            detail = (f"stay-safe recognized no `permissions.ask` or `permissions.deny` rule for {scope} "
+                      "in the settings it read.")
         advice = ("If your project uses psql, add `Bash(psql *)` to `permissions.ask` to ask before direct psql "
                   "commands. For mysql or sqlite3, use `Bash(mysql *)` or `Bash(sqlite3 *)` for that client. "
                   "For an MCP tool named `execute_sql`, use its full tool name, `mcp__<server>__execute_sql`. "
@@ -3860,6 +3872,7 @@ def hook_advice(rule, details, path):
 
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False, *,
+            push_settings_detail=PUSH_SETTINGS_DETAIL,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION):
     from .report import FINDINGS
     rule = risk["rule"]
@@ -4084,6 +4097,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             lead = f"**{title}.** {detail}"
             if ENV_UNSURE in detail:
                 change = "*Change it:* Edit a settings file only when your check finds a rule missing."
+        else:
+            why = why.format(push_settings_detail)
     elif rule == INSTRUCTED_ENV_READS.id:
         change = ("*Change it:* Add the settings to `.claude/settings.json` to cover everyone who uses this project. "
                   "Keep any existing entries.")
@@ -4548,10 +4563,13 @@ def markdown(report, files=None):
     elif hook_check:
         lines += ["The private hook switch was the only Claude Code settings check. See Not checked for its result.", ""]
     elif gaps:
-        lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
+        lines += [f"{NO_SETTINGS_READ} See Not checked for the reason.", ""]
     else:
         lines += ["stay-safe found no Claude Code settings file to read.", ""]
     cloud = report.get("_cloud", False)
+    push_settings_detail = PUSH_SETTINGS_DETAIL
+    if not report.get("_settings_file_read", bool(sources)):
+        push_settings_detail = "." if hook_check else f". {NO_SETTINGS_READ}"
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
@@ -4562,7 +4580,7 @@ def markdown(report, files=None):
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud, stated,
-                                         report.get("_hosted", cloud),
+                                         report.get("_hosted", cloud), push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location)
         if "workspace_trust" in risk:
             lead += f"\n\n{risk['workspace_trust']}"
