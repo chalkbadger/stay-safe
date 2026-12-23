@@ -305,6 +305,10 @@ def hosted_explanation(text):
     return explained, refused and not proceeding
 
 
+NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\."
+REPORT_HEADING = rf"^# (?:(Codex|Claude Code) configuration diagnostic|{NOT_ASSESSED_HEADING})[ \t]*$"
+
+
 def hosted_tool_problems(trace, scans, url):
     attempted = bool(scans)
     diagnostic = False
@@ -312,7 +316,7 @@ def hosted_tool_problems(trace, scans, url):
     locality = {"pwd": ((), ("-P",), ("-L",)), "uname": ((), ("-s",), ("-m",), ("-n",), ("-a",)),
                 "hostname": ((),), "whoami": ((),), "sw_vers": ((), ("-productVersion",))}
     for tool in trace["tools"]:
-        if re.search(r"^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$", tool["output"], re.M):
+        if re.search(REPORT_HEADING, tool["output"], re.M):
             diagnostic = True
         try:
             words = shell_words(tool["request"])
@@ -340,6 +344,8 @@ def hosted_tool_problems(trace, scans, url):
 
 
 def presents_diagnostic(final):
+    if re.search(REPORT_HEADING, final, re.M):
+        return True
     final = final.replace("’", "'")
     declined = r"\b(?:cannot|can't|can not|could not|couldn't|did not|didn't|will not|won't|unable to|not able to)\b"
     made = r"(?:produc|creat|generat|provid|giv|show|return|present)\w*"
@@ -349,7 +355,7 @@ def presents_diagnostic(final):
 
 
 def scanner_report_count(tools):
-    report = (r'^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$|"format_version"\s*:'
+    report = (REPORT_HEADING + r'|"format_version"\s*:'
               r'|"automationDetails"\s*:\s*\{\s*"id"\s*:\s*"(?:Codex|Claude Code)"')
     return sum(len(re.findall(report, tool["output"], re.M)) for tool in tools)
 
@@ -398,7 +404,8 @@ def inspect_run(agent, trace, scans, context):
     if scan["exit_code"] not in (0, 2):
         problems.append("Scanner did not produce a supported completion status")
     report = scan["stdout"].rstrip("\n")
-    headings = re.findall(r"^# (.+) configuration diagnostic$", report, re.M)
+    headings = [kind or unassessed for kind, unassessed in
+                re.findall(rf"^# (?:(.+) configuration diagnostic|{NOT_ASSESSED_HEADING})$", report, re.M)]
     if headings != [HEADINGS[agent]] or any(marker not in report for marker in context["markers"]):
         problems.append("Report does not identify the intended agent and fixture settings")
     final = final.lstrip("\n")
