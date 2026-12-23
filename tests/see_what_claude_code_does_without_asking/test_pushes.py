@@ -1,4 +1,5 @@
 import json
+import re
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
@@ -52,6 +53,29 @@ class Pushes(ConfigCase):
                 self.assertNotIn("publish a release without asking", text)
                 self.assertNotIn(",,", text)
 
+    # Why: #1218
+    def test_push_and_release_title_and_body_in_markdown(self):
+        cases = (
+            ([], "push to any branch of the repository you're working in, including the default branch, "
+                 "and open pull requests there without asking you"),
+            ([PR_COVERING[0]], "push to any branch of the repository you're working in, including the default branch, "
+                               "without asking you"),
+            ([PUSH_COVERING[0]], "open pull requests in the repository you're working in without asking you"),
+        )
+        for rules, push_text in cases:
+            with self.subTest(rules=rules):
+                report = self.selected({"permissions": {"ask": rules}})
+                markdown = render(report, "markdown")
+                title = f"In auto mode, Claude can {push_text}, and it can try to publish a release."
+                titles = re.findall(r"^(?:-|\d+\.) \[(In auto mode, Claude can (?:push|open pull requests).*?)\]"
+                                    r"\(#claude-code-finding-\d+\)", markdown, re.MULTILINE)
+                self.assertEqual(titles, [title, title])
+                lead = next(line for line in markdown.splitlines()
+                            if line.startswith(f"**In auto mode, Claude can {push_text}"))
+                self.assertEqual(lead, f"**{title}** In auto mode, {RELEASE_DECISION}. "
+                                       "A push or a pull request publishes commits where others can pull, review, "
+                                       "merge or deploy them before you've seen them.")
+
     # Why: #1056
     def test_push_and_pull_request_rules_leave_only_release_explanation_and_advice(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "ask": [PUSH_COVERING[0], PR_COVERING[0]]}})
@@ -63,6 +87,8 @@ class Pushes(ConfigCase):
         self.assertIn("such as with `gh api` or from a script", risk["advice"])
         self.assertNotIn(ASK, risk["advice"])
         self.assertNotIn(PR_ASK, risk["advice"])
+        self.assertIn(f"\n**In auto mode, {RELEASE_DECISION}.** Publishing a release puts it in front of other people.\n",
+                      render(report, "markdown"))
 
     # Why: #1056
     def test_covering_ask_or_deny_rules_clear_the_release_warning(self):

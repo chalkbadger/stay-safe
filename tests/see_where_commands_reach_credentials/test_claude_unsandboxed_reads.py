@@ -320,8 +320,8 @@ class UnsandboxedReads(ConfigCase):
         process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
                    "programs, even ending your desktop session.")
         push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
-                "default branch, and open pull requests there without asking you. In auto mode, a classifier, not you, "
-                "decides whether Claude can publish a release.")
+                "default branch, and open pull requests there without asking you, and it can try to publish a release. "
+                "In auto mode, a classifier, not you, decides whether Claude can publish a release.")
         push_advice = (
             "Add `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(gh release create *)` to `permissions.ask` so "
             "Claude Code asks before each push, each new pull request and each release. Bash rules match the command "
