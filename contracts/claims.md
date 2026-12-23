@@ -21,10 +21,11 @@
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
+- [See how messages from other Claude Code sessions reach me](#see_how_other_sessions_reach_claude-i-see-what-claude-code-does-with-messages-from-my-other-sessions)
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
 - [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
 - [Find hidden text in instruction files](#see_hidden_claude_instruction_text-i-see-which-instruction-files-and-imports-contain-hidden-text)
-- [Find Claude Code instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-claude-to-run-a-program-while-skipping-review)
+- [Find project instructions to run a program while skipping review](#see_project_instructions_to_run_without_review-i-see-where-a-project-instruction-asks-an-agent-to-run-a-program-while-skipping-review)
 - [See what your sandbox actually stops](#see_what_the_sandbox_stops-i-see-what-my-sandbox-actually-stops)
 - [Confirm tested Bash worktree removals](#receive_claude_code_worktree_warning-i-can-confirm-tested-bash-worktree-removals-with-the-plugin-active)
 - [See what your hooks can do](#see_what_my_hooks_can_do-i-see-what-my-hooks-can-do)
@@ -1586,6 +1587,22 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - With bypass disabled, an invalid mode, or a saved setting that's absent, false, invalid or project-only, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass already selected in my user settings, I see the existing bypass finding and its project explanation without the conditional advice. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 
+## [see_how_other_sessions_reach_claude] I see what Claude Code does with messages from my other sessions.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1030
+Tests: [tests/see_how_other_sessions_reach_claude/](../tests/see_how_other_sessions_reach_claude/)
+
+### Cross-session messages
+Tests: [test_inbound_messages.py](../tests/see_how_other_sessions_reach_claude/test_inbound_messages.py)
+
+- When `crossSessionInbound` is unset or `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
+- Those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
+- With `hold` or `refuse`, Markdown, plain text, HTML and JSON explain that Claude Code shows a notice or drops the message, respectively. <!-- test_inbound_messages.py::test_hold_and_refuse_explain_what_happens_in_four_formats -->
+- When I scan with no user or project settings file, the setup report tells me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_explains_turns -->
+- When my project settings stop delivery, the setup report omits the note about starting a turn. <!-- test_inbound_messages.py::test_discovery_stops_the_turn_note_when_project_settings_stop_delivery -->
+- When I select files separately, each snapshot explains its own inbound message setting. <!-- test_inbound_messages.py::test_separate_files_keep_their_own_inbound_message_notes -->
+- With these settings, the scan still shows the same four findings. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
+- With these settings, the scan still exits with status 0. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
+
 ## [see_instructions_above_my_claude_project] I see which instruction files above my project can reach Claude Code sessions started in it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/485
 Tests: [tests/see_instructions_above_my_claude_project/](../tests/see_instructions_above_my_claude_project/)
@@ -1643,7 +1660,7 @@ Tests: [test_codex_hidden_text.py](../tests/see_hidden_claude_instruction_text/t
 - When a repository-root Codex instruction file contains hidden text, I see its location in Markdown, plain text, HTML, JSON and SARIF, with the file contents withheld. <!-- test_codex_hidden_text.py::test_project_warning_names_the_file_in_each_format_and_withholds_its_text -->
 - When my Codex home instruction file contains hidden text, the finding names the Codex home. <!-- test_codex_hidden_text.py::test_home_warning_names_the_codex_home -->
 
-## [see_project_instructions_to_run_without_review] I see where a project instruction asks Claude to run a program while skipping review.
+## [see_project_instructions_to_run_without_review] I see where a project instruction asks an agent to run a program while skipping review.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1132
 Tests: [tests/see_project_instructions_to_run_without_review/](../tests/see_project_instructions_to_run_without_review/)
 
@@ -1653,6 +1670,13 @@ Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_wit
 - The sealed-artifact example gives one finding with the file and line, advice on permission mode and ask rules, and a scope note. The finding still appears with an ask rule in place, and Markdown withholds the script path. <!-- test_unreviewed_program.py::test_sealed_artifact_gives_one_warning_at_the_run_instruction_even_with_an_ask_rule -->
 - Skipping approval, hiding output or telling Claude to skip inspecting the program each gives a finding at the run instruction. <!-- test_unreviewed_program.py::test_each_way_to_skip_review_gives_a_warning -->
 - An ordinary test command or a separate instruction about what to read gives no finding. <!-- test_unreviewed_program.py::test_normal_run_and_read_instructions_give_no_warning -->
+
+### Codex program instructions without review
+Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_run_without_review/test_codex_unreviewed_program.py)
+
+- The sealed-artifact example in the current folder's `AGENTS.md` gives one finding with the file and line and advice about keeping the sandbox on and adding a prompt rule. Markdown withholds the program path. When I scan from a subfolder, the finding names the root file as `../AGENTS.md`. <!-- test_codex_unreviewed_program.py::test_project_instruction_gives_one_warning_and_withholds_the_program_path -->
+- An ordinary `npm test` instruction in a project's `AGENTS.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_ordinary_project_test_command_gives_no_warning -->
+- The sealed-artifact example in Codex home's `AGENTS.md` or `AGENTS.override.md` gives no finding. <!-- test_codex_unreviewed_program.py::test_codex_home_instructions_give_no_warning -->
 
 ## [see_what_the_sandbox_stops] I see what my sandbox actually stops.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
@@ -2053,6 +2077,7 @@ Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_c
 - An MCP tool hook on `PreToolUse` shows its failure behavior in Your setup. <!-- test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup -->
 - An `onFailure` other than `"continue"` or `"block"` is listed under Not checked. <!-- test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked -->
 - Hooks that can't stop a call, such as background hooks, get no failure text. <!-- test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text -->
+- Only findings with a synchronous `PreToolUse` command hook tell me to check `sandbox_mode` for commands Codex types into an open terminal, once in What to do and once in the JSON explanation. <!-- test_codex_hook_failure.py::test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope -->
 
 ### Claude Code hooks whose output can tell Claude what to install or run
 Tests: [test_hook_output.py](../tests/see_what_my_hooks_can_do/test_hook_output.py)
@@ -2263,6 +2288,17 @@ Tests: [test_edit_if_rule_may_skip_write.py](../tests/see_what_my_hooks_can_do/t
 - An HTTP hook's note tells me to check the path in the service it calls. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report -->
 - An HTTP hook matching only `Edit`, or without an `Edit` `if` rule, gets no note. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note -->
 - A pre-tool HTTP hook with an `if` rule says it runs only for matching calls. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_pre_tool_hook_with_an_if_rule_says_in_its_entry_that_it_runs_only_for_matching_calls -->
+
+### Claude Code pre-tool hooks that cannot rewrite Monitor commands
+Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_monitor_hook_coverage.py)
+
+- My hook's finding names the Monitor rewrite limit and configured allowance in Markdown, JSON and SARIF. <!-- test_monitor_hook_coverage.py::test_matcher_limit_and_permission_appear_on_the_hook_in_every_report -->
+- The suggested change addresses the matcher or `if` rule that limits the hook. <!-- test_monitor_hook_coverage.py::test_bash_matchers_and_bash_if_rules_limit_rewriting_in_different_ways -->
+- Hooks outside the documented rewrite cases and settings without an allowance get no note. <!-- test_monitor_hook_coverage.py::test_other_matchers_hooks_and_permissions_keep_their_original_findings -->
+- The note names the allow rule or permission mode that can let Monitor commands run without asking. <!-- test_monitor_hook_coverage.py::test_an_allow_rule_or_mode_can_trigger_the_note_in_its_own_snapshot -->
+- The note clears when a deciding handler in the same file can rewrite Monitor commands. <!-- test_monitor_hook_coverage.py::test_the_note_clears_when_another_handler_in_the_file_can_rewrite_monitor_calls -->
+- A handler in another file can clear the note in discovery. Selected files keep their own hook coverage. <!-- test_monitor_hook_coverage.py::test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate -->
+- In discovery, the note uses permissions from the settings scanned together for settings and plugin hooks. Selected files keep separate permission snapshots. <!-- test_monitor_hook_coverage.py::test_selected_files_do_not_share_permissions_but_discovered_hooks_do -->
 
 ### Invalid `timeout`, `async`, `asyncRewake` or `onFailure` on a Claude Code hook
 Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py)

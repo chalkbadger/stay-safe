@@ -153,8 +153,8 @@ and [findings](../contracts/claims.md#command-environment-findings-for-selected-
 | `hooks.state` | `trusts, distrusts or disables a hook` | Codex runs a hook from the user's `config.toml` only when this state enables and trusts it ([gate][hook-trust], [trust check][hook-trust-check], [state source][hook-state]); the reader does not inspect it, so a command handler keeps its risk. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hooks] | documented in source |
 | `hooks.PreToolUse` | `command or MCP tool handler with onFailure unset or continue` | A synchronous `PreToolUse` command or MCP tool handler fails open: when it fails, Codex runs the tool call anyway ([default][hook-on-failure], [policy][hook-failure-policy]). See [Codex hooks that fail](#codex-hooks-that-fail). Reports of hooks that failed or were skipped while the session carried on: [openai/codex#68177](https://github.com/openai/codex/issues/68177), [#68352](https://github.com/openai/codex/issues/68352), [#68301](https://github.com/openai/codex/issues/68301) (reported, not verified). Catalog: `contents withheld`, `on failure: the tool call runs`. Rules: `configured_program`. Gap: yes. | [hook-failure-policy] | documented in source |
 | `hooks.PreToolUse` | `command or MCP tool handler with onFailure block` | From Codex 0.173.0 ([openai/codex#62831](https://github.com/openai/codex/pull/62831)), a failed check stops the tool call ([policy][hook-failure-policy], [stop][hook-pre-tool-stop]). See [Codex hooks that fail](#codex-hooks-that-fail). Catalog: `contents withheld`, `on failure: the tool call stops`. Rules: `configured_program`. Gap: yes. | [hook-failure-policy] | documented in source |
-| `hooks.PreToolUse` | `handlers with and without onFailure block` | Each handler follows its own `onFailure` ([field][hook-on-failure-command], [MCP field][hook-on-failure-mcp]), so the handlers without `block` let the call run when they fail. Catalog: `contents withheld`, `on failure: the tool call runs for some hooks`. Rules: `configured_program`. Gap: yes. | [hook-failure-policy] | documented in source |
-| `hooks.PreToolUse` | `onFailure other than continue or block` | Codex accepts only `continue` and `block` ([values][hook-on-failure]). Whether Codex rejects the hook or the file for another value is not checked, and the report gives no failure text for this event. Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hook-on-failure] | documented in source |
+| `hooks.PreToolUse` | `handlers with and without onFailure block` | Each handler follows its own `onFailure` ([field][hook-on-failure-command], [MCP field][hook-on-failure-mcp]), so the handlers without `block` let the call run when they fail. See [Codex hooks that fail](#codex-hooks-that-fail). Catalog: `contents withheld`, `on failure: the tool call runs for some hooks`. Rules: `configured_program`. Gap: yes. | [hook-failure-policy] | documented in source |
+| `hooks.PreToolUse` | `onFailure other than continue or block` | Codex accepts only `continue` and `block` ([values][hook-on-failure]). Whether Codex rejects the hook or the file for another value is not checked, and the report gives no failure text for this event. See [Codex hooks that fail](#codex-hooks-that-fail). Catalog: `contents withheld`. Rules: `configured_program`. Gap: yes. | [hook-on-failure] | documented in source |
 | `web_search` | `disabled` | The reader records this recognized configured mode without inferring live network availability. Catalog: `disabled`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `cached` | The reader records the configured preference. See the next row when the same file selects full access. Catalog: `cached`. Rules: none. Gap: no. | [schema] | documented |
 | `web_search` | `cached with danger-full-access` | Full access [disables the sandbox][legacy-profile]. With a cached preference Codex tries live search first when the provider supports external web access and the search-mode requirements permit it. Stay-safe checks neither condition. Codex tests [default capabilities][web-search-full-test] and [a restriction on live search][web-search-restriction]. Catalog: `cached`, `Codex can switch this preference to live search with full access`. Rules: none. Gap: yes. | [web-search-turn] | documented in source |
@@ -397,6 +397,12 @@ Shell network access is enabled by `danger-full-access` or by `workspace-write` 
 `sandbox_workspace_write.network_access = true`. The comparison covers ordinary commands under
 the configured sandbox and leaves web search, MCP servers, apps and runtime overrides unchecked.
 
+### Codex program instructions without review
+
+| Files | Finding | Basis for the advice |
+| --- | --- | --- |
+| Project `AGENTS.md` and `AGENTS.override.md` in the [project instruction search][project-instructions] | [Instructions to run a program while skipping review](../docs/rules.md#unreviewed_program_instruction) | [`danger-full-access` removes sandbox restrictions][unrestricted-policy]. [`--dangerously-bypass-approvals-and-sandbox` selects full access and turns off approval requests][cli-sandbox-bypass]. [A matching execution rule can require a prompt][rule-prompts]. |
+
 ## Codex projects marked untrusted
 
 - A file can mark a project `trust_level = "untrusted"` under `[projects."<path>"]`. A source-level report on codex-cli 0.167.0, [openai/codex#68473](https://github.com/openai/codex/issues/68473), says Codex then skips the project's `config.toml` and `AGENTS.md` but still loads its `.codex/skills` and `.agents/skills` into the developer instructions (reported, not verified).
@@ -412,6 +418,7 @@ Checked against openai/codex at `93fa3c4db59f6e85703253ce68cd54c8fac4f958` for [
 - A command handler with `async = true` can't block, and Codex skips one that also sets `onFailure = "block"` ([check][hook-block-async]). stay-safe gives no failure text when the only hooks are background hooks. Beside other hooks, a background hook counts as one that lets the call run, and the report says it can't stop the call.
 - Codex skips an MCP tool handler with an empty `server` or `tool` ([check][hook-mcp-empty]), so stay-safe doesn't count it.
 - A hook Codex skips, such as an untrusted project hook ([trust check][hook-trust-check]), doesn't run, so `onFailure` doesn't apply; [openai/codex#68301](https://github.com/openai/codex/issues/68301) reports reviewed hooks shown as untrusted (reported, not verified).
+- Regardless of `onFailure`, [`write_stdin` emits no `PreToolUse` event][hook-stdin] and [sends input to the existing terminal process][terminal-write] under [the sandbox selected at launch][terminal-sandbox]. User report [openai/codex#69010](https://github.com/openai/codex/issues/69010).
 - stay-safe reads `onFailure` only for `PreToolUse`; other events and why a hook failed are out of scope.
 
 ## Codex project hooks after a checkout
@@ -481,6 +488,7 @@ observations, not source readings. The environment Check lists variable names wi
 [approval-granular]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs#L1217-L1227
 [home-instructions]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/codex-home/src/instructions/mod.rs#L41-L83
 [project-instructions]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/agents_md.rs#L61-L345
+[cli-sandbox-bypass]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/cli/src/main.rs#L2156-L2165
 [sandbox]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/protocol.rs
 [mcp]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/config/src/mcp_types.rs
 [tool-approval]: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/mcp_tool_call.rs#L2893-L2920
@@ -671,3 +679,6 @@ observations, not source readings. The environment Check lists variable names wi
 [hook-block-async]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/discovery.rs#L694-L713
 [hook-pre-tool-stop]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/core/src/hook_runtime.rs#L284-L304
 [hook-mcp-empty]: https://github.com/openai/codex/blob/93fa3c4db59f6e85703253ce68cd54c8fac4f958/codex-rs/hooks/src/engine/discovery.rs#L815-L824
+[hook-stdin]: https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/tools/handlers/unified_exec/write_stdin.rs#L150-L155
+[terminal-sandbox]: https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/unified_exec/process_manager.rs#L549-L562
+[terminal-write]: https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/unified_exec/process_manager.rs#L1127-L1142

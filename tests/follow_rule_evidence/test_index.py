@@ -28,7 +28,11 @@ NOTES = {
         ('/anthropics/claude-code/issues/117221', '')]},
     'configured_program': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/116910', ''),
-        ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561')]},
+        ('/anthropics/claude-code/issues/116910', 'issuecomment-7753165561'),
+        ('/anthropics/claude-code/issues/117912', '')], 'docs': [
+        'https://code.claude.com/docs/en/hooks.md#match-monitor-commands',
+        'https://code.claude.com/docs/en/tools-reference.md#monitor-tool',
+        'https://code.claude.com/docs/en/permissions.md']},
     'global_instructions_writable': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/118336', '')]},
 }
@@ -64,6 +68,7 @@ class RuleIndexTests(ConfigCase):
                 cited = dict(re.findall(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)', incidents))
                 self.assertEqual(re.findall(rf'\[({INCIDENT_ID})\]\(', incidents), list(rule.incidents))
                 note_sources = []
+                note_docs = NOTES.get(rule.id, {}).get('docs', [])
                 if rule.id in NOTES:
                     note = next(line for line in bullets if line.startswith('- Citations support:'))
                     links = re.findall(r'\[([^\]\n]+)\]\(([^)\n]+)\)', note)
@@ -78,6 +83,8 @@ class RuleIndexTests(ConfigCase):
                         self.assertIn(f'[`{name}`](#{name})', note)
                         self.assertIn(name, ids)
                     note_sources = NOTES[rule.id]['external']
+                    self.assertCountEqual([link for _, link in links if urlsplit(link).netloc == 'code.claude.com'],
+                                          note_docs)
                 settings = next(line for line in section.splitlines() if line.startswith('- Settings:'))
                 if '../harnesses/claude-code.md' in settings:
                     inputs = [line.split('|')[1] for line in claude_meanings if line.startswith('| ')]
@@ -93,9 +100,12 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(len(links), section.count(']('), 'Malformed link in ' + rule.id)
                 self.assertTrue(any(link.startswith(('../harnesses/codex.md', '../harnesses/claude-code.md'))
                                     for link in links))
-                external = []
+                external, vendor_docs = [], []
                 for link in links:
                     target = urlsplit(link)
+                    if link in note_docs:
+                        vendor_docs.append(link)
+                        continue
                     if target.scheme:
                         self.assertEqual((target.scheme, target.netloc), ('https', 'github.com'))
                         if target.path.startswith('/chalkbadger/stay-safe/issues') and target.query:
@@ -117,6 +127,7 @@ class RuleIndexTests(ConfigCase):
                     ('/chalkbadger/stay-safe/issues/new', {
                         'template': ['challenge.yml'], 'finding': ['Rule ' + rule.id]}),
                 ] + note_sources)
+                self.assertCountEqual(vendor_docs, note_docs)
 
     # Why: #133
     def test_saved_approval_links_to_both_incident_entries_in_the_report_and_index(self):

@@ -23,12 +23,12 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
 from . import chalkbadger_data, codex_instructions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
-from .instructions import HIDDEN_TEXT_ADVICE
+from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
-                    SANDBOX_REQUIREMENTS_INCIDENT,
+                    SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
@@ -200,6 +200,14 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
+        elif risk["rule"] == UNREVIEWED_PROGRAM.id:
+            facts = entry["facts"]
+            risk["explanation"] = unreviewed_program_explanation("Codex", facts["path"], facts["line"])
+            risk["advice"] = (
+                'Keep the sandbox on in an unfamiliar repository. Avoid `sandbox_mode = "danger-full-access"` '
+                'and `--dangerously-bypass-approvals-and-sandbox`. Add a prompt rule for the program\'s runner, '
+                'such as `prefix_rule(pattern = ["node"], decision = "prompt")`.'
+            )
         if risk["rule"] == "network_access":
             risk["explanation"] += " " + DOCKER_DESKTOP_NOTE
             cite(risk, DOCKER_SOCKET_INCIDENT)
@@ -230,6 +238,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if entry["facts"].get("whole_shell_command"):
             risk["whole_command_note"] = WHOLE_COMMAND
             risk["explanation"] += " " + WHOLE_COMMAND
+        if risk["rule"] == "configured_program" and entry["facts"].get("synchronous_pretooluse_command"):
+            risk["terminal_scope_note"] = HOOK_TERMINAL_SCOPE
+            risk["explanation"] += " " + HOOK_TERMINAL_SCOPE
         if risk["rule"] == "configured_program" and entry["facts"].get("from_branch"):
             risk["branch_note"] = BRANCH
             risk["explanation"] += " " + BRANCH
@@ -767,6 +778,8 @@ HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't 
                    'if it also sets `onFailure` to `"block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
                 "apply to it.")
+HOOK_TERMINAL_SCOPE = ("For shell commands, `PreToolUse` checks only commands Codex starts directly, so check "
+                       "`sandbox_mode` for the limits on commands Codex types into an open terminal.")
 
 
 def advice(risk, files, contexts, tool_edit=""):
@@ -822,6 +835,8 @@ def advice(risk, files, contexts, tool_edit=""):
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
+    if "terminal_scope_note" in risk:
+        paragraphs[0] += " " + risk["terminal_scope_note"]
     failure = next((HOOK_FAILURE[o] for o in risk["configured_evidence"] if o in HOOK_FAILURE), None)
     if failure:
         background = HOOK_BACKGROUND + " " if BACKGROUND_HOOK in risk["configured_evidence"] else ""
@@ -1436,8 +1451,8 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 
 
 def finding(risk, files=None, contexts=None):
-    if risk["rule"] == HIDDEN_INSTRUCTION.id:
-        return (f"**{risk['explanation']}**", FINDINGS[HIDDEN_INSTRUCTION.id]["how"],
+    if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
+        return (f"**{risk['explanation']}**", FINDINGS[risk["rule"]]["how"],
                 f"*What to do:* {risk['advice']}")
     keys = parts(risk["entry"].split(":", 1)[1])
     if risk["rule"] in (KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id):
@@ -2075,14 +2090,15 @@ def markdown(report, files=None):
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i for i in risk["incidents"])
         lead, how, step = finding(risk, files, contexts) or (risk["explanation"], "See the cited incidents.",
                                                    "*What to do:* Review this setting yourself.")
-        if risk["rule"] == HIDDEN_INSTRUCTION.id:
+        if risk["rule"] in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id):
             kind = "instruction file"
         else:
             kind = "rules entry" if risk["entry"].startswith("rules-") else "setting"
         headline = re.search(r"^\*\*(.+?)\*\* ", lead)
         titles.append(headline[1] if headline else lead)
         label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
-        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), step, label))
+        summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
+        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), summary_step, label))
         rule = f"`{risk['rule']}`"
         rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if rule_url:

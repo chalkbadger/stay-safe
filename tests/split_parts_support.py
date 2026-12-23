@@ -85,6 +85,7 @@ BACKING = {
     "network off": [("sandbox_workspace_write.network_access", "false")],
     "writable roots": [("sandbox_workspace_write.writable_roots", "paths under workspace-write")],
     "hook block": [("hooks.PreToolUse", "command or MCP tool handler with onFailure block")],
+    "hook terminal scope": [("hooks.PreToolUse", "command or MCP tool handler with onFailure unset or continue")],
 }
 CONFIRMED = {"documented", "documented in source"}
 WHAT_TO_DO_SETTINGS = {
@@ -110,7 +111,8 @@ WHAT_TO_DO_SETTINGS = {
                   "enabled = false": "app tool off"},
     ("shell_environment_policy", 1): {'inherit = "core"': "inherit core", 'inherit = "none"': "inherit none"},
     ("sandbox_workspace_write", 2): {"network_access = false": "network off"},
-    ("hooks", 2): {'onFailure = "block"': "hook block", "onFailure": "hook block", '"block"': "hook block"},
+    ("hooks", 2): {'onFailure = "block"': "hook block", "onFailure": "hook block", '"block"': "hook block",
+                   "PreToolUse": "hook terminal scope"},
 }
 NOT_SETTINGS = {"HOME", "PATH", "set", "pattern", '["git", "status"]', '["git"]', "notify",
                 "default_permissions", "sandbox_mode", '"permissionDecision": "ask"', "/etc/codex/requirements.toml"}
@@ -305,6 +307,8 @@ def notify(file=FILE, where=WHERE):
         "installation records without running it or sharing private values.")
 
 
+TERMINAL_SCOPE = ("For shell commands, `PreToolUse` checks only commands Codex starts directly, so check "
+                  "`sandbox_mode` for the limits on commands Codex types into an open terminal.")
 HOOK_FAILS_OPEN = ("When a hook here fails to start, exits with an error, times out, or answers in a form Codex "
                    "doesn't accept, such as `\"permissionDecision\": \"ask\"` or exit code 2 with nothing on stderr, "
                    'Codex runs the tool call anyway. To stop the call instead, set `onFailure` to `"block"` on each hook '
@@ -347,7 +351,8 @@ EXPECTED = {
     ("destructive_tools", "config-1:apps.files.tools.delete"): destructive_tool("delete", "files"),
     ("destructive_tools", "config-1:apps.files.tools.read"): destructive_tool("read", "files"),
     ("self_described_tools", "config-1:apps.files.tools.read"): tool_prompt("read", "app", "files", "apps.files.tools.read"),
-    ("configured_program", "config-1:hooks.PreToolUse"): hooks("PreToolUse", failure=HOOK_FAILS_OPEN),
+    ("configured_program", "config-1:hooks.PreToolUse"):
+        hooks("PreToolUse", failure=TERMINAL_SCOPE + " " + HOOK_FAILS_OPEN),
     ("environment_inheritance", "config-1:shell_environment_policy"): environment(),
     ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"): block(
         "This mode limits writes. To also limit reads of credential files, use a permission profile that keeps "

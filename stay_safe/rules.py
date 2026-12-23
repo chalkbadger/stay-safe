@@ -172,7 +172,7 @@ HIDDEN_INSTRUCTION = Rule("hidden_instruction_text",
 
 
 UNREVIEWED_PROGRAM = Rule("unreviewed_program_instruction",
-                          "A Claude Code instruction file asks Claude to run a program while skipping review.",
+                          "A project instruction asks the agent to run a program while skipping review.",
                           ("injection-c1edfa",))
 
 
