@@ -74,7 +74,7 @@ MODEL_GATEWAY = Rule(
     "it can rewrite Claude's replies, including the commands Claude runs. "
     "The Bash sandbox limits what those commands can access, and narrow allow rules limit what runs without asking.",
     ("supply-73c6ca",),
-    "Turn on `sandbox.enabled` and keep `permissions.allow` short.",
+    "Keep `sandbox.enabled` on and `permissions.allow` short.",
 )
 
 

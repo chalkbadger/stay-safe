@@ -2836,7 +2836,7 @@ Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_wo
 ### Claude Code model gateway addresses
 Tests: [test_claude_gateway_privacy.py](../tests/share_without_exposing_secrets/test_claude_gateway_privacy.py)
 
-- When I scan a public or loopback gateway address in `env`, the warning appears without reading the address or showing it in any report format. <!-- test_claude_gateway_privacy.py::test_public_and_loopback_gateway_addresses_stay_unread_and_out_of_every_format -->
+- When I scan a public or loopback gateway address in `env`, the warning appears and the address stays out of every report format. <!-- test_claude_gateway_privacy.py::test_public_and_loopback_gateway_addresses_stay_out_of_every_format -->
 
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)

@@ -19,8 +19,10 @@ class ModelGatewayTests(ConfigCase):
                      "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"):
             with self.subTest(name=name):
                 report = self.scan({name: "https://relay.example.org/v1", "GH_TOKEN": "fixture"})
-                self.assertEqual([(risk["entry"], risk["incidents"]) for risk in report["risks"]
-                                  if risk["rule"] == RULE], [(f"settings-1:env.{name}", ["supply-73c6ca"])])
+                warnings = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                self.assertEqual([(risk["entry"], risk["incidents"]) for risk in warnings],
+                                 [(f"settings-1:env.{name}", ["supply-73c6ca"])])
+                self.assertIn(f"`{name}` sets where Claude Code sends model requests", warnings[0]["explanation"])
                 for output in ("markdown", "plain", "html", "json", "sarif"):
                     with self.subTest(output=output):
                         text = render(report, output)

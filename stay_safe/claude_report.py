@@ -3701,7 +3701,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 f"*What to do:* {risk['advice']}")
     if rule == MODEL_GATEWAY.id:
         title, _, detail = risk["explanation"].partition(". ")
-        return (title, f"**{title}.** {detail}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}")
+        return (title, f"**{title}.** {detail}", FINDINGS[rule]["how"],
+                f"*What to do:* {risk['advice']}\n\n*Change it:* Edit `env` in {path}.")
     if rule == ALLOWED_DOMAINS.id:
         title, _, detail = risk["explanation"].partition(". ")
         return (title, f"**{title} in {path}.** {detail}", FINDINGS[rule]["how"],
