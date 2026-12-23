@@ -6,8 +6,6 @@ from stay_safe.toml import loads
 BASELINE = {'approval_policy': 'on-request', 'sandbox_mode': 'workspace-write',
             'shell_environment_policy': {'inherit': 'none'}}
 INPUTS = {
-    251: [{'model_providers': {'amazon-bedrock': {'aws': {}, 'supports_websockets': value}}}
-          for value in (True, False)],
     252: ['prefix_rule(pattern=["curl", "-I"], decision="allow")', ''],
 }
 

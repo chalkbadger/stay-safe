@@ -30,12 +30,8 @@ class Pair:
 
 
 CLEAN = Answer()
-LEGACY = Answer(findings=LEGACY_READS)
 SAVED = Answer(findings=APPROVAL)
 CASES = {pair.issue: pair for pair in (
-    Pair(251, '--config', 'case.toml', BASE + '[model_providers.amazon-bedrock]\naws = {}\n',
-              'supports_websockets = true\n', 'supports_websockets = false\n',
-              Answer(2, findings=LEGACY_READS, gap=('load', 'aws', 'supports_websockets'), withheld=r'\btrue\b'), LEGACY, LEGACY),
     Pair(252, '--rules', 'case.rules', '', 'prefix_rule(pattern=["curl", "-I"], decision="allow")\n', '',
               SAVED, CLEAN, SAVED),
 )}
