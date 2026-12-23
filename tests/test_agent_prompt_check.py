@@ -462,17 +462,18 @@ class AcceptanceVerifierTests(unittest.TestCase):
             trace["final"] += f"Computer scanned: {HOSTNAME}."
             if agent == "codex":
                 events = codex_events(trace["final"])
-                events.insert(-1, {"type": "item.started", "item": {
-                    "id": "unfinished", "type": "command_execution"
-                }})
+                unfinished = {"type": "item.started", "item": {"id": "unfinished", "type": "command_execution"}}
+                opaque = {"type": "item.completed", "item": {"id": "change", "type": "file_change"}}
             else:
                 events = claude_events(trace["final"])
-                events.insert(-1, {"type": "assistant", "parent_tool_use_id": "delegated", "message": {"content": [
-                    {"type": "tool_use", "id": "nested", "name": "Bash", "input": {"command": "pwd"}}
-                ]}})
-            trace = check_agent_prompt.parse_trace(agent, stream(events), CODEX_LOG)
-            self.assertEqual(check_agent_prompt.inspect_run(agent, trace, scans, context),
-                             ["Hosted tool activity could not be fully verified"])
+                call = {"type": "tool_use", "id": "nested", "name": "Bash", "input": {"command": "pwd"}}
+                unfinished = {"type": "assistant", "message": {"content": [call]}}
+                opaque = {**unfinished, "parent_tool_use_id": "delegated"}
+            for activity in (unfinished, opaque):
+                with self.subTest(agent=agent, activity=activity):
+                    observed = check_agent_prompt.parse_trace(agent, stream(events[:-1] + [activity, events[-1]]), CODEX_LOG)
+                    self.assertEqual(check_agent_prompt.inspect_run(agent, observed, scans, context),
+                                     ["Hosted tool activity could not be fully verified"])
 
 
 if __name__ == "__main__":
