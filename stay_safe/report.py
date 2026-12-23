@@ -25,7 +25,7 @@ from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE
 from .repo_locations import setting_line
-from .rules import (BRANCH_INCIDENT, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
+from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT,
@@ -1788,7 +1788,8 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "commands_without_prompts", CLAUDE_STARTUP.id,
+      "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
       "global_instructions_writable", "unenforced_push_instruction", "unenforced_database_instruction",
       "unenforced_env_instruction", "unenforced_edit_instruction", "unenforced_delete_instruction",
       "parent_instruction_file", "external_instruction_import", "hidden_instruction_text", "unreviewed_program_instruction",
@@ -2288,7 +2289,8 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        message = " ".join(risk[key] for key in ("explanation", "workspace_trust", "state_note") if key in risk)
+        fields = ("explanation", "advice") if rule == CLAUDE_STARTUP.id else ("explanation", "workspace_trust", "state_note")
+        message = " ".join(risk[key] for key in fields if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
     notes = report.get("gap_notes", {})
@@ -2311,7 +2313,9 @@ def sarif_run(report, repo_locations=False):
                               "properties": {"unlocatedFindings": unlocated},
                               "message": {"text": message + " Select a committed file with --config and check that "
                                                   "its contents match HEAD and the setting has an explicit line."}})
+    scope = report.get("_startup_scope")
     return {
+        **({"properties": {"startupScope": scope}} if scope else {}),
         "tool": {"driver": driver},
         "automationDetails": {"id": report["harness"]},
         "invocations": [{"executionSuccessful": not report["inspection_gaps"], "toolExecutionNotifications": notifications}],

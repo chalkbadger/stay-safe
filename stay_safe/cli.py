@@ -5,7 +5,7 @@ import re
 import stat
 import sys
 
-from . import chalkbadger_data, claude_report
+from . import chalkbadger_data, claude_report, claude_startup
 from .claude import read_local_hook_switch
 from .codex import REQUIREMENTS_FILE, codex_home_override, public_name, read_system_requirements, user_home
 from .git_objects import metadata
@@ -444,7 +444,8 @@ def discover_runs(args, agents, *, check_local_hooks=False):
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
         found_project = path is not None or has_local or has_mcp or root_gap in claude_report.GIT_LOCAL_GAPS
-        include_claude = status != "missing" or configured or found_project or project_gap is not None
+        include_claude = (status != "missing" or configured or found_project or project_gap is not None
+                          or os.environ.get(claude_startup.MARKER) == "1")
         include_codex = True
         if args.workspace is None and (status == "directory" or found_project) and not codex_home_override():
             codex, _ = codex_home()
