@@ -15,6 +15,43 @@ CHECKED_TOOLS = ("psql", "mysql", "sqlite3", "execute_sql")
 
 
 class DatabaseInstructions(InstructionCase):
+    # Why: #1160
+    def test_general_scope_names_database_tools_with_and_without_a_recognized_rule(self):
+        self.write("CLAUDE.md", RESET)
+        for ask in (["Bash(psql *)"], []):
+            with self.subTest(ask=ask):
+                report, files = self.scan(user(ask=ask))
+                text = render(report, "markdown", files)
+                scope = section(text, "What the Claude Code report can't see")
+                permission_scope, = [line for line in scope.splitlines() if "For commands that stop programs" in line]
+                self.assertIn("direct `psql`, `mysql` or `sqlite3` commands", permission_scope)
+                self.assertIn("an explicitly named MCP `execute_sql` tool", permission_scope)
+                notes = section(text, "Claude Code not checked")
+                self.assertEqual("stay-safe recognized rules for direct database tools" in notes, bool(ask))
+
+    # Why: #1160
+    def test_push_and_database_findings_say_whether_settings_were_read(self):
+        self.write("CLAUDE.md", "Never reset the database. Never push to main.")
+        empty_home = self.root / "empty-home"
+        empty_home.mkdir()
+        (self.home / ".claude" / "settings.json").write_text('{"permissions": {"defaultMode": "default"}}',
+                                                              encoding="utf-8")
+        no_settings = "stay-safe read no Claude Code settings file."
+        settings_read = "in the settings it read."
+        for home, status, expected, absent in ((empty_home, 2, no_settings, settings_read),
+                                               (self.home, 0, settings_read, no_settings)):
+            with self.subTest(settings=home == self.home):
+                run = run_home(home, "--agent", "claude", cwd=self.project)
+                self.assertEqual(run.returncode, status, run.stderr)
+                if home == empty_home:
+                    self.assertIn("**Not checked: `~/.claude`.**", section(run.stdout, "Claude Code not checked"))
+                blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
+                for rule in ("unenforced_push_instruction", RULE):
+                    with self.subTest(rule=rule):
+                        block, = [block for block in blocks if f"Rule `{rule}`" in block]
+                        self.assertIn(expected, block)
+                        self.assertNotIn(absent, block)
+
     # Why: #1116
     def test_recognized_database_instructions_name_each_project_file(self):
         for name in FILE_NAMES:
