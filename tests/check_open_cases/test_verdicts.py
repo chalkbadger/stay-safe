@@ -14,8 +14,10 @@ from unittest.mock import patch
 from scripts.open_cases.cases import LEGACY_READS
 from scripts.open_cases.check import CASES, FORMATS, main, scan, verdict
 from scripts.open_cases.inputs import INPUTS
+from tests.check_open_cases.fixtures import BOOLEAN_CASE, BOOLEAN_INPUTS
 
 
+CASES_WITH_BOOLEAN = {182: CASES[182], BOOLEAN_CASE.issue: BOOLEAN_CASE, 252: CASES[252]}
 LEGACY_FINDINGS = [(*finding, "Configured legacy read warning.") for finding in LEGACY_READS]
 
 
@@ -43,16 +45,23 @@ def response(fmt, status, findings=(), gaps=()):
 
 
 def outcome(issue, side, fmt, result):
-    return verdict(CASES[issue], side, fmt, result)
+    return verdict(CASES_WITH_BOOLEAN[issue], side, fmt, result)
 
 
 class VerdictTests(unittest.TestCase):
+    def setUp(self):
+        inputs = patch.dict(INPUTS, BOOLEAN_INPUTS)
+        inputs.start()
+        self.addCleanup(inputs.stop)
+
     def test_an_early_failure_on_the_second_scan_survives_all_later_passes(self):
         calls, good = Counter(), {}
 
         def second_scan_fails(pair, side, fmt):
             key = (pair.issue, side, fmt)
             calls[key] += 1
+            if pair is BOOLEAN_CASE and side == 'probe':
+                return response(fmt, 0, LEGACY_FINDINGS)
             if key not in good:
                 good[key] = scan(pair, side, fmt)
             if key == (182, 'probe', 'markdown') and calls[key] == 2:
@@ -60,23 +69,22 @@ class VerdictTests(unittest.TestCase):
             return good[key]
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            status = main(scanner=second_scan_fails)
+        with patch('scripts.open_cases.check.ISSUES', tuple(CASES_WITH_BOOLEAN)), contextlib.redirect_stdout(output):
+            status = main(CASES_WITH_BOOLEAN, scanner=second_scan_fails)
         lines = output.getvalue().splitlines()
-        expected = {(issue, side, fmt): 2 for issue in CASES for side in ('probe', 'control') for fmt in FORMATS}
+        expected = {(issue, side, fmt): 2 for issue in CASES_WITH_BOOLEAN for side in ('probe', 'control') for fmt in FORMATS}
         self.assertEqual(calls, expected)
         self.assertEqual(status, 1)
         self.assertIn('#182 probe markdown run 1: known wrong answer', lines)
         self.assertEqual([s.rstrip() for s in lines if not s.endswith(('known wrong answer', 'expected answer'))],
                          ['#182 probe markdown run 2: scanner crash (exit -9):'])
+        self.assertIn('#999 probe markdown run 1: known wrong answer', lines)
         self.assertEqual(lines[-1], '#252 control sarif run 2: expected answer')
 
     def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
-        extra = 999
-        cases = {**CASES, extra: replace(CASES[251], issue=extra)}
         output = io.StringIO()
-        with patch.dict(INPUTS, {extra: INPUTS[251]}), contextlib.redirect_stdout(output):
-            status = main(cases)
+        with contextlib.redirect_stdout(output):
+            status = main(CASES_WITH_BOOLEAN)
         self.assertNotEqual(status, 0)
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
 
@@ -97,7 +105,7 @@ class VerdictTests(unittest.TestCase):
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
             182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
-            251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
+            BOOLEAN_CASE.issue: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
         for fmt in FORMATS:
             for issue, gap in correct_gaps.items():
@@ -173,7 +181,7 @@ class VerdictTests(unittest.TestCase):
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
             for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
-                                        (251, 'aws conflicts with supports_websockets', 'true')):
+                                        (BOOLEAN_CASE.issue, 'aws conflicts with supports_websockets', 'true')):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
                         setting = field + (' = ' + value if leak else '')
@@ -186,7 +194,7 @@ class VerdictTests(unittest.TestCase):
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
                 result = response(fmt, 0, [('network_access', 'config-1:sandbox_workspace_write', 'unexpected')])
-                passed, msg = outcome(251, 'control', fmt, result)
+                passed, msg = outcome(BOOLEAN_CASE.issue, 'control', fmt, result)
                 self.assertFalse(passed)
                 self.assertIn('control changed: exit 0', msg)
                 self.assertIn('network_access', msg)
@@ -196,29 +204,29 @@ class VerdictTests(unittest.TestCase):
                 self.assertIn('control changed: exit 0', msg)
 
     def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
-        cases = dict(CASES)
-        cases[251] = replace(cases[251], probe=cases[251].control)
+        cases = dict(CASES_WITH_BOOLEAN)
+        cases[BOOLEAN_CASE.issue] = replace(BOOLEAN_CASE, probe=BOOLEAN_CASE.control)
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
+        with patch('scripts.open_cases.check.ISSUES', tuple(cases)), contextlib.redirect_stdout(output):
             rc = main(cases, lambda pair, side, fmt: response(fmt, 0))
         self.assertNotEqual(rc, 0)
         for fmt in FORMATS:
-            self.assertIn(f'#251 probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
-            self.assertNotIn(f'#251 probe {fmt} run 1: known wrong answer', output.getvalue())
+            self.assertIn(f'#999 probe {fmt} run 1: invalid pair: identical inputs', output.getvalue())
+            self.assertNotIn(f'#999 probe {fmt} run 1: known wrong answer', output.getvalue())
 
     def test_missing_pair_crash_and_unreadable_report_have_separate_failing_results(self):
-        cases = dict(CASES)
+        cases = dict(CASES_WITH_BOOLEAN)
 
         def broken(pair, side, fmt):
-            if pair is CASES[251]:
+            if pair is BOOLEAN_CASE:
                 return subprocess.CompletedProcess([], -9, b'', b'')
             return subprocess.CompletedProcess([], 0, b'{}', b'')
 
         output = io.StringIO()
-        with patch('scripts.open_cases.check.ISSUES', (*CASES, 999)), contextlib.redirect_stdout(output):
+        with patch('scripts.open_cases.check.ISSUES', (*cases, 1000)), contextlib.redirect_stdout(output):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
-        for text in ('#999 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
+        for text in ('#1000 control markdown run 2: skipped case', '#999 probe sarif run 1: scanner crash',
                      '#252 probe json run 2: unreadable report', '#182 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
@@ -235,7 +243,7 @@ class VerdictTests(unittest.TestCase):
                                'print(json.dumps([sorted(os.environ), str(Path.cwd()), str(Path.home()), '
                                'sorted(p.name for p in Path.cwd().iterdir()), list(Path.home().iterdir())]))')
             with patch.dict(os.environ, {'CODEX_HOME': 'parent', 'OPENAI_API_KEY': 'synthetic', 'PYTHONPATH': 'parent'}):
-                runs = [scan(CASES[251], 'control', 'json', root) for _ in range(2)]
+                runs = [scan(BOOLEAN_CASE, 'control', 'json', root) for _ in range(2)]
             for run in runs:
                 self.assertEqual(run.returncode, 0, run.stderr)
             first, second = (json.loads(run.stdout) for run in runs)
@@ -250,6 +258,6 @@ class VerdictTests(unittest.TestCase):
                                 ('import socket\nsocket.socket()', 'socket.'), ('import subprocess, sys\n'
                                  'subprocess.run([sys.executable, "-c", "pass"])', 'subprocess.')]:
                 program.write_text(code)
-                run = scan(CASES[251], 'control', 'json', root)
+                run = scan(BOOLEAN_CASE, 'control', 'json', root)
                 self.assertEqual(run.returncode, 125)
                 self.assertIn('Forbidden scanner operation: ' + event, run.stderr.decode())
