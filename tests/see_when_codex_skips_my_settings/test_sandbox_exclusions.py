@@ -44,8 +44,9 @@ class SandboxExclusionTests(ConfigCase):
                                 findings = section(without_rule_links(run.stdout), "Findings")
                                 self.assertIn(f"Rule `network_access` · setting `config-1:{network}`", findings)
                             if invalid:
-                                self.assertIn(f"**Codex cannot load this configuration file.** "
-                                              f"`{label}` must be `true` or `false` without quotes.", run.stdout)
+                                problems = section(run.stdout, "Problems in your config file")
+                                self.assertIn("**Codex can't load your config file.**", problems)
+                                self.assertIn(f"`{label}` must be `true` or `false` without quotes.", problems)
                                 self.assertIn(f"Set `{label}` to `true` or `false` without quotes.", run.stdout)
                                 self.assertIn("Findings for other entries describe settings written in the file.", run.stdout)
                             else:

@@ -283,10 +283,7 @@ def _count(number, one, many):
     return f"{number} {one if number == 1 else many}"
 
 
-CONFIG_PROBLEM = re.compile(
-    r"config-\d+: Codex cannot load this configuration because "
-    r"(?:stdio MCP server [\w.-]+ sets http_headers"
-    r"|(?:\[mcp_servers\.[\w.\"-]+\]|MCP server table \d+) sets enabled to (?:quoted false|quoted true|a non-boolean value))\.")
+CONFIG_PROBLEM = re.compile(r"config-\d+: Codex cannot load this configuration")
 REPORT_TITLE = re.compile(
     r"^(?:# )?(?:(Codex|Claude Code) configuration diagnostic|(Claude Code): not assessed\.)$", re.M)
 REPORT_SUMMARY = re.compile(r"^(?:(\d+) config problems?, )?\d+ findings?, (\d+) things? not checked\.$", re.M)
@@ -307,7 +304,7 @@ def closing_line(report):
         else:
             gaps = [gap for one in data.get("reports", [data]) for gap in one["inspection_gaps"]]
             place = "inspection_gaps"
-        problems = sum(1 for gap in gaps if CONFIG_PROBLEM.fullmatch(gap))
+        problems = sum(1 for gap in gaps if CONFIG_PROBLEM.match(gap))
         parts = [_count(problems, "config problem", "config problems")] if problems else []
         parts += [_count(len(gaps) - problems, "thing", "things") + " not checked"] if len(gaps) > problems else []
         if not parts:

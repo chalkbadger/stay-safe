@@ -35,7 +35,7 @@ class StatusTests(ConfigCase):
                         self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
                         self.assertEqual(run.returncode, 2)
                         human = run_checkout(checkout, *args, "markdown", cwd=self.root)
-                        self.assertIn(f"remove `{key}`", section(human.stdout, "Not checked").lower())
+                        self.assertIn(f"remove `{key}`", section(human.stdout, "Problems in your config file").lower())
                         self.assertNotIn("PRIVATE_FIXTURE", human.stdout)
                     else:
                         self.assertEqual(report["inspection_gaps"], [])
@@ -132,7 +132,7 @@ class StatusTests(ConfigCase):
                 self.assertEqual(run.returncode, 2)
                 self.assertEqual([risk["rule"] for risk in report["risks"]], ["legacy_sandbox_credential_reads"])
                 human = run_checkout(checkout, *args, "markdown", cwd=self.root)
-                self.assertIn("remove `bearer_token`", section(human.stdout, "Not checked").lower())
+                self.assertIn("remove `bearer_token`", section(human.stdout, "Problems in your config file").lower())
                 self.assertNotIn("PRIVATE_FIXTURE", run.stdout + human.stdout)
 
     # Why: #172
@@ -192,8 +192,8 @@ class StatusTests(ConfigCase):
                 self.assertEqual(programs, ['config-1:mcp_servers."docs.local"'] if program else [])
                 if gaps:
                     human = run_checkout(checkout, "--config", path, "--format", "markdown", cwd=self.root)
-                    explanation = section(human.stdout, "Not checked")
-                    self.assertIn("Codex can't load this configuration", explanation)
+                    explanation = section(human.stdout, "Problems in your config file")
+                    self.assertIn("**Codex can't load your config file.**", explanation)
                     self.assertIn("the `docs.local` server", explanation.lower())
                     self.assertIn("remove `http_headers_helper`", explanation.lower())
                     self.assertNotIn("starts a program on your computer", section(human.stdout, "Your setup"))

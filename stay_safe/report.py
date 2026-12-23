@@ -872,6 +872,10 @@ CONFIG_READ_ERRORS = (DEFAULT_CONFIG_UNREADABLE, SELECTED_CONFIG_UNREADABLE)
 PARSE_EFFECT = ("When one rules file can't be parsed, Codex may ignore every rules file, so rules that forbid a "
                 "command or ask first may not apply in any of them.")
 UNREADABLE_TITLE = "Stay-safe couldn't read your Codex config file."
+CONFIG_LOAD_ERROR = "Codex cannot load this configuration"
+CONFIG_FINDINGS_NOTE = "Findings for other entries describe settings written in the file."
+
+
 GAPS = {
     INVALID_MODEL_PROVIDER: "**Not checked: your model provider selection.** `model_provider` must be a string.",
     INVALID_PROVIDER_BASE_URL: "**Not checked: your selected model provider's address.** `base_url` must be a string.",
@@ -1058,10 +1062,10 @@ GAPS = {
         "which policy applies to your run.",
     INVALID_APPROVAL:
         f"**Codex cannot load this configuration file.** `{{label}}` must be {APPROVAL_OPTIONS}. "
-        "Findings for other entries describe settings written in the file.",
+        + CONFIG_FINDINGS_NOTE,
     INVALID_BOOLEAN:
         "**Codex cannot load this configuration file.** `{label}` must be `true` or `false` without quotes. "
-        "Findings for other entries describe settings written in the file.",
+        + CONFIG_FINDINGS_NOTE,
     "Model-provider command-backed authentication is outside reader coverage.":
         "**Not checked: a model provider's sign-in command.** A model provider gets its credentials by running a "
         "command (`auth`), which stay-safe doesn't assess.",
@@ -1411,7 +1415,8 @@ def lookup(table, message):
         return table[message]
     for key, text in table.items():
         if "{label}" in key or "{position}" in key:
-            pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+|table [0-9]+ \(name withheld\))')
+            pattern = re.escape(key).replace(
+                r"\{label\}", r'(?P<label>[\w./"*-]+|table [0-9]+ \(name withheld\)(?:\.[a-z_]+)?)')
             pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)").replace(r"\{count\}", r"(?P<count>[0-9]+)")
             pattern = pattern.replace(r"\{field\}", r"(?P<field>[a-z_.]+)").replace(r"\{other\}", r"(?P<other>[a-z_.]+)")
             found = re.fullmatch(pattern, message)
@@ -1965,30 +1970,39 @@ def server_problem(message):
     if header:
         name = header[1]
         table = config_name(["mcp_servers", name])
-        edit = (f"The `{name}` server uses `command` to start a program, but `http_headers` applies only to "
+        return (f"The `{name}` server uses `command` to start a program, but `http_headers` applies only to "
                 f"servers that connect over HTTP. To keep using the program, remove `http_headers` from `[{table}]`.")
-        return name, edit
     switch = re.fullmatch(r'Codex cannot load this configuration because (\[mcp_servers\.[\w."-]+\]|MCP server table \d+) '
                           r'sets enabled to (quoted false|quoted true|a non-boolean value)\.', message)
     if switch:
         section, reason = switch.groups()
         where = f"Under `{section}`" if section.startswith("[") else f"In {section} (name withheld)"
         if reason == "quoted false":
-            return None, f"{where}, remove the quotes and use `enabled = false` to turn the server off."
+            return f"{where}, remove the quotes and use `enabled = false` to turn the server off."
         if reason == "quoted true":
-            return None, f"{where}, remove the quotes and use `enabled = true` to turn the server on."
-        return None, (f"{where}, use `enabled = false` to turn the server off or `enabled = true` to turn it on. "
-                      "Leave the value unquoted.")
+            return f"{where}, remove the quotes and use `enabled = true` to turn the server on."
+        return (f"{where}, use `enabled = false` to turn the server off or `enabled = true` to turn it on. "
+                "Leave the value unquoted.")
+
+
+def config_problem(message):
+    server_edit = server_problem(message)
+    if server_edit:
+        return server_edit
+    lead = lookup(GAPS, message)
+    step = lookup(STEPS, message)
+    if not lead or not step:
+        return cell(message)
+    body = re.sub(r"^\*\*.*?\*\* ", "", lead, count=1).removeprefix("**").removesuffix("**")
+    return f"{body} {step}"
 
 
 def report_problems(messages):
     problems, unchecked = {}, []
     for text in messages:
         source, _, message = text.partition(": ")
-        problem = server_problem(message) if re.fullmatch(r"config-\d+", source) else None
-        if problem:
-            group, edit = problem
-            problems.setdefault((source, group), []).append(edit)
+        if message.startswith(CONFIG_LOAD_ERROR) and re.fullmatch(r"config-\d+", source):
+            problems.setdefault(source, []).append(config_problem(message))
         else:
             unchecked.append(text)
     return problems, unchecked
@@ -2029,13 +2043,16 @@ def introduction(report, files, read, problems, gaps, absent):
     if problems:
         total = len(report["inspection_gaps"]) - len(gaps)
         paragraphs.append(f"## Problems in your config file ({total})")
-        for (source, _), edits in problems.items():
+        for source, edits in problems.items():
+            edits = [edit.replace(f" {CONFIG_FINDINGS_NOTE}", "") for edit in edits]
             label = f" (`{files.get(source) or source}`)" if len(read) > 1 else ""
             warning = f"**Codex can't load your config file{label}.**"
             if len(edits) == 1:
                 paragraphs.append(f"{warning} {edits[0]}")
             else:
                 paragraphs.extend([warning, "\n".join(f"- {edit}" for edit in edits)])
+        if any(CONFIG_FINDINGS_NOTE in edit for edits in problems.values() for edit in edits):
+            paragraphs.append(CONFIG_FINDINGS_NOTE)
         if gaps or risks:
             paragraphs.append("## What else the report found")
     if risks:
@@ -2049,7 +2066,7 @@ def introduction(report, files, read, problems, gaps, absent):
     questions = [source for source in read if f"{source}: {MISSING_SANDBOX}" in gaps]
     for source in questions:
         label = f"`{files.get(source) or source}`" if len(read) > 1 else "This file"
-        next_step = "After fixing the config file, type" if any(s == source for s, _ in problems) else "Type"
+        next_step = "After fixing the config file, type" if source in problems else "Type"
         paragraphs.append(f"**Which folders can Codex change?** {label} leaves `sandbox_mode` unset, so "
                           f"stay-safe can't answer that from the file. {next_step} `/status` in the Codex CLI "
                           "to see which folders the session can write to.")

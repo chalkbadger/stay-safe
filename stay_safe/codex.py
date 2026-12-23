@@ -938,6 +938,9 @@ class Reader:
 
     def provider_conflicts(self, name, provider, position):
         label = config_name(["model_providers", name]) if name is not None else f"table {position} (name withheld)"
+        for field in ("requires_openai_auth", "supports_websockets"):
+            if field in provider and not isinstance(provider[field], bool):
+                self.gap(INVALID_BOOLEAN.format(label=f"{label}.{field}"))
         aws = provider.get("aws")
         has_auth = isinstance(provider.get("auth"), dict)
         auth_fields = [field for field in ("env_key", "experimental_bearer_token") if field in provider]

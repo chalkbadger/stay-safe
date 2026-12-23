@@ -93,7 +93,8 @@ class ApprovalsReviewerTests(ConfigCase):
                 self.assertTrue(self.setup_lines(report)[0].endswith(
                     'with `approval_policy = "never"`, Codex sends no approval requests'))
 
-    def test_another_reviewer_value_is_not_checked_by_name(self):
+    # Why: #1252
+    def test_another_reviewer_value_is_a_config_problem(self):
         for value in ('"human"', '"Auto_Review"', "1", "true", '["user"]'):
             for base in (BASE, BASE.replace("on-request", "never")):
                 with self.subTest(value=value, base=base):
@@ -104,9 +105,9 @@ class ApprovalsReviewerTests(ConfigCase):
         self.assertEqual(report["inspection_gaps"], [f"config-1: {INVALID}"])
         self.assertIsNone(self.reviewer(report))
         self.assertEqual(report["top_level_settings"]["config-1"],
-                         {"interpreted": 3, "not_checked": 1, "not_recognized": 0})
-        not_checked = section(render(report, "markdown"), "Not checked")
-        self.assertIn("`approvals_reviewer`", not_checked)
+                         {"interpreted": 4, "not_checked": 0, "not_recognized": 0})
+        problems = section(render(report, "markdown"), "Problems in your config file")
+        self.assertIn("`approvals_reviewer`", problems)
         if value == '"human"':
             self.assertNotIn("human", render(report, "markdown"))
         self.assertIn(INVALID, render(report, "sarif"))
