@@ -60,6 +60,7 @@ class CloudPushRules(InstructionCase):
         for args, env in ((["--config", str(settings)], {}), ([], {"CLAUDE_CONFIG_DIR": str(override)})):
             with self.subTest(args=args, env=env):
                 run = run_home(self.home, "--agent", "claude", *args, cwd=self.project, **env)
-                self.assertEqual((run.returncode, run.stderr), (2, ""))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("See Claude Code not checked in the report.", run.stderr)
                 self.assertIn("stay-safe recognized rules for pushing", run.stdout)
                 self.assertNotIn(CLOUD, run.stdout)
