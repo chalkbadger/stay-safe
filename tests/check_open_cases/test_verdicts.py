@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.open_cases.cases import LEGACY_READS, SERVER
+from scripts.open_cases.cases import LEGACY_READS
 from scripts.open_cases.check import CASES, FORMATS, main, scan, verdict
 from scripts.open_cases.inputs import INPUTS
 
@@ -81,23 +81,24 @@ class VerdictTests(unittest.TestCase):
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
 
     def test_a_load_error_can_keep_only_the_optional_findings_named_by_its_probe(self):
-        pair = replace(CASES[186], expected_probe=replace(CASES[186].expected_probe, optional=SERVER))
-        findings = [(*finding, 'Configured HTTP server.') for finding in SERVER]
-        gap = 'Codex cannot load this config because HTTP server demo sets args.'
+        case = CASES[183]
+        optional = (('network_access', 'config-1:sandbox_workspace_write.network_access'),)
+        pair = replace(case, expected_probe=replace(case.expected_probe, optional=optional))
+        findings = [(*finding, 'Configured network access.') for finding in optional]
+        gap = 'Codex cannot load this config because exclude_slash_tmp must be a boolean.'
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
                 passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('no longer reproduces: exit 2', msg)
-                other_server = [(rule, 'config-1:mcp_servers.other', text) for rule, _, text in findings]
-                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + other_server, [gap]))
+                other_setting = [(rule, 'config-2:sandbox_workspace_write.network_access', text) for rule, _, text in findings]
+                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + other_setting, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('different wrong answer', msg)
 
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
             183: 'Codex cannot load this config because exclude_slash_tmp must be a boolean.',
-            186: 'Codex cannot load this config because HTTP server demo sets args.',
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
         for fmt in FORMATS:
@@ -174,7 +175,6 @@ class VerdictTests(unittest.TestCase):
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
             for issue, field, value in ((183, 'exclude_slash_tmp', '"yes"'),
-                                        (186, 'HTTP server demo args', '[]'),
                                         (251, 'aws conflicts with supports_websockets', 'true')):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
@@ -193,9 +193,9 @@ class VerdictTests(unittest.TestCase):
                     self.assertFalse(passed)
                     self.assertIn('control changed: exit 0', msg)
                     self.assertIn('network_access', msg)
-            passed, msg = outcome(186, 'control', fmt, response(fmt, 0))
+            passed, msg = outcome(183, 'control', fmt, response(fmt, 0))
             self.assertFalse(passed)
-            self.assertIn('control changed: exit 0, findings []', msg)
+            self.assertIn('control changed: exit 0', msg)
 
     def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
         for issue in (183, 251):
@@ -224,7 +224,7 @@ class VerdictTests(unittest.TestCase):
             status = main(cases, broken)
         self.assertNotEqual(status, 0)
         for text in ('#183 control markdown run 2: skipped case', '#251 probe sarif run 1: scanner crash',
-                     '#252 probe json run 2: unreadable report', '#186 control markdown run 1: unreadable report'):
+                     '#252 probe json run 2: unreadable report', '#252 control markdown run 1: unreadable report'):
             self.assertIn(text, output.getvalue())
         self.assertNotIn(': expected answer', output.getvalue())
         self.assertNotIn(': known wrong answer', output.getvalue())

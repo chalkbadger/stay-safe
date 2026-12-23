@@ -56,6 +56,64 @@ class StatusTests(ConfigCase):
             ("config-1:mcp_servers.sibling", "self_described_tools"),
             ("config-1:sandbox_mode", "legacy_sandbox_credential_reads")])
 
+    # Why: #186
+    def test_http_rejects_stdio_settings_by_presence(self):
+        checkout = copy_checkout(self.root / "checkout")
+        config = COMPLETE + 'shell_environment_policy.inherit="none"\n[mcp_servers.demo]\n'
+        url = 'url="https://example.invalid/mcp"\n'
+        command = 'command="fixture-server"\n'
+        sibling = '[mcp_servers.sibling]\n' + command
+        cases = (
+            ("args", "[]", '["PRIVATE_FIXTURE"]'),
+            ("env", "{}", '{ FIXTURE = "PRIVATE_FIXTURE" }'),
+            ("env_vars", "[]", '["PRIVATE_FIXTURE"]'),
+            ("cwd", '""', '"PRIVATE_FIXTURE"'),
+        )
+
+        path = str(self.config(config + url + sibling))
+        args = ("--agent", "codex", "--config", path, "--format")
+        control = run_checkout(checkout, *args, "json", cwd=self.root)
+        self.assertEqual(control.returncode, 0)
+        baseline = json.loads(control.stdout)
+        self.assertEqual(baseline["inspection_gaps"], [])
+        demo = "config-1:mcp_servers.demo"
+        sibling_id = "config-1:mcp_servers.sibling"
+        self.assertIn((demo, "self_described_tools"), [(risk["entry"], risk["rule"]) for risk in baseline["risks"]])
+        self.assertCountEqual(
+            [risk["rule"] for risk in baseline["risks"] if risk["entry"] == sibling_id],
+            ["configured_program", "self_described_tools"],
+        )
+        sibling_entry, = (entry for entry in baseline["catalog"] if entry["id"] == sibling_id)
+        self.assertIn("stdio; command withheld", sibling_entry["observations"])
+
+        for key, empty, populated in cases:
+            for value in (empty, populated):
+                setting = f"{key} = {value}\n"
+                with self.subTest(key=key, value=value):
+                    self.config(config + url + setting + sibling)
+                    run = run_checkout(checkout, *args, "json", cwd=self.root)
+                    report = json.loads(run.stdout)
+                    self.assertEqual(report["inspection_gaps"], [
+                        f"config-1: Codex cannot load this configuration because HTTP MCP server demo sets {key}."
+                    ])
+                    self.assertEqual(run.returncode, 2)
+                    self.assertEqual(report["risks"], [risk for risk in baseline["risks"] if risk["entry"] != demo])
+                    self.assertEqual([entry for entry in report["catalog"] if entry["id"] == sibling_id], [sibling_entry])
+                    human = run_checkout(checkout, *args, "markdown", cwd=self.root)
+                    self.assertEqual(human.returncode, 2)
+                    gap = section(human.stdout, "Not checked")
+                    self.assertIn("Codex can't load this configuration", gap)
+                    self.assertIn("The `demo` server uses `url` (HTTP).", gap)
+                    self.assertIn(f"To keep using HTTP, remove `{key}`", gap)
+                    self.assertNotIn("PRIVATE_FIXTURE", run.stdout + human.stdout)
+
+                with self.subTest(key=key, value=value, transport="stdio"):
+                    self.config(config + command + setting + sibling)
+                    run = run_checkout(checkout, *args, "json", cwd=self.root)
+                    report = json.loads(run.stdout)
+                    self.assertNotIn("Codex cannot load this configuration", " ".join(report["inspection_gaps"]))
+                    self.assertIn((demo, "configured_program"), [(risk["entry"], risk["rule"]) for risk in report["risks"]])
+
     # Why: #172
     def test_literal_mcp_bearer_token_is_rejected_on_both_transports(self):
         checkout = copy_checkout(self.root / "checkout")
