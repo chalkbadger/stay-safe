@@ -355,11 +355,13 @@ READ_SANDBOX = {
                    "Outside the sandbox, commands and the programs they start can read any "
                    f"file your account can, including `~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
 }
+AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
+                         "2.1.325, and sessions where auto mode isn't available, start in `default`.")
 READ_CHECKS = {
     "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
     "auto": "Claude Code ignores `auto` in `.claude/settings.json` and uses its built-in mode.",
     "project": "Terminal sessions start in the project's `{}` mode.",
-    "version": "Claude Code starts sessions in auto mode by default from version 2.1.283.",
+    "version": f"Claude Code starts sessions in auto mode by default from version 2.1.283. {AUTO_START_EXCEPTIONS}",
 }
 SELECTED_READ_TITLES = {
     "off": f"In auto mode, Bash commands can read your credential files when the sandbox is off. {READ_WRITES}",
@@ -367,7 +369,7 @@ SELECTED_READ_TITLES = {
 }
 AUTO_START_CHECK = ("Auto is the built-in mode for eligible interactive terminal and VS Code sessions "
                     "from Claude Code 2.1.283. Other settings and startup options can select a mode. "
-                    "`claude -p` and the Agent SDK start in `default` when no mode is selected.")
+                    f"`claude -p` and the Agent SDK start in `default` when no mode is selected. {AUTO_START_EXCEPTIONS}")
 SELECTED_READ_CHECK = ("Check which permission mode your session starts in and which sandbox settings apply. "
                        + AUTO_START_CHECK)
 READ_WHY = ("`Read` deny rules cover file paths Claude Code can work out from a command's text. A path the shell "
@@ -403,7 +405,7 @@ NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has c
                "it skips anything it can't read or check rather than guess. Each item says what to do.")
 CHECK_MODE = "Check your other settings files and any permission mode selected at startup."
 AUTO_START = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
-              "Agent SDK start in `default`.")
+              f"Agent SDK start in `default`. {AUTO_START_EXCEPTIONS}")
 MISSING_FILE_AUTO = "Settings file was not found, " + AUTO_START
 MODE_OMITTED = "permission_mode_omitted"
 CHOOSE_MODE = ("If you want to choose a mode in this file, set `permissions.defaultMode` to the mode you want, "
