@@ -2866,6 +2866,12 @@ Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/
 - An invalid approval mode in `apps._default` gets an error on `apps._default`. <!-- test_named_app_validation.py::test_invalid_default_mode_is_attributed_to_its_declaration_and_an_independent_app_can_override_it -->
 - An invalid `apps._default.destructive_enabled` marks destructive tools unknown for apps my file doesn't name. <!-- test_app_template_settings.py::test_invalid_template_leaves_apps_not_named_unknown_and_keeps_its_gap -->
 
+### Codex sandbox exclusions that stop Codex loading the file
+Tests: [test_sandbox_exclusions.py](../tests/see_when_codex_skips_my_settings/test_sandbox_exclusions.py)
+
+- When I set a workspace-write exclusion to a string, the Markdown and JSON reports name the field Codex can't load and withhold the supplied value. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+- I still see my configured network setting when a workspace-write exclusion is invalid. <!-- test_sandbox_exclusions.py::test_invalid_sandbox_exclusions_name_the_load_error_and_keep_the_network_finding -->
+
 ### Other Codex Apps when one App setting is invalid
 Tests: [test_named_app_validation.py](../tests/see_when_codex_skips_my_settings/test_named_app_validation.py)
 
