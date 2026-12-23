@@ -873,15 +873,18 @@ class Reader:
                 if not isinstance(hooks[name], list):
                     self.gap("hooks contains an invalid event configuration.")
                     continue
-                program, policies = False, set()
+                program, synchronous_command, policies = False, False, set()
                 for group in hooks[name]:
                     if not isinstance(group, dict) or not isinstance(group.get("hooks", []), list):
                         self.gap("hooks contains an invalid handler group.")
                         continue
-                    program = program or any(runs_command(h) for h in group.get("hooks", []))
+                    handlers = group.get("hooks", [])
+                    commands = [h for h in handlers if runs_command(h)]
+                    program = program or bool(commands)
                     if name == "PreToolUse":
+                        synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
                         policies.update("background" if runs_command(h) and h.get("async") is True
-                                        else failure_policy(h) for h in group.get("hooks", [])
+                                        else failure_policy(h) for h in handlers
                                         if runs_command(h) or can_stop_call(h))
                 observations = ["contents withheld"]
                 if None in policies:
@@ -893,7 +896,8 @@ class Reader:
                 if program and self.project_config is UNKNOWN:
                     self.gap(HOOKS_CONFIG_UNKNOWN)
                 self.add(["hooks", name], "automation", observations,
-                         {"configured_program": program, "from_branch": program and self.project_config is True})
+                         {"configured_program": program, "from_branch": program and self.project_config is True,
+                          "synchronous_pretooluse_command": synchronous_command})
             if not self.managed_hooks:
                 self.gap("Hook execution policy is outside reader coverage.")
 

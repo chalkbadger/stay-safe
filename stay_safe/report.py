@@ -238,6 +238,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if entry["facts"].get("whole_shell_command"):
             risk["whole_command_note"] = WHOLE_COMMAND
             risk["explanation"] += " " + WHOLE_COMMAND
+        if risk["rule"] == "configured_program" and entry["facts"].get("synchronous_pretooluse_command"):
+            risk["terminal_scope_note"] = HOOK_TERMINAL_SCOPE
+            risk["explanation"] += " " + HOOK_TERMINAL_SCOPE
         if risk["rule"] == "configured_program" and entry["facts"].get("from_branch"):
             risk["branch_note"] = BRANCH
             risk["explanation"] += " " + BRANCH
@@ -774,6 +777,8 @@ HOOK_BACKGROUND = ("A hook with `async = true` runs in the background and can't 
                    'if it also sets `onFailure` to `"block"`.')
 HOOK_SKIPPED = ("A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't "
                 "apply to it.")
+HOOK_TERMINAL_SCOPE = ("For shell commands, `PreToolUse` checks only commands Codex starts directly, so check "
+                       "`sandbox_mode` for the limits on commands Codex types into an open terminal.")
 
 
 def advice(risk, files, contexts, tool_edit=""):
@@ -829,6 +834,8 @@ def advice(risk, files, contexts, tool_edit=""):
         sandbox_edit = fill(pick_spec(SANDBOX, context)["what"])
         paragraphs.append('*Alternative if you want to keep prompts off:* Keep `approval_policy = "never"` '
                           "and restrict the sandbox so Codex refuses tool calls that require approval. " + sandbox_edit)
+    if "terminal_scope_note" in risk:
+        paragraphs[0] += " " + risk["terminal_scope_note"]
     failure = next((HOOK_FAILURE[o] for o in risk["configured_evidence"] if o in HOOK_FAILURE), None)
     if failure:
         background = HOOK_BACKGROUND + " " if BACKGROUND_HOOK in risk["configured_evidence"] else ""
@@ -2088,7 +2095,8 @@ def markdown(report, files=None):
         headline = re.search(r"^\*\*(.+?)\*\* ", lead)
         titles.append(headline[1] if headline else lead)
         label = f" (`{risk['entry'].partition(':')[0]}`)" if len(read) > 1 else ""
-        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), step, label))
+        summary_step = step.replace(" " + HOOK_TERMINAL_SCOPE, "", 1)
+        fixes.append(fix_line(titles[-1], anchor(TARGET.format(number)), summary_step, label))
         rule = f"`{risk['rule']}`"
         rule_url = source_link(report["provenance"]["source_revision"], f"docs/rules.md#{risk['rule']}")
         if rule_url:
