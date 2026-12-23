@@ -1,8 +1,10 @@
 import json
+import re
 
-from tests.support import ConfigCase, run_home
+from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
 
-CHANGES = "## What to change"
+BASH_NOTE = "Bash rules match the command as written"
+HOOK = {"type": "command", "command": "/usr/local/bin/guard.sh"}
 AUTO = {"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test:*)"]}}
 
 
@@ -19,38 +21,134 @@ class GroupedChangesTests(ConfigCase):
     def scan(self, *settings, output="markdown"):
         return run_home(self.home, "--agent", "claude", *self.settings_args(settings), "--format", output, cwd=self.root)
 
-    # Why: #1249
+    def change_summary(self, markdown):
+        return section(markdown, "What to change").split("\n\nstay-safe read", 1)[0]
+
+    def finding_number(self, markdown, rule, entry):
+        for match in re.finditer(r"(?ms)^### Claude Code finding (\d+)\n(.*?)(?=^### |\Z)", markdown):
+            if re.search(r"Rule .*`" + re.escape(rule) + r"`.*`" + re.escape(entry) + r"`", match[2]):
+                return int(match[1])
+        self.fail(f"Missing finding {rule} at {entry}")
+
+    # Why: #1249, #1266
     def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):
         markdown = self.scan(AUTO).stdout
-        summary = markdown.split(CHANGES + "\n\n", 1)[1].split("\n\nstay-safe read", 1)[0]
+        summary = self.change_summary(markdown)
+        mode = "settings-1:permissions.defaultMode"
+        reads, processes, push, delete, edit, peers = [
+            self.finding_number(markdown, rule, mode) for rule in (
+                "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_deletes",
+                "global_instructions_writable", "auto_mode_peer_messages")]
+        approval = self.finding_number(markdown, "saved_approval", "settings-1:permissions.allow.1")
         link = "#claude-code-finding-"
         self.assertEqual(summary, "\n".join([
             "1. Set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
             "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`, and list credential paths such as "
-            f"`~/.ssh` in `sandbox.filesystem.denyRead`. Covers [finding 1]({link}1).",
-            f"2. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings. Covers [finding 5]({link}5).",
+            f"`~/.ssh` in `sandbox.filesystem.denyRead`. Covers findings [{reads}]({link}{reads}) "
+            f"and [{processes}]({link}{processes}).",
+            f"2. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings. Covers [finding {edit}]({link}{edit}).",
             "3. Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh release create *)` and `Bash(rm *)` "
-            f"to `permissions.ask` in `<settings-1>`. Covers findings [3]({link}3) and [4]({link}4).",
-            "4. Add `Bash(pkill *)` and `Bash(killall *)` to `permissions.deny` in `<settings-1>`. "
-            f"Covers [finding 2]({link}2).",
+            f"to `permissions.ask` in `<settings-1>`. Covers findings [{push}]({link}{push}) and [{delete}]({link}{delete}). "
+            f"{BASH_NOTE}.",
+            '4. Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there. '
+            f"Covers [finding {peers}]({link}{peers}).",
             "",
-            f"Findings [6]({link}6) and [7]({link}7) each have their own fix.",
+            f"[Finding {approval}]({link}{approval}) has its own fix.",
         ]))
 
-    # Why: #1249
+    # Why: #1249, #1266
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
-        report = json.loads(self.scan(AUTO, {"permissions": {"defaultMode": "auto"}}, output="json").stdout)
+        second = {"permissions": {"defaultMode": "auto"}}
+        report = json.loads(self.scan(AUTO, second, output="json").stdout)
+        markdown = self.scan(AUTO, second).stdout
         changes = report["grouped_changes"]
-        risks = report["risks"]
-        self.assertEqual(len(risks), 12)
         self.assertEqual([change["file"] for change in changes["edits"]],
-                         ["settings-1", "settings-2", "user settings", "settings-1", "settings-2",
-                          "settings-1", "settings-2"])
+                         ["settings-1", "settings-2", "user settings", "settings-1", "settings-2"])
         ask_edits = [edit for edit in changes["edits"] if edit["setting"] == "permissions.ask"]
+        mode = "permissions.defaultMode"
+        file_1, file_2 = f"settings-1:{mode}", f"settings-2:{mode}"
         self.assertEqual([(edit["file"], edit["rules"], edit["findings"]) for edit in ask_edits], [
-            ("user settings", ["Edit(~/.claude/CLAUDE.md)"], [9, 10]),
-            ("settings-1", ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"], [5, 7]),
-            ("settings-2", ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"], [6, 8]),
+            ("user settings", ["Edit(~/.claude/CLAUDE.md)"],
+             [self.finding_number(markdown, "global_instructions_writable", entry) for entry in (file_1, file_2)]),
+            *[(file, ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"],
+               [self.finding_number(markdown, rule, f"{file}:{mode}") for rule in ("auto_mode_pushes", "auto_mode_deletes")])
+              for file in ("settings-1", "settings-2")],
         ])
         self.assertEqual(sorted([number for edit in changes["edits"] for number in edit["findings"]]
-                                + changes["individual_findings"]), list(range(1, 13)))
+                                + changes["individual_findings"]), list(range(1, len(report["risks"]) + 1)))
+
+    # Why: #1266
+    def test_sandbox_change_covers_the_process_finding_for_its_own_file(self):
+        settings = (AUTO, {"permissions": {"defaultMode": "auto"}})
+        report = json.loads(self.scan(*settings, output="json").stdout)
+        markdown = self.scan(*settings).stdout
+        sandbox_edits = [edit for edit in report["grouped_changes"]["edits"] if edit["setting"] == "sandbox"]
+        self.assertEqual([(edit["file"], edit["findings"]) for edit in sandbox_edits], [
+            (file, [self.finding_number(markdown, rule, f"{file}:permissions.defaultMode")
+                    for rule in ("unsandboxed_reads", "unsandboxed_processes")])
+            for file in ("settings-1", "settings-2")
+        ])
+
+    # Why: #1266
+    def test_markdown_states_the_bash_rule_limit_once_and_keeps_each_findings_examples(self):
+        markdown = self.scan(AUTO).stdout
+        self.assertEqual(markdown.count(BASH_NOTE), 1)
+        examples = {
+            "unsandboxed_processes": ("`Bash(pkill *)` and `Bash(killall *)`", "commands inside a script"),
+            "auto_mode_pushes": ("`git -C <folder> push`", "a git alias", "`gh api`"),
+            "auto_mode_deletes": ("`git worktree remove`", "`find -delete`"),
+        }
+        for rule, phrases in examples.items():
+            number = self.finding_number(markdown, rule, "settings-1:permissions.defaultMode")
+            detail = markdown.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
+            for phrase in phrases:
+                self.assertIn(phrase, detail)
+
+    # Why: #1266
+    def test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules(self):
+        config = {"permissions": {"defaultMode": "auto", "ask": [
+            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"]}}
+        markdown = self.scan(config).stdout
+        self.assertNotIn(BASH_NOTE, self.change_summary(markdown))
+        number = self.finding_number(markdown, "unsandboxed_processes", "settings-1:permissions.defaultMode")
+        detail = markdown.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
+        self.assertIn(BASH_NOTE, detail)
+        self.assertEqual(markdown.count(BASH_NOTE), 1)
+
+    # Why: #1266
+    def test_saved_page_links_the_bash_hook_matcher_edit_only_when_monitor_is_missing(self):
+        checkout = copy_checkout(self.root / "checkout")
+        for matcher in ("Bash", "Bash|Monitor"):
+            with self.subTest(matcher=matcher):
+                config = {**AUTO, "hooks": {"PreToolUse": [{"matcher": matcher, "hooks": [HOOK]}]}}
+                markdown = self.scan(config).stdout
+                number = self.finding_number(markdown, "configured_program", "settings-1:hooks")
+                result = run_checkout(checkout, "--agent", "claude", *self.settings_args([config]), "--save",
+                                      cwd=self.root, env={"HOME": str(self.home)})
+                self.assertEqual(result.returncode, 2, result.stderr)
+                page = (checkout / REPORT).read_text(encoding="utf-8")
+                summary = page.split(">What to change</h2>", 1)[1].split("<h2", 1)[0]
+                step = ("Include <code>Monitor</code> in the <code>PreToolUse</code> matcher "
+                        "(such as <code>Bash|Monitor</code>) in <code>&lt;settings-1&gt;</code>, or add "
+                        "<code>Monitor</code> to <code>permissions.deny</code>.")
+                link = f'<a href="#claude-code-finding-{number}">finding {number}</a>'
+                if matcher == "Bash":
+                    self.assertIn(f"{step} Covers {link}.", summary)
+                else:
+                    self.assertNotIn(step, summary)
+                    self.assertIn(f'<a href="#claude-code-finding-{number}">{number}</a>', summary)
+
+    # Why: #1266
+    def test_bypass_change_names_the_default_mode_edit_only_for_a_known_settings_file(self):
+        config = {"permissions": {"defaultMode": "bypassPermissions"}}
+        discovery = self.root / "discovery"
+        discovery.mkdir()
+        home = agent_home(discovery, claude=json.dumps(config))
+        markdown = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root).stdout
+        number = self.finding_number(markdown, "commands_without_prompts", "settings-1:permissions.defaultMode")
+        self.assertIn("Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. "
+                      f"Covers [finding {number}](#claude-code-finding-{number}).", self.change_summary(markdown))
+        snapshot = self.scan(config).stdout
+        number = self.finding_number(snapshot, "commands_without_prompts", "settings-1:permissions.defaultMode")
+        self.assertIn(f"[Finding {number}](#claude-code-finding-{number}) has its own fix.", self.change_summary(snapshot))
+        self.assertNotIn("Set `permissions.defaultMode`", self.change_summary(snapshot))
