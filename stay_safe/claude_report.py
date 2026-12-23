@@ -1489,6 +1489,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     plugin_sources = set(plugin_files)
     local_settings_gap = any(gap in LOCAL_GAPS for gap in gaps)
     local_unread = bool(discovered_files) and local_settings_gap
+    managed_mode = any(isinstance(permissions := (document.data or {}).get("permissions"), dict)
+                       and "defaultMode" in permissions for document in documents)
     if local_unread:
         failure_context = local_hook_failure_context(local_hook_state, gaps)
         for entry in entries:
@@ -1630,7 +1632,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             source = entry["source"]
             if source_scopes.get(source) == "project":
                 risk["explanation"] = PROJECT_BYPASS
-                if not local_unread:
+                if not local_unread and not managed_mode:
                     user = next((key for key, scope in source_scopes.items() if scope == "user"), None)
                     mode = by_id.get(f"{user}:permissions.defaultMode")
                     if mode and mode["observations"][0] not in ("bypassPermissions", "default", "manual"):
