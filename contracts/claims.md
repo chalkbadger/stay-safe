@@ -1137,6 +1137,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 
 - A shell-built path, such as `cat .en?`, can get past my `Read` deny rules. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 - Auto mode commands without the sandbox can read `~/.ssh`, `~/.aws` and `.env` files. <!-- test_claude_unsandboxed_reads.py::test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix -->
+- When several findings share mode and sandbox conditions, the Markdown report states them once. <!-- test_claude_unsandboxed_reads.py::test_selected_reports_state_shared_mode_and_sandbox_conditions_once -->
 - Commands outside the sandbox can also delete or change any file my account can. <!-- test_claude_unsandboxed_reads.py::test_commands_outside_the_sandbox_can_delete_or_change_files_anywhere_my_account_can -->
 - User mode `default`, a project's `bypassPermissions`, or denying all `Bash` gives no credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_a_user_mode_a_project_bypass_or_a_whole_bash_deny_gives_no_finding -->
 - Turning the sandbox on with `sandbox.allowUnsandboxedCommands` set to `false` clears the credential-read finding. <!-- test_claude_unsandboxed_reads.py::test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding -->
@@ -2131,6 +2132,7 @@ Tests: [test_command_hook_failure.py](../tests/see_what_my_hooks_can_do/test_com
 
 - Each pre-tool command hook says whether a failure blocks the call or lets it continue. <!-- test_command_hook_failure.py::test_each_command_hook_explains_its_own_failure_policy -->
 - When I discover hooks with missing scripts at an absolute or `~/` path, I see a missing-script sentence before each hook's usual failure advice. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
+- When several pre-tool hooks have missing scripts, the title names each script location with one shared consequence. The version and Windows conditions appear once under Check, and each hook keeps its failure behavior and action. <!-- test_missing_hook_script.py::test_three_missing_pretool_scripts_share_title_and_scope_but_keep_each_hook_effect -->
 - When I restore those scripts, the missing-script sentence disappears. <!-- test_missing_hook_script.py::test_missing_script_is_named_at_its_hook_without_exposing_its_path -->
 - With a missing `PreToolUse` guard script, I see that the script is missing in the headline and overview. <!-- test_missing_hook_script.py::test_missing_guard_script_replaces_the_decision_in_the_headline_and_overview -->
 - With a missing `Stop` script, I see that the script is missing in the headline and overview and in the JSON explanation. <!-- test_missing_hook_script.py::test_missing_stop_script_replaces_the_effect_in_the_headline_and_overview -->
@@ -2669,6 +2671,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - A server in `disabledMcpjsonServers` is marked rejected with no finding, even when all are approved. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
 - Markdown setup names the rejected server's configured program and the file that rejects it, with no claim that it starts. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
 - With three servers, the note that `claude -p` starts them without asking appears once. <!-- test_project_mcp_servers.py::test_shared_sentences_appear_once_in_a_report_with_three_servers -->
+- With three project-approved servers, I see once what folder trust changes about startup and what stay-safe found about recorded trust. <!-- test_project_mcp_servers.py::test_three_project_approved_servers_share_the_trust_explanation -->
 - The note about starting servers without asking appears once, in the first finding. <!-- test_project_mcp_servers.py::test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers -->
 - The advice to stop a server names the user settings file `CLAUDE_CONFIG_DIR` selects. <!-- test_project_mcp_servers.py::test_the_advice_names_the_user_file_claude_config_dir_selects -->
 - An unreadable `.mcp.json` or a malformed server gives a gap and exit status 2. <!-- test_project_mcp_servers.py::test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked -->

@@ -137,7 +137,18 @@ require a CI job that fails if the case skips, as in [#411](https://github.com/c
 
 ### Writing report messages
 
-Tell the reader what their settings allow and what they can do about it.
+1. Tell the reader what happens to them in one or two sentences, then give a
+   concrete action under *What to do*.
+2. Put conditions in *Check*, *Not checked*, what the report can't see, setup,
+   or [the Claude Code notes](harnesses/claude-code.md). State a condition
+   shared by several findings once per report.
+3. Say what happens or what value to use. Use “when” for conditions.
+4. When review finds a missing condition, move the condition out of the
+   finding before adding a clause to it.
+
+In the [wording review for #636](https://github.com/chalkbadger/stay-safe/pull/636#issuecomment-7653966050),
+“**Not checked: `enableAllProjectMcpServers`.** It isn't `true` or `false`.”
+became “**Not checked: `enableAllProjectMcpServers`.** It should be `true` or `false`.”
 
 ### Updating the MCP read-only catalog
 

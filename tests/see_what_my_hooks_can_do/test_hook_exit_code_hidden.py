@@ -50,13 +50,13 @@ class HookExitCodeHidden(ConfigCase):
                     run = self.scan(command, **on_failure(value))
                     self.assertEqual(run.returncode, 0, run.stderr)
                     self.assertEqual(entry(run.stdout, LEAD), LEAD + expected(ending, value))
-                    self.assertNotIn("if this hook fails or times out", run.stdout)
+                    self.assertNotIn("when this hook fails or times out", run.stdout)
                     self.assertNotIn("Code Mode", entry(run.stdout, LEAD))
         for value in VALUES:
             with self.subTest(control=value):
                 run = self.scan("cat | private-guard pre-command", **on_failure(value))
                 self.assertNotIn("the call goes ahead. To block the call in those cases", run.stdout)
-                self.assertIn("if this hook fails or times out", entry(run.stdout, LEAD))
+                self.assertIn("when this hook fails or times out", entry(run.stdout, LEAD))
 
     def test_other_endings_and_shells_keep_the_failure_advice(self):
         for command, fields in (("private-guard || true; private-next", {}),
@@ -85,7 +85,7 @@ class HookExitCodeHidden(ConfigCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 text = entry(run.stdout, LEAD)
                 self.assertNotIn("the call goes ahead. To block the call in those cases", text)
-                self.assertIn("usually continues to its normal permission checks if this hook fails or times out",
+                self.assertIn("usually continues to its normal permission checks when this hook fails or times out",
                               text)
 
     def test_the_headline_counts_and_exit_status_stay_and_only_the_ending_of_the_command_is_shown(self):

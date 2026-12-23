@@ -5,6 +5,14 @@ import sys
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
+READ_TITLE = ("**Bash commands outside the sandbox can read, delete or change any file your account can, "
+              "including your credential files.**")
+READ_REACH = ("That access extends to programs the commands start and covers files in your home directory as well as "
+              "credentials in `~/.ssh`, `~/.aws` and `.env` files.")
+SANDBOX_OFF = "The Bash sandbox is off."
+SANDBOX_RETRY = ("The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.")
+OLDER_RETRY = "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on."
+AUTO_SCOPE = "Your sessions start in auto mode, where a classifier, not you, approves Bash commands."
 PROCESSES = "unsandboxed_processes"
 PUSHES = "auto_mode_pushes"
 DELETES = "auto_mode_deletes"
@@ -82,13 +90,43 @@ class UnsandboxedReads(ConfigCase):
         self.assertEqual(len(found), 1, text)
         return found[0]
 
+    # Why: #645
+    def test_selected_reports_state_shared_mode_and_sandbox_conditions_once(self):
+        cases = (
+            ({}, None),
+            ({"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test:*)"]}}, "auto"),
+            ({"permissions": {"defaultMode": "bypassPermissions"}, "skipDangerousModePermissionPrompt": True},
+             "bypassPermissions"),
+            ({"permissions": {"defaultMode": "acceptEdits", "deny": ["Bash(git push:*)"], "ask": ["Bash(rm:*)"]},
+              "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/usr/local/bin/guard.sh"}]}],
+                        "SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}]},
+              "enableAllProjectMcpServers": True,
+              "mcpServers": {"github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
+                             "fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"]}}},
+             "acceptEdits"),
+        )
+        for settings, mode in cases:
+            report = self.selected(settings).stdout
+            setup = section(report, "Claude Code setup")
+            for phrase, expected in (
+                ("a classifier, not you, approves Bash commands.", int(mode in (None, "auto"))),
+                (SANDBOX_OFF, int(mode != "acceptEdits")),
+            ):
+                with self.subTest(mode=mode, phrase=phrase):
+                    self.assertEqual(report.count(phrase), expected)
+            if mode:
+                self.assertEqual(setup.count(f"Permission mode: `{mode}`"), 1)
+
     # Why: #621
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("5 findings,", run.stdout)
         block = self.finding(run)
-        for words in ("can read any file your account can", "`~/.ssh`", "`.env` files", SHELL_PATHS,
+        self.assertIn(READ_TITLE, block)
+        self.assertEqual(block.count("credential files"), 1)
+        self.assertIn(SANDBOX_OFF, block.split("*Check:*", 1)[1])
+        for words in ("`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                       "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):
             self.assertIn(words, block)
@@ -111,6 +149,7 @@ class UnsandboxedReads(ConfigCase):
         block = self.finding(self.scan(on))
         self.assertIn("`sandbox.allowUnsandboxedCommands` to `false`", block)
         self.assertNotIn("sandbox is off", block)
+        self.assertIn(SANDBOX_RETRY, block.split("*Check:*", 1)[1])
         for user, project in (({**AUTO, "sandbox": FULL}, None),
                               ({**AUTO, "sandbox": {"enabled": True}}, {"sandbox": {"allowUnsandboxedCommands": False}})):
             with self.subTest(user=user, project=project):
@@ -125,8 +164,8 @@ class UnsandboxedReads(ConfigCase):
     def test_a_project_retry_that_older_versions_let_win_keeps_the_finding_for_those_versions(self):
         run = self.scan({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}})
         block = self.finding(run)
-        self.assertIn("The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on. "
-                      "Outside the sandbox,", block)
+        self.assertIn(READ_TITLE, block)
+        self.assertIn(OLDER_RETRY, block.split("*Check:*", 1)[1])
         self.assertIn("From Claude Code 2.1.285, your `false` holds over the project's `true`.",
                       block.split("*Check:*", 1)[1])
         self.assertEqual(self.risks({**AUTO, "sandbox": FULL}, {"sandbox": {"allowUnsandboxedCommands": True}}),
@@ -175,7 +214,8 @@ class UnsandboxedReads(ConfigCase):
     def test_no_mode_set_gives_the_finding_conditioned_on_the_built_in_auto_default(self):
         run = self.scan({}, None)
         block = self.finding(run)
-        self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.", block)
+        self.assertIn(READ_TITLE, block)
+        self.assertIn(AUTO_SCOPE, block.split("*Check:*", 1)[1])
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
         self.assertEqual(self.risks({}), [*BUILT_IN_RISKS, BUILT_IN_GLOBAL])
         self.assertEqual(self.risks({"sandbox": FULL}),
@@ -193,9 +233,9 @@ class UnsandboxedReads(ConfigCase):
             with self.subTest(user=user, project=project):
                 run = self.scan(user, project)
                 block = self.finding(run)
-                self.assertIn("**Your sessions start in auto mode, where a classifier, not you, approves Bash commands.",
-                              block)
+                self.assertIn(READ_TITLE, block)
                 check = block.split("*Check:*", 1)[1]
+                self.assertIn(AUTO_SCOPE, check)
                 self.assertEqual(run.stdout.count("2.1.283"), 1)
                 if note:
                     self.assertIn(note, check)
@@ -214,10 +254,11 @@ class UnsandboxedReads(ConfigCase):
                 project = {"permissions": {"defaultMode": mode}}
                 with self.subTest(user=user, mode=mode):
                     block = self.finding(self.scan(user, project))
-                    self.assertIn("**VS Code sessions start in auto mode, where a classifier, not you, approves Bash "
-                                  "commands.", block)
+                    self.assertIn(READ_TITLE, block)
                     self.assertNotIn("Your sessions start", block)
                     check = block.split("*Check:*", 1)[1]
+                    self.assertIn("VS Code sessions start in auto mode, where a classifier, not you, approves Bash "
+                                  "commands.", check)
                     self.assertIn(f"Terminal sessions start in the project's `{mode}` mode.", check)
                     self.assertIn("2.1.283", check)
                     self.assertEqual(self.risks(user, project), BUILT_IN_RISKS)
@@ -255,19 +296,18 @@ class UnsandboxedReads(ConfigCase):
     # Why: #621
     def test_a_selected_file_without_a_mode_explains_its_credential_read_risk(self):
         cases = (
-            ({}, f"In auto mode, Bash commands can read your credential files when the sandbox is off. {WRITES}", 5),
-            ({"sandbox": {"enabled": True, "failIfUnavailable": True}},
-             "In auto mode, Bash commands retried outside the sandbox can read your credential files. "
-             f"{RETRIED_WRITES}", 6),
+            ({}, SANDBOX_OFF, 5),
+            ({"sandbox": {"enabled": True, "failIfUnavailable": True}}, SANDBOX_RETRY, 6),
         )
-        for settings, headline, count in cases:
+        for settings, condition, count in cases:
             with self.subTest(settings=settings):
                 run = self.selected(settings)
                 status = 2 if "sandbox" in settings else 0
                 self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
                 self.assertIn(f"{count} findings,", run.stdout)
                 block = self.finding(run)
-                self.assertIn(f"**{headline}**", block)
+                self.assertIn(READ_TITLE, block)
+                self.assertIn(condition, block.split("*Check:*", 1)[1])
                 for advice in ("`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                                "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`"):
                     self.assertIn(advice, block.split("*What to do:*", 1)[1].split("*Change it:*", 1)[0])
@@ -347,7 +387,8 @@ class UnsandboxedReads(ConfigCase):
                     self.assertNotIn("private-test.env", run.stdout)
                     if output == "markdown":
                         block = self.finding(run)
-                        self.assertIn(f"**{headline}** {SHELL_PATHS}", block)
+                        self.assertIn(f"{READ_TITLE} {READ_REACH} {SHELL_PATHS}", block)
+                        self.assertIn(SANDBOX_OFF, block.split("*Check:*", 1)[1])
                         self.assertIn(f"setting `{entry}`", block)
                         self.assertIn(f"**Settings file `{source}`, the file you passed with `--config`**",
                                       section(run.stdout, "Claude Code setup"))
@@ -455,7 +496,10 @@ class UnsandboxedReads(ConfigCase):
                                          RETRIED_WRITES)):
             with self.subTest(user=user, project=project):
                 block = self.finding(self.scan(user, project))
-                self.assertIn(f"{sentence}**", block)
+                self.assertIn(f"{READ_TITLE} {READ_REACH}", block)
+                check = block.split("*Check:*", 1)[1]
+                self.assertNotIn("credential files", check)
+                self.assertNotIn("delete or change any file", check)
                 for incident in INCIDENTS:
                     self.assertIn(incident, block)
                 self.assertIn("deleted their real home directory", block)

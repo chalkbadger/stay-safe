@@ -60,9 +60,9 @@ class BranchHookTests(ClaudeHookReportCase):
         for args, settings, note, detail in (
                 ((), {"disableAllHooks": True}, "stay-safe skipped", "which stay-safe didn't read"),
                 (flag, {"disableAllHooks": True}, "turned off in your private local settings", "if hooks are turned back on"),
-                (flag, {"disableAllHooks": False}, "does not turn these hooks off", "if this hook fails or times out."),
+                (flag, {"disableAllHooks": False}, "does not turn these hooks off", "when this hook fails or times out."),
                 (flag, {"disableAllHooks": "yes"}, "stay-safe could not determine whether", "as long as hooks stay on"),
-                (flag, {}, "Your private local settings do not set disableAllHooks", "if this hook fails or times out.")):
+                (flag, {}, "Your private local settings do not set disableAllHooks", "when this hook fails or times out.")):
             with self.subTest(args=args, settings=settings):
                 local.write_text(json.dumps(settings), encoding="utf-8")
                 run = run_home(home, "--format", "json", *args, cwd=folder)

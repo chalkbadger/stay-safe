@@ -395,6 +395,27 @@ finally:
         self.assertIn(f"- {WITHOUT_ASKING}\n- MCP server `remote`: http", listed)
         self.assertEqual(self.scan(remote, where, "--format", "json").stdout.count(WITHOUT_ASKING), 1)
 
+    # Why: #645
+    def test_three_project_approved_servers_share_the_trust_explanation(self):
+        home, folder = self.project({"files": STDIO, "other": STDIO, "third": STDIO},
+                                    project={"enableAllProjectMcpServers": True})
+        run = self.scan(home, folder)
+        for server in ("files", "other", "third"):
+            self.assertIn(f"The `{server}` MCP server in `.mcp.json` starts `npx`", run.stdout)
+        findings = section(run.stdout, "Claude Code findings")
+        first_check = findings.split("*Check:*", 1)[1].split("\n\n", 1)[0]
+        self.assertNotIn("once you trust this folder, an interactive session starts it without asking.", run.stdout)
+        for phrase in (
+            WITHOUT_ASKING,
+            "When you trust this folder, an interactive session starts the servers your project approves without asking.",
+            "stay-safe could not determine this project's recorded trust mark.",
+            "The repository's own approval does not count without exact-folder trust.",
+            "An interactive session then asks before connecting unless another approval or exception applies.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(run.stdout.count(phrase), 1)
+                self.assertIn(phrase, first_check)
+
     # Why: #632
     def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
         home, folder = self.project({"files": STDIO, "db": {"command": "./run.sh"}})
@@ -490,7 +511,7 @@ class ParentMcpServerTests(ConfigCase):
         for sentence in (near, far):
             self.assertIn(sentence, shown.stdout)
         self.assertIn("*Check:* In `../.mcp.json`, this server's `command` and `args` are what it runs. If they name a "
-                      "script, check that file too.\n", shown.stdout)
+                      f"script, check that file too. {WITHOUT_ASKING}\n", shown.stdout)
         self.assertNotIn("git log", shown.stdout)
         report = json.loads(self.scan(folder, "--format", "json").stdout)
         explanations = {risk["entry"]: risk["explanation"] for risk in report["risks"]}

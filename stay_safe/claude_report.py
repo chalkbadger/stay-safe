@@ -361,6 +361,15 @@ READ_SANDBOX = {
                    "Outside the sandbox, commands and the programs they start can read any "
                    f"file your account can, including `~/.ssh`, `~/.aws` and `.env` files. {RETRIED_WRITES}",
 }
+READ_SANDBOX_CHECK = {
+    "off": "The Bash sandbox is off.",
+    "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.",
+    "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on.",
+}
+READ_TITLE = ("Bash commands outside the sandbox can read, delete or change any file your account can, "
+              "including your credential files.")
+READ_REACH = ("That access extends to programs the commands start and covers files in your home directory as well as "
+              "credentials in `~/.ssh`, `~/.aws` and `.env` files.")
 AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
                          "2.1.325, and sessions where auto mode isn't available, start in `default`.")
 READ_CHECKS = {
@@ -838,6 +847,10 @@ def package_sentence(tool):
     return f" Its {ECOSYSTEM_NAMES[tool['ecosystem']]} package is withheld, {pin}"
 
 
+MCP_AFTER_TRUST = ", so once you trust this folder, an interactive session starts it without asking."
+MCP_PROJECT_TRUST = "When you trust this folder, an interactive session starts the servers your project approves without asking."
+
+
 def mcp_headline(facts):
     label = facts["mcp_label"]
     subject = f"The `{label}` MCP server" if facts["mcp_named"] else f"MCP server {label}"
@@ -851,8 +864,8 @@ def mcp_headline(facts):
     if overriding:
         return title, (f"`{setting}` in `{file}` approves it until you trust this folder. Once you do, `false` in "
                        f"`{overriding}` takes over, and an interactive session asks you before starting it.")
-    trust = "once you trust this folder, " if project else ""
-    return title, f"`{setting}` in `{file}` approves it, so {trust}an interactive session starts it without asking."
+    startup = MCP_AFTER_TRUST if project else ", so an interactive session starts it without asking."
+    return title, f"`{setting}` in `{file}` approves it{startup}"
 
 
 STARTED_MONITOR = ("Turning the plugin off doesn't stop a monitor that is already running; it stops when that session "
@@ -2141,14 +2154,18 @@ def field_fix(field, event):
     return step[0].lower() + step[1:].removesuffix(".")
 
 
-FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later "
+FAILURE_SCOPE = "Outside Code Mode, Claude Code 2.1.295 or later applies these hook failure rules."
+WINDOWS_HOOK_FAILURE = "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing."
 HTTP_FAILURES = "When this hook's service is down, returns an error, or is too slow,"
 MISSING_SCRIPT_FAILURE = "is missing, so the hook fails each time it runs."
 MISSING_HOOK_SCRIPT = f"The script file this hook runs {MISSING_SCRIPT_FAILURE}"
 
 
-def missing_script_headline(record):
-    return f"The script file for {place(record)} {MISSING_SCRIPT_FAILURE}"
+def missing_script_headline(records):
+    locations = series([place(record) for record in records], " and ")
+    if len(records) == 1:
+        return f"The script file for {locations} {MISSING_SCRIPT_FAILURE}"
+    return f"The script file for each of {locations} {MISSING_SCRIPT_FAILURE}"
 
 
 HOOKS_STAY_ON = ", as long as hooks stay on."
@@ -2170,10 +2187,10 @@ def local_hook_failure_context(state, gaps):
 
 def http_failure(value, failure_context):
     if value == "block":
-        condition, note = failure_context
-        return f"{HTTP_FAILURES} Claude Code blocks the call{condition} {FAILURE_SCOPE}works this way.{note}"
+        condition, _ = failure_context
+        return f"{HTTP_FAILURES} Claude Code blocks the call{condition}"
     result = 'the call goes ahead to your normal permission checks. To block it instead, set `"onFailure": "block"`.'
-    return f"{HTTP_FAILURES} {result} {FAILURE_SCOPE}works this way."
+    return f"{HTTP_FAILURES} {result}"
 
 
 def zero_ending_advice(ending, value, plugin):
@@ -2226,21 +2243,21 @@ def hook_coverage_advice(record):
             "or add `Monitor` to `permissions.deny` when you don't use it.")
 
 
-def command_failure(value, exec_form, failure_context):
+def command_failure(value, failure_context):
     setting = '`"onFailure": "block"` stops the call instead.'
     if value == "block":
-        blocks = FAILURE_SCOPE + "blocks the matching call if this hook fails or times out"
-        return blocks + "".join(failure_context)
-    if value == "continue":
-        return FAILURE_SCOPE + "continues to its normal permission checks if this hook fails or times out. " + setting
-    shell = "" if exec_form else "With `onFailure` unset, some Windows shell hooks block instead when Git Bash is missing. "
-    return FAILURE_SCOPE + "usually continues to its normal permission checks if this hook fails or times out. " + shell + setting
+        condition, _ = failure_context
+        return f"Claude Code blocks the matching call when this hook fails or times out{condition}"
+    follows = "continues" if value == "continue" else "usually continues"
+    return f"Claude Code {follows} to its normal permission checks when this hook fails or times out. {setting}"
 
 
-def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT_FAILURE_CONTEXT):
+def hook_entry(record, label, short, path, plugin, failure_context, grouped_missing):
     event, kind = record["event"], record["kind"]
     on = "" if f"`{event}`" in label else f" on `{event}`"
-    missing = MISSING_HOOK_SCRIPT + " " if record.get("missing_script") else ""
+    missing = ""
+    if record.get("missing_script"):
+        missing = "The script file this hook runs is missing." if grouped_missing else MISSING_HOOK_SCRIPT
     decision = decides(record)
     if record["invalid"]:
         outcomes = []
@@ -2258,8 +2275,10 @@ def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT
     elif decision:
         lead, detail = CAN_DO[event]
         if kind == "command" and event == "PreToolUse":
-            detail = (zero_ending_advice(record["zero_ending"], record["on_failure"], plugin) if record["zero_ending"]
-                      else command_failure(record["on_failure"], record["exec"], failure_context))
+            if record["zero_ending"]:
+                detail = zero_ending_advice(record["zero_ending"], record["on_failure"], plugin)
+            else:
+                detail = command_failure(record["on_failure"], failure_context)
             if record["if_state"] == "filters":
                 detail = "It runs only for tool calls that match its `if` rule. " + skips_write(record) + detail
         elif kind == "command" and record["if_state"] == "filters":
@@ -2268,7 +2287,7 @@ def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT
             if record["if_state"] == "filters":
                 detail += (" It runs only for tool calls that match its `if` rule. " + skips_write(record)).rstrip()
             detail += " " + http_failure(record["on_failure"], failure_context)
-        text = f"**{label} {lead}.** {missing}{detail}" + hook_coverage_advice(record)
+        text = " ".join(filter(None, [f"**{label} {lead}.**", missing, detail])) + hook_coverage_advice(record)
         stop = "" if kind == "command" and event == "PreToolUse" else f"To stop this hook from running, delete {short}."
     elif effect(record, False):
         text, stop = effect_text(record, label, short)
@@ -2285,22 +2304,23 @@ def hook_entry(record, label, short, path, plugin=False, failure_context=DEFAULT
             trigger = " when a session starts" if event == "SessionStart" else on
             text = f"**{label} runs a command{trigger}.**"
     if missing and not decision:
-        text += " " + MISSING_HOOK_SCRIPT
+        text += " " + missing
     if plugin:
         return text
     return " ".join(filter(None, [text, stop])) + f"\n\n{where_to_edit(record, path)}"
 
 
-def hook_entries(running, path, plugin=False, failure_context=DEFAULT_FAILURE_CONTEXT):
+def hook_entries(running, path, plugin, failure_context):
     single = len({(record["event"], record["group"]) for record in running}) == 1
     entries = []
+    grouped_missing = sum(bool(record.get("missing_script")) for record in running) > 1
     for record in running:
         if single:
             label, short = f"Hook {record['position']}", f"hook {record['position']}"
         else:
             label = f"The `{record['event']}` hook at matcher group {record['group']}, hook {record['position']}"
             short = "that hook"
-        entries.append(hook_entry(record, label, short, path, plugin, failure_context))
+        entries.append(hook_entry(record, label, short, path, plugin, failure_context, grouped_missing))
     if plugin:
         return "\n\n".join(entries)
     return "*Change it, one hook at a time, using a text editor:*\n\n" + "\n\n".join(entries)
@@ -2409,7 +2429,7 @@ def branch_notes(rule, details, cloud):
     return branch + rejects
 
 
-def hook_headline(rule, facts, cloud, *, include_coverage=True):
+def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False):
     records = facts["handlers"]
     running = [record for record in records if runs(record)]
     remaining = [record for record in running if not record.get("missing_script")]
@@ -2432,9 +2452,13 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True):
         lead = f"{source} runs {count} on your computer: {places}."
     else:
         lead = f"{source} has {count} set to send hook data to a web address: {places}."
+    missing = [record for record in records if record.get("missing_script")]
+    if group_missing and len(missing) > 1:
+        lead = f"{lead} {missing_script_headline(missing)}".lstrip()
     for record in records:
         if record.get("missing_script"):
-            lead = f"{lead} {missing_script_headline(record)}".lstrip()
+            if not group_missing or len(missing) == 1:
+                lead = f"{lead} {missing_script_headline([record])}".lstrip()
             continue
         if decides(record) and record["event"] == "PreToolUse":
             lead += f" {subject(record)} can also {PRETOOL_DECISION}"
@@ -3828,13 +3852,30 @@ def startup_advice(records):
     return what
 
 
-def hook_advice(rule, details, path):
+def hook_failure_notes(running, failure_context, stated):
+    pretool = [record for record in running if record["event"] == "PreToolUse" and decides(record)
+               and record["kind"] in ("command", "http") and not record.get("zero_ending")]
+    if not pretool:
+        return ""
+    notes = [FAILURE_SCOPE]
+    if any(record["kind"] == "command" and record["on_failure"] is None and not record["exec"] for record in pretool):
+        notes.append(WINDOWS_HOOK_FAILURE)
+    if failure_context[1] and any(record["on_failure"] == "block" for record in pretool):
+        notes.append(failure_context[1].strip())
+    first = " ".join(note for note in notes if note not in stated)
+    stated.update(notes)
+    return first
+
+
+def hook_advice(rule, details, path, stated):
     running = [record for record in details["handlers"] if runs(record)]
     places = [where(record) for record in running]
     plugin = "from_plugin" in details
+    failure_context = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)
+    failure_notes = hook_failure_notes(running, failure_context, stated)
     if len(running) > 1 or any(record["invalid"] or record.get("missing_script") or decides(record)
                               or effect(record, False) for record in running):
-        change = hook_entries(running, path, plugin, details.get("failure_context", DEFAULT_FAILURE_CONTEXT))
+        change = hook_entries(running, path, plugin, failure_context)
     elif plugin:
         change = ""
     elif len(places) == 1:
@@ -3854,7 +3895,7 @@ def hook_advice(rule, details, path):
         if details["project"]:
             check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
         return ("If you need this automation, review the invalid fields below before relying on these hooks. "
-                "Fixing a skipped hook can make it start running.", change, check, why)
+                "Fixing a skipped hook can make it start running.", change, check, why, failure_notes)
     owner = "this hook's" if len(running) == 1 else "each hook's"
     what = (WHAT[rule, HTTP] if rule == "network_access" else
             "Keep a hook if you rely on the automation it provides when this event occurs. "
@@ -3878,11 +3919,28 @@ def hook_advice(rule, details, path):
     if details["project"]:
         check += " In a git repository, `git log -p -- .claude/` shows who changed the settings and scripts there."
     why = WHY[rule, HTTP] if rule == "network_access" else WHY[rule]
-    return what, change, check, why
+    return what, change, check, why, failure_notes
 
 
-def finding(risk, path, number, details=None, source_scope=None, cloud=False, stated=None, hosted=False, *,
-            push_settings_detail=PUSH_SETTINGS_DETAIL,
+def read_conditions(explanation, stated):
+    if explanation in SELECTED_READ_TITLES.values():
+        state = next(state for state, text in SELECTED_READ_TITLES.items() if text == explanation)
+        mode = ""
+    else:
+        state = next(state for state, text in READ_SANDBOX.items() if explanation.endswith(text))
+        mode = explanation.removesuffix(READ_SANDBOX[state]).strip()
+        if AUTO_BASH_APPROVAL in mode:
+            if AUTO_BASH_APPROVAL in stated:
+                mode = mode.partition(", where ")[0] + "."
+            stated.add(AUTO_BASH_APPROVAL)
+    sandbox = READ_SANDBOX_CHECK[state]
+    mode_note, sandbox_note = (note if note not in stated else "" for note in (mode, sandbox))
+    stated.update((mode, sandbox))
+    return mode_note, sandbox_note
+
+
+def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated,
+            shared_project_approval, push_settings_detail=PUSH_SETTINGS_DETAIL,
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION):
     from .report import FINDINGS
     rule = risk["rule"]
@@ -3951,8 +4009,10 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return worm_finding(risk, path, details, cloud)
     title = risk["explanation"].removesuffix(" " + read_why())
     reliance = risk.get("project_reliance")
-    if details is not None and any(hook_coverage_limit(record) for record in details["handlers"]):
-        title = hook_headline(rule, details, cloud, include_coverage=False)
+    if details is not None:
+        records = details["handlers"]
+        if any(hook_coverage_limit(record) for record in records) or sum(bool(r.get("missing_script")) for r in records) > 1:
+            title = hook_headline(rule, details, cloud, include_coverage=False, group_missing=True)
     if rule == "network_access" and details is not None:
         title = title.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
     lead = f"**{title}**"
@@ -4000,14 +4060,28 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
     if from_mcp_file(risk["entry"]):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
+        startup = ""
+        if shared_project_approval and MCP_AFTER_TRUST in approval:
+            approval = approval.replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
+            if MCP_PROJECT_TRUST not in stated:
+                startup += f" {MCP_PROJECT_TRUST}"
+                stated.add(MCP_PROJECT_TRUST)
+        if MCP_WITHOUT_ASKING in approval:
+            approval = approval.replace(" " + MCP_WITHOUT_ASKING, "")
+            startup += " " + MCP_WITHOUT_ASKING
+        if (trust := risk.get("workspace_trust")) and trust not in stated:
+            startup += f" {trust}"
+            stated.add(trust)
         return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
             "check that file too." + (" In a git repository, `git log -p -- .mcp.json` shows who changed it."
-                                      if path == f"`{MCP_FILE}`" else "")]))
+                                      if path == f"`{MCP_FILE}`" else "") + startup]))
     how = FINDINGS[rule]["how"]
     if details is not None:
-        what, change, check, why = hook_advice(rule, details, path)
+        what, change, check, why, failure_notes = hook_advice(rule, details, path, stated)
+        if failure_notes:
+            check += f" {failure_notes}"
         if from_branch(rule, details, cloud):
             check += BRANCH_REVIEW
             if not (details.get("private_hooks_off") or details.get("managed_hook_block")):
@@ -4017,6 +4091,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             decision = command_decision(records, None if hosted or details.get("managed_hook_block")
                                         else source_scope or "selected")
             running = [record for record in records if runs(record)]
+            missing = [record for record in records if record.get("missing_script")]
             if decision:
                 title, what, permission = decision
                 if details.get("managed_hook_block"):
@@ -4024,18 +4099,21 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                 if permission and not hosted and "from_plugin" not in details:
                     if source_scope == "project" and not details.get("managed_hook_block"):
                         check += KEEP_COPY
-                    if stated is None or KEEP_LIMIT not in stated:
+                    if KEEP_LIMIT not in stated:
                         check += KEEP_LIMIT
-                    if stated is not None:
                         stated.add(KEEP_LIMIT)
                 named = sum(decides(record) for record in records) if permission else 0
-                missing = [missing_script_headline(record) for record in records if record.get("missing_script")]
-                title = " ".join([*missing, title])
+                if missing:
+                    title = f"{missing_script_headline(missing)} {title}"
                 lead = f"**{title}**" + (f" {permission}" if permission else "")
                 if "from_plugin" in details:
                     held = "This hook is" if len(running) == 1 else "These hooks are"
                     lead += f" {held} in the cached hooks file of {details['from_plugin']}."
                 lead += hook_trust(running, details, cloud, named=named) + branch_notes(rule, details, cloud)
+            elif len(missing) > 1 and len(missing) == len(running):
+                short = missing_script_headline(missing)
+                lead = f"**{short}**{title.removeprefix(short)}"
+                title = short
             startup = [r for r in running if r["event"] == "SessionStart" and not r["invalid"]]
             if details["project"] and startup:
                 prefix = what + "\n\n" if decision or any(r["invalid"] for r in running) else ""
@@ -4049,7 +4127,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                     "if it can run in another setup. " + what)
         if "from_plugin" in details:
             return (title, f"{lead} {why}", how,
-                    "\n\n".join(filter(None, [f"*What to do:* {details['plugin_advice']}", change])))
+                    "\n\n".join(filter(None, [f"*What to do:* {details['plugin_advice']}", change,
+                                                 f"*Check:* {failure_notes}" if failure_notes else ""])))
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
@@ -4156,15 +4235,25 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
             lead = f"**{title}** {RELEASE_EXPLANATION}"
         elif title == RELEASE_EXPLANATION:
             why = "Publishing a release puts it in front of other people."
+        if rule == DELETES.id:
+            title = "In auto mode, Bash commands can delete files in your working folder, even with the sandbox on."
+            lead = f"**{title}**"
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
         check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
+        if rule == DELETES.id and AUTO_BASH_APPROVAL not in stated:
+            check += f" In auto mode, {AUTO_BASH_APPROVAL}."
+            stated.add(AUTO_BASH_APPROVAL)
     elif rule == READS:
+        mode_note, sandbox_note = read_conditions(title, stated)
+        title = READ_TITLE
+        lead = f"**{title}** {READ_REACH}"
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can change them."
-                 + (f" {risk['check']}" if "check" in risk else ""))
+                 + (f" {risk['check']}" if "check" in risk else "")
+                 + "".join(f" {note}" for note in (mode_note, sandbox_note) if note))
     elif rule == "commands_without_prompts":
         change = (f"*Change it:* `permissions.defaultMode` in {path}, or ask Claude Code: \"Edit {path} to set "
                   f"`permissions.defaultMode` to `default`; show only what you change.\"")
@@ -4554,6 +4643,8 @@ def markdown(report, files=None):
     from .report import PLACE, count, fix_first, fix_line, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
+    shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
+                                  for risk in risks) > 1
     sources = report["sources_read"]
     hook_check = report.get("_local_hook_check_requested")
     assessed = bool(sources or risks or hook_check)
@@ -4592,10 +4683,12 @@ def markdown(report, files=None):
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          report.get("_hooks", {}).get(risk["entry"]),
-                                         report.get("_source_scopes", {}).get(source), cloud, stated,
-                                         report.get("_hosted", cloud), push_settings_detail=push_settings_detail,
+                                         report.get("_source_scopes", {}).get(source), cloud,
+                                         report.get("_hosted", cloud), stated=stated,
+                                         shared_project_approval=shared_project_approval,
+                                         push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location)
-        if "workspace_trust" in risk:
+        if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
