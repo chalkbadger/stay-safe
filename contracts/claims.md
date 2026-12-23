@@ -1578,6 +1578,7 @@ Tests: [test_inbound_messages.py](../tests/see_how_other_sessions_reach_claude/t
 - When `crossSessionInbound` is unset or `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
 - Those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
 - With `hold` or `refuse`, Markdown, plain text, HTML and JSON explain that Claude Code shows a notice or drops the message, respectively. <!-- test_inbound_messages.py::test_hold_and_refuse_explain_what_happens_in_four_formats -->
+- When I scan with no user or project settings file, the setup report tells me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_explains_turns -->
 - When my project settings stop delivery, the setup report omits the note about starting a turn. <!-- test_inbound_messages.py::test_discovery_stops_the_turn_note_when_project_settings_stop_delivery -->
 - When I select files separately, each snapshot explains its own inbound message setting. <!-- test_inbound_messages.py::test_separate_files_keep_their_own_inbound_message_notes -->
 - With these settings, the scan still shows the same four findings. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->

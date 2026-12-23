@@ -1,4 +1,5 @@
 import json
+import subprocess
 from html import unescape
 
 from stay_safe.claude_report import inspect
@@ -59,6 +60,16 @@ class InboundMessages(ConfigCase):
                     setup = self.setup(report, output)
                     self.assertIn(expected, setup, INBOUND_DOCS)
                     self.assertNotIn(CAN_START, setup)
+
+    # Why: #1030
+    def test_discovery_with_no_settings_files_explains_turns(self):
+        home = agent_home(self.root)
+        (home / ".claude").mkdir()
+        project = self.root / "project"
+        project.mkdir()
+        subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=10)
+        run = run_home(home, "--agent", "claude", cwd=project)
+        self.assertIn(CAN_START, section(run.stdout, "Claude Code setup"), DELIVERY_DOCS)
 
     # Why: #1030
     def test_discovery_stops_the_turn_note_when_project_settings_stop_delivery(self):
