@@ -44,6 +44,12 @@ PUSHES = Rule("auto_mode_pushes",
               "default branch, and open pull requests there without asking you.",
               ("I67", "I64"))
 
+AUTO_BASH_APPROVAL = "a classifier, not you, approves Bash commands"
+DELETES = Rule("auto_mode_deletes",
+               f"In auto mode, {AUTO_BASH_APPROVAL}. The sandbox still lets them delete files in the folder "
+               "you're working in.",
+               ("deletion-523d24", "deletion-a947e9"))
+
 
 GLOBAL_INSTRUCTIONS = Rule("global_instructions_writable",
                            "When this setting starts Claude Code in `{}`, Claude can rewrite `{}` without asking you. "
@@ -237,6 +243,7 @@ RULES = (
     READS,
     PROCESSES,
     PUSHES,
+    DELETES,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
     INSTRUCTED_DATABASE,

@@ -17,7 +17,7 @@ from .claude import (ECOSYSTEM_NAMES, WEB_TOOLS, MCP_ASKS, ENV_READ, LOADER_STAT
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link
 from .codex import user_home
 from .instructions import HIDDEN_TEXT_ADVICE, IMPORT_UNREAD, INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, OTHER_INSTRUCTIONS, RECOGNIZED, outside_place, within as path_within
-from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
+from .rules import (ALLOWED_DOMAINS, AUTO_BASH_APPROVAL, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_STARTUP, CREDENTIALS, DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK,
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
                     INSTRUCTED_PUSHES,
@@ -130,9 +130,9 @@ SCOPE = [
     "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
     "names.",
     "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured and which deny rules block a whole tool. For commands that stop programs, push or open pull requests, "
-    "stay-safe recognizes rules for all shell commands and specific command prefixes. It also recognizes some rules "
-    "that cover edits to your global instructions. Other matches were not checked.",
+    "are configured and which deny rules block a whole tool. For commands that stop programs, push, open pull requests "
+    "or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes. "
+    "It also recognizes some rules that cover edits to your global instructions. Other matches were not checked.",
     "Commands, addresses, paths and other values in rules and settings are withheld, except a first word on "
     "stay-safe's program list, the standard project startup commands `true` and `pwd`, the known worm commands "
     "`node .claude/setup.mjs` and `node .github/setup.js`, a pre-tool hook command's ending `|| true`, `|| :` "
@@ -313,6 +313,7 @@ WHY = {
                  "mistaken or injected command can reach whatever your account can.",
     PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
                "you've seen them.",
+    DELETES.id: "A mistaken delete can remove work that exists only on this computer.",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
                                 "run code you didn't want.",
     "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
@@ -329,10 +330,10 @@ WHY = {
 READS = READ_RULE.id
 READ_INCIDENTS = READ_RULE.incidents
 READ_MODES = {
-    "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
+    "auto": f"This file selects auto mode, where {AUTO_BASH_APPROVAL}.",
     "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
-    None: "Your sessions start in auto mode, where a classifier, not you, approves Bash commands.",
-    "VS Code": "VS Code sessions start in auto mode, where a classifier, not you, approves Bash commands.",
+    None: f"Your sessions start in auto mode, where {AUTO_BASH_APPROVAL}.",
+    "VS Code": f"VS Code sessions start in auto mode, where {AUTO_BASH_APPROVAL}.",
 }
 READ_WRITES = "These commands can also delete or change any file your account can, including your home directory."
 RETRIED_WRITES = ("A command retried outside the sandbox can also delete or change any file your account can, "
@@ -1495,7 +1496,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["advice"] = f"Remove {removal}"
             risk["explanation"] = f"{subject}. {risk['explanation']}"
             continue
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, DELETES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
                             INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, UNIX_SOCKET.id, ALLOWED_DOMAINS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id,
@@ -2880,25 +2881,29 @@ PUSH_EXPLANATIONS = {
     (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
     (PUSH_COMMAND, PR_COMMAND): PUSHES.explanation,
 }
-PUSH_LIMIT = "a push written another way, such as `git -C <folder> push`, or run from a script or a git alias,"
-PR_LIMIT = "a pull request opened another way, such as with `gh api` or from a script,"
 
 
-def push_risks(entry, sources, competing_rules):
+def auto_mode_command_risks(entry, sources, competing_rules):
     covered = set()
     for source in sources:
         covered.update(competing_rules.get(source, ((), (), ()))[2])
-    missing = tuple(command for command in (PUSH_COMMAND, PR_COMMAND) if command not in covered)
-    if not missing:
-        return []
-    rules = series([f"`Bash({command} *)`" for command in missing], " and ")
-    asks = series([{PUSH_COMMAND: "each push", PR_COMMAND: "each new pull request"}[command] for command in missing],
-                  " and ")
-    limits = series([{PUSH_COMMAND: PUSH_LIMIT, PR_COMMAND: PR_LIMIT}[command] for command in missing], " or ")
-    advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. Bash rules match the command as "
-              f"written, so {limits} won't trigger the prompt.")
-    return [{"rule": PUSHES.id, "entry": entry, "incidents": list(PUSHES.incidents),
-             "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
+    risks = []
+    for rule, commands in claude.AUTO_MODE_COMMANDS.items():
+        missing = tuple(command for command in commands if command not in covered)
+        if not missing:
+            continue
+        rules = series([f"`Bash({command} *)`" for command in missing], " and ")
+        asks = series([commands[command][1] for command in missing], " and ")
+        limits = series([commands[command][2] for command in missing], " or ")
+        advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. Bash rules match the command as "
+                  f"written, so {limits} won't trigger the prompt.")
+        explanation = rule.explanation
+        if rule == PUSHES:
+            actions = series([f"`{command}`" for command in missing], " and ")
+            explanation = PUSH_EXPLANATIONS.get(missing, f"In auto mode, Claude can run {actions} without asking you.")
+        risks.append({"rule": rule.id, "entry": entry, "incidents": list(rule.incidents),
+                      "explanation": explanation, "advice": advice})
+    return risks
 
 
 def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):
@@ -2932,9 +2937,10 @@ def instruction_risks(files, entries, competing_rules):
     for source, name in files.items():
         kind = entries[f"{source}:push"]["facts"]["push_instruction"]
         if kind:
+            limit = claude.AUTO_MODE_COMMANDS[PUSHES][PUSH_COMMAND][2]
             advice = (f"Add `Bash({PUSH_COMMAND} *)` to `permissions.ask` so Claude Code asks before each push, "
                       f"including a force push, in every permission mode. Bash rules match the command as written, "
-                      f"so {PUSH_LIMIT} won't trigger the prompt.")
+                      f"so {limit} won't trigger the prompt.")
             risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
                           "incidents": list(INSTRUCTED_PUSHES.incidents),
                           "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
@@ -3305,7 +3311,8 @@ def selected_default_risks(entries, gaps, competing_rules, mode_omissions):
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
         state = unsandboxed((source,), entries, gaps)
-        mode_risks = (push_risks(anchor, (source,), competing_rules) + peer_risks(anchor, (source,), entries, {}, None)
+        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules)
+                      + peer_risks(anchor, (source,), entries, {}, None)
                       + host_risks(anchor, (source,), entries, gaps, {}, None)
                       + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
         if mode_risks and anchor not in entries:
@@ -3376,7 +3383,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             if mode != "bypassPermissions":
                 risks += process_risks(entry["id"], sources, competing_rules)
         if mode != "bypassPermissions":
-            risks += push_risks(entry["id"], sources, competing_rules)
+            risks += auto_mode_command_risks(entry["id"], sources, competing_rules)
             risks += peer_risks(entry["id"], sources, entries, scopes, discovered_files)
             risks += host_risks(entry["id"], sources, entries, gaps, scopes, discovered_files)
         explicit = global_modes.get(entry["source"])
@@ -3911,7 +3918,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                   "`sandbox.failIfUnavailable` to `true`; show only what you change.\"")
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
-    elif rule in (PROCESSES.id, PUSHES.id):
+    elif rule in (PROCESSES.id, PUSHES.id, DELETES.id):
         key = "deny" if rule == PROCESSES.id else "ask"
         change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
         check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
