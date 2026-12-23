@@ -1408,6 +1408,8 @@ TRUST_EVERYWHERE = ("{} in every project: the classifier trusts what {} wherever
                     "hosts you trust from every project.")
 CLASSIFY_INVALID = "autoMode.classifyAllShell should be true or false; stay-safe skipped it."
 AUTO_CONTINUE = "autoContinueAtUsageLimit"
+CLEANUP_PERIOD_GAP = ("Claude Code can skip this configuration file, including its hooks and permission rules, "
+                      "because cleanupPeriodDays must be a number.")
 DISABLE_WORKFLOWS = "disableWorkflows"
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
@@ -1436,6 +1438,8 @@ class SettingsReader(Reader):
     marketplaces = {}
 
     def read(self, data, remote_control_overrides=None):
+        if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
+            self.gap(CLEANUP_PERIOD_GAP)
         self.permissions(data.get("permissions", {}))
         self.sandbox(data.get("sandbox", {}))
         self.sandbox_reads(data)

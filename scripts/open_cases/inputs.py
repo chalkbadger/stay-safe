@@ -7,10 +7,6 @@ BASELINE = {'approval_policy': 'on-request', 'sandbox_mode': 'workspace-write',
             'shell_environment_policy': {'inherit': 'none'}}
 INPUTS = {
     182: [{'apps': {'calendar': {'approvals_reviewer': value}}} for value in (7, 'user')],
-    183: [{'sandbox_workspace_write': {'network_access': False, 'exclude_slash_tmp': value}}
-          for value in ('yes', False)],
-    251: [{'model_providers': {'amazon-bedrock': {'aws': {}, 'supports_websockets': value}}}
-          for value in (True, False)],
     252: ['prefix_rule(pattern=["curl", "-I"], decision="allow")', ''],
 }
 

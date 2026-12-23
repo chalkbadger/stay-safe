@@ -3,9 +3,11 @@ from dataclasses import replace
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.open_cases.check import CASES, scan
 from scripts.open_cases.inputs import INPUTS, check_input
+from tests.check_open_cases.fixtures import BOOLEAN_CASE, BOOLEAN_INPUTS
 
 
 class InputTests(unittest.TestCase):
@@ -19,18 +21,17 @@ class InputTests(unittest.TestCase):
                 'import json, sys\nfrom pathlib import Path\n'
                 'print(json.dumps([sys.argv[1:], Path(sys.argv[4]).read_text()]))')
             self.assertEqual(set(CASES), set(INPUTS))
-            for issue in INPUTS:
-                for side in ('probe', 'control'):
-                    with self.subTest(issue=issue, side=side):
-                        run = scan(CASES[issue], side, 'json', root)
-                        self.assertEqual(run.returncode, 0, run.stderr)
-                        received_args, contents = json.loads(run.stdout)
-                        check_input(issue, side, 'json', received_args, contents)
+            cases = {**CASES, BOOLEAN_CASE.issue: BOOLEAN_CASE}
+            with patch.dict(INPUTS, BOOLEAN_INPUTS):
+                for issue in INPUTS:
+                    for side in ('probe', 'control'):
+                        with self.subTest(issue=issue, side=side):
+                            run = scan(cases[issue], side, 'json', root)
+                            self.assertEqual(run.returncode, 0, run.stderr)
+                            received_args, contents = json.loads(run.stdout)
+                            check_input(issue, side, 'json', received_args, contents)
 
-    def test_a_numeric_zero_is_rejected_in_either_boolean_control(self):
-        for issue in (183, 251):
-            pair = CASES[issue]
-            mistyped = replace(pair, control=pair.control.replace('false', '0'))
-            with self.subTest(issue=issue):
-                with self.assertRaisesRegex(ValueError, 'invalid input'):
-                    scan(mistyped, 'control', 'json')
+    def test_a_numeric_zero_is_rejected_in_a_boolean_control(self):
+        mistyped = replace(BOOLEAN_CASE, control=BOOLEAN_CASE.control.replace('false', '0'))
+        with patch.dict(INPUTS, BOOLEAN_INPUTS), self.assertRaisesRegex(ValueError, 'invalid input'):
+            scan(mistyped, 'control', 'json')

@@ -31,19 +31,12 @@ class Pair:
 
 
 CLEAN = Answer()
-LEGACY = Answer(findings=LEGACY_READS)
 SAVED = Answer(findings=APPROVAL)
 CASES = {pair.issue: pair for pair in (
     Pair(182, '--config', 'case.toml', BASE + '[apps.calendar]\n',
               'approvals_reviewer = 7\n', 'approvals_reviewer = "user"\n',
               Answer(2, findings=LEGACY_READS, gap=('load', 'calendar', 'approvals_reviewer'), optional=APP, withheld=r'\b7\b'),
               Answer(findings=LEGACY_READS + APP), Answer(findings=LEGACY_READS + APP)),
-    Pair(183, '--config', 'case.toml', BASE + '[sandbox_workspace_write]\nnetwork_access = false\n',
-              'exclude_slash_tmp = "yes"\n', 'exclude_slash_tmp = false\n',
-              Answer(2, findings=LEGACY_READS, gap=('load', 'exclude_slash_tmp'), withheld=r'\byes\b'), LEGACY, LEGACY),
-    Pair(251, '--config', 'case.toml', BASE + '[model_providers.amazon-bedrock]\naws = {}\n',
-              'supports_websockets = true\n', 'supports_websockets = false\n',
-              Answer(2, findings=LEGACY_READS, gap=('load', 'aws', 'supports_websockets'), withheld=r'\btrue\b'), LEGACY, LEGACY),
     Pair(252, '--rules', 'case.rules', '', 'prefix_rule(pattern=["curl", "-I"], decision="allow")\n', '',
               SAVED, CLEAN, SAVED),
 )}

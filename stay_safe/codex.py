@@ -45,6 +45,11 @@ INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
 INVALID_MODEL_PROVIDER = "model_provider must be a string."
 INVALID_PROVIDER_BASE_URL = "The selected model provider's base_url must be a string."
+BEDROCK_PROVIDERS = {"amazon-bedrock", "amazon-bedrock-runtime"}
+PROVIDER_AWS_REJECTED = ("Codex cannot load this configuration because provider {label} sets aws, "
+                         "which requires amazon-bedrock or amazon-bedrock-runtime.")
+BEDROCK_FIELD_REJECTED = "Codex cannot load this configuration because Bedrock provider {label} sets {field}."
+PROVIDER_FIELDS_CONFLICT = "Codex cannot load this configuration because provider {label} sets both {field} and {other}."
 FIXED_PROVIDER_ENDPOINTS = {"openai", "ollama", "lmstudio"}
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
 HEADER_CHECK_HINT = "Run the same command with --check-header-credentials to check these entries on your computer."
@@ -77,6 +82,7 @@ HOOKS_FILE_INVALID = "Selected hooks file is not a valid JSON object. " + JSON_A
 HOME_HOOKS_INVALID = "hooks.json is not a valid JSON object. " + JSON_ACTION
 HOME_HOOKS_UNREADABLE = "Could not read hooks.json. Check that it is a readable file and not a symlink."
 UNKNOWN_ON_FAILURE = "A PreToolUse hook's onFailure is not \"continue\" or \"block\"; its effect was not checked."
+UNKNOWN_BACKGROUND_ON_FAILURE = UNKNOWN_ON_FAILURE + " The hook sets async = true."
 ON_FAILURE = {frozenset({"continue"}): "on failure: the tool call runs",
               frozenset({"block"}): "on failure: the tool call stops",
               frozenset({"continue", "block"}): "on failure: the tool call runs for some hooks"}
@@ -375,8 +381,8 @@ class Reader:
             return None
         return value
 
-    def named(self, table, label, *, include_withheld=False):
-        for name, value in table.items():
+    def named(self, table, label, *, include_withheld=False, include_position=False):
+        for position, (name, value) in enumerate(table.items(), 1):
             if not public_name(name, tool=label == "tools"):
                 self.gap(f"{label} contains a name that cannot be included in a shareable report.")
                 if not include_withheld or not isinstance(value, dict):
@@ -385,7 +391,7 @@ class Reader:
             if not isinstance(value, dict):
                 self.gap(f"{label} contains an entry that is not a table.")
                 continue
-            yield name, value
+            yield (position, name, value) if include_position else (name, value)
 
     def approval(self, data):
         if "approval_policy" not in data:
@@ -483,7 +489,11 @@ class Reader:
         self.settings = ("sandbox_workspace_write",)
         if "sandbox_workspace_write" in data:
             table = self.table(data["sandbox_workspace_write"], "sandbox_workspace_write")
-            self.unknown(table, {"network_access", "writable_roots", "exclude_tmpdir_env_var", "exclude_slash_tmp"}, "sandbox_workspace_write")
+            exclusions = ("exclude_tmpdir_env_var", "exclude_slash_tmp")
+            self.unknown(table, {"network_access", "writable_roots", *exclusions}, "sandbox_workspace_write")
+            for field in exclusions:
+                if field in table and type(table[field]) is not bool:
+                    self.gap(INVALID_BOOLEAN.format(label=f"sandbox_workspace_write.{field}"))
             active = mode == "workspace-write" and not profile
             if "writable_roots" in table:
                 roots = table["writable_roots"]
@@ -890,11 +900,16 @@ class Reader:
                     program = program or bool(commands)
                     if name == "PreToolUse":
                         synchronous_command = synchronous_command or any(can_stop_call(h) for h in commands)
-                        policies.update("background" if runs_command(h) and h.get("async") is True
-                                        else failure_policy(h) for h in handlers
-                                        if runs_command(h) or can_stop_call(h))
+                        for handler in handlers:
+                            if runs_command(handler) or can_stop_call(handler):
+                                policy = failure_policy(handler)
+                                if handler.get("async") is True and runs_command(handler):
+                                    policy = UNKNOWN_BACKGROUND_ON_FAILURE if policy is None else "background"
+                                policies.add(policy)
                 observations = ["contents withheld"]
-                if None in policies:
+                if UNKNOWN_BACKGROUND_ON_FAILURE in policies:
+                    self.gap(UNKNOWN_BACKGROUND_ON_FAILURE)
+                elif None in policies:
                     self.gap(UNKNOWN_ON_FAILURE)
                 elif policies - {"background"}:
                     observations.append(ON_FAILURE[frozenset("continue" if p == "background" else p for p in policies)])
@@ -917,6 +932,31 @@ class Reader:
         self.unknown(data, HOOKS_FILE, "hooks.json")
         self.entries.sort(key=lambda e: e["name"])
         return self.entries, sorted(self.gaps)
+
+    def provider_conflicts(self, name, provider, position):
+        label = config_name(["model_providers", name]) if name is not None else f"table {position} (name withheld)"
+        aws = provider.get("aws")
+        has_auth = isinstance(provider.get("auth"), dict)
+        auth_fields = [field for field in ("env_key", "experimental_bearer_token") if field in provider]
+        if provider.get("requires_openai_auth") is True:
+            auth_fields.append("requires_openai_auth")
+
+        if name in BEDROCK_PROVIDERS:
+            if provider.get("supports_websockets") is True:
+                auth_fields.append("supports_websockets")
+            for field in auth_fields:
+                self.gap(BEDROCK_FIELD_REJECTED.format(label=label, field=field))
+            if isinstance(aws, dict):
+                if has_auth:
+                    self.gap(PROVIDER_FIELDS_CONFLICT.format(label=label, field="aws", other="auth"))
+                if "credential_export" in aws and "profile" in aws:
+                    self.gap(PROVIDER_FIELDS_CONFLICT.format(label=label, field="aws.credential_export", other="aws.profile"))
+        else:
+            if isinstance(aws, dict):
+                self.gap(PROVIDER_AWS_REJECTED.format(label=label))
+            if has_auth:
+                for field in auth_fields:
+                    self.gap(PROVIDER_FIELDS_CONFLICT.format(label=label, field="auth", other=field))
 
     def read(self, data, *, plugins_pinned=False):
         for section in UNCHECKED_SECTIONS & data.keys():
@@ -950,7 +990,9 @@ class Reader:
         if "model_providers" in data:
             providers = self.table(data["model_providers"], "model_providers")
             selected = providers.get(selector) if isinstance(selector, str) else None
-            for name, provider in self.named(providers, "model_providers", include_withheld=True):
+            tables = self.named(providers, "model_providers", include_withheld=True, include_position=True)
+            for position, name, provider in tables:
+                self.provider_conflicts(name, provider, position)
                 valid_base_url = isinstance(provider.get("base_url"), str)
                 if provider is selected and "base_url" in provider and not valid_base_url:
                     self.gap(INVALID_PROVIDER_BASE_URL)

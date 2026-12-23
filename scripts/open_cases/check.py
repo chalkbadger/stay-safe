@@ -11,7 +11,7 @@ from .inputs import INPUTS, InvalidInput, check_input
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ISSUES = (182, 183, 251, 252)
+ISSUES = (182, 252)
 FORMATS = ('markdown', 'json', 'sarif')
 LAUNCH = """
 import os, runpy, sys

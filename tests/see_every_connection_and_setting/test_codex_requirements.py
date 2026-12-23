@@ -47,14 +47,15 @@ class CodexRequirementsTests(RequirementsCase):
             for output in (data, markdown):
                 self.assertNotIn("sk-private-server", output)
 
-    # Why: #1068
+    # Why: #1068, #1103
     def test_empty_mcp_allowlist_shows_no_servers_allowed_and_keeps_codex_apps(self):
         self.settings.write_text(
             SETTINGS + '[mcp_servers.docs]\ncommand = "private-program"\n'
             '[mcp_servers.codex_apps]\nenabled = false\nurl = "https://private-apps.invalid"\n', encoding="utf-8")
         with self.subTest(sources=(MANAGED_DOCS, MCP_FILTER_TESTS)):
             snapshot = json.loads(self.scan("json"))
-            before = section(self.scan("markdown"), "Your setup")
+            absent_file_markdown = self.scan("markdown")
+            before = section(absent_file_markdown, "Your setup")
             self.assertNotIn(MCP, snapshot["system_requirements"])
             self.assertNotIn("MCP server allowlist", before)
             self.assert_mcp_state("docs", snapshot, before, True)
@@ -63,7 +64,13 @@ class CodexRequirementsTests(RequirementsCase):
             self.assertNotIn(MCP, without_allowlist["system_requirements"])
             self.assertEqual(without_allowlist["catalog"], snapshot["catalog"])
             self.assertEqual(without_allowlist["risks"], snapshot["risks"])
-            self.assert_mcp_state("docs", without_allowlist, section(self.scan("markdown"), "Your setup"), True)
+            without_allowlist_markdown = self.scan("markdown")
+            self.assert_mcp_state("docs", without_allowlist, section(without_allowlist_markdown, "Your setup"), True)
+            absent_file_findings = [item for item in finding_items(absent_file_markdown) if "`docs`" in item]
+            without_allowlist_findings = [item for item in finding_items(without_allowlist_markdown) if "`docs`" in item]
+            self.assertTrue(absent_file_findings)
+            self.assertTrue(without_allowlist_findings)
+            self.assertEqual(without_allowlist_findings, absent_file_findings)
             self.requirements.write_text("mcp_servers = {}\n", encoding="utf-8")
             report = json.loads(self.scan("json"))
             self.assertEqual(report["system_requirements"][MCP], {"configured_allowed": [], "source": SOURCE})

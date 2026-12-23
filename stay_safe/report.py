@@ -12,12 +12,12 @@ from .codex import (APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEW
                     AUTO_REVIEW_DOCS, AUTO_REVIEW_VALUES, DESKTOP_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
-                    INVALID_PROVIDER_BASE_URL,
+                    INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
-                    TUI_PERMISSION_PLACEMENT, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
@@ -1037,6 +1037,13 @@ GAPS = {
     "Codex cannot load this configuration because stdio MCP server {label} sets http_headers_helper.":
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
         "Codex accepts `http_headers_helper` only on HTTP servers.",
+    PROVIDER_AWS_REJECTED:
+        "**Codex cannot load this configuration because provider {location} sets `aws`, "
+        "which requires `amazon-bedrock` or `amazon-bedrock-runtime`.**",
+    BEDROCK_FIELD_REJECTED:
+        "**Codex cannot load this configuration because Bedrock provider {location} sets `{field}`.**",
+    PROVIDER_FIELDS_CONFLICT:
+        "**Codex cannot load this configuration because provider {location} sets both `{field}` and `{other}`.**",
     "Per-account app policy is not evaluated; account identifiers were withheld.":
         "**Not checked: per-account app settings.** An app has per-account settings (`links`), which stay-safe "
         "doesn't assess. Account identifiers are left out of this report.",
@@ -1294,6 +1301,9 @@ STEPS = {
         "use `bearer_token_env_var` to name the environment variable.",
     "Codex cannot load this configuration because stdio MCP server {label} sets http_headers_helper.":
         "To keep using stdio, remove `http_headers_helper` from this server's settings.",
+    PROVIDER_AWS_REJECTED: "In {location}, remove `aws`.",
+    BEDROCK_FIELD_REJECTED: "In {location}, remove `{field}`.",
+    PROVIDER_FIELDS_CONFLICT: "In {location}, remove either `{field}` or `{other}`.",
     "Per-account app policy is not evaluated; account identifiers were withheld.":
         "Review those per-account settings yourself.",
     "App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.":
@@ -1401,15 +1411,17 @@ def lookup(table, message):
         return table[message]
     for key, text in table.items():
         if "{label}" in key or "{position}" in key:
-            pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+)')
+            pattern = re.escape(key).replace(r"\{label\}", r'(?P<label>[\w./"*-]+|table [0-9]+ \(name withheld\))')
             pattern = pattern.replace(r"\{position\}", r"(?P<position>[0-9]+)").replace(r"\{count\}", r"(?P<count>[0-9]+)")
+            pattern = pattern.replace(r"\{field\}", r"(?P<field>[a-z_.]+)").replace(r"\{other\}", r"(?P<other>[a-z_.]+)")
             found = re.fullmatch(pattern, message)
             if found:
                 values = found.groupdict()
                 label = values.get("label") or ""
                 selection = (f"Codex applies it on top of `config.toml` when you start Codex with "
                              f"`--profile {label[:-len('.config.toml')]}`. " if label.endswith(".config.toml") else "")
-                return text.format(**values, selection=selection)
+                location = label if label.endswith(" (name withheld)") else f"`{label}`"
+                return text.format(**values, selection=selection, location=location)
     return None
 
 
@@ -1596,6 +1608,8 @@ def gap(text, absent, files, contexts=None):
                 "Stay-safe didn't check whether commands in your current session can write there.")
         step = (f"If your commands don't need to change those settings or approvals, remove {entries} "
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
+    elif message == UNKNOWN_BACKGROUND_ON_FAILURE:
+        lead, step = GAPS[UNKNOWN_ON_FAILURE], HOOK_BACKGROUND + ' Set `onFailure` to `"continue"` or remove it.'
     else:
         lead, step = lookup(GAPS, message), lookup(STEPS, message)
     if message == UNTRUSTED_PROJECT_SKILLS and contexts:
