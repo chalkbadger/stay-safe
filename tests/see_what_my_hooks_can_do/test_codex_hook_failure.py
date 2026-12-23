@@ -13,6 +13,8 @@ BACKGROUND = ("A hook with `async = true` runs in the background and can't stop 
               'also sets `onFailure` to `"block"`.')
 SETUP_BACKGROUND = "hooks with `async = true` can't stop the tool call"
 SKIPPED = "A hook Codex skips, such as an untrusted project hook, doesn't run at all, so `onFailure` doesn't apply to it."
+TERMINAL_SCOPE = ("For shell commands, `PreToolUse` checks only commands Codex starts directly, so check "
+                  "`sandbox_mode` for the limits on commands Codex types into an open terminal.")
 SETUP_RUNS = 'when a hook fails, Codex runs the tool call anyway (`onFailure` set to `"block"` stops it)'
 SETUP_STOPS = 'when a hook fails, Codex 0.173.0 or later stops the tool call (`onFailure` set to `"block"`)'
 SETUP_MIXED = 'when a hook without `onFailure` set to `"block"` fails, Codex runs the tool call anyway'
@@ -30,10 +32,10 @@ MCP = 'type = "mcp_tool"\nserver = "private-server"\ntool = "check"'
 
 
 class CodexHookFailureTests(ConfigCase, ReportRuns):
-    def scan(self, text):
-        path = self.config(text)
-        markdown = self.run_cli("--agent", "codex", "--config", str(path))
-        data = self.run_cli("--agent", "codex", "--config", str(path), "--format", "json")
+    def scan(self, text, *extra):
+        args = ("--agent", "codex", "--config", str(self.config(text)), *extra)
+        markdown = self.run_cli(*args)
+        data = self.run_cli(*args, "--format", "json")
         self.assertNotIn("private-", markdown.stdout + data.stdout)
         return markdown.stdout, json.loads(data.stdout)
 
@@ -46,6 +48,41 @@ class CodexHookFailureTests(ConfigCase, ReportRuns):
         lines = [line for line in section(markdown, "Your setup").splitlines() if line.startswith(f"- `{event}` hooks:")]
         self.assertEqual(len(lines), 1, markdown)
         return lines[0]
+
+    # Why: #957
+    def test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope(self):
+        json_path = self.config(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+            {"type": "command", "command": "private-guard", "onFailure": "block"}
+        ]}]}}), "hooks.json")
+        background = COMMAND + "\nasync = true"
+        other_event = hooks(COMMAND, event="PostToolUse").removeprefix(BASE)
+        cases = (
+            ("two files", hooks(COMMAND) + other_event, ("--config", str(json_path)),
+             ["config-1:hooks.PreToolUse", "config-2:hooks.PreToolUse"]),
+            ("mixed commands", hooks(background, COMMAND), (), ["config-1:hooks.PreToolUse"]),
+            ("unrecognized policy beside a synchronous command",
+             hooks(COMMAND + '\nonFailure = "unknown"', COMMAND), (), ["config-1:hooks.PreToolUse"]),
+            ("background only", hooks(background), (), []),
+            ("background command and MCP hook", hooks(background, MCP), (), []),
+            ("another event", hooks(COMMAND, event="PostToolUse"), (), []),
+        )
+        for name, text, extra, expected in cases:
+            with self.subTest(name, upstream="https://github.com/openai/codex/issues/69010"):
+                markdown, report = self.scan(text, *extra)
+                findings = finding_items(markdown)
+                self.assertEqual(markdown.count(TERMINAL_SCOPE), len(expected))
+                for finding in findings:
+                    if 'Your `PreToolUse` hooks can start a program' not in finding or not expected:
+                        self.assertNotIn(TERMINAL_SCOPE, finding)
+                        continue
+                    advice = finding.split("*What to do:* ", 1)[1].split("\n\n", 1)[0]
+                    self.assertEqual(advice.count(TERMINAL_SCOPE), 1)
+                risks = [r for r in report["risks"] if r["rule"] == "configured_program"]
+                self.assertEqual(sorted(r["entry"] for r in risks if "terminal_scope_note" in r), expected)
+                for risk in risks:
+                    applies = risk["entry"] in expected
+                    self.assertEqual(risk.get("terminal_scope_note"), TERMINAL_SCOPE if applies else None)
+                    self.assertEqual(risk["explanation"].count(TERMINAL_SCOPE), int(applies))
 
     # Why: #707
     def test_a_pretooluse_hook_without_onfailure_says_a_failed_check_lets_the_call_run(self):
