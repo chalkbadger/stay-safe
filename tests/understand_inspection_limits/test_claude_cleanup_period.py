@@ -64,6 +64,22 @@ class ClaudeCleanupPeriodTests(ConfigCase, ReportRuns):
         self.assertEqual(findings.count(NOTE), 1)
         self.assertIn("`hooks.PreToolUse`", next(block for block in findings.split("\n---\n") if NOTE in block))
 
+    # Why: #1254
+    def test_cleanup_period_qualifies_the_http_hook_in_its_own_file(self):
+        hooks = {"Stop": [{"hooks": [{"type": "http", "url": "https://example.invalid/hook"}]}]}
+        other = self.settings("other.json", cleanupPeriodDays=30, hooks=hooks)
+        path = self.settings("settings.json", cleanupPeriodDays="wrong", hooks=hooks)
+        args = ("--agent", "claude", "--config", str(path), "--config", str(other))
+        structured = self.run_cli(*args, "--format", "json")
+        markdown = self.run_cli(*args, "--format", "markdown")
+        report = json.loads(structured.stdout)
+        self.assertEqual([(risk["rule"], risk["entry"], risk.get("state_note")) for risk in report["risks"]],
+                         [("network_access", "settings-1:hooks.http", NOTE),
+                          ("network_access", "settings-2:hooks.http", None)])
+        first, second = section(markdown.stdout, "Claude Code findings").split("### Claude Code finding 2", 1)
+        self.assertIn(f"**{NOTE}**", first)
+        self.assertNotIn(NOTE, second)
+
     # Why: #283
     def test_malformed_permission_entry_leaves_the_hook_unqualified(self):
         path = self.settings("settings.json", permissions={"defaultMode": "default", "allow": ["Read("]})
