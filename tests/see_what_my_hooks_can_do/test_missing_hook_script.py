@@ -86,9 +86,9 @@ class MissingHookScriptTests(ConfigCase):
         path.parent.mkdir()
         command = {"command": "~/missing.sh"}
         for data, status, listed in (
-                (settings([command], disableAllHooks=True), 0, "turned off by disableAllHooks"),
+                (settings([command], disableAllHooks=True), 2, "turned off by disableAllHooks"),
                 (settings([{**command, "onFailure": "stop"}]), 2, "has an invalid `onFailure`"),
-                (settings([{**command, "if": "Bash"}], event="SessionStart"), 0, "so it never runs")):
+                (settings([{**command, "if": "Bash"}], event="SessionStart"), 0, "never runs: if is set on an event without tool calls")):
             with self.subTest(listed=listed):
                 path.write_text(json.dumps(data), encoding="utf-8")
                 run = run_home(home, "--agent", "claude", USERPROFILE=str(home))
@@ -101,6 +101,6 @@ class MissingHookScriptTests(ConfigCase):
         hooks = settings([{"command": "~/missing.sh"}])["hooks"]
         home = plugin_home(self.root, {"permissions": {"defaultMode": "default"}}, hooks)
         run = run_home(home, "--agent", "claude", USERPROFILE=str(home))
-        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.returncode, 2, run.stderr)
         self.assertIn("**Hook 1 can run before Claude uses a tool.**", findings(run))
         self.assertNotIn(MISSING, run.stdout)
