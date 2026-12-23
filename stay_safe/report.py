@@ -1042,12 +1042,12 @@ GAPS = {
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
         "Codex accepts `http_headers_helper` only on HTTP servers.",
     PROVIDER_AWS_REJECTED:
-        "**Codex cannot load this configuration because provider {location} sets `aws`, "
-        "which requires `amazon-bedrock` or `amazon-bedrock-runtime`.**",
+        "**Codex cannot load this configuration.** Provider {location} sets `aws`, "
+        "which requires `amazon-bedrock` or `amazon-bedrock-runtime`.",
     BEDROCK_FIELD_REJECTED:
-        "**Codex cannot load this configuration because Bedrock provider {location} sets `{field}`.**",
+        "**Codex cannot load this configuration.** Bedrock provider {location} sets `{field}`.",
     PROVIDER_FIELDS_CONFLICT:
-        "**Codex cannot load this configuration because provider {location} sets both `{field}` and `{other}`.**",
+        "**Codex cannot load this configuration.** Provider {location} sets both `{field}` and `{other}`.",
     "Per-account app policy is not evaluated; account identifiers were withheld.":
         "**Not checked: per-account app settings.** An app has per-account settings (`links`), which stay-safe "
         "doesn't assess. Account identifiers are left out of this report.",

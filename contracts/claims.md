@@ -2880,6 +2880,11 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_my_settings/)
 
+### Codex load errors in the report
+Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
+
+- When my file contains settings that Codex refuses to load, every reported load error shares one lead under Problems in your config file and counts only as a config problem. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
+
 ### Codex permission settings in the TUI table
 Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui_settings.py)
 

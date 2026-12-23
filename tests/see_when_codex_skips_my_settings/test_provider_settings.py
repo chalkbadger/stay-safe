@@ -1,4 +1,5 @@
 import json
+from itertools import product
 
 from stay_safe.report import inspect, render
 from tests.report_support import ReportLayoutCase
@@ -48,13 +49,13 @@ PAIRS = (
 class ProviderSettingsTests(ReportLayoutCase):
     # Why: #1252
     def test_provider_flags_require_booleans_without_revealing_private_names(self):
-        for field in ("requires_openai_auth", "supports_websockets"):
+        for field, value in product(("requires_openai_auth", "supports_websockets"), ('"PRIVATE_FIXTURE"', "1")):
             for table, label in ((CUSTOM, "model_providers.custom"),
                                  ('[model_providers."sk-private"]\n', "table 1 (name withheld)")):
-                with self.subTest(field=field, label=label):
+                with self.subTest(field=field, label=label, value=value):
                     name_gaps = (["config-1: model_providers contains a name that cannot be included in a shareable report."]
                                  if label.endswith("(name withheld)") else [])
-                    run = self.run_cli(BASE + table + f'{field} = "PRIVATE_FIXTURE"\n', "json")
+                    run = self.run_cli(BASE + table + f"{field} = {value}\n", "json")
                     report = json.loads(run.stdout)
                     self.assertEqual(run.returncode, 2)
                     self.assertCountEqual(report["inspection_gaps"], [
@@ -105,6 +106,8 @@ class ProviderSettingsTests(ReportLayoutCase):
         self.assertIn("`env_key`", problems)
         self.assertIn("remove `supports_websockets`", problems.lower())
         self.assertIn("remove `env_key`", problems.lower())
+        self.assertIn("Bedrock provider `model_providers.amazon-bedrock` sets `supports_websockets`.", problems)
+        self.assertEqual(problems.count("sets `aws`, which requires `amazon-bedrock` or `amazon-bedrock-runtime`."), 2)
         self.assertIn("table 3 (name withheld)", problems)
         self.assertIn("table 4 (name withheld)", problems)
         self.assertEqual(problems.lower().count("remove `aws`"), 2)
@@ -119,6 +122,7 @@ class ProviderSettingsTests(ReportLayoutCase):
         self.assertEqual(run.returncode, 2)
         problems = section(run.stdout, "Problems in your config file")
         self.assertIn("`model_providers.custom`", problems)
+        self.assertIn("Provider `model_providers.custom` sets both `auth` and `env_key`.", problems)
         self.assertRegex(problems.lower(), r"remove (?:either )?`auth` or `env_key`")
         self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
         run = self.run_cli(BASE + BEDROCK + 'aws.profile = "PRIVATE_FIXTURE"\n'
