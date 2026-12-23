@@ -3,6 +3,8 @@ import re
 
 from stay_safe.report import render
 from tests.instruction_support import DEFAULT, SANDBOX_ON, InstructionCase, user
+from tests.see_what_my_hooks_can_do.test_monitor_hook_coverage import hooks
+from tests.support import section
 
 RULE = "unenforced_edit_instruction"
 NEVER = "Never edit the tests folder."
@@ -15,6 +17,7 @@ EDIT_RULE = "`Edit(./<folder>/**)` to `permissions.deny`"
 DENY_WRITE = "`./<folder>` to `sandbox.filesystem.denyWrite`"
 COVERING = ("Edit", "Edit(tests/**)", "Edit(./tests/**)", "Edit(**/tests/**)")
 BLOCKS = ("./tests", "tests", "./tests/**", "tests/", ".", "./")
+STRICT_SANDBOX = {**SANDBOX_ON, "allowUnsandboxedCommands": False}
 READING = (
     NEVER,
     "Do not modify anything in `tests/`.",
@@ -73,8 +76,8 @@ class EditInstructions(InstructionCase):
 
     def test_an_edit_deny_rule_with_the_sandbox_on_and_no_deny_write_entry_is_partly_enforced(self):
         self.write("CLAUDE.md", NEVER)
-        for settings, project in ((user(["Edit(./tests/**)"], SANDBOX_ON), None),
-                                  (user(["Edit(tests/**)"], SANDBOX_ON), project_block("./docs"))):
+        for settings, project in ((user(["Edit(./tests/**)"], STRICT_SANDBOX), None),
+                                  (user(["Edit(tests/**)"], STRICT_SANDBOX), project_block("./docs"))):
             with self.subTest(project=project):
                 risk, = self.found(self.scan(settings, project)[0], RULE)
                 self.assertIn(PARTLY, risk["explanation"])
@@ -87,17 +90,53 @@ class EditInstructions(InstructionCase):
         for rule in COVERING:
             for entry in BLOCKS:
                 with self.subTest(rule=rule, entry=entry):
-                    self.assertEqual(self.found(self.scan(user([rule], SANDBOX_ON), project_block(entry))[0], RULE), [])
+                    self.assertEqual(self.found(self.scan(user([rule], STRICT_SANDBOX), project_block(entry))[0], RULE), [])
         self.write("CLAUDE.md", "Never edit the `src/generated/` folder.")
-        self.assertEqual(self.found(self.scan(user(["Edit(src/**)"], SANDBOX_ON), project_block("./src"))[0], RULE), [])
+        self.assertEqual(self.found(self.scan(user(["Edit(src/**)"], STRICT_SANDBOX), project_block("./src"))[0], RULE), [])
+
+    # Why: #1212
+    def test_edit_instruction_and_file_hook_both_require_unsandboxed_retries_off(self):
+        self.write("CLAUDE.md", NEVER)
+        project = {**project_block("./tests"), "hooks": hooks("Edit")}
+        retry_advice = "`sandbox.allowUnsandboxedCommands` to `false`"
+        hook_warning = "This hook doesn't see files written by Bash commands."
+        for retry_setting in ({}, {"allowUnsandboxedCommands": True}, {"allowUnsandboxedCommands": False}):
+            with self.subTest(retry_setting=retry_setting):
+                settings = user(["Edit(./tests/**)"], {**SANDBOX_ON, **retry_setting})
+                report, files = self.scan(settings, project)
+                markdown = section(render(report, "markdown", files), "Claude Code findings")
+                findings = self.found(report, RULE)
+                if retry_setting.get("allowUnsandboxedCommands") is False:
+                    self.assertNotIn(hook_warning, markdown)
+                    self.assertEqual(findings, [])
+                else:
+                    self.assertIn(f"{hook_warning} Set {retry_advice}.", markdown)
+                    self.assertEqual(len(findings), 1, findings)
+                    self.assertIn(PARTLY, findings[0]["explanation"])
+                    self.assertIn("retry commands outside the sandbox", findings[0]["explanation"])
+                    self.assertIn(retry_advice, findings[0]["advice"])
+                    self.assertNotIn(DENY_WRITE, findings[0]["advice"])
 
     def test_a_deny_write_entry_without_an_edit_deny_rule_is_partly_enforced(self):
         self.write("CLAUDE.md", NEVER)
-        risk, = self.found(self.scan(user((), SANDBOX_ON), project_block("./tests"))[0], RULE)
+        risk, = self.found(self.scan(user((), STRICT_SANDBOX), project_block("./tests"))[0], RULE)
         self.assertIn("`CLAUDE.md` " + PARTLY, risk["explanation"])
         self.assertIn(TOOLS_CAVEAT, risk["explanation"])
         self.assertIn(EDIT_RULE, risk["advice"])
         self.assertNotIn("denyWrite", risk["advice"])
+
+    # Why: #1212
+    def test_a_deny_write_entry_with_default_retries_and_no_edit_rule_is_partly_enforced(self):
+        self.write("CLAUDE.md", NEVER)
+        project = {"sandbox": {"enabled": True, "filesystem": {"denyWrite": ["./tests"]}}}
+        risk, = self.found(self.scan(DEFAULT, project)[0], RULE)
+        self.assertIn(PARTLY, risk["explanation"])
+        self.assertIn(TOOLS_CAVEAT, risk["explanation"])
+        self.assertIn("retry commands outside the sandbox", risk["explanation"])
+        self.assertIn(EDIT_RULE, risk["advice"])
+        self.assertIn("`sandbox.allowUnsandboxedCommands` to `false`", risk["advice"])
+        for configured in ("`sandbox.enabled`", "`sandbox.filesystem.disabled`", DENY_WRITE):
+            self.assertNotIn(configured, risk["advice"])
 
     def test_rules_and_entries_that_miss_the_folder_leave_it_unenforced(self):
         self.write("CLAUDE.md", NEVER)
@@ -109,9 +148,9 @@ class EditInstructions(InstructionCase):
                 risk, = self.found(self.scan(settings)[0], RULE)
                 self.assertIn(UNENFORCED, risk["explanation"])
                 self.assertIn(EDIT_RULE, risk["advice"])
-        for settings, project in ((user((), {**SANDBOX_ON, "filesystem": {"denyWrite": ["./tests"]}}), None),
+        for settings, project in ((user((), {**STRICT_SANDBOX, "filesystem": {"denyWrite": ["./tests"]}}), None),
                                   (DEFAULT, project_block("./tests")),
-                                  (user((), SANDBOX_ON), project_block("./docs", "/tests"))):
+                                  (user((), STRICT_SANDBOX), project_block("./docs", "/tests"))):
             with self.subTest(settings=settings, project=project):
                 risk, = self.found(self.scan(settings, project)[0], RULE)
                 self.assertIn(UNENFORCED, risk["explanation"])
@@ -120,7 +159,7 @@ class EditInstructions(InstructionCase):
     # Why: #297
     def test_a_non_list_deny_write_does_not_block_edits_but_a_list_does(self):
         self.write("CLAUDE.md", NEVER)
-        settings = user(["Edit(./tests/**)"], SANDBOX_ON)
+        settings = user(["Edit(./tests/**)"], STRICT_SANDBOX)
         for fields in ({}, {"denyWrite": "./tests"}, {"denyWrite": ["./tests"]}):
             with self.subTest(fields=fields):
                 report, _ = self.scan(settings, {"sandbox": {"filesystem": fields}})
@@ -133,7 +172,7 @@ class EditInstructions(InstructionCase):
 
     def test_a_sandbox_with_its_filesystem_layer_off_does_not_count(self):
         self.write("CLAUDE.md", NEVER)
-        sandbox = {**SANDBOX_ON, "filesystem": {"disabled": True}}
+        sandbox = {**STRICT_SANDBOX, "filesystem": {"disabled": True}}
         risk, = self.found(self.scan(user(["Edit(./tests/**)"], sandbox), project_block("./tests"))[0], RULE)
         self.assertIn(PARTLY, risk["explanation"])
         self.assertIn(NO_DENY_WRITE, risk["explanation"])
@@ -152,9 +191,9 @@ class EditInstructions(InstructionCase):
                      "Don't modify tests/, docs/ or fixtures/."):
             with self.subTest(text=text):
                 self.write("CLAUDE.md", text)
-                risk, = self.found(self.scan(user(["Edit(./tests/**)"], SANDBOX_ON), project_block("./tests"))[0], RULE)
+                risk, = self.found(self.scan(user(["Edit(./tests/**)"], STRICT_SANDBOX), project_block("./tests"))[0], RULE)
                 self.assertIn(PARTLY, risk["explanation"])
                 self.assertIn("only some of the folders it names", risk["explanation"])
         self.write("CLAUDE.md", "Never edit tests/ or docs/.")
-        report = self.scan(user(["Edit(./tests/**)", "Edit(./docs/**)"], SANDBOX_ON), project_block("./tests", "./docs"))[0]
+        report = self.scan(user(["Edit(./tests/**)", "Edit(./docs/**)"], STRICT_SANDBOX), project_block("./tests", "./docs"))[0]
         self.assertEqual(self.found(report, RULE), [])
