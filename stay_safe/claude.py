@@ -1158,21 +1158,11 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 PUSH_COMMAND = "git push"
 PR_COMMAND = "gh pr create"
-AUTO_MODE_COMMANDS = {
-    PUSHES: {
-        PUSH_COMMAND: ("pushing", "each push",
-                       "a push written another way, such as `git -C <folder> push`, or run from a script or a git alias,"),
-        PR_COMMAND: ("opening pull requests", "each new pull request",
-                     "a pull request opened another way, such as with `gh api` or from a script,"),
-    },
-    DELETES: {
-        "rm": ("deleting files with `rm`", "each `rm` command",
-               "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
-    },
-}
+BASH_COMMAND_SPELLING = "Bash rules match the command as written, so"
+DESTRUCTIVE_GIT_RULE = re.compile(
+    r"git[ \t]+(reset[ \t]+--hard|clean|checkout[ \t]+--|restore|sparse-checkout)(?=\Z|[ \t*]|:\*\Z)")
 DATABASE_CLIENTS = ("psql", "mysql", "sqlite3")
 DATABASE_MCP_TOOL = "execute_sql"
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMANDS[PUSHES], *AUTO_MODE_COMMANDS[DELETES], *DATABASE_CLIENTS)
 WHOLE_TOOL_DENIES = {"Bash", "Bash(*)", "WebFetch"}
 UNREADABLE = "Settings file is missing, unreadable, a symlink, or not a JSON object; raw errors were withheld."
 SELECTED_MISSING = "stay-safe couldn't find the file you selected."
@@ -1219,6 +1209,27 @@ def mcp_reach(competing, allowed):
     if allowed[0] == server and tool is not None:
         return "all" if allowed[1] == tool else "some" if allowed[1] is None else None
     return None
+
+
+def git_command_alternative(subject, subcommand):
+    return f"{subject} written another way, such as `git -C <folder> {subcommand}`, or run from a script or a git alias,"
+
+
+AUTO_MODE_COMMANDS = {
+    PUSHES: {
+        PUSH_COMMAND: ("pushing", "each push",
+                       git_command_alternative("a push", "push")),
+        PR_COMMAND: ("opening pull requests", "each new pull request",
+                     "a pull request opened another way, such as with `gh api` or from a script,"),
+    },
+    DELETES: {
+        "rm": ("deleting files with `rm`", "each `rm` command",
+               "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
+    },
+}
+
+
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMANDS[PUSHES], *AUTO_MODE_COMMANDS[DELETES], *DATABASE_CLIENTS)
 
 
 def covered_commands(specifier):
@@ -1597,6 +1608,7 @@ class SettingsReader(Reader):
                 self.gap(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
                 continue
             has_rule = unchecked = False
+            git_example = None
             covered, unchecked_covered = set(), set()
             for position, item in enumerate(value, 1):
                 if not isinstance(item, str):
@@ -1640,6 +1652,8 @@ class SettingsReader(Reader):
                     unchecked = True
                     if tool == "Bash":
                         unchecked_covered.update(covered_commands(found[2]))
+                        if git_example is None and (destructive := DESTRUCTIVE_GIT_RULE.match(found[2] or "")):
+                            git_example = " ".join(destructive[1].split())
                     if key == "deny" and tool in ("Bash", "WebFetch"):
                         self.scoped_denies.setdefault(tool, []).append(position)
             if has_rule:
@@ -1661,6 +1675,9 @@ class SettingsReader(Reader):
                 else:
                     detail = (f"stay-safe recognized rules for {listed} but did not check which other "
                               "commands match." if kinds else "Their matches were not checked.")
+                if git_example is not None:
+                    alternative = git_command_alternative(f"a `git {git_example}`", git_example)
+                    detail += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):

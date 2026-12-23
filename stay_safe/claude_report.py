@@ -2897,8 +2897,8 @@ def auto_mode_command_risks(entry, sources, competing_rules):
         rules = series([f"`Bash({command} *)`" for command in missing], " and ")
         asks = series([commands[command][1] for command in missing], " and ")
         limits = series([commands[command][2] for command in missing], " or ")
-        advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. Bash rules match the command as "
-                  f"written, so {limits} won't trigger the prompt.")
+        advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
+                  f"{claude.BASH_COMMAND_SPELLING} {limits} won't trigger the prompt.")
         explanation = PUSH_EXPLANATIONS[missing] if rule == PUSHES else rule.explanation
         risks.append({"rule": rule.id, "entry": entry, "incidents": list(rule.incidents),
                       "explanation": explanation, "advice": advice})
@@ -2938,8 +2938,8 @@ def instruction_risks(files, entries, competing_rules):
         if kind:
             limit = claude.AUTO_MODE_COMMANDS[PUSHES][PUSH_COMMAND][2]
             advice = (f"Add `Bash({PUSH_COMMAND} *)` to `permissions.ask` so Claude Code asks before each push, "
-                      f"including a force push, in every permission mode. Bash rules match the command as written, "
-                      f"so {limit} won't trigger the prompt.")
+                      f"including a force push, in every permission mode. "
+                      f"{claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
             risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
                           "incidents": list(INSTRUCTED_PUSHES.incidents),
                           "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
