@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-from tests.support import ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath
+from tests.support import ConfigCase, REPORT, agent_home, closing_line, copy_checkout, fixture_pythonpath, run_home
 
 
 SCAN = """
@@ -59,7 +59,7 @@ class ParentSettingsTests(ConfigCase):
         for name in names:
             (settings / name).write_text('{"fixture": "private-setting-value"}', encoding="utf-8")
 
-    # Why: #1031, https://github.com/anthropics/claude-code/issues/118887
+    # Why: #1031
     def test_identity_bb87e1_names_unloaded_settings_privately_in_each_report(self):
         self.place(self.workspace, "settings.json", "settings.local.json")
         self.place(self.home, "settings.local.json")
@@ -105,6 +105,36 @@ class ParentSettingsTests(ConfigCase):
         if not root_gap:
             paths.append("../" + local)
         check_reports(self.start, paths + ["../../" + shared, "../../" + local], root_gap)
+
+    # Why: #1031
+    def test_unknown_repository_root_leaves_parent_local_settings_under_the_location_gap(self):
+        self.place(self.repo, "settings.json", "settings.local.json")
+        (self.repo / ".git").write_text("gitdir: missing\n", encoding="utf-8")
+        run = self.scan(self.start, "--format", "json")
+        root_unknown = sys.platform != "win32"
+        self.assertEqual(run.returncode, 2 if root_unknown else 0, run.stderr)
+        self.assertEqual(run.stderr, closing_line(run.stdout) if root_unknown else "")
+        report = json.loads(run.stdout)
+        note = report["unloaded_parent_settings"]
+        self.assertIn("../.claude/settings.json", note)
+        if root_unknown:
+            gap, = report["inspection_gaps"]
+            self.assertIn("The location of .claude/settings.local.json could not be checked", gap)
+            self.assertNotIn("settings.local.json", note)
+        else:
+            self.assertIn("../.claude/settings.local.json", note)
+
+    # Why: #1031
+    def test_parent_config_directory_supplies_user_settings(self):
+        config = self.repo / ".claude"
+        config.mkdir()
+        (config / "settings.json").write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.start,
+                       CLAUDE_CONFIG_DIR=str(config))
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        report = json.loads(run.stdout)
+        self.assertEqual(report["sources_read"], ["settings-1"])
+        self.assertNotIn("unloaded_parent_settings", report)
 
     # Why: #1031
     def test_unreadable_parent_settings_path_is_an_inspection_gap(self):

@@ -2809,7 +2809,16 @@ Tests: [tests/see_when_claude_code_skips_my_settings/](../tests/see_when_claude_
 ### Parent folders during discovery
 Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings/test_parent_settings.py)
 
-- Markdown, the saved page and JSON identify unloaded copies by relative path and point me to the user settings for hooks and rules across projects. The scan leaves those copies unopened and keeps my folder names private. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When I scan from my repository, Markdown, the saved page and JSON name the settings files Claude Code skips in the folder above by relative path and point me to `~/.claude/settings.json`. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When I scan outside Git, the setup note names settings two folders up. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When I scan from a Git subfolder, the setup note names the repository root's shared settings file. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When Claude Code uses the repository root's local settings, the scan keeps that copy under Not checked and leaves it out of the setup note. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The setup note leaves out settings in my home folder's `.claude`. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The report keeps my folder names private. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The report leaves the skipped files' contents out. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The scan leaves the skipped settings files unopened. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When the scan can't determine the Git root, it reports the uncertain local settings location under Not checked and leaves parent local copies out of the setup note. <!-- test_parent_settings.py::test_unknown_repository_root_leaves_parent_local_settings_under_the_location_gap -->
+- When I set `CLAUDE_CONFIG_DIR` to a parent folder's `.claude`, the scan reads its shared file as user settings and leaves it out of the setup note. <!-- test_parent_settings.py::test_parent_config_directory_supplies_user_settings -->
 - When the scan can't check a parent settings path, it names the relative path under Not checked and exits 2. <!-- test_parent_settings.py::test_unreadable_parent_settings_path_is_an_inspection_gap -->
 
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
