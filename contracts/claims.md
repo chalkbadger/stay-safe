@@ -2245,9 +2245,7 @@ Tests: [test_edit_if_rule_may_skip_write.py](../tests/see_what_my_hooks_can_do/t
 ### Claude Code pre-tool hooks that cannot rewrite Monitor commands
 Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_monitor_hook_coverage.py)
 
-Expected behavior follows Claude Code's [hook matcher table](https://code.claude.com/docs/en/hooks.md#match-monitor-commands), [Monitor permissions](https://code.claude.com/docs/en/tools-reference.md#monitor-tool), and [permission settings](https://code.claude.com/docs/en/permissions.md). See the [reported case and incident](../docs/rules.md#configured_program).
-
-- My hook's finding explains the rewrite limit and the configured allowance in Markdown, JSON and SARIF. <!-- test_monitor_hook_coverage.py::test_matcher_limit_and_permission_appear_on_the_hook_in_every_report -->
+- My hook's finding names the Monitor rewrite limit and configured allowance in Markdown, JSON and SARIF. <!-- test_monitor_hook_coverage.py::test_matcher_limit_and_permission_appear_on_the_hook_in_every_report -->
 - The suggested change addresses the matcher or `if` rule that limits the hook. <!-- test_monitor_hook_coverage.py::test_bash_matchers_and_bash_if_rules_limit_rewriting_in_different_ways -->
 - Hooks outside the documented rewrite cases and settings without an allowance get no note. <!-- test_monitor_hook_coverage.py::test_other_matchers_hooks_and_permissions_keep_their_original_findings -->
 - The note names the allow rule or permission mode that can let Monitor commands run without asking. <!-- test_monitor_hook_coverage.py::test_an_allow_rule_or_mode_can_trigger_the_note_in_its_own_snapshot -->
