@@ -2378,6 +2378,7 @@ Tests: [test_claude_hook_pairs.py](../tests/see_what_my_hooks_can_do/test_claude
 Tests: [test_edit_if_rule_may_skip_write.py](../tests/see_what_my_hooks_can_do/test_edit_if_rule_may_skip_write.py)
 
 - With an `Edit` `if` rule, a command hook whose matcher is like `*` or `Edit|Write` gets the note in Markdown, JSON and SARIF. <!-- test_edit_if_rule_may_skip_write.py::test_a_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report -->
+- With a command hook using an `Edit` `if` rule, I see the Write note in Markdown, JSON and SARIF for `Edit, Write`. <!-- test_edit_if_rule_may_skip_write.py::test_file_hook_and_mcp_checks_read_the_same_matcher -->
 - A hook matching only `Edit`, or without an `Edit` `if` rule, gets no note. <!-- test_edit_if_rule_may_skip_write.py::test_a_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note -->
 - An HTTP hook's note tells me to check the path in the service it calls. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report -->
 - An HTTP hook matching only `Edit`, or without an `Edit` `if` rule, gets no note. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note -->

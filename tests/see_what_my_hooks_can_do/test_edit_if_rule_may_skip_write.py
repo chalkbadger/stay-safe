@@ -1,5 +1,6 @@
 import json
 
+from stay_safe.claude import edit_if_may_skip_write, matcher_coverage, mcp_matchable
 from tests.support import ConfigCase, run_home, section
 
 
@@ -59,6 +60,30 @@ class EditIfRuleMaySkipWrite(ConfigCase):
             with self.subTest(name):
                 for text in self.scan(group, event):
                     self.assertNotIn("was reported to skip a hook like this", text)
+
+    # Why: #1233
+    def test_file_hook_and_mcp_checks_read_the_same_matcher(self):
+        mcp_read = "mcp__memory__read"
+        mcp_list = "mcp__memory__list"
+        tools = ("Edit", "Write", "NotebookEdit", mcp_read, mcp_list)
+        cases = [
+            ("Edit, Write", {"Edit", "Write"}, True, False),
+            ("Edit|Wri.*", {"Edit", "Write", "NotebookEdit"}, False, True),
+            ("Write-x|Edit", {"Edit"}, False, False),
+            ("Write|tool-name", {"Write"}, True, False),
+            ("*", set(tools), True, True),
+            (" * ", set(), False, True),
+            ("   ", set(), False, False),
+            ("mcp__memory__.*", {mcp_read, mcp_list}, False, True),
+            (mcp_read, {mcp_read}, False, True),
+        ]
+        for matcher, matched_tools, write_note, mcp_hook in cases:
+            with self.subTest(matcher=matcher):
+                self.assertEqual(matcher_coverage(matcher, *tools), matched_tools)
+                self.assertEqual(mcp_matchable(matcher), mcp_hook)
+                self.assertEqual(edit_if_may_skip_write("PreToolUse", matcher, GUARD), write_note)
+                for text in self.scan({"matcher": matcher, "hooks": [GUARD]}):
+                    self.assertEqual(SKIPS_WRITE in text, write_note, text)
 
     # Why: #705
     def test_an_http_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report(self):
