@@ -1,6 +1,6 @@
 import json
 
-from stay_safe.report import inspect
+from stay_safe.report import inspect, render
 from tests.report_support import ReportLayoutCase
 from tests.support import section
 
@@ -46,6 +46,29 @@ PAIRS = (
 
 
 class ProviderSettingsTests(ReportLayoutCase):
+    # Why: #1252
+    def test_provider_flags_require_booleans_without_revealing_private_names(self):
+        for field in ("requires_openai_auth", "supports_websockets"):
+            for table, label in ((CUSTOM, "model_providers.custom"),
+                                 ('[model_providers."sk-private"]\n', "table 1 (name withheld)")):
+                with self.subTest(field=field, label=label):
+                    run = self.run_cli(BASE + table + f'{field} = "PRIVATE_FIXTURE"\n', "json")
+                    report = json.loads(run.stdout)
+                    self.assertEqual(run.returncode, 2)
+                    self.assertEqual(report["inspection_gaps"], [
+                        f"config-1: Codex cannot load this configuration file because {label}.{field} is not a boolean."
+                    ])
+                    markdown = render(report)
+                    problems = section(markdown, "Problems in your config file")
+                    self.assertIn(f"`{label}.{field}` must be `true` or `false` without quotes.", problems)
+                    self.assertIn("1 config problem, 0 findings, 0 things not checked.", markdown)
+                    for private in ("sk-private", "PRIVATE_FIXTURE"):
+                        self.assertNotIn(private, run.stdout + markdown)
+                    for boolean in ("true", "false"):
+                        control = self.run_cli(BASE + table + f"{field} = {boolean}\n", "json")
+                        self.assertEqual(control.returncode, 0)
+                        self.assertEqual(json.loads(control.stdout)["inspection_gaps"], [])
+
     # Why: #251
     def test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps(self):
         for case, shared, malformed, control, provider, fields, credential_gaps in PAIRS:

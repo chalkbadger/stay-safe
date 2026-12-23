@@ -56,7 +56,7 @@ class StatusTests(ConfigCase):
             ("config-1:mcp_servers.sibling", "self_described_tools"),
             ("config-1:sandbox_mode", "legacy_sandbox_credential_reads")])
 
-    # Why: #186
+    # Why: #186, #1252
     def test_http_rejects_stdio_settings_by_presence(self):
         checkout = copy_checkout(self.root / "checkout")
         config = COMPLETE + 'shell_environment_policy.inherit="none"\n[mcp_servers.demo]\n'
@@ -101,10 +101,12 @@ class StatusTests(ConfigCase):
                     self.assertEqual([entry for entry in report["catalog"] if entry["id"] == sibling_id], [sibling_entry])
                     human = run_checkout(checkout, *args, "markdown", cwd=self.root)
                     self.assertEqual(human.returncode, 2)
-                    gap = section(human.stdout, "Not checked")
-                    self.assertIn("Codex can't load this configuration", gap)
+                    gap = section(human.stdout, "Problems in your config file")
+                    self.assertIn("**Codex can't load your config file.**", gap)
                     self.assertIn("The `demo` server uses `url` (HTTP).", gap)
+                    self.assertIn(f"The `{key}` setting applies to stdio servers.", gap)
                     self.assertIn(f"To keep using HTTP, remove `{key}`", gap)
+                    self.assertIn("1 config problem, 3 findings, 0 things not checked.", human.stdout)
                     self.assertNotIn("PRIVATE_FIXTURE", run.stdout + human.stdout)
 
                 with self.subTest(key=key, value=value, transport="stdio"):
