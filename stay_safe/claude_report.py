@@ -2882,7 +2882,7 @@ PUSH_EXPLANATIONS = {
     (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
     (PUSH_COMMAND, PR_COMMAND): PUSHES.explanation,
 }
-PUSH_LIMIT = "a push written another way, such as `git -C <folder> push`, or run from a script or a git alias,"
+PUSH_LIMIT = claude.git_command_alternative("a push", "push")
 PR_LIMIT = "a pull request opened another way, such as with `gh api` or from a script,"
 
 
@@ -2897,8 +2897,8 @@ def push_risks(entry, sources, competing_rules):
     asks = series([{PUSH_COMMAND: "each push", PR_COMMAND: "each new pull request"}[command] for command in missing],
                   " and ")
     limits = series([{PUSH_COMMAND: PUSH_LIMIT, PR_COMMAND: PR_LIMIT}[command] for command in missing], " or ")
-    advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. Bash rules match the command as "
-              f"written, so {limits} won't trigger the prompt.")
+    advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
+              f"{claude.BASH_COMMAND_SPELLING} {limits} won't trigger the prompt.")
     return [{"rule": PUSHES.id, "entry": entry, "incidents": list(PUSHES.incidents),
              "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
 
@@ -2935,8 +2935,8 @@ def instruction_risks(files, entries, competing_rules):
         kind = entries[f"{source}:push"]["facts"]["push_instruction"]
         if kind:
             advice = (f"Add `Bash({PUSH_COMMAND} *)` to `permissions.ask` so Claude Code asks before each push, "
-                      f"including a force push, in every permission mode. Bash rules match the command as written, "
-                      f"so {PUSH_LIMIT} won't trigger the prompt.")
+                      f"including a force push, in every permission mode. "
+                      f"{claude.BASH_COMMAND_SPELLING} {PUSH_LIMIT} won't trigger the prompt.")
             risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
                           "incidents": list(INSTRUCTED_PUSHES.incidents),
                           "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
