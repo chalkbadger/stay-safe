@@ -1347,10 +1347,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         source = INSTRUCTION_SOURCE.format(position)
         instruction_files[source] = name
         if place is not None:
+            at_start = not name.startswith("../")
             entries.append({"id": f"{source}:file", "source": source, "name": "file", "kind": "instruction file",
-                            "observations": ["found above the project"],
+                            "observations": ["found in the starting folder" if at_start else "found above the project"],
                             "facts": {PARENT_INSTRUCTION.id: True, "place": f"`{name}` in {place}",
-                                      "read": kinds is not None}})
+                                      "at_start": at_start, "read": kinds is not None}})
         if kinds is None:
             continue
         if record.external_imports:
@@ -1511,8 +1512,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         if risk["rule"] == PARENT_INSTRUCTION.id:
             checked = ("stay-safe didn't check what else it asks Claude to do." if entry["facts"]["read"] else
                        "stay-safe couldn't read this file. See Not checked.")
+            where = "in that folder or below it" if entry["facts"]["at_start"] else "in a folder below it"
             risk["explanation"] = (f"Found {entry['facts']['place']}. Its instructions apply to every Claude Code session "
-                                   f"started in a folder below it when Claude Code loads this file. {checked}")
+                                   f"started {where} when Claude Code loads this file. {checked}")
             risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
                               "directory tree.")
         elif risk["rule"] == EXTERNAL_IMPORT.id:
@@ -2951,7 +2953,7 @@ PUSH_EXPLANATIONS = {
     (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
     (PUSH_COMMAND, PR_COMMAND): PUSHES.explanation,
 }
-PUSH_LIMIT = "a push written another way, such as `git -C <folder> push`, or run from a script or a git alias,"
+PUSH_LIMIT = claude.git_command_alternative("a push", "push")
 PR_LIMIT = "a pull request opened another way, such as with `gh api` or from a script,"
 
 
@@ -2966,8 +2968,8 @@ def push_risks(entry, sources, competing_rules):
     asks = series([{PUSH_COMMAND: "each push", PR_COMMAND: "each new pull request"}[command] for command in missing],
                   " and ")
     limits = series([{PUSH_COMMAND: PUSH_LIMIT, PR_COMMAND: PR_LIMIT}[command] for command in missing], " or ")
-    advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. Bash rules match the command as "
-              f"written, so {limits} won't trigger the prompt.")
+    advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
+              f"{claude.BASH_COMMAND_SPELLING} {limits} won't trigger the prompt.")
     return [{"rule": PUSHES.id, "entry": entry, "incidents": list(PUSHES.incidents),
              "explanation": PUSH_EXPLANATIONS[missing], "advice": advice}]
 
@@ -3004,8 +3006,8 @@ def instruction_risks(files, entries, competing_rules):
         kind = entries[f"{source}:push"]["facts"]["push_instruction"]
         if kind:
             advice = (f"Add `Bash({PUSH_COMMAND} *)` to `permissions.ask` so Claude Code asks before each push, "
-                      f"including a force push, in every permission mode. Bash rules match the command as written, "
-                      f"so {PUSH_LIMIT} won't trigger the prompt.")
+                      f"including a force push, in every permission mode. "
+                      f"{claude.BASH_COMMAND_SPELLING} {PUSH_LIMIT} won't trigger the prompt.")
             risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
                           "incidents": list(INSTRUCTED_PUSHES.incidents),
                           "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
