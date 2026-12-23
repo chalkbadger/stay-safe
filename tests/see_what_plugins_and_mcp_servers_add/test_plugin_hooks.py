@@ -92,7 +92,7 @@ class PluginHookTests(PluginHookCase):
             return line.partition(" If that command")[0]
 
         settings = capability(home2, folder2)
-        self.assertIn("Before the tool runs, the hook receives its name and arguments.", settings)
+        self.assertIn("Before the tool runs, the `PreToolUse` hook receives the tool name and arguments.", settings)
         self.assertEqual(capability(home, folder), f"{settings} This hook is in the cached hooks file of {LABEL}.")
 
     # Why: #545

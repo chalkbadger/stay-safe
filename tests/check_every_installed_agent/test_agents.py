@@ -74,7 +74,8 @@ raise SystemExit(main(["--format", "json"]))
         self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
         self.assertEqual([line for line in run.stdout.splitlines() if line.startswith("# ")],
                          ["# Codex configuration diagnostic", "# Claude Code configuration diagnostic"])
-        self.assertIn(without_bold(f"**{claude['risks'][0]['explanation']}**"), without_bold(with_claude_finding_titles(run.stdout)))
+        expected = claude["risks"][0]["explanation"].replace("cannot enable this mode", "cannot enable bypassPermissions")
+        self.assertIn(expected, without_bold(with_claude_finding_titles(run.stdout)))
 
     # Why: #909
     def test_the_flag_requires_local_claude_discovery(self):

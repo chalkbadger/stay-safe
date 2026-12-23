@@ -249,8 +249,10 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         self.assertIn("rule 1 in permissions.deny keeps Bash blocked", blocked)
         self.assertNotIn("without a prompt", blocked)
         self.assertIn("eligible sandboxed Bash commands can still run without a prompt", control)
-        for note in (blocked, control):
-            self.assertIn(without_bold(note), without_bold(section(with_claude_finding_titles(md.stdout), "Claude Code findings")))
+        for number, note in enumerate((blocked, control), 1):
+            expected = note.replace("This file selects", f"`settings-{number}` selects", 1)
+            expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+            self.assertIn(expected, without_bold(section(with_claude_finding_titles(md.stdout), "Claude Code findings")))
 
     def discover(self, name, user, project, code=0):
         root = self.root / name
@@ -346,7 +348,9 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                                   f"to default, it keeps Bash blocked, including sandboxed commands. Correct {field} "
                                   f"in {broken} using a text editor and run stay-safe again.", lead)
                     self.assertNotIn("can't tell whether eligible", lead)
-                    self.assertIn(without_bold(lead), without_bold(with_claude_finding_titles(md)))
+                    expected = lead.replace("This file selects", "`~/.claude/settings.json` selects", 1)
+                    expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                    self.assertIn(expected, without_bold(with_claude_finding_titles(md)))
                     self.assertTrue(any(found.startswith(gap) and "sandbox" in found
                                         for found in report["inspection_gaps"]))
 
@@ -363,4 +367,6 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 lead = risks["commands_without_prompts"]["explanation"]
                 self.assertIn("can't tell whether eligible sandboxed Bash commands", lead)
                 self.assertNotIn("keeps Bash blocked", lead)
-                self.assertIn(without_bold(lead), without_bold(with_claude_finding_titles(md)))
+                expected = lead.replace("This file selects", "`~/.claude/settings.json` selects", 1)
+                expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                self.assertIn(expected, without_bold(with_claude_finding_titles(md)))

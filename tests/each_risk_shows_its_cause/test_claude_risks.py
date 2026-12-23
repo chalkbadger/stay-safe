@@ -47,10 +47,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             "**This file has an allow rule for matching Bash commands.**",
             "**This file has a WebFetch allow rule for every web address.**",
         ])
-        self.assertIn(BYPASS_SCOPE, found[0])
-        self.assertIn(
-            "This file selects bypassPermissions, where Bash commands run without asking you. The Bash sandbox is off.",
-            section(text, "What Claude can do without asking you"))
+        self.assertIn("From v2.1.257, project and project-local settings cannot enable bypassPermissions.", found[0])
+        self.assertIn("`settings-1` leaves the Bash sandbox off.", text.split("## Claude Code findings", 1)[0])
         for rule, setting in (("commands_without_prompts", "settings-1:permissions.defaultMode"),
                               ("global_instructions_writable", "settings-1:permissions.defaultMode"),
                               ("saved_approval", "settings-1:permissions.allow.2"),
@@ -70,11 +68,13 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertIn(BYPASS_SCOPE, risk["explanation"])
         markdown = self.run_cli(*args, "--format", "markdown")
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
-        self.assertIn(without_bold(risk["explanation"]), without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
+        expected = risk["explanation"].replace("cannot enable this mode", "cannot enable bypassPermissions")
+        self.assertIn(expected, without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
 
         path.write_text('{"permissions":{"defaultMode":"default"}}')
         self.assertEqual(json.loads(self.run_cli(*args, "--format", "json").stdout)["risks"], [])
-        self.assertNotIn(BYPASS_SCOPE, self.run_cli(*args, "--format", "markdown").stdout)
+        self.assertNotIn("project and project-local settings cannot enable bypassPermissions.",
+                         self.run_cli(*args, "--format", "markdown").stdout)
 
     # Why: #387
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):

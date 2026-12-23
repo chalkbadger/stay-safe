@@ -38,8 +38,8 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
-        self.assertIn("This file selects bypassPermissions, where Bash commands run without asking you. "
-                      "The Bash sandbox is off.", opening)
+        self.assertIn("[This file selects bypassPermissions, which can skip permission prompts.]", opening)
+        self.assertIn("These settings leave the Bash sandbox off.", run.stdout.split("## Claude Code findings", 1)[0])
         steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
                  for item in found]
         self.assertEqual(steps, [

@@ -240,6 +240,8 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 
 - When I scan the auto-mode fixture in Markdown, I see the mode and sandbox sentences once above the grouped findings. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
 - When I scan the auto-mode fixture in Markdown, I see each title once as a link to its numbered details. <!-- test_claude_opening.py::test_auto_markdown_moves_the_conditions_and_links_each_title_once -->
+- When I scan an auto-mode file alongside a default-mode file, Markdown names the auto-mode file in the mode and sandbox sentences. <!-- test_claude_opening.py::test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off -->
+- When I select a bypass-mode file, the linked title states the mode and the details say what happens to Bash prompts. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
 - When I save the auto-mode report, I can follow the opening's links to the numbered findings. <!-- test_claude_opening.py::test_saved_page_has_both_sections_and_working_links -->
 - When my selected Claude Code settings produce no findings, the Markdown leaves out both opening sections. <!-- test_claude_opening.py::test_no_findings_omit_both_sections -->
 

@@ -2699,7 +2699,7 @@ def sandbox_off_sources(snapshots, discovered, entries, gaps, sources_read):
     for sources in snapshots:
         enabled, source = sandbox_setting("enabled", sources, entries, gaps)
         if enabled == "false" or (discovered and enabled == "false (default)" and source in sources_read):
-            sentences.append("These settings leave" if discovered else f"`{sources[0]}` leaves")
+            sentences.append(None if discovered else sources[0])
     return sentences
 
 
@@ -4264,7 +4264,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             if opening_conditions is None:
                 check += f" {note}"
             else:
-                opening_conditions.setdefault(note, []).append(path)
+                opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
             stated.add(AUTO_BASH_APPROVAL)
     elif rule == READS:
         mode, sandbox = read_context(title)
@@ -4273,7 +4273,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if opening_conditions is not None:
             for note in (mode, sandbox):
                 if note:
-                    opening_conditions.setdefault(note, []).append(path)
+                    opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
             conditions = ()
         title = READ_TITLE
         lead = f"**{title}** {READ_REACH}"
@@ -4753,18 +4753,49 @@ def opening_title(title, lead, path):
     return headline, lead
 
 
-def context_markdown(conditions):
-    if not conditions:
-        return []
-    sources = {path for paths in conditions.values() for path in paths}
-    if len(sources) == 1:
-        return [" ".join(conditions), ""]
-    lines = []
-    for note, paths in conditions.items():
-        if len(set(paths)) < len(sources):
-            note = f"**{series(list(dict.fromkeys(paths)), ' and ')}** {note}"
-        lines += [note, ""]
-    return lines
+def context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off):
+    sentences = []
+    for note, sources in conditions.items():
+        if note == READ_MODES["bypassPermissions"]:
+            sources = [source for source in sources if source not in bypass_sources]
+        if note == READ_SANDBOX_CHECK["off"]:
+            sources = [source for source in sources if None not in sandbox_off and source not in sandbox_off]
+        if not sources:
+            continue
+        if multiple_settings:
+            names = list(dict.fromkeys(f"`{files.get(source, source)}`" for source in sources))
+            label = series(names, " and ")
+            if note.startswith("This file selects "):
+                verb = "selects" if len(names) == 1 else "select"
+                note = f"{label} {verb} {note.removeprefix('This file selects ')}"
+            elif note == READ_SANDBOX_CHECK["off"]:
+                note = f"The Bash sandbox is off in {label}."
+            elif note.startswith("The Bash sandbox is on,"):
+                note = note.replace(" is on,", f" is on in {label},", 1)
+            elif " sessions start " in note:
+                note = note.replace(" sessions start ", f" sessions with {label} start ", 1)
+            else:
+                note = note.replace("In auto mode,", f"In auto mode with {label},", 1)
+        sentences.append(note)
+    return [" ".join(sentences), ""] if sentences else []
+
+
+def opening_lead(rule, lead):
+    if rule == READS:
+        return lead.replace("That access extends", "Bash commands' access extends", 1)
+    if rule == GLOBAL_INSTRUCTIONS.id:
+        return lead.replace("The change can shape", "Changing your global instructions can shape", 1)
+    if rule == "commands_without_prompts":
+        return (lead.replace("project and project-local settings cannot enable this mode.",
+                             "project and project-local settings cannot enable bypassPermissions.", 1)
+                .replace("If this mode applies, injected or mistaken instructions could make Claude Code run "
+                         "code you didn't want.",
+                         "When bypassPermissions applies, Bash commands that can run do so without asking you, "
+                         "so injected or mistaken instructions could make Claude Code run code you didn't want.", 1))
+    if rule == "configured_program":
+        return lead.replace("Before the tool runs, the hook receives its name and arguments.",
+                            "Before the tool runs, the `PreToolUse` hook receives the tool name and arguments.", 1)
+    return lead
 
 
 def markdown(report, files=None, *, opening=True):
@@ -4774,6 +4805,8 @@ def markdown(report, files=None, *, opening=True):
     shared_project_approval = sum(from_mcp_file(risk["entry"]) and MCP_AFTER_TRUST in risk["explanation"]
                                   for risk in risks) > 1
     sources = report["sources_read"]
+    settings = [source for source in sources if source.startswith("settings-") or source == claude.MANAGED_SETTINGS_SOURCE]
+    multiple_settings = len(settings) > 1
     hook_check = report.get("_local_hook_check_requested")
     assessed = bool(sources or risks or hook_check)
     if assessed:
@@ -4783,7 +4816,15 @@ def markdown(report, files=None, *, opening=True):
         lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
-    for number, subject in enumerate(report.get("_sandbox_off", [])):
+    sandbox_off = report.get("_sandbox_off", [])
+    for number, source in enumerate(sandbox_off):
+        if source is not None:
+            subject = f"`{source}` leaves"
+        elif opening and multiple_settings:
+            names = series([f"`{files.get(setting, setting)}`" for setting in settings], " and ")
+            subject = f"The settings in {names} leave"
+        else:
+            subject = "These settings leave"
         note = f" {WINDOWS_SANDBOX}" if windows and number == 0 else ""
         lines += [f"{subject} the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
                   f"To enable the Bash sandbox, set `sandbox.enabled` to `true`.{note}", ""]
@@ -4807,6 +4848,7 @@ def markdown(report, files=None, *, opening=True):
         lines += [CLOUD_CONTEXT, ""]
     blocks, titles, fixes, stated = [], [], [], set()
     conditions = {} if opening else None
+    bypass_sources = set()
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -4819,6 +4861,11 @@ def markdown(report, files=None, *, opening=True):
                                          user_settings_location=user_settings_location, opening_conditions=conditions)
         if opening:
             title, lead = opening_title(title, lead, path)
+            if risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions"):
+                bypass_sources.add(source)
+                if multiple_settings:
+                    title = title.replace("This file", f"`{files.get(source, source)}`", 1)
+            lead = opening_lead(risk["rule"], lead)
         else:
             fixes.append(fix_line(title, finding_target(number), step))
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
@@ -4877,7 +4924,8 @@ def markdown(report, files=None, *, opening=True):
         overview.append("")
         if opening:
             lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                                *context_markdown(conditions), *overview,
+                                                *context_markdown(conditions, files, multiple_settings, bypass_sources, sandbox_off),
+                                                *overview,
                                                 *changes_markdown(report["grouped_changes"], files)]
         else:
             lines.extend(overview)

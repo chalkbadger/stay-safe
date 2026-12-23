@@ -2,7 +2,7 @@ import json
 import re
 
 from tests.overview_lists_findings_first.test_overview import Targets
-from tests.support import REPORT, ConfigCase, copy_checkout, run_checkout, run_home
+from tests.support import REPORT, ConfigCase, copy_checkout, run_checkout, run_home, section
 
 ABILITIES = "## What Claude can do without asking you"
 CHANGES = "## What to change"
@@ -44,6 +44,47 @@ class ClaudeOpeningTests(ConfigCase):
             detail = markdown.split(f"\n### Claude Code finding {number}\n\n", 1)[1].split("\n### ", 1)[0]
             for text in ("*How it has gone wrong:*", "*What to do:*", "*Change it:*", "*Check:*", "*Rule "):
                 self.assertIn(text, detail)
+
+    # Why: #1249
+    def test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off(self):
+        quiet = {"permissions": {"defaultMode": "default"}}
+        for auto_source, snapshots in ((1, (AUTO, quiet)), (2, (quiet, AUTO))):
+            with self.subTest(auto_source=auto_source):
+                result = self.scan(*snapshots)
+                top = section(result.stdout, ABILITIES.removeprefix("## "))
+                filename = f"`settings-{auto_source}`"
+                self.assertIn(f"{filename} selects auto mode, where a classifier, not you, approves Bash commands.", top)
+                self.assertIn(f"The Bash sandbox is off in {filename}.", top)
+                self.assertNotIn(MODE, top)
+                self.assertNotIn(SANDBOX, top)
+                self.assertNotIn(f"`settings-{3 - auto_source}`", top)
+                self.assertIn("in `settings-1` and `settings-2` without starting Claude Code.", result.stdout)
+
+    # Why: #1249
+    def test_discovery_uses_the_existing_sandbox_off_paragraph_once(self):
+        settings = self.home / ".claude" / "settings.json"
+        settings.parent.mkdir()
+        settings.write_text(json.dumps(AUTO), encoding="utf-8")
+        project = self.root / "project"
+        (project / ".claude").mkdir(parents=True)
+        (project / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+        run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=project)
+        opening = run.stdout.split("## Claude Code findings", 1)[0]
+        self.assertIn("`~/.claude/settings.json` selects auto mode", opening)
+        self.assertEqual(opening.lower().count("the bash sandbox off"), 1)
+        self.assertNotIn(SANDBOX, opening)
+        self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
+
+    # Why: #1249
+    def test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details(self):
+        result = self.scan({"permissions": {"defaultMode": "bypassPermissions"}})
+        top = section(result.stdout, ABILITIES.removeprefix("## "))
+        self.assertIn("[This file selects bypassPermissions, which can skip permission prompts.]"
+                      "(#claude-code-finding-1)", top)
+        self.assertNotIn("where Bash commands run without asking you", top)
+        details = section(result.stdout, "Claude Code findings")
+        self.assertIn("project and project-local settings cannot enable bypassPermissions.", details)
+        self.assertIn("Bash commands that can run do so without asking you", details)
 
     # Why: #1249
     def test_no_findings_omit_both_sections(self):

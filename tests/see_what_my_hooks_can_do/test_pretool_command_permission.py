@@ -4,7 +4,7 @@ from tests.support import ConfigCase, run_home, section, with_claude_finding_tit
 
 
 CAPABILITY = "can block or change a matching tool call, or approve it without asking you."
-INPUT = "Before the tool runs, the hook receives its name and arguments."
+INPUT = "Before the tool runs, the `PreToolUse` hook receives the tool name and arguments."
 CHECK = "To see what this hook is set up to do, check the program named in `command` and any rules it uses."
 
 
