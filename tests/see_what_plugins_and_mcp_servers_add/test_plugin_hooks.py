@@ -177,7 +177,9 @@ class PluginHookTests(PluginHookCase):
         self.assertIn(failure, settings)
         self.assertIn(failure, plugin)
         self.assertIn(f"*Check:* {scope}", plugin)
-        self.assertTrue(any(part.startswith("*Check:*") and part.endswith(scope) for part in settings))
+        check, = [part for part in settings if part.startswith("*Check:*")]
+        self.assertEqual(check.count(scope), 1)
+        self.assertIn(scope + " Only managed settings keep a hook running", check)
         self.assertFalse([part for part in plugin if part.startswith(("**Where to edit:**", "*Change it"))])
         settings_only = ("*What to do:*", "*Change it", "**Where to edit:**", "*Check:*")
         expected = [part.replace(" If that command", f" This hook is in the cached hooks file of {LABEL}. If that command")
