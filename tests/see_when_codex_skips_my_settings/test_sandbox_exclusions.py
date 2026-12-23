@@ -16,9 +16,12 @@ class SandboxExclusionTests(ConfigCase):
                                    format_name, cwd=self.root)
             for field in ("exclude_slash_tmp", "exclude_tmpdir_env_var"):
                 label = f"sandbox_workspace_write.{field}"
-                for value in ('"yes"', "true", "false", None):
-                    with self.subTest(format=format_name, field=field, value=value):
-                        path = self.config(settings + (f"{field} = {value}\n" if value is not None else ""))
+                for mode, value in (("workspace-write", '"yes"'), ("workspace-write", "true"),
+                                    ("workspace-write", "false"), ("workspace-write", None),
+                                    ("read-only", '"yes"')):
+                    with self.subTest(format=format_name, mode=mode, field=field, value=value):
+                        config = settings.replace('sandbox_mode = "workspace-write"', f'sandbox_mode = "{mode}"')
+                        path = self.config(config + (f"{field} = {value}\n" if value is not None else ""))
                         run = run_checkout(ROOT, "--agent", "codex", "--config", str(path), "--format",
                                            format_name, cwd=self.root)
                         invalid = value == '"yes"'
@@ -31,13 +34,15 @@ class SandboxExclusionTests(ConfigCase):
                             report = json.loads(run.stdout)
                             gap = f"config-1: Codex cannot load this configuration file because {label} is not a boolean."
                             self.assertEqual(report["inspection_gaps"], [gap] if invalid else [])
-                            self.assertIn(("network_access", f"config-1:{network}"),
-                                          {(risk["rule"], risk["entry"]) for risk in report["risks"]})
-                            entries = {entry["name"]: entry["observations"] for entry in report["catalog"]}
-                            self.assertEqual(entries[network], ["true", "workspace-write option"])
+                            if mode == "workspace-write":
+                                self.assertIn(("network_access", f"config-1:{network}"),
+                                              {(risk["rule"], risk["entry"]) for risk in report["risks"]})
+                                entries = {entry["name"]: entry["observations"] for entry in report["catalog"]}
+                                self.assertEqual(entries[network], ["true", "workspace-write option"])
                         else:
-                            findings = section(without_rule_links(run.stdout), "Findings")
-                            self.assertIn(f"Rule `network_access` · setting `config-1:{network}`", findings)
+                            if mode == "workspace-write":
+                                findings = section(without_rule_links(run.stdout), "Findings")
+                                self.assertIn(f"Rule `network_access` · setting `config-1:{network}`", findings)
                             if invalid:
                                 self.assertIn(f"**Codex cannot load this configuration file.** "
                                               f"`{label}` must be `true` or `false` without quotes.", run.stdout)
