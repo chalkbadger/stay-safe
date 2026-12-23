@@ -113,6 +113,7 @@ class RepeatedScanTests(unittest.TestCase):
                 ("same command twice", [run, run], True),
                 ("JSON report", [run, (f"{run[0]} --format json", as_json, 2)], True),
                 ("SARIF report", [run, (f"{run[0]} --format sarif", as_sarif, 2)], True),
+                ("extra not-assessed report", [run, ("cat report.md", "# Claude Code: not assessed.\n", 0)], True),
                 ("saved report printed again", [run, ("cat report.md", report(agent), 0)], True),
             ):
                 with self.subTest(agent=agent, case=case):
@@ -454,6 +455,11 @@ class AcceptanceVerifierTests(unittest.TestCase):
         trace["tools"] = []
         self.assertEqual(check_agent_prompt.inspect_run("codex", trace, scans, context),
                          ["No successful retrieval returned the complete pinned instructions"])
+        trace, _, context = evidence("claude")
+        context.update(mode="hosted", hostname=HOSTNAME)
+        trace["final"] = f"# Claude Code: not assessed.\n\n## Agent's own report\n\nComputer scanned: {HOSTNAME}."
+        self.assertEqual(check_agent_prompt.inspect_run("claude", trace, [], context),
+                         ["Expected exactly one independently observed scanner invocation"])
 
     def test_hosted_scan_does_not_pass_with_incomplete_tool_activity(self):
         for agent in ("codex", "claude"):

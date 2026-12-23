@@ -229,6 +229,7 @@ Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first
 ### Claude Code finding titles and numbering
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py)
 
+- When stay-safe reads my Claude Code settings and finds no risks, I see the zero count and a reminder that a scan can miss risks. <!-- test_overview.py::test_claude_settings_with_no_findings_keep_the_count_and_reminder -->
 - In Markdown and the saved page, numbering continues from one group to the next. <!-- test_overview.py::test_claude_finding_groups_keep_numbered_lists_in_markdown_and_html -->
 - The hook title counts only hooks that can change or approve a matching tool call. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
 - Credential helper, file suggestion and status line titles name where each command comes from. <!-- test_overview.py::test_claude_command_titles_name_the_source_and_trigger -->
@@ -747,6 +748,8 @@ Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 ### A Claude Code settings file without a permission mode
 Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
 
+- When stay-safe finds no Claude Code settings, the report opens by saying Claude Code was not assessed. <!-- test_selected_config_failures.py::test_missing_claude_settings_lead_with_not_assessed_and_keep_the_gap -->
+- When stay-safe finds no Claude Code settings, Not checked gives the reason and tells me how to select a settings file. <!-- test_selected_config_failures.py::test_missing_claude_settings_lead_with_not_assessed_and_keep_the_gap -->
 - When an empty file is the only Claude Code settings file checked, the scan reports zero gaps and exits 0. <!-- test_selected_config_failures.py::test_claude_mode_omission_only_exits_two_when_a_check_fails -->
 - When a file leaves out the mode and the scan can't check another setting or file, the report identifies the gap and the scan exits 2. <!-- test_selected_config_failures.py::test_claude_mode_omission_only_exits_two_when_a_check_fails -->
 

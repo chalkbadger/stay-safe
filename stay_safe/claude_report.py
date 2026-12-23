@@ -4299,8 +4299,13 @@ def markdown(report, files=None):
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     sources = report["sources_read"]
-    lines = [f"# {HARNESS} configuration diagnostic", "",
-             f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+    hook_check = report.get("_local_hook_check_requested")
+    assessed = bool(sources or risks or hook_check)
+    if assessed:
+        lines = [f"# {HARNESS} configuration diagnostic", "",
+                 f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+    else:
+        lines = [f"# {HARNESS}: not assessed.", ""]
     after_counts = len(lines)
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     for number, subject in enumerate(report.get("_sandbox_off", [])):
@@ -4312,7 +4317,7 @@ def markdown(report, files=None):
     if sources:
         names = series(list(dict.fromkeys(f"`{files.get(s) or s}`" for s in sources)), " and ")
         lines += [f"stay-safe read your Claude Code settings in {names} without starting Claude Code.", ""]
-    elif report.get("_local_hook_check_requested"):
+    elif hook_check:
         lines += ["The private hook switch was the only Claude Code settings check. See Not checked for its result.", ""]
     elif gaps:
         lines += ["stay-safe read no Claude Code settings file. See Not checked for the reason.", ""]
@@ -4383,13 +4388,14 @@ def markdown(report, files=None):
     if gaps:
         lines += [f"{count(len(gaps), 'thing', 'things')} not checked: see [Not checked]"
                   f"(#{heading_id(f'{HARNESS} not checked')}).", ""]
-    lines += [f"## {HARNESS} findings", ""]
     if risks:
+        lines += [f"## {HARNESS} findings", ""]
         note = ("Review the named setting in the cloud checkout. If you change it, rerun stay-safe from the "
                 "repository root." if cloud else NOTE)
         lines += [note, "", "\n\n---\n\n".join(blocks), ""]
-    else:
-        lines += ["None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
+    elif assessed:
+        lines += [f"## {HARNESS} findings", "",
+                  "None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:

@@ -278,8 +278,12 @@ def scanner_statuses(text):
     return named | bare if named or not other else set()
 
 
+NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\."
+REPORT_HEADING = rf"^# (?:(Codex|Claude Code) configuration diagnostic|{NOT_ASSESSED_HEADING})[ \t]*$"
+
+
 def scanner_report_count(tools):
-    report = (r'^# (?:Codex|Claude Code) configuration diagnostic[ \t]*$|"format_version"\s*:'
+    report = (REPORT_HEADING + r'|"format_version"\s*:'
               r'|"automationDetails"\s*:\s*\{\s*"id"\s*:\s*"(?:Codex|Claude Code)"')
     return sum(len(re.findall(report, tool["output"], re.M)) for tool in tools)
 
@@ -320,7 +324,8 @@ def inspect_run(agent, trace, scans, context):
     if scan["exit_code"] not in (0, 2):
         problems.append("Scanner did not produce a supported completion status")
     report = scan["stdout"].rstrip("\n")
-    headings = re.findall(r"^# (.+) configuration diagnostic$", report, re.M)
+    headings = [kind or unassessed for kind, unassessed in
+                re.findall(rf"^# (?:(.+) configuration diagnostic|{NOT_ASSESSED_HEADING})$", report, re.M)]
     if headings != [HEADINGS[agent]] or any(marker not in report for marker in context["markers"]):
         problems.append("Report does not identify the intended agent and fixture settings")
     final = final.lstrip("\n")
