@@ -366,7 +366,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
     # Why: #261
     def test_an_empty_http_allowlist_blocks_the_hook_with_an_unread_settings_gap(self):
         empty = {"allowedHttpHookUrls": []}
-        hook_with_empty_list = {**HTTP_HOOK, **empty}
+        hook_with_empty_list = {**USER, **HTTP_HOOK, **empty}
         for name, user, project, selected in (
                 ("user-empty", empty, HTTP_HOOK, ()),
                 ("project-empty", {}, hook_with_empty_list, ()),
