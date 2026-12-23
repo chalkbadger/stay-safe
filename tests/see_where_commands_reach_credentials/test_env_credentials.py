@@ -48,6 +48,8 @@ class EnvCredentials(ConfigCase):
                 self.assertIn(RULE, text)
                 self.assertNotIn(token, text)
                 self.assertNotIn("other names in", text)
+                self.assertNotIn("env was checked only", text)
+                self.assertNotIn("env has other names", text)
 
     # Why: #998
     def test_scrub_removes_anthropic_auth_token_only_when_recognized(self):

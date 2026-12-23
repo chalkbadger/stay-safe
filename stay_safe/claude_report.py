@@ -21,7 +21,7 @@ from .rules import (ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, CLAUDE_START
                     GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION, HOSTS,
                     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
                     INSTRUCTED_PUSHES,
-                    KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING,
+                    KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING, MODEL_GATEWAY,
                     PARENT_INSTRUCTION, PEERS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, UNREVIEWED_PROGRAM,
@@ -504,7 +504,7 @@ GAPS = {
     ENV_OTHER_NAMES: (
         "**Not checked: other names in `env`.** stay-safe checked `env` only for credential names it recognizes.",
         "Review the other names in `env` yourself."),
-    claude.ENV_OTHER_NAMES_WITH_PREFIX: (
+    claude.ENV_UNCHECKED_NAMES: (
         "**Not checked: other names in `env`.** stay-safe withheld their names and values.",
         "Review the other names in `env` yourself."),
     "sandbox contains fields outside reader coverage; their values were withheld.": (
@@ -1485,6 +1485,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
             continue
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = env_messages(entry["facts"])
+        if risk["rule"] == MODEL_GATEWAY.id:
+            risk["explanation"] = risk["explanation"].format(entry["name"].removeprefix("env."))
+            continue
         if risk["rule"] == SHELL_PREFIX.id:
             setting = f"`{claude.ENV_SHELL_PREFIX}`"
             removal = f"{setting} from `env`."
@@ -3696,6 +3699,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
         return (title, f"**{subject} in {path}.** {detail}",
                 "A reported incident involved commands forwarded beyond a sandbox.",
                 f"*What to do:* {risk['advice']}")
+    if rule == MODEL_GATEWAY.id:
+        title, _, detail = risk["explanation"].partition(". ")
+        return (title, f"**{title}.** {detail}", FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}")
     if rule == ALLOWED_DOMAINS.id:
         title, _, detail = risk["explanation"].partition(". ")
         return (title, f"**{title} in {path}.** {detail}", FINDINGS[rule]["how"],

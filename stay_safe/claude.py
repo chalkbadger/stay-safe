@@ -15,7 +15,7 @@ from xml.parsers.expat import ExpatError
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, SHELL_PREFIX, TRUST_INCIDENT
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, MODEL_GATEWAY, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -1395,10 +1395,12 @@ CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_SHELL_PREFIX = "CLAUDE_CODE_SHELL_PREFIX"
 ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
+GATEWAY_ENDPOINTS = {"ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
+                     "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"}
 SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
 SCRUB_REMOVES = {"ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"}
 ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognizes; its other names were withheld."
-ENV_OTHER_NAMES_WITH_PREFIX = "env has other names outside reader coverage; their names and values were withheld."
+ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names and values were withheld."
 
 
 class SettingsReader(Reader):
@@ -1486,6 +1488,9 @@ class SettingsReader(Reader):
         has_prefix = ENV_SHELL_PREFIX in table
         if has_prefix:
             self.add(["env", ENV_SHELL_PREFIX], "setting", ["configured"], {SHELL_PREFIX.id: True})
+        endpoints = GATEWAY_ENDPOINTS.intersection(table)
+        for name in sorted(endpoints):
+            self.add(["env", name], "setting", ["configured"], {MODEL_GATEWAY.id: True})
         scrub = table.get(ENV_SCRUB) == "1"
         names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS
                        and not (scrub and name in SCRUB_REMOVES))
@@ -1493,8 +1498,8 @@ class SettingsReader(Reader):
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})
         if any(name not in (ENV_SCRUB, MEMORY_DISABLE_ENV, ENV_SHELL_PREFIX)
-               and name.upper() not in ENV_CREDENTIALS for name in table):
-            self.gap(ENV_OTHER_NAMES_WITH_PREFIX if has_prefix else ENV_OTHER_NAMES)
+               and name not in endpoints and name.upper() not in ENV_CREDENTIALS for name in table):
+            self.gap(ENV_UNCHECKED_NAMES if has_prefix or endpoints else ENV_OTHER_NAMES)
         return True
 
     def auto_memory_environment(self, value, prefix=()):
@@ -2843,7 +2848,7 @@ def mcp_tool_name(name):
 
 
 MCP_CREDENTIAL_NAMES = {
-    "env": {name.lower() for name in ENV_CREDENTIALS | {"SLACK_BOT_TOKEN"}},
+    "env": {name.lower() for name in (ENV_CREDENTIALS - {"ANTHROPIC_AUTH_TOKEN"}) | {"SLACK_BOT_TOKEN"}},
     "headers": {"authorization", "proxy-authorization", "x-api-key", "api-key", "x-auth-token"},
 }
 

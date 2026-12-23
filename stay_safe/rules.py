@@ -53,6 +53,7 @@ GLOBAL_INSTRUCTIONS = Rule("global_instructions_writable",
 
 CREDENTIAL_SERVICES = {
     "ANTHROPIC_API_KEY": "Anthropic",
+    "ANTHROPIC_AUTH_TOKEN": "Anthropic",
     "GH_TOKEN": "GitHub",
     "GITHUB_TOKEN": "GitHub",
     "OPENAI_API_KEY": "OpenAI",
@@ -65,6 +66,16 @@ CREDENTIAL_SERVICES = {
 CREDENTIALS = Rule("environment_credentials",
                    "Claude Code settings put a credential into the environment of every command Claude runs.",
                    ("I36", "I23"))
+
+
+MODEL_GATEWAY = Rule(
+    "model_gateway",
+    "`{}` sets where Claude Code sends model requests. When that address is a gateway or proxy, "
+    "it can rewrite Claude's replies, including the commands Claude runs. "
+    "The Bash sandbox limits what those commands can access, and narrow allow rules limit what runs without asking.",
+    ("supply-73c6ca",),
+    "Turn on `sandbox.enabled` and keep `permissions.allow` short.",
+)
 
 
 DOCKER_SOCKET_INCIDENT = "I16"
@@ -252,6 +263,7 @@ RULES = (
     PEERS,
     HOSTS,
     CREDENTIALS,
+    MODEL_GATEWAY,
     SOCKETS,
     UNIX_SOCKET,
     ALLOWED_DOMAINS,

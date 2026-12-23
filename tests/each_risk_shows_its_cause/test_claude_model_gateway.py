@@ -31,6 +31,7 @@ class ModelGatewayTests(ConfigCase):
                         self.assertIn("allow rules", text)
                         self.assertNotIn("other names in", text)
                         self.assertNotIn("env was checked only", text)
+                        self.assertNotIn("env has other names", text)
 
     # Why: #998
     def test_other_endpoint_names_stay_in_not_checked_next_to_a_gateway(self):

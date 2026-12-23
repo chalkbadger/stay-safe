@@ -536,6 +536,14 @@ Tests: [test_claude_api_key_helper_risk.py](../tests/each_risk_shows_its_cause/t
 - A project AWS, GCP or telemetry helper's warning says when Claude Code can run it. <!-- test_claude_cloud_helpers_risk.py::test_each_project_helper_names_its_file_and_withholds_the_command -->
 - With the same helper in both discovered files, the user one is marked overridden. <!-- test_claude_cloud_helpers_risk.py::test_project_helper_overrides_user_helper_only_during_discovery -->
 
+### Claude Code model gateway warnings
+Tests: [test_claude_model_gateway.py](../tests/each_risk_shows_its_cause/test_claude_model_gateway.py)
+
+- When I set a documented gateway override in `env`, the warning names the setting and cites a case of gateways injecting code into replies. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
+- The warning explains that a gateway can rewrite commands Claude runs and says what limits those commands. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
+- With only a gateway override and a recognized token in `env`, the report leaves `env` out of Not checked. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
+- With a gateway override beside the Foundry and Bedrock Mantle endpoints, the report warns for the gateway and lists the gap for other names in `env`. <!-- test_claude_model_gateway.py::test_other_endpoint_names_stay_in_not_checked_next_to_a_gateway -->
+
 ### Claude Code `fileSuggestion` and `statusLine` warnings
 Tests: [test_claude_file_suggestion_risk.py](../tests/each_risk_shows_its_cause/test_claude_file_suggestion_risk.py), [test_claude_status_line_risk.py](../tests/each_risk_shows_its_cause/test_claude_status_line_risk.py)
 
@@ -995,6 +1003,7 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 
 - Choosing `Show matching names` lists each recognized name with its service, without reading values. <!-- test_environment.py::test_only_names_are_compared_and_each_match_names_the_service -->
 - I set `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY`, choose `Show matching names`, and see it listed with Gemini API or AWS. <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
+- I set `ANTHROPIC_AUTH_TOKEN`, choose `Show matching names`, and see the name identified as Anthropic access. <!-- test_environment.py::test_check_env_lists_anthropic_auth_token_without_reading_its_value -->
 - I choose `Show matching names` and see safe underscore-prefixed credential names with their services. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
 - A name with an unsafe character or a partial match stays hidden, even when I choose to see matching names. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
 - The private check leaves prefixed names hidden until I consent and leaves their values unread. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
@@ -1063,6 +1072,8 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/test_env_credentials.py)
 
 - `ANTHROPIC_API_KEY` or `DATABASE_URL` in `env` warns that every command Claude runs gets it. <!-- test_env_credentials.py::test_credential_names_in_env_warn_in_all_five_formats_without_their_values -->
+- When I put `ANTHROPIC_AUTH_TOKEN` in `env`, the warning names it without showing its value. <!-- test_env_credentials.py::test_anthropic_auth_token_warns_in_all_formats_without_its_value -->
+- When I turn on the scrub with `ANTHROPIC_AUTH_TOKEN` in `env`, the warning says the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_scrub_removes_anthropic_auth_token_only_when_recognized -->
 - With only recognized names, `env` is no longer listed under Not checked. <!-- test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked -->
 - Unrecognized names such as `DISABLE_AUTO_COMPACT` give no finding and keep `env` under Not checked. <!-- test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private -->
 - Moving the key out of `env` and scanning again clears the warning. <!-- test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning -->
@@ -2821,6 +2832,11 @@ Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test
 Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py)
 
 - When I share a scan with a project allow trust note, Markdown, JSON, SARIF and the saved page withhold the project keys and adjacent account values. <!-- test_workspace_trust.py::test_project_allow_trust_explanation_keeps_project_keys_and_account_values_private -->
+
+### Claude Code model gateway addresses
+Tests: [test_claude_gateway_privacy.py](../tests/share_without_exposing_secrets/test_claude_gateway_privacy.py)
+
+- When I scan a public or loopback gateway address in `env`, the warning appears without reading the address or showing it in any report format. <!-- test_claude_gateway_privacy.py::test_public_and_loopback_gateway_addresses_stay_unread_and_out_of_every_format -->
 
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)
