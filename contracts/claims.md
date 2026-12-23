@@ -1145,7 +1145,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - Without a user mode, project mode `plan` warns that VS Code sessions start in auto. <!-- test_claude_unsandboxed_reads.py::test_another_project_mode_without_a_user_mode_names_vs_code_sessions -->
 - `bypassPermissions` mode gets this finding beside the bypass finding. <!-- test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding -->
 - With one `auto` file and one `bypassPermissions` file selected, each keeps its own findings. <!-- test_claude_unsandboxed_reads.py::test_selected_explicit_modes_keep_their_findings -->
-- Where the finding relies on the built-in auto mode, the report states the starting mode once, in setup for an omitted setting or under Not checked for a missing file. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
+- Where the report describes the built-in auto starting mode, I see it once, including which sessions start in `default`, in setup for an omitted setting, under Not checked for a missing file, or in the finding that explains the mode. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
 - With or without an empty user file, I still see three conditional findings. <!-- test_claude_unsandboxed_reads.py::test_restating_the_starting_mode_keeps_counts_and_exit_status -->
 
 ### Selected Claude Code settings files without a permission mode
