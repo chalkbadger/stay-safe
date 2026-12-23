@@ -41,7 +41,7 @@ jobs:
   comment:
     name: Update the report-size comment
     needs: measure
-    if: needs.measure.outputs.table != '' && github.event.pull_request.head.repo.full_name == github.repository
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     continue-on-error: true
     permissions:
@@ -55,11 +55,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           TABLE: ${{ needs.measure.outputs.table }}
+          MERGE_SHA: ${{ github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           marker='<!-- report-size -->'
           body="$RUNNER_TEMP/report-size-comment.md"
           printf '%s\n\n' "$marker" > "$body"
-          printf '%s' "$TABLE" | base64 --decode >> "$body"
+          printf 'Proposed merge `%s` · Base `%s`\n\n' "$MERGE_SHA" "$BASE_SHA" >> "$body"
+          if [ -n "$TABLE" ]; then
+            printf '%s' "$TABLE" | base64 --decode >> "$body"
+          else
+            printf 'Report size could not be measured for `%s`. See the [workflow run](%s/%s/actions/runs/%s).\n' \
+              "$MERGE_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$body"
+          fi
           comments="repos/$GITHUB_REPOSITORY/issues/$PR/comments"
           id=$(gh api --paginate --slurp "$comments?per_page=100" |
             jq -r --arg marker "$marker" \

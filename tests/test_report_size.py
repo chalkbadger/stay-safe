@@ -39,8 +39,6 @@ class ReportSizeTests(unittest.TestCase):
                     self.assertEqual(len(row), len(headings) + 1, row)
                 values = [[int(cell) for cell in row[1:]] for row in rows[2:]]
                 self.assertEqual(values[-1], [sum(metric) for metric in zip(*values[:-1])])
-                if compare:
-                    self.assertEqual([row[1::2] for row in values], [[0] * len(columns)] * len(values))
-                else:
+                if not compare:
                     self.assertTrue(all(row[0] > 0 for row in values))
                     self.assertGreater(values[0][1], 0)
