@@ -658,6 +658,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "false (default)": "off (Claude Code's default)", "true": "on", "false": "off", "absent": "none found",
          "broad: every command": "every command", "every address": "every address",
          "addresses withheld": "some addresses (left out)",
+         claude.HTTP_LIST_BLOCK: "blocked by empty `allowedHttpHookUrls` in the settings checked",
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
@@ -4196,6 +4197,11 @@ def gap(text, files, entries, gaps):
     elif message.startswith(AUTO_MODE_GAP):
         lead, step = GAPS[AUTO_MODE_GAP]
         lead_step = lead, step + message.removeprefix(AUTO_MODE_GAP)
+    elif message.startswith(claude.UNREAD_HTTP_LIST.partition("{}")[0]):
+        detail = message.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`").replace(
+            ".claude/settings.local.json", "`.claude/settings.local.json`").replace("--settings", "`--settings`")
+        lead_step = (f"**Not checked: whether HTTP hooks stay blocked.** {detail}",
+                     "Look for `allowedHttpHookUrls` in those settings.")
     elif message.startswith(JSON_STOPPED):
         lead_step = (f"**stay-safe couldn't read this file.** {message}", "Check the syntax around that line and run again.")
     elif message == FLAG_GAP and (winner := flag_winner(source, entries)):
