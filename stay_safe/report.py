@@ -28,7 +28,7 @@ from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
 from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
-                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, SANDBOX_OFF_EXPLANATION,
+                    MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PUSHES, SANDBOX_OFF_EXPLANATION,
                     SANDBOX_REQUIREMENTS_INCIDENT, UNREVIEWED_PROGRAM,
                     check_citations, cite, evaluate, ruled_out)
 from .incidents import Catalog
@@ -2353,7 +2353,7 @@ def sarif_run(report, repo_locations=False):
                 location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
         if repo_locations and "physicalLocation" not in location:
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
-        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id)
+        fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, PUSHES.id)
                   else ("explanation", "workspace_trust", "state_note"))
         message = " ".join(risk[key] for key in fields if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},

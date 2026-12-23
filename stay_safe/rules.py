@@ -44,7 +44,8 @@ PUSHES = Rule("auto_mode_pushes",
               "default branch, and open pull requests there without asking you.",
               ("I67", "I64"))
 
-AUTO_BASH_APPROVAL = "a classifier, not you, approves Bash commands"
+AUTO_BASH_CLASSIFIER = "a classifier, not you"
+AUTO_BASH_APPROVAL = f"{AUTO_BASH_CLASSIFIER}, approves Bash commands"
 DELETES = Rule("auto_mode_deletes",
                f"In auto mode, {AUTO_BASH_APPROVAL}. Even with the sandbox on, they can delete files in the folder "
                "you're working in.",

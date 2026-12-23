@@ -258,7 +258,7 @@ class ClaudeSettingsTests(ConfigCase):
         setup = section(markdown, "Claude Code setup")
         self.assertIn("This file omits", setup)
         self.assertIn("set `permissions.defaultMode`", setup)
-        self.assertNotIn("create", markdown.lower().replace("gh pr create", ""))
+        self.assertNotIn("create", markdown.lower().replace("gh pr create", "").replace("bash(gh release create *)", ""))
 
     # Why: #273
     def test_discovery_flags_the_uninspected_project_local_file_above_the_read_mode(self):

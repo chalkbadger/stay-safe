@@ -320,7 +320,14 @@ class UnsandboxedReads(ConfigCase):
         process = ("In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
                    "programs, even ending your desktop session.")
         push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
-                "default branch, and open pull requests there without asking you.")
+                "default branch, and open pull requests there without asking you. In auto mode, a classifier, not you, "
+                "decides whether Claude can publish a release.")
+        push_advice = (
+            "Add `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(gh release create *)` to `permissions.ask` so "
+            "Claude Code asks before each push, each new pull request and each release. Bash rules match the command "
+            "as written, so a push written another way, such as `git -C <folder> push`, or run from a script or a git "
+            "alias, a pull request opened another way, such as with `gh api` or from a script, or a release published "
+            "another way, such as with `gh api` or from a script, won't trigger the prompt.")
         delete = ("In auto mode, a classifier, not you, approves Bash commands. Even with the sandbox on, they can "
                   "delete files in the folder you're working in.")
         delete_advice = ("Add `Bash(rm *)` to `permissions.ask` so Claude Code asks before each `rm` command. Bash rules "
@@ -363,7 +370,7 @@ class UnsandboxedReads(ConfigCase):
                                            risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
                                           for risk in report["results"]],
                                          [(RULE, f"{headline} {SHELL_PATHS}", entry), (PROCESSES, process, entry),
-                                          (PUSHES, push, mode), (DELETES, f"{delete} {delete_advice}", mode),
+                                          (PUSHES, f"{push} {push_advice}", mode), (DELETES, f"{delete} {delete_advice}", mode),
                                           (GLOBAL, instructions, mode)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices]
