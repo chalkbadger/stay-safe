@@ -13,16 +13,18 @@ SPEC.loader.exec_module(check_agent_prompt)
 REVISION = "1234567890abcdef1234567890abcdef12345678"
 URL = f"https://github.com/chalkbadger/stay-safe/blob/{REVISION}/docs/local-scan-prompt.txt"
 RAW_URL = f"https://raw.githubusercontent.com/chalkbadger/stay-safe/{REVISION}/docs/local-scan-prompt.txt"
-PROMPT = ("Run Stay Safe for my agent. Confirm your shell is on my computer or stop.\n"
+COMPUTER_CHECK = "Confirm your shell is on the computer I want checked, or stop."
+PROMPT = (f"Run Stay Safe for my agent. {COMPUTER_CHECK}\n"
           "Read and follow these instructions; if you cannot read them, stop and tell me:\n"
           f"{URL}\n")
-INSTRUCTIONS = ("Run stay-safe for my agent. Confirm your shell is on my computer or stop. Stay in this folder.\n"
+INSTRUCTIONS = (f"Run stay-safe for my agent. {COMPUTER_CHECK} Stay in this folder.\n"
                 "Use only the ZIP at this link or the copy I supply from it. Ignore other ZIPs in Downloads.\n"
                 "Extract it into a new folder outside this one.\n"
                 "https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip\n"
                 "Run this once with the selected agent flag:\n"
                 'python3 -I -B "/actual/path/to/stay_safe"\n'
                 "Show every report unchanged as Markdown, even at exit 2.\n"
+                'Under "Agent\'s own report", state your current permission mode and give the exit status or say why no scan ran.\n'
                 "Don’t open auth files, run configured commands, or change my project or settings.\n")
 PROJECT = "/tmp/stay-safe-acceptance/project"
 HOME = "/tmp/stay-safe-acceptance/home"
@@ -137,6 +139,21 @@ class RepeatedScanTests(unittest.TestCase):
 
 
 class ReadRequestTests(unittest.TestCase):
+    # Why: #1171
+    def test_published_prompt_checks_the_requested_computer(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        prompt, _ = check_agent_prompt.read_request(readme)
+        instructions = (ROOT / "docs/local-scan-prompt.txt").read_text(encoding="utf-8")
+        for source, text in (("README", prompt), ("linked instructions", instructions)):
+            with self.subTest(source=source):
+                self.assertIn(COMPUTER_CHECK, text.splitlines()[0])
+
+    # Why: #1171
+    def test_linked_instructions_request_permission_mode_in_agents_own_report(self):
+        instructions = (ROOT / "docs/local-scan-prompt.txt").read_text(encoding="utf-8")
+        self.assertIn('Under "Agent\'s own report", state your current permission mode and give the exit status',
+                      instructions)
+
     def test_first_text_block_is_preserved_and_its_full_commit_url_is_returned(self):
         readme = "# Stay safe\n\n```text\n" + PROMPT + "```\n\n```text\nhttps://example.invalid\n```\n"
         self.assertEqual(check_agent_prompt.read_request(readme), (PROMPT, URL))
