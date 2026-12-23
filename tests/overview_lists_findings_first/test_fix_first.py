@@ -1,10 +1,10 @@
 import json
 import re
 
-from stay_safe.report import render
+from stay_safe.report import FIX_FIRST_ORDER, render
 from tests.overview_lists_findings_first.test_overview import QUIET, SANDBOX_ONLY, Targets, details
 from tests.report_support import OverviewCase
-from tests.support import REPORT, agent_home, copy_checkout, run_checkout
+from tests.support import REPORT, ROOT, agent_home, copy_checkout, run_checkout
 
 APP = '\n[apps.files]\ndefault_tools_approval_mode = "prompt"\n'
 FIX_FIRST = "**Fix first**"
@@ -16,7 +16,11 @@ class FixFirstTests(OverviewCase):
         codex = SANDBOX_ONLY.replace('"on-request"', '"never"') + APP
         claude = {
             "sandbox": {"enabled": False},
-            "permissions": {"defaultMode": "auto", "ask": ["Edit(~/.claude/CLAUDE.md)"]},
+            "permissions": {
+                "defaultMode": "auto",
+                "allow": ["mcp__github__*"],
+                "ask": ["Edit(~/.claude/CLAUDE.md)"],
+            },
             "statusLine": {"type": "command", "command": "unused"},
         }
         home = agent_home(self.root, codex=codex, claude=json.dumps(claude))
@@ -37,8 +41,9 @@ class FixFirstTests(OverviewCase):
             ("# Claude Code configuration diagnostic" + claude_markdown, claude_page, "claude-code-finding", [
                 (1, "sandbox.enabled"),
                 (3, "Bash(git push *)"),
-                (2, "Bash(pkill *)"),
-            ], ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "configured_program"]),
+                (4, "Move tools that can write or delete data to"),
+            ], ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
+                "approved_mcp_tools", "configured_program"]),
         )
         for report, html, prefix, fixes, rules in expected:
             with self.subTest(agent=prefix):
@@ -90,3 +95,10 @@ class FixFirstTests(OverviewCase):
         self.assertIn("0 findings,", markdown)
         self.assertNotIn(FIX_FIRST, markdown)
         self.assertNotIn("<strong>Fix first</strong>", render(report, "html"))
+
+    # Why: #1174
+    def test_every_ranked_rule_has_a_rule_index_entry(self):
+        index = (ROOT / "docs/rules.md").read_text(encoding="utf-8")
+        documented = set(re.findall(r"^## ([a-z_]+)$", index, re.M))
+        ranked = {rule for tier in FIX_FIRST_ORDER for rule in tier}
+        self.assertEqual(ranked - documented, set())

@@ -1815,12 +1815,12 @@ GROUPS = (
 )
 PLACE = {rule: (group, position) for group, (_, _, rules) in enumerate(GROUPS) for position, rule in enumerate(rules)}
 FIX_FIRST_ORDER = (
-    ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, "unsandboxed_reads", "environment_credentials",
+    ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, CLAUDE_STARTUP.id, "unsandboxed_reads", "environment_credentials",
      "environment_inheritance", "global_instructions_writable", "unenforced_env_instruction",
      "unenforced_delete_instruction", "sandbox_broad_writes",
-     "sandbox_excluded_commands", "sandbox_fallback", "sandbox_docker_socket"),
+     "sandbox_excluded_commands", "sandbox_fallback", "sandbox_docker_socket", "sandbox_shell_prefix"),
     ("auto_mode_pushes", "unenforced_push_instruction", "unenforced_database_instruction"),
-    ("destructive_tools", "computer_use"),
+    ("destructive_tools", "approved_mcp_tools", "computer_use"),
 )
 FIX_FIRST_PRIORITY = {rule: priority for priority, rules in enumerate(FIX_FIRST_ORDER) for rule in rules}
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")

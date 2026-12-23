@@ -224,6 +224,7 @@ Tests: [test_fix_first.py](../tests/overview_lists_findings_first/test_fix_first
 - Every finding remains in its original place in the overview. <!-- test_fix_first.py::test_markdown_and_saved_page_put_three_fixes_before_each_agents_full_list -->
 - When there are one to three findings, I see each one in priority order. <!-- test_fix_first.py::test_markdown_lists_every_fix_when_there_are_one_to_three_findings -->
 - When there are no findings, the report leaves out Fix first. <!-- test_fix_first.py::test_no_findings_leave_out_fix_first -->
+- Each rule ranked by Fix first has an entry in the rule index. <!-- test_fix_first.py::test_every_ranked_rule_has_a_rule_index_entry -->
 
 ### Claude Code finding titles and numbering
 Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py)
