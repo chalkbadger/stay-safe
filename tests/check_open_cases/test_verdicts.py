@@ -130,8 +130,10 @@ class VerdictTests(unittest.TestCase):
                 for wording in (b'It covers a program named curl elsewhere on disk, unless the file limits paths.',
                                 b'Path limits have no effect.', b'Different advice.'):
                     with self.subTest(fmt=fmt, anchor=anchor, wording=wording):
-                        self.assertIn(anchor, original.stdout)
-                        changed = original.stdout.replace(anchor, wording, 1)
+                        opening, heading, finding = original.stdout.partition(b'### Finding 1\n\n')
+                        self.assertIn(anchor, finding if fmt == 'markdown' else original.stdout)
+                        changed = (opening + heading + finding.replace(anchor, wording, 1) if fmt == 'markdown'
+                                   else original.stdout.replace(anchor, wording, 1))
                         run = subprocess.CompletedProcess([], original.returncode, changed, original.stderr)
                         passed, msg = outcome(252, 'probe', fmt, run)
                         self.assertFalse(passed)

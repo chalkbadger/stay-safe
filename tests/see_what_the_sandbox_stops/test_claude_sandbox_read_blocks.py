@@ -51,7 +51,9 @@ class SandboxReadBlocks(ConfigCase):
         return run
 
     def opening(self, run):
-        return run.stdout.split("stay-safe read", 1)[0]
+        opening = run.stdout.split("stay-safe read", 1)[0]
+        counts, heading, fixes = opening.partition("\n\n**Fix first**\n\n")
+        return counts + "\n\n" + fixes.partition("\n\n")[2] if heading else opening
 
     # Why: #633
     def test_a_deny_for_ssh_alone_is_partial_names_the_rest_and_hides_the_paths(self):

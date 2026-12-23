@@ -4295,7 +4295,7 @@ def sandbox_mcp_scope(catalog):
 
 
 def markdown(report, files=None):
-    from .report import PLACE, count, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
+    from .report import PLACE, count, fix_first, fix_line, made_by, mcp_server_tests_markdown, mcp_server_withholding_markdown, ordered
     files = {source: path for source, path in (files or {}).items() if path is not None}
     risks, gaps = ordered(report["risks"]), report["inspection_gaps"]
     sources = report["sources_read"]
@@ -4305,6 +4305,7 @@ def markdown(report, files=None):
                  f"{count(len(risks), 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
+    after_counts = len(lines)
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     for number, subject in enumerate(report.get("_sandbox_off", [])):
         note = f" {WINDOWS_SANDBOX}" if windows and number == 0 else ""
@@ -4324,7 +4325,7 @@ def markdown(report, files=None):
     cloud = report.get("_cloud", False)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
-    blocks, titles, stated = [], [], set()
+    blocks, titles, fixes, stated = [], [], [], set()
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
@@ -4337,6 +4338,7 @@ def markdown(report, files=None):
         if "state_note" in risk:
             lead += f"\n\n**{risk['state_note']}**"
         titles.append(title)
+        fixes.append(fix_line(title, heading_id(f"{HARNESS} finding {number}"), step))
         citations = ", ".join(f"[{i}]({report['incident_links'][i]})" if i in report["incident_links"] else i
                               for i in risk["incidents"])
         rule = f"`{risk['rule']}`"
@@ -4359,6 +4361,7 @@ def markdown(report, files=None):
             f"### {HARNESS} finding {number}", lead, evidence, step,
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
+    lines[after_counts:after_counts] = fix_first(risks, fixes)
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)

@@ -1,7 +1,7 @@
 import json
 import re
 
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, run_home, section
 
 
 class StartupHookChoicesTests(ConfigCase):
@@ -77,7 +77,8 @@ class StartupHookChoicesTests(ConfigCase):
         for count in (2, 1):
             with self.subTest(handlers=count):
                 self.settings.write_text(json.dumps(settings))
-                advice = [line for line in self.report().splitlines() if "prints the working directory" in line]
+                findings = section(self.report(), "Claude Code findings")
+                advice = [line for line in findings.splitlines() if "prints the working directory" in line]
                 self.assertEqual(len(advice), count)
                 for position, line in enumerate(advice, 1):
                     self.assertIn(f"hook {position} of matcher group 1", line)

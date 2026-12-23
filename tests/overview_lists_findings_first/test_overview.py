@@ -208,7 +208,8 @@ class OverviewTests(OverviewCase):
         self.assertEqual(markdown.count("\n## Not checked (0)\n"), 1)
         page = Targets(render(report, "html"))
         self.assertEqual([link for link in page.links if link.startswith("#")],
-                         ["#finding-1", "#finding-2", "#finding-3", "#finding-4"])
+                         ["#finding-1", "#finding-2", "#finding-3", "#finding-1",
+                          "#finding-2", "#finding-3", "#finding-4"])
         for target in ("finding-1", "finding-2", "not-checked-0"):
             self.assertEqual(page.ids.count(target), 1)
         self.assertLess(page.ids.index("finding-1"), page.ids.index("finding-2"))
@@ -285,7 +286,8 @@ class OverviewTests(OverviewCase):
         self.assertEqual(sorted(risk["rule"] for risk in report["risks"]),
                          ["configured_program", "configured_program", "legacy_sandbox_credential_reads", "self_described_tools"])
         self.assertEqual(len(report["inspection_gaps"]), 2)
-        self.assertEqual(overview(runs[1].stdout)[:6], [
+        counts, _, _, *intro = overview(runs[1].stdout)
+        self.assertEqual([counts, *intro[:5]], [
             "4 findings, 2 things not checked.",
             "stay-safe read two files: your Codex settings (`~/.codex/config.toml`) and your saved approvals "
             "(`~/.codex/rules/default.rules`). This report describes what those files say, without running any tests "
@@ -370,8 +372,8 @@ class OverviewTests(OverviewCase):
             self.assertRegex(plain, r"\n\d+\. " + re.escape(sentence) + r"\n")
         self.assertEqual([tag for tag in page.tags if tag in {"script", "b", "img"}], [])
         own = [f"#finding-{number}" for number in range(1, len(report["risks"]) + 1)]
-        self.assertEqual(page.overview_links, own)
-        self.assertEqual([link for link in page.links if not link.startswith("https://")], own)
+        self.assertEqual([link for _, link in page.finding_links], own)
+        self.assertEqual([link for link in page.links if not link.startswith("https://")], own[:3] + own)
         for link in own:
             self.assertEqual(page.ids.count(link[1:]), 1)
 
