@@ -1362,6 +1362,7 @@ def gap_order(message):
     return message, 0
 
 
+INBOUND = "crossSessionInbound"
 INBOUND_VALUES = ("accept", "hold", "refuse")
 INBOUND_UNRECOGNIZED = ("a value Claude Code doesn't recognize (withheld); Claude Code v2.1.248 or later holds messages "
                         "while it's present; earlier versions deliver them")
@@ -1404,6 +1405,7 @@ ENV_OTHER_NAMES_WITH_PREFIX = "env has other names outside reader coverage; thei
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    default_user_settings = False
     folder = None
     marketplaces = {}
 
@@ -1432,7 +1434,7 @@ class SettingsReader(Reader):
             else:
                 self.gap(SKIP_PROMPT_INVALID)
         resolve(self.entries, False)
-        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", "crossSessionInbound", "autoMode"}
+        others = (set(data) - {"permissions", "sandbox", "disableAutoMode", INBOUND, "autoMode"}
                   - PREFERENCES - PROGRAM_SETTINGS - {MEMORY_ENABLED, MEMORY_DIRECTORY, DISABLE_WORKFLOWS}
                   - ({"env"} if env_read else set())
                   - ({AUTO_CONTINUE} if isinstance(data.get(AUTO_CONTINUE), bool) else set())
@@ -1503,9 +1505,9 @@ class SettingsReader(Reader):
             self.gap(MEMORY_ENV_GAP)
 
     def peer_messages(self, data):
-        if "crossSessionInbound" in data:
-            value = data["crossSessionInbound"]
-            self.add(["crossSessionInbound"], "setting",
+        if INBOUND in data:
+            value = data[INBOUND]
+            self.add([INBOUND], "setting",
                      [value if value in INBOUND_VALUES else INBOUND_UNRECOGNIZED], {})
         if "autoMode" not in data:
             return
@@ -1586,6 +1588,7 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.mcp_competing = []
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
+        cloud_push_note = self.default_user_settings
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -1661,6 +1664,11 @@ class SettingsReader(Reader):
                 if git_example is not None:
                     alternative = git_command_alternative(f"a `git {git_example}`", git_example)
                     detail += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
+                if cloud_push_note and unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND)):
+                    detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads in "
+                               "projects, skip `~/.claude/settings.json`. The GitHub access you give Claude and your "
+                               "repository's branch rules limit what it can push there.")
+                    cloud_push_note = False
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
@@ -2568,6 +2576,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
+    reader.default_user_settings = discovered and scope == "user" and not os.environ.get("CLAUDE_CONFIG_DIR")
     reader.folder = path.parent
     try:
         if cloud:

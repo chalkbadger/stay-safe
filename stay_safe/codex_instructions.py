@@ -1,8 +1,9 @@
 from pathlib import Path
 import stat
 
-from .instructions import INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize
-from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK
+from .instructions import (INSTRUCTION_SOURCE, INSTRUCTION_UNREAD, hidden_text, read_instruction, recognize,
+                           unreviewed_program_lines)
+from .rules import HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, UNREVIEWED_PROGRAM
 
 OVERRIDE = "AGENTS.override.md"
 DEFAULT = "AGENTS.md"
@@ -40,7 +41,7 @@ def home_document(home, skipped, gaps):
         if text and text.strip():
             if name == OVERRIDE and candidate_size(home, DEFAULT) is not None:
                 skipped.append(f"{label}: {DEFAULT}")
-            return [(f"{label}: {name}", text)]
+            return [(f"{label}: {name}", text, None)]
     return []
 
 
@@ -107,7 +108,8 @@ def project_documents(skipped, gaps):
             break
         if text.strip():
             used += size
-            documents.append((f"{label}: {name}", text))
+            path = "../" * (len(folders) - index - 1) + name
+            documents.append((f"{label}: {name}", text, path))
     return documents
 
 
@@ -139,14 +141,20 @@ def inspect(home, settings):
     else:
         documents.extend(project_documents(skipped, gaps))
 
-    for position, (label, text) in enumerate(documents, 1):
+    for position, (label, text, path) in enumerate(documents, 1):
+        source = INSTRUCTION_SOURCE.format(position)
         if hidden_text(text):
-            source = INSTRUCTION_SOURCE.format(position)
             entries.append({"id": f"{source}:hidden-text", "source": source, "name": "hidden text",
                             "kind": "instruction file", "observations": [f"{label} contains hidden text"],
                             "facts": {HIDDEN_INSTRUCTION.id: True}})
+        if path is not None:
+            for line in unreviewed_program_lines(text):
+                entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source,
+                                "name": "unreviewed program", "kind": "instruction file",
+                                "observations": [f"{label}, line {line}"],
+                                "facts": {UNREVIEWED_PROGRAM.id: True, "path": path, "line": line}})
 
-    sources = [label for label, text in documents if recognize(text)["network"]]
+    sources = [label for label, text, _ in documents if recognize(text)["network"]]
     if sources:
         setting, reason = network_setting(settings)
         if setting:
@@ -157,4 +165,4 @@ def inspect(home, settings):
                           "incidents": list(INSTRUCTED_NETWORK.incidents)})
         elif reason:
             gaps.append(f"The network instruction wasn't compared with the configured network setting because {reason}.")
-    return {"loaded": [label for label, _ in documents], "skipped": skipped}, gaps, risks, entries
+    return {"loaded": [label for label, _, _ in documents], "skipped": skipped}, gaps, risks, entries
