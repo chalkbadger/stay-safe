@@ -1397,6 +1397,7 @@ ENV_OTHER_NAMES_WITH_PREFIX = "env has other names outside reader coverage; thei
 class SettingsReader(Reader):
     scope = None
     cloud = False
+    default_user_settings = False
     folder = None
     marketplaces = {}
 
@@ -1579,6 +1580,7 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.mcp_competing = []
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
+        cloud_push_note = self.default_user_settings
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -1648,6 +1650,11 @@ class SettingsReader(Reader):
                 else:
                     detail = (f"stay-safe recognized rules for {listed} but did not check which other "
                               "commands match." if kinds else "Their matches were not checked.")
+                if cloud_push_note and unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND)):
+                    detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads in "
+                               "projects, skip `~/.claude/settings.json`. The GitHub access you give Claude and your "
+                               "repository's branch rules limit what it can push there.")
+                    cloud_push_note = False
                 self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
@@ -2555,6 +2562,7 @@ def read_file(path, source, *, discovered=False, sources_read=None, scope=None, 
     reader = SettingsReader(source)
     reader.scope = scope
     reader.cloud = cloud
+    reader.default_user_settings = discovered and scope == "user" and not os.environ.get("CLAUDE_CONFIG_DIR")
     reader.folder = path.parent
     try:
         if cloud:
