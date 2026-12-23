@@ -51,6 +51,11 @@ class InboundMessages(ConfigCase):
                     self.assertIn(CAN_START, setup, f"{INCIDENT} · {UPSTREAM_REPORT} · {DELIVERY_DOCS}")
                     self.assertIn(HOLD_ADVICE, setup, INBOUND_DOCS)
 
+        markdown = section(render(self.selected({}), "markdown"), "Claude Code setup")
+        self.assertIn("- `crossSessionInbound`: unset. A message from another of your sessions can start a turn "
+                      "while you're away — for a notice instead, set `crossSessionInbound` to `\"hold\"` in your "
+                      "user settings.", markdown.splitlines())
+
     # Why: #1210
     def test_peer_finding_replaces_hold_advice_in_four_formats(self):
         permissions = {"defaultMode": "auto", "allow": ["Bash(npm test)"]}
@@ -158,11 +163,15 @@ class InboundMessages(ConfigCase):
     def test_setup_notes_leave_findings_and_exit_status_as_on_main(self):
         home = agent_home(self.root)
         selected = self.root / "settings.json"
-        for data in ({}, *({"crossSessionInbound": value} for value in ("accept", "hold", "refuse", "private"))):
+        selected.write_text("{}", encoding="utf-8")
+        args = ("--agent", "claude", "--config", str(selected), "--format", "json")
+        baseline = run_home(home, *args)
+        self.assertEqual(baseline.returncode, 0, baseline.stderr)
+        for data, note in (({}, CAN_START), ({"crossSessionInbound": "accept"}, CAN_START),
+                           ({"crossSessionInbound": "hold"}, HOLD), ({"crossSessionInbound": "refuse"}, REFUSE),
+                           ({"crossSessionInbound": "private"}, UNRECOGNIZED)):
             with self.subTest(data=data):
                 selected.write_text(json.dumps(data), encoding="utf-8")
-                run = run_home(home, "--agent", "claude", "--config", str(selected), "--format", "json")
-                self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertEqual([risk["rule"] for risk in json.loads(run.stdout)["risks"]],
-                                 ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes",
-                                  "auto_mode_deletes", "global_instructions_writable"])
+                run = run_home(home, *args)
+                self.assert_same_findings_and_status(baseline, run)
+                self.assertIn(note, self.setup(json.loads(run.stdout), "json"))

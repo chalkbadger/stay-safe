@@ -3,7 +3,7 @@ import re
 from stay_safe.report import FIX_FIRST_ORDER, render
 from tests.overview_lists_findings_first.test_overview import QUIET, SANDBOX_ONLY, Targets, details
 from tests.report_support import OverviewCase
-from tests.support import REPORT, ROOT, agent_home, copy_checkout, run_checkout
+from tests.support import REPORT, ROOT, agent_home, copy_checkout, run_checkout, section, without_rule_links
 
 APP = '\n[apps.files]\ndefault_tools_approval_mode = "prompt"\n'
 FIX_FIRST = "**Fix first**"
@@ -48,6 +48,27 @@ class FixFirstTests(OverviewCase):
             self.assertEqual(targets.ids.count(target), 1)
             self.assertIn(f"Rule {rule} · ", targets.text[target])
 
+        settings = self.config("{}", "settings.json")
+        result = run_checkout(checkout, "--agent", "claude", "--config", str(settings), "--format", "markdown",
+                              "--save", cwd=self.root, env={"HOME": str(home)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        markdown = result.stdout
+        html = (checkout / REPORT).read_text(encoding="utf-8")
+        self.assertRegex(markdown, r"(?m)^5 findings,")
+        self.assertRegex(html, r"<p>5 findings,")
+        rules = ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_deletes",
+                 "global_instructions_writable"]
+        opening = section(markdown, "What Claude can do without asking you")
+        self.assertEqual(re.findall(r"(?m)^(\d+)\. \[.*\]\(#claude-code-finding-(\d+)\)", opening),
+                         [(str(number), str(number)) for number in range(1, 6)])
+        blocks = without_rule_links(section(markdown, "Claude Code findings"))
+        self.assertEqual(re.findall(r"(?m)^\*Rule `([a-z_]+)` · ", blocks), rules)
+        targets = Targets(html)
+        for number, rule in enumerate(rules, 1):
+            target = f"claude-code-finding-{number}"
+            self.assertEqual(targets.ids.count(target), 1)
+            self.assertIn(f"Rule {rule} · ", targets.text[target])
+
     # Why: #1174
     def test_markdown_lists_every_fix_when_there_are_one_to_three_findings(self):
         for config, expected in (
@@ -57,16 +78,16 @@ class FixFirstTests(OverviewCase):
         ):
             with self.subTest(findings=len(expected)):
                 report = render(self.report(config), "markdown")
-                self.assertEqual(len(details(report)), len(expected))
                 first = report.partition(f"\n\n{FIX_FIRST}\n\n")[2].split("\n\n", 1)[0]
-                self.assertEqual([int(number) for number in re.findall(r"(?m)^- \[.*?\]\(#finding-(\d+)\)", first)],
-                                 expected)
+                fixes = [int(number) for number in re.findall(r"(?m)^- \[.*?\]\(#finding-(\d+)\)", first)]
+                self.assertCountEqual(fixes, [number for number, *_ in details(report)])
+                self.assertEqual(fixes, expected)
 
     # Why: #1174
     def test_no_findings_leave_out_fix_first(self):
         report = self.report(QUIET.replace('sandbox_mode = "read-only"\n', ""))
         markdown = render(report, "markdown")
-        self.assertIn("0 findings,", markdown)
+        self.assertEqual(report["risks"], [])
         self.assertNotIn(FIX_FIRST, markdown)
         self.assertNotIn("<strong>Fix first</strong>", render(report, "html"))
 

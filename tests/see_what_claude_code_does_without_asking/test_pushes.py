@@ -182,6 +182,27 @@ class Pushes(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertIn("default branch", render(report, "markdown"))
 
+        push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
+                "default branch, and open pull requests there without asking you, and it can try to publish a release. "
+                "In auto mode, a classifier, not you, decides whether Claude can publish a release.")
+        push_advice = (
+            "Add `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(gh release create *)` to `permissions.ask` so "
+            "Claude Code asks before each push, each new pull request and each release. Bash rules match the command "
+            "as written, so a push written another way, such as `git -C <folder> push`, or run from a script or a git "
+            "alias, a pull request opened another way, such as with `gh api` or from a script, or a release published "
+            "another way, such as with `gh api` or from a script, won't trigger the prompt.")
+        protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
+                     "disableAutoMode": "disable"}
+        for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
+            with self.subTest(source=source):
+                report = self.selected(*snapshots)
+                entry = f"{source}:permissions.defaultMode"
+                self.assert_finding(report, RULE, entry, explanation=push)
+                results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+                                   item["message"]["text"]) for item in results if item["ruleId"] == RULE],
+                                 [(entry, f"{push} {push_advice}")])
+
     # Why: #678, #712
     def test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox(self):
         line = "setting `settings-1:permissions.defaultMode` = `absent`"

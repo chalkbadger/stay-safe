@@ -80,6 +80,20 @@ class GlobalInstructions(ConfigCase):
                     self.assertIn("Claude Code 2.1.283", rendered)
         self.assertEqual(self.findings(self.selected({"permissions": {"ask": [f"Edit({PATH})"]}})), [])
 
+        instructions = ("In built-in auto mode, Claude can rewrite `~/.claude/CLAUDE.md` without asking you. "
+                        "The change can shape what later sessions follow as your instructions.")
+        protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
+                     "disableAutoMode": "disable"}
+        for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
+            with self.subTest(source=source):
+                report = self.selected(*snapshots)
+                entry = f"{source}:permissions.defaultMode"
+                self.assert_finding(report, RULE, entry, explanation=instructions)
+                results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+                                   item["message"]["text"]) for item in results if item["ruleId"] == RULE],
+                                 [(entry, instructions)])
+
     # Why: #955
     def test_covering_edit_ask_or_deny_rules_clear_the_warning(self):
         for mode in MODES:

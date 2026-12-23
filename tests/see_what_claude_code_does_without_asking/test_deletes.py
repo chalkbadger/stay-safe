@@ -16,8 +16,9 @@ def delete_findings(report):
 
 
 class Deletes(ConfigCase):
-    def selected(self, settings):
-        return inspect([self.config(json.dumps(settings), "settings.json")])
+    def selected(self, *settings):
+        return inspect([self.config(json.dumps(data), f"settings-{index}.json")
+                        for index, data in enumerate(settings, 1)])
 
     def delete_warning(self, report):
         warnings = delete_findings(report)
@@ -79,6 +80,23 @@ class Deletes(ConfigCase):
             with self.subTest(scan=scan):
                 warning = self.delete_warning(report)
                 self.assertIn("Bash(rm *)", warning["advice"])
+
+        delete = ("In auto mode, a classifier, not you, approves Bash commands. Even with the sandbox on, they can "
+                  "delete files in the folder you're working in.")
+        delete_advice = ("Add `Bash(rm *)` to `permissions.ask` so Claude Code asks before each `rm` command. Bash rules "
+                         "match the command as written, so a delete written another way, such as `git worktree remove` "
+                         "or `find -delete`, or run from a script, won't trigger the prompt.")
+        protected = {"sandbox": {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True},
+                     "disableAutoMode": "disable"}
+        for snapshots, source in ((({}, protected), "settings-1"), ((protected, {}), "settings-2")):
+            with self.subTest(source=source):
+                report = self.selected(*snapshots)
+                entry = f"{source}:permissions.defaultMode"
+                self.assert_finding(report, RULE, entry, explanation=delete)
+                results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                self.assertEqual([(item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+                                   item["message"]["text"]) for item in results if item["ruleId"] == RULE],
+                                 [(entry, f"{delete} {delete_advice}")])
 
     # Why: #954
     def test_covering_ask_or_deny_rules_clear_the_warning(self):

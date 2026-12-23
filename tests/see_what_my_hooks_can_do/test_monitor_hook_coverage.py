@@ -153,20 +153,20 @@ class MonitorHookCoverage(PluginHookCase):
         project.mkdir()
         (project / "settings.json").write_text(json.dumps({"hooks": hooks("Bash")}), encoding="utf-8")
         _, report, _ = self.scan(home, folder)
-        findings = {risk["entry"]: risk["explanation"] for risk in report["risks"]
-                    if risk["rule"] == "configured_program"}
-        self.assertEqual(set(findings), {"settings-1:hooks", "settings-2:hooks",
-                                        "plugin-1:hooks"})
-        for explanation in findings.values():
-            self.assertIn(LIMIT, explanation)
+        entries = ("settings-1:hooks", "settings-2:hooks", "plugin-1:hooks")
+        self.assertCountEqual([finding["entry"] for finding in self.findings_for_rule(report, "configured_program")],
+                              entries)
+        for entry in entries:
+            finding = self.assert_finding(report, "configured_program", entry)
+            self.assertIn(LIMIT, finding["explanation"])
 
         user_settings = home / ".claude" / "settings.json"
         settings = json.loads(user_settings.read_text(encoding="utf-8"))
         settings.pop("permissions")
         user_settings.write_text(json.dumps(settings), encoding="utf-8")
         _, report, _ = self.scan(home, folder)
-        findings = [risk["explanation"] for risk in report["risks"] if risk["rule"] == "configured_program"]
+        findings = self.findings_for_rule(report, "configured_program")
         self.assertEqual(len(findings), 3)
-        for explanation in findings:
-            self.assertIn(LIMIT, explanation)
-            self.assertIn("built-in auto mode", explanation)
+        for finding in findings:
+            self.assertIn(LIMIT, finding["explanation"])
+            self.assertIn("built-in auto mode", finding["explanation"])

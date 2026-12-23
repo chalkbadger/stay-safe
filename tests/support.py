@@ -188,6 +188,24 @@ class ConfigCase(unittest.TestCase):
         system.start()
         self.addCleanup(system.stop)
 
+    def findings_for_rule(self, report, rule):
+        return [finding for finding in report["risks"] if finding["rule"] == rule]
+
+    def assert_finding(self, report, rule, entry, **fields):
+        findings = [finding for finding in self.findings_for_rule(report, rule) if finding["entry"] == entry]
+        self.assertEqual(len(findings), 1, (rule, entry, report["risks"]))
+        finding, = findings
+        for field, expected in fields.items():
+            self.assertEqual(finding[field], expected)
+        return finding
+
+    def assert_no_finding(self, report, rule):
+        self.assertEqual(self.findings_for_rule(report, rule), [])
+
+    def assert_same_findings_and_status(self, baseline, current):
+        self.assertEqual(current.returncode, baseline.returncode, current.stderr)
+        self.assertEqual(json.loads(current.stdout)["risks"], json.loads(baseline.stdout)["risks"])
+
     def require_no_system_folder(self):
         if Path('/etc/codex').exists():
             self.fail('/etc/codex exists and this subprocess default run reads it; run without /etc/codex.')

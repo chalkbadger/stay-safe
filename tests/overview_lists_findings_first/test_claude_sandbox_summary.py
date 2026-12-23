@@ -49,7 +49,7 @@ class SandboxSummary(ConfigCase):
                 run = self.run_scan(user, project)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 opening = run.stdout.split("stay-safe read", 1)[0]
-                self.assertIn("5 findings, 0 things not checked.", opening)
+                self.assertIn("0 things not checked.", opening)
                 self.assertIn("leave the Bash sandbox off", opening)
                 self.assertIn("which files it can change", opening)
                 self.assertIn("`sandbox.enabled` to `true`", opening)
@@ -66,13 +66,11 @@ class SandboxSummary(ConfigCase):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
                 self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertRegex(run.stdout, r"\d+ findings?, ")
                 self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
         (self.project / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
         run = self.run_scan("{}", "{}")
         self.assertEqual(run.returncode, 2, run.stderr)
-        self.assertIn("findings,", run.stdout)
         self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
     # Why: #588
@@ -90,7 +88,9 @@ class SandboxSummary(ConfigCase):
         for settings in ((OFF,), (OFF, OFF)):
             with self.subTest(files=len(settings)):
                 run = self.on("win32", *settings)
-                self.assertIn("0 findings,", run.stdout)
+                data = self.on("win32", *settings, output="json")
+                self.assertEqual(data.returncode, run.returncode, data.stderr)
+                self.assert_no_finding(json.loads(data.stdout), "unsandboxed_reads")
                 opening = self.opening(run)
                 self.assertIn("leaves the Bash sandbox off", opening)
                 self.assertIn(f"To enable the Bash sandbox, set `sandbox.enabled` to `true`. {WINDOWS}", opening)

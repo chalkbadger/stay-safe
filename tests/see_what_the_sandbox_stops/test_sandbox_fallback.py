@@ -152,6 +152,25 @@ class SandboxFallback(ConfigCase):
             "*Check:* Look for `failIfUnavailable` under `sandbox` in `<settings-1>`. "
             "`.claude/settings.local.json`, `--settings` and managed settings can also set it."])
 
+        snapshots = ({"enabled": True, "autoAllowBashIfSandboxed": True},
+                     {"enabled": True, "autoAllowBashIfSandboxed": False},
+                     {"enabled": True}, {"enabled": False, "autoAllowBashIfSandboxed": True},
+                     {"enabled": True, "autoAllowBashIfSandboxed": "bad"})
+        settings = self.selected(*({"permissions": {"defaultMode": "bypassPermissions", "ask": ["Edit"]},
+                                    "sandbox": sandbox} for sandbox in snapshots))
+        markdown = render(settings, "markdown")
+        blocks = section(without_rule_links(markdown), "Claude Code findings").split("\n---\n")
+        fallbacks = [block for block in blocks if f"Rule `{RULE}`" in block]
+        self.assertEqual(len(fallbacks), 4)
+        for number, block in zip((1, 2, 3, 5), fallbacks):
+            path = f"`<settings-{number}>`"
+            steps = [part for part in block.split("\n\n")
+                     if part.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
+            self.assertEqual([step.split(":*", 1)[0] for step in steps], ["*What to do", "*Change it", "*Check"])
+            self.assertIn(f"`sandbox` in {path}", steps[1])
+            self.assertIn("`sandbox.failIfUnavailable` to `true`", steps[1])
+            self.assertIn(f"Look for `failIfUnavailable` under `sandbox` in {path}", steps[2])
+
     # Why: #679
     def test_the_setup_shows_whether_claude_code_stops_when_the_sandbox_cant_start(self):
         for value, word in ((True, "on"), (False, "off")):
