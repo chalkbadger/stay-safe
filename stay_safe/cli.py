@@ -16,6 +16,7 @@ from .repo_locations import selected_files
 from .save import NAME, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
+from .startup_summary import summary
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 SAVE_FOLDER = "the current directory" if INSTALLED else "the stay-safe folder"
@@ -517,6 +518,7 @@ def main(argv=None):
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
     parser.add_argument("--format", choices=("markdown", "json", "sarif"),
                         help="Choose the report format.")
+    parser.add_argument("--startup-summary", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--sarif-repo-locations", action="store_true",
                         help="Include verified HEAD paths and setting lines for explicitly selected configs in SARIF.")
     data = parser.add_mutually_exclusive_group()
@@ -548,6 +550,8 @@ def main(argv=None):
     if args.sarif_repo_locations and args.format != "sarif":
         parser.exit(1, "--sarif-repo-locations needs --format sarif.\n")
     agents = list(dict.fromkeys(args.agent or []))
+    if args.startup_summary and (len(agents) != 1 or args.save or args.format):
+        parser.error("A startup summary requires one agent and no other output format.")
     if args.check_local_hooks and (args.config or args.rules or agents == ["codex"]
                                   or os.environ.get("CLAUDE_CODE_REMOTE") == "true"):
         parser.exit(1, "--check-local-hooks requires local Claude Code discovery. Use --help.\n")
@@ -569,6 +573,10 @@ def main(argv=None):
         runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     status = 2 if any(result["inspection_gaps"] for result, _ in runs) else 0
+    if args.startup_summary:
+        report, _ = runs[0]
+        sys.stdout.buffer.write((summary(report, agents[0]) + "\n").encode("utf-8"))
+        return status
     path = save(render_all(runs, "html")) if args.save else None
     if args.save and path is None:
         sys.stderr.write(NOT_SAVED)

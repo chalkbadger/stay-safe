@@ -7,7 +7,7 @@ from tests.nothing_in_my_setup_changes.test_chalkbadger_data_access import FETCH
 from tests.see_what_plugins_and_mcp_servers_add.test_codex_mcp_packages import BASE, command_server
 from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath
 
-AGENT_ARGS = ["--agent", "codex", "--fetch-data", "--format", "json"]
+AGENT_ARGS = ["--agent", "codex", "--fetch-data"]
 PLUGIN = ROOT / "plugins" / "stay-safe-codex"
 WRAPPER = """
 import runpy
@@ -19,7 +19,7 @@ script, fixture, response, trace, hook_timeout = sys.argv[1:]
 run = subprocess.run
 
 def launch(command, **options):
-    assert command == [sys.executable, "-I", "-B", "-m", "stay_safe", *%r], command
+    assert command == [sys.executable, "-I", "-B", "-m", "stay_safe", *%r, "--startup-summary"], command
     assert 0 < options["timeout"] < int(hook_timeout), "Scanner deadline must precede the hook timeout"
     if response == "missing":
         return run([sys.executable, "-I", "-S", "-B", "-m", "stay_safe"],
@@ -29,7 +29,7 @@ def launch(command, **options):
                    timeout=0.1, capture_output=True)
     if response == "failed":
         return subprocess.CompletedProcess(command, 1, b"fixture-raw-arg", b"fixture-secret")
-    result = run([sys.executable, "-B", "-c", %r, fixture, response, *%r],
+    result = run([sys.executable, "-B", "-c", %r, fixture, response, *command[5:]],
                  timeout=options["timeout"], capture_output=True)
     with open(trace, "wb") as evidence:
         evidence.write(result.stderr)
@@ -44,7 +44,7 @@ def audit(event, args):
 sys.addaudithook(audit)
 with patch("subprocess.run", launch):
     runpy.run_path(script, run_name="__main__")
-""" % (AGENT_ARGS, FETCH_TRAP, AGENT_ARGS)
+""" % (AGENT_ARGS, FETCH_TRAP)
 
 
 class CodexStartupCase(ConfigCase):
@@ -69,7 +69,8 @@ class CodexStartupCase(ConfigCase):
                          'env = { TOKEN = "fixture-secret" }\n')
 
     def cli(self):
-        return subprocess.run([sys.executable, "-B", "-c", FETCH_TRAP, str(self.fixture), "200", *AGENT_ARGS],
+        return subprocess.run([sys.executable, "-B", "-c", FETCH_TRAP, str(self.fixture), "200",
+                               *AGENT_ARGS, "--format", "json"],
                               cwd=self.root, env=self.env, capture_output=True, text=True, timeout=12)
 
     def startup(self, response):
