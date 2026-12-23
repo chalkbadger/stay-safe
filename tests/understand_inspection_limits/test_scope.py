@@ -32,7 +32,6 @@ class ScopeTests(ConfigCase):
     # Why: #799
     def test_instruction_file_scope_appears_in_claude_discovery_only(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
-        (home / "AGENTS.md").write_text("Never force-push.\n", encoding="utf-8")
         instruction_files = "It reads `CLAUDE.md`"
         discovery = run_home(home, "--agent", "claude", "--format", "json")
         self.assertIn(instruction_files, "\n".join(json.loads(discovery.stdout)["scope"]))

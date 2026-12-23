@@ -1747,7 +1747,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     risks.extend(startup_risks)
     gaps.extend(startup_gaps)
     scope = CLOUD_SCOPE if cloud else SCOPE
-    if not cloud and not discovered:
+    if not discovered:
         scope = scope[1:]
     report_scope = [*scope, *startup_scope]
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
