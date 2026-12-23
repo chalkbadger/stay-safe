@@ -260,13 +260,15 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
-- In auto mode, the Markdown summary links the sandbox and permission edits in priority order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_priority_order_and_links_the_rest`
+- When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in priority order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_priority_order_and_links_the_rest`
 - When I scan two auto-mode snapshots, JSON keeps the permission-rule edits for the two snapshots separate and lists the shared user-settings rule once. `test_grouped_changes.py::test_json_keeps_independent_snapshots_and_deduplicates_user_rules`
-- Each snapshot's sandbox edit links its own file-access and process findings. `test_grouped_changes.py::test_sandbox_change_covers_the_process_finding_for_its_own_file`
+- Each auto-mode snapshot's sandbox edit points to its own file-access and process findings by position in JSON. `test_grouped_changes.py::test_sandbox_change_covers_the_process_finding_for_its_own_file`
 - The Markdown report gives the shared Bash rule limit once and keeps each finding's examples. `test_grouped_changes.py::test_markdown_states_the_bash_rule_limit_once_and_keeps_each_findings_examples`
 - When no change adds Bash rules, the shared limit stays in the finding. `test_grouped_changes.py::test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules`
-- The saved page links the Monitor edit when my Bash hook's matcher omits Monitor. `test_grouped_changes.py::test_saved_page_links_the_bash_hook_matcher_edit_only_when_monitor_is_missing`
-- The bypass finding gets its own mode edit when the report can name the settings file to change. `test_grouped_changes.py::test_bypass_change_names_the_default_mode_edit_only_for_a_known_settings_file`
+- In the auto-mode fixture, the saved page links the Monitor edit when my Bash hook's matcher omits Monitor. `test_grouped_changes.py::test_saved_page_links_the_bash_hook_matcher_edit_only_when_monitor_is_missing`
+- With two Bash-only hook matcher groups in the auto-mode fixture, the Monitor step names both groups as needing the edit. `test_grouped_changes.py::test_auto_mode_monitor_edit_covers_each_bash_matcher_group`
+- In auto mode, a plugin hook whose Bash matcher omits Monitor keeps its finding on the closing line. `test_grouped_changes.py::test_auto_mode_keeps_the_plugin_hook_with_a_monitor_gap_on_the_closing_line`
+- When my user settings select bypass mode, What to change names the `permissions.defaultMode` edit. With `--config`, it links the finding on the closing line. `test_grouped_changes.py::test_bypass_change_names_the_default_mode_edit_only_for_a_known_settings_file`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13

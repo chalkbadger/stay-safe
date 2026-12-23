@@ -4673,8 +4673,9 @@ def grouped_changes(risks, source_scopes):
     edits, individual = {}, []
     targets = {"user": "user settings", "project": ".claude/settings.json"}
     targets.update({scope: source for source, scope in source_scopes.items() if scope in targets})
-    ranked = sorted(enumerate(ordered(risks), 1), key=lambda item: fix_priority(item[1]["rule"]))
-    for number, risk in ranked:
+    positions = {id(risk): number for number, risk in enumerate(risks, 1)}
+    for risk in sorted(ordered(risks), key=lambda risk: fix_priority(risk["rule"])):
+        number = positions[id(risk)]
         rule = risk["rule"]
         source = risk["entry"].partition(":")[0]
         permission = risk.get("_permission_change")
@@ -4736,13 +4737,16 @@ def individual_change(risk, report, files):
         decides(record) and record.get("monitor_permission") and record["monitor_rewrite"] == "matcher"
         for record in details["handlers"]
     ):
-        return (f"Include `Monitor` in the `PreToolUse` matcher (such as `Bash|Monitor`) in {location}, "
+        return ("Include `Monitor` in each `PreToolUse` matcher with `Bash` and without `Monitor` "
+                f"(such as `Bash|Monitor`) in {location}, "
                 "or add `Monitor` to `permissions.deny`.")
     return ""
 
 
 def changes_markdown(report, risks, files, stated):
     changes = report["grouped_changes"]
+    markdown_numbers = {id(risk): number for number, risk in enumerate(risks, 1)}
+    links = {position: markdown_numbers[id(risk)] for position, risk in enumerate(report["risks"], 1)}
     steps = []
     for edit in changes["edits"]:
         source, setting = edit["file"], edit["setting"]
@@ -4756,7 +4760,7 @@ def changes_markdown(report, risks, files, stated):
         else:
             rules = series([f"`{rule}`" for rule in edit["rules"]], " and ")
             step = f"Add {rules} to `{setting}` in {location}."
-        step += f" Covers {finding_links(edit['findings'])}."
+        step += f" Covers {finding_links(sorted(links[position] for position in edit['findings']))}."
         if claude.BASH_RULE_LIMIT not in stated and any(
             rule == "Bash" or rule.startswith("Bash(") for rule in edit.get("rules", ())
         ):
@@ -4764,7 +4768,7 @@ def changes_markdown(report, risks, files, stated):
             stated.add(claude.BASH_RULE_LIMIT)
         steps.append(step)
     remaining = []
-    for finding_number in changes["individual_findings"]:
+    for finding_number in sorted(links[position] for position in changes["individual_findings"]):
         if step := individual_change(risks[finding_number - 1], report, files):
             steps.append(f"{step} Covers {finding_links([finding_number])}.")
         else:

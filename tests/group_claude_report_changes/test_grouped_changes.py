@@ -1,7 +1,7 @@
 import json
 import re
 
-from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, run_checkout, run_home, section
+from tests.support import REPORT, ConfigCase, agent_home, copy_checkout, plugin_home, run_checkout, run_home, section
 
 BASH_NOTE = "Bash rules match the command as written"
 HOOK = {"type": "command", "command": "/usr/local/bin/guard.sh"}
@@ -29,6 +29,9 @@ class GroupedChangesTests(ConfigCase):
             if re.search(r"Rule .*`" + re.escape(rule) + r"`.*`" + re.escape(entry) + r"`", match[2]):
                 return int(match[1])
         self.fail(f"Missing finding {rule} at {entry}")
+
+    def json_finding_number(self, report, rule, entry):
+        return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
     # Why: #1249, #1266
     def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):
@@ -60,7 +63,7 @@ class GroupedChangesTests(ConfigCase):
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
         second = {"permissions": {"defaultMode": "auto"}}
         report = json.loads(self.scan(AUTO, second, output="json").stdout)
-        markdown = self.scan(AUTO, second).stdout
+        self.assertEqual(len(report["risks"]), 12)
         changes = report["grouped_changes"]
         self.assertEqual([change["file"] for change in changes["edits"]],
                          ["settings-1", "settings-2", "user settings", "settings-1", "settings-2"])
@@ -69,22 +72,25 @@ class GroupedChangesTests(ConfigCase):
         file_1, file_2 = f"settings-1:{mode}", f"settings-2:{mode}"
         self.assertEqual([(edit["file"], edit["rules"], edit["findings"]) for edit in ask_edits], [
             ("user settings", ["Edit(~/.claude/CLAUDE.md)"],
-             [self.finding_number(markdown, "global_instructions_writable", entry) for entry in (file_1, file_2)]),
+             [self.json_finding_number(report, "global_instructions_writable", entry) for entry in (file_1, file_2)]),
             *[(file, ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"],
-               [self.finding_number(markdown, rule, f"{file}:{mode}") for rule in ("auto_mode_pushes", "auto_mode_deletes")])
+               [self.json_finding_number(report, rule, f"{file}:{mode}") for rule in ("auto_mode_pushes", "auto_mode_deletes")])
               for file in ("settings-1", "settings-2")],
         ])
         self.assertEqual(sorted([number for edit in changes["edits"] for number in edit["findings"]]
                                 + changes["individual_findings"]), list(range(1, len(report["risks"]) + 1)))
+        self.assertEqual(changes["individual_findings"], [
+            self.json_finding_number(report, "saved_approval", "settings-1:permissions.allow.1"),
+            self.json_finding_number(report, "auto_mode_peer_messages", file_1),
+        ])
 
     # Why: #1266
     def test_sandbox_change_covers_the_process_finding_for_its_own_file(self):
         settings = (AUTO, {"permissions": {"defaultMode": "auto"}})
         report = json.loads(self.scan(*settings, output="json").stdout)
-        markdown = self.scan(*settings).stdout
         sandbox_edits = [edit for edit in report["grouped_changes"]["edits"] if edit["setting"] == "sandbox"]
         self.assertEqual([(edit["file"], edit["findings"]) for edit in sandbox_edits], [
-            (file, [self.finding_number(markdown, rule, f"{file}:permissions.defaultMode")
+            (file, [self.json_finding_number(report, rule, f"{file}:permissions.defaultMode")
                     for rule in ("unsandboxed_reads", "unsandboxed_processes")])
             for file in ("settings-1", "settings-2")
         ])
@@ -132,7 +138,8 @@ class GroupedChangesTests(ConfigCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
                 page = (checkout / REPORT).read_text(encoding="utf-8")
                 summary = page.split(">What to change</h2>", 1)[1].split("<h2", 1)[0]
-                step = ("Include <code>Monitor</code> in the <code>PreToolUse</code> matcher "
+                step = ("Include <code>Monitor</code> in each <code>PreToolUse</code> matcher with "
+                        "<code>Bash</code> and without <code>Monitor</code> "
                         "(such as <code>Bash|Monitor</code>) in <code>&lt;settings-1&gt;</code>, or add "
                         "<code>Monitor</code> to <code>permissions.deny</code>.")
                 link = f'<a href="#claude-code-finding-{number}">finding {number}</a>'
@@ -141,6 +148,25 @@ class GroupedChangesTests(ConfigCase):
                 else:
                     self.assertNotIn(step, summary)
                     self.assertIn(f'<a href="#claude-code-finding-{number}">{number}</a>', summary)
+
+    # Why: #1266
+    def test_auto_mode_monitor_edit_covers_each_bash_matcher_group(self):
+        config = {**AUTO, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [HOOK]}] * 2}}
+        summary = self.change_summary(self.scan(config).stdout)
+        self.assertIn("Include `Monitor` in each `PreToolUse` matcher with `Bash` and without `Monitor`", summary)
+
+    # Why: #1266
+    def test_auto_mode_keeps_the_plugin_hook_with_a_monitor_gap_on_the_closing_line(self):
+        hooks = {"PreToolUse": [{"matcher": "Bash", "hooks": [HOOK]}]}
+        home = plugin_home(self.root, AUTO, hooks)
+        result = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        number = self.finding_number(result.stdout, "configured_program", "plugin-1:hooks")
+        summary = self.change_summary(result.stdout)
+        self.assertIn("this matcher includes `Bash` and omits `Monitor`", section(result.stdout, "Claude Code findings"))
+        self.assertNotIn("Include `Monitor`", summary)
+        closing = summary.split("\n\n", 1)[1]
+        self.assertIn(f"[{number}](#claude-code-finding-{number})", closing)
 
     # Why: #1266
     def test_bypass_change_names_the_default_mode_edit_only_for_a_known_settings_file(self):
