@@ -73,7 +73,8 @@ class CatalogTests(ConfigCase):
         text = markdown(inspect([self.config('model = "gpt-5"\napprovals_reviewer = 1\nshell_environment_policy=[]\n'
                                              '[features]\napps=false\n')]))
         self.assertEqual(section(text, "Your setup"), "stay-safe found no settings to list.")
-        self.assertEqual(section(text, "Not checked").count("**Not checked:"), 4)
+        self.assertEqual(section(text, "Not checked").count("**Not checked:"), 3)
+        self.assertIn("Your `approvals_reviewer` value", section(text, "Problems in your config file"))
         self.assertNotIn("Not checked: your config file.", text)
         populated = markdown(inspect([self.config('approval_policy="on-request"\n')]))
         self.assertIn("\n- Approval: `on-request` (Codex can ask before commands)\n", populated)

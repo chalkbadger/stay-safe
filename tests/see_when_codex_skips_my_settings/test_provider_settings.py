@@ -1,6 +1,7 @@
 import json
+from itertools import product
 
-from stay_safe.report import inspect
+from stay_safe.report import inspect, render
 from tests.report_support import ReportLayoutCase
 from tests.support import section
 
@@ -46,6 +47,34 @@ PAIRS = (
 
 
 class ProviderSettingsTests(ReportLayoutCase):
+    # Why: #1252
+    def test_provider_flags_require_booleans_without_revealing_private_names(self):
+        for field, value in product(("requires_openai_auth", "supports_websockets"), ('"PRIVATE_FIXTURE"', "1")):
+            for table, label in ((CUSTOM, "model_providers.custom"),
+                                 ('[model_providers."sk-private"]\n', "table 1 (name withheld)")):
+                with self.subTest(field=field, label=label, value=value):
+                    name_gaps = (["config-1: model_providers contains a name that cannot be included in a shareable report."]
+                                 if label.endswith("(name withheld)") else [])
+                    run = self.run_cli(BASE + table + f"{field} = {value}\n", "json")
+                    report = json.loads(run.stdout)
+                    self.assertEqual(run.returncode, 2)
+                    self.assertCountEqual(report["inspection_gaps"], [
+                        *name_gaps,
+                        f"config-1: Codex cannot load this configuration file because {label}.{field} is not a boolean.",
+                    ])
+                    markdown = render(report)
+                    problems = section(markdown, "Problems in your config file")
+                    self.assertIn(f"`{label}.{field}` must be `true` or `false` without quotes.", problems)
+                    self.assertIn(f"Set `{label}.{field}` to `true` or `false` without quotes.", problems)
+                    unchecked = "1 thing" if name_gaps else "0 things"
+                    self.assertIn(f"1 config problem, 1 finding, {unchecked} not checked.", markdown)
+                    for private in ("sk-private", "PRIVATE_FIXTURE"):
+                        self.assertNotIn(private, run.stdout + markdown)
+                    for boolean in ("true", "false"):
+                        control = self.run_cli(BASE + table + f"{field} = {boolean}\n", "json")
+                        self.assertEqual(control.returncode, 2 if name_gaps else 0)
+                        self.assertEqual(json.loads(control.stdout)["inspection_gaps"], name_gaps)
+
     # Why: #251
     def test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps(self):
         for case, shared, malformed, control, provider, fields, credential_gaps in PAIRS:
@@ -72,14 +101,17 @@ class ProviderSettingsTests(ReportLayoutCase):
                     + '[model_providers."sk-private-second"]\n' + AWS)
         run = self.run_cli(settings)
         self.assertEqual(run.returncode, 2)
-        unchecked = section(run.stdout, "Not checked")
-        self.assertIn("`supports_websockets`", unchecked)
-        self.assertIn("`env_key`", unchecked)
-        self.assertIn("remove `supports_websockets`", unchecked.lower())
-        self.assertIn("remove `env_key`", unchecked.lower())
-        self.assertIn("table 3 (name withheld)", unchecked)
-        self.assertIn("table 4 (name withheld)", unchecked)
-        self.assertEqual(unchecked.lower().count("remove `aws`"), 2)
+        problems = section(run.stdout, "Problems in your config file")
+        self.assertIn("`supports_websockets`", problems)
+        self.assertIn("`env_key`", problems)
+        self.assertIn("remove `supports_websockets`", problems.lower())
+        self.assertIn("remove `env_key`", problems.lower())
+        self.assertIn("Bedrock provider `model_providers.amazon-bedrock` sets `supports_websockets`.", problems)
+        self.assertEqual(problems.count("sets `aws`, which requires `amazon-bedrock` or `amazon-bedrock-runtime`."), 2)
+        self.assertIn("table 3 (name withheld)", problems)
+        self.assertIn("table 4 (name withheld)", problems)
+        self.assertEqual(problems.lower().count("remove `aws`"), 2)
+        self.assertNotIn("Codex cannot load this configuration", problems)
         self.assertNotIn("sk-private", run.stdout)
         self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
         self.assertEqual(self.run_cli(BASE + BEDROCK + "supports_websockets = false\n").returncode, 0)
@@ -88,13 +120,14 @@ class ProviderSettingsTests(ReportLayoutCase):
     def test_markdown_names_the_rejected_pair_and_offers_to_remove_either_setting(self):
         run = self.run_cli(BASE + CUSTOM + AUTH + 'env_key = "PRIVATE_FIXTURE"\n')
         self.assertEqual(run.returncode, 2)
-        unchecked = section(run.stdout, "Not checked")
-        self.assertIn("`model_providers.custom`", unchecked)
-        self.assertRegex(unchecked.lower(), r"remove (?:either )?`auth` or `env_key`")
+        problems = section(run.stdout, "Problems in your config file")
+        self.assertIn("`model_providers.custom`", problems)
+        self.assertIn("Provider `model_providers.custom` sets both `auth` and `env_key`.", problems)
+        self.assertRegex(problems.lower(), r"remove (?:either )?`auth` or `env_key`")
         self.assertNotIn("PRIVATE_FIXTURE", run.stdout)
         run = self.run_cli(BASE + BEDROCK + 'aws.profile = "PRIVATE_FIXTURE"\n'
                            'aws.credential_export = {command = "PRIVATE_FIXTURE"}\n')
         self.assertEqual(run.returncode, 2)
-        unchecked = section(run.stdout, "Not checked")
-        self.assertIn("remove either `aws.credential_export` or `aws.profile`", unchecked.lower())
+        problems = section(run.stdout, "Problems in your config file")
+        self.assertIn("remove either `aws.credential_export` or `aws.profile`", problems.lower())
         self.assertNotIn("PRIVATE_FIXTURE", run.stdout)

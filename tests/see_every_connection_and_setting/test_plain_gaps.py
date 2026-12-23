@@ -432,10 +432,19 @@ class PlainGapTests(ConfigCase):
     def test_every_gap_gets_its_own_paragraph_and_none_is_dropped(self):
         report = inspect([])
         report["inspection_gaps"] = [labelled(message) for message in PLAIN] + ["config-1: A future gap text."]
-        self.assertEqual(gap_items(markdown(report)),
-                         [gap_text(labelled(message), profile=True) for message in PLAIN]
+        text = markdown(report)
+        load_errors = [message for message in PLAIN if message.startswith("Codex cannot load this configuration")]
+        self.assertEqual(gap_items(text),
+                         [gap_text(labelled(message), profile=True) for message in PLAIN if message not in load_errors]
                          + ["**Not checked:** A future gap text.\n\n*What to do:* Review this part of your setup "
                             "yourself.\n\n*File `config-1`*"])
+        problems = section(text, "Problems in your config file")
+        note = "Findings for other entries describe settings written in the file."
+        self.assertEqual(problems.count(note), 1)
+        for message in load_errors:
+            with self.subTest(message=message):
+                body = PLAIN[message].split("** ", 1)[1].removesuffix(" " + note)
+                self.assertIn(f"- {body} {STEPS[message]}", problems)
 
     def test_gaps_from_real_inputs_keep_their_wording_and_order(self):
         config = self.config("""profile = "work"
@@ -502,7 +511,12 @@ future_feature = 1
         self.assertIn("config-3: approval_policy is absent; the reader does not infer its effective value.", gaps)
         problem = "config-2: Codex cannot load this configuration because [mcp_servers.broken] sets enabled to a non-boolean value."
         self.assertIn(problem, gaps)
-        self.assertIn("Under `[mcp_servers.broken]`", section(runs[1].stdout, "Problems in your config file"))
-        self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap) for gap in gaps if gap != problem])
+        problems = section(runs[1].stdout, "Problems in your config file")
+        self.assertIn("Under `[mcp_servers.broken]`", problems)
+        app_problem = "config-2: Codex cannot load this configuration file because apps.team.destructive_enabled is not a boolean."
+        self.assertIn(app_problem, gaps)
+        self.assertIn("`apps.team.destructive_enabled` must be `true` or `false` without quotes.", problems)
+        self.assertIn(STEPS[app_problem.partition(": ")[2]], problems)
+        self.assertEqual(gap_items(runs[1].stdout), [gap_text(gap) for gap in gaps if gap not in (problem, app_problem)])
         self.assertNotIn("seed-", runs[1].stdout)
 

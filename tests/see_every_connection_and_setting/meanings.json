@@ -601,6 +601,16 @@
   },
   {
     "setting": "model_providers.*",
+    "value": "non-boolean requires_openai_auth or supports_websockets",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[model_providers.custom]\nrequires_openai_auth=1\nsupports_websockets=\"yes\"",
+    "entry": "model_providers.custom",
+    "gaps": [
+      "Codex cannot load this configuration file because model_providers.custom.requires_openai_auth is not a boolean.",
+      "Codex cannot load this configuration file because model_providers.custom.supports_websockets is not a boolean."
+    ]
+  },
+  {
+    "setting": "model_providers.*",
     "value": "unsupported Bedrock field",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[model_providers.amazon-bedrock]\nsupports_websockets=true",
     "entry": "model_providers.amazon-bedrock",

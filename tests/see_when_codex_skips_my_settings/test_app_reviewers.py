@@ -33,11 +33,11 @@ class AppReviewerTests(ConfigCase):
                         self.assertEqual(run.returncode, 2, run.stderr)
                         self.assertNotRegex(run.stdout + run.stderr, rf"\b{withheld}\b")
                         if fmt == "markdown":
-                            unchecked = section(run.stdout, "Not checked")
-                            self.assertIn(f'Your `{label}` value isn\'t `"user"`, `"auto_review"` or `"guardian_subagent"`', unchecked)
-                            self.assertIn("so Codex can't load this file", unchecked)
+                            problems = section(run.stdout, "Problems in your config file")
+                            self.assertIn(f'Your `{label}` value isn\'t `"user"`, `"auto_review"` or `"guardian_subagent"`', problems)
+                            self.assertIn("so Codex can't load this file", problems)
                             self.assertIn(f'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.',
-                                          unchecked)
+                                          problems)
                             findings = section(without_rule_links(run.stdout), "Findings")
                             for rule in SIBLING_RULES:
                                 self.assertIn(f'Rule `{rule}` · setting `config-1:apps.notes` = `{"; ".join(SIBLING_OBSERVATIONS)}`',

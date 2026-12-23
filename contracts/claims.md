@@ -338,7 +338,7 @@ Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/te
 - With `on-request` and `user`, the reviewer line says Codex asks me, without a desktop-app note. <!-- test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
 - With `on-request` and no reviewer set, the reviewer line explains the desktop app's AI default and links its docs. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_desktop_default -->
 - With `never` and `auto_review`, `user` or no reviewer, the report doesn't say who answers requests. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
-- With `approvals_reviewer = "human"` or `1`, "Not checked" names `approvals_reviewer` and withholds the value. <!-- test_approvals_reviewer.py::test_another_reviewer_value_is_not_checked_by_name -->
+- With `approvals_reviewer = "human"` or `1`, Problems in your config file names `approvals_reviewer` and withholds the value. <!-- test_approvals_reviewer.py::test_another_reviewer_value_is_a_config_problem -->
 
 ### Codex ChatGPT Apps: which apps are on and which approval applies
 Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_chatgpt_apps.py](../tests/see_every_connection_and_setting/test_chatgpt_apps.py), [test_reserved_apps_server.py](../tests/see_every_connection_and_setting/test_reserved_apps_server.py), [test_named_app_validation.py](../tests/see_every_connection_and_setting/test_named_app_validation.py)
@@ -904,7 +904,7 @@ Tests: [test_ruled_out.py](../tests/understand_inspection_limits/test_ruled_out.
 - With `auto`, the server off, or `approval_policy = "never"`, nothing says its tools ask. <!-- test_ruled_out.py::test_a_prompting_mcp_server_rules_out_automatic_tools -->
 - With `auto_review` or `guardian_subagent`, "Ruled out" keeps the sandbox line and drops both asking lines. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
 - With `approvals_reviewer = "user"`, "Ruled out" still says Codex and my MCP server ask. <!-- test_ruled_out.py::test_an_ai_reviewer_leaves_out_the_lines_that_codex_asks -->
-- A Not checked item for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes the ruled-out statements that rest on that file alone. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
+- A config problem or inspection gap for an invalid setting, a permission profile, a `profile` selector or `[profiles]` table, `writable_roots`, an unread field or a permission hook removes the ruled-out statements that rest on that file alone. <!-- test_ruled_out.py::test_any_gap_in_a_file_blocks_every_statement_for_it -->
 - A `hooks.json` in my Codex folder removes the ruled-out statements for its `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - With `{}` in my Codex home's `hooks.json`, I see no gap for that file. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
 - Even with `{}` in `hooks.json`, I see no ruled-out statements for the neighboring `config.toml`. <!-- test_ruled_out.py::test_a_hooks_json_found_beside_the_config_blocks_its_statements -->
@@ -2885,6 +2885,11 @@ Tests: [tests/ship_current_chalkbadger_data/](../tests/ship_current_chalkbadger_
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_when_codex_skips_my_settings/](../tests/see_when_codex_skips_my_settings/)
 
+### Codex load errors in the report
+Tests: [test_load_errors.py](../tests/see_when_codex_skips_my_settings/test_load_errors.py)
+
+- When my file contains settings that Codex refuses to load, every reported load error shares one lead under Problems in your config file and counts only as a config problem. <!-- test_load_errors.py::test_load_errors_share_one_lead_and_count_only_as_config_problems -->
+
 ### Codex permission settings in the TUI table
 Tests: [test_tui_settings.py](../tests/see_when_codex_skips_my_settings/test_tui_settings.py)
 
@@ -2965,7 +2970,7 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - An HTTP header helper on a stdio server is named, with advice to remove it. <!-- test_status.py::test_stdio_header_helper_names_the_rejected_setting -->
 - For static `http_headers` on a stdio server, the report names the server Codex rejects. <!-- test_status.py::test_static_http_headers_require_an_http_server -->
 - An HTTP authentication setting on a stdio server is named as the setting Codex rejects. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
-- A stdio setting (`args`, `env`, `env_vars` or `cwd`) on an HTTP server is named as the setting Codex rejects. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
+- A stdio setting (`args`, `env`, `env_vars` or `cwd`) on an HTTP server is named with its edit under Problems in your config file and counts as one config problem. <!-- test_status.py::test_http_rejects_stdio_settings_by_presence -->
 - A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
 ### Codex model-provider settings that stop Codex loading the file
@@ -2975,6 +2980,7 @@ Tests: [test_provider_settings.py](../tests/see_when_codex_skips_my_settings/tes
 - When I correct the rejected setting, its load error disappears and credential-command gaps stay. <!-- test_provider_settings.py::test_rejected_provider_settings_are_named_and_controls_keep_only_credential_gaps -->
 - The Markdown report gives a removal step for each rejected Bedrock field or misplaced AWS table and identifies withheld providers by table number. <!-- test_provider_settings.py::test_report_names_each_conflict_with_an_edit_and_withholds_private_provider_names -->
 - When a provider sets a rejected pair, the Markdown report tells me to remove either setting. <!-- test_provider_settings.py::test_markdown_names_the_rejected_pair_and_offers_to_remove_either_setting -->
+- A non-boolean `requires_openai_auth` or `supports_websockets` gets a config problem with the field and a repair, while private provider names and invalid values are withheld. <!-- test_provider_settings.py::test_provider_flags_require_booleans_without_revealing_private_names -->
 
 ## [see_when_claude_code_skips_my_settings] I see when Claude Code skips settings in a parent folder.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1031

@@ -3,9 +3,9 @@ import json
 import re
 
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase, closing_line, ReportRuns, gap_items
+from tests.support import ConfigCase, closing_line, ReportRuns, gap_items, section
 from tests.see_every_connection_and_setting.test_plain_gaps import (
-    APP_ENABLED_GAP, APP_MODE_GAP, TOOL_ENABLED_GAP, TOOL_MODE_GAP, gap_text,
+    APP_ENABLED_GAP, APP_MODE_GAP, TOOL_ENABLED_GAP, TOOL_MODE_GAP, PLAIN, STEPS, gap_text,
 )
 
 BASE = '''approval_policy="on-request"
@@ -37,9 +37,19 @@ class InheritedGapTests(ConfigCase, ReportRuns):
             (rule, 'config-1:' + entry) for rule, entry in risks]
         markdown = render(report)
         self.assertCountEqual(re.findall(r'\*Rule `([^`]+)` · setting `([^`]+)`', without_rule_links(markdown)), expected_risks)
-        self.assertCountEqual(gap_items(markdown), [gap_text(gap) for gap in expected])
-        count = '1 thing not checked.' if len(gaps) == 1 else f'{len(gaps)} things not checked.'
-        self.assertIn(count, markdown)
+        if parent == 'apps.example':
+            problems = section(markdown, "Problems in your config file")
+            count = "1 config problem," if len(gaps) == 1 else f"{len(gaps)} config problems,"
+            self.assertIn(count, markdown)
+            self.assertIn("0 things not checked.", markdown)
+            self.assertEqual(section(markdown, "Not checked"), "No other checks are outstanding.")
+            for gap in gaps:
+                body = PLAIN[gap].split("** ", 1)[1].removesuffix(" Findings for other entries describe settings written in the file.")
+                self.assertIn(f"{body} {STEPS[gap]}", problems)
+        else:
+            self.assertCountEqual(gap_items(markdown), [gap_text(gap) for gap in expected])
+            count = '1 thing not checked.' if len(gaps) == 1 else f'{len(gaps)} things not checked.'
+            self.assertIn(count, markdown)
         encoded = render(report, 'json')
         decoded = json.loads(encoded)
         self.assertEqual(decoded['inspection_gaps'], sorted(expected))
