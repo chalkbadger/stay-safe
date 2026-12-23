@@ -2293,7 +2293,7 @@ Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_mo
 Tests: [test_file_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_file_hook_coverage.py)
 
 - My file hook's finding names the Bash write limit in Markdown, JSON and SARIF, and Markdown tells me how to set up a sandbox write block. <!-- test_file_hook_coverage.py::test_hook_279b84_warning_and_sandbox_advice_appear_on_the_hook_in_every_report -->
-- My matcher and `if` rule determine whether the scanner flags a deciding pre-tool hook for missing Bash writes. <!-- test_file_hook_coverage.py::test_warning_tracks_which_calls_reach_each_deciding_pre_tool_hook -->
+- When my pre-tool hook's matcher or `if` rule reaches only file tools, I see the Bash write note; when it reaches `Bash` or every tool, I don't. <!-- test_file_hook_coverage.py::test_warning_tracks_which_calls_reach_each_deciding_pre_tool_hook -->
 - Adding a second hook that sees Bash leaves the file hook's warning in place. <!-- test_file_hook_coverage.py::test_another_bash_hook_does_not_clear_the_file_hooks_warning -->
 - The note clears when I configure the sandbox write block, even when stay-safe has no guarded folder from the hook to compare with my `denyWrite` path. <!-- test_file_hook_coverage.py::test_only_a_configured_deny_write_with_the_sandbox_enforced_clears_the_warning -->
 - In discovery, a `denyWrite` path in my project settings can clear the note on a user hook when the scanned settings together configure a sandbox write block. With both files selected using `--config`, I still see the note. <!-- test_file_hook_coverage.py::test_discovery_combines_sandbox_settings_while_selected_files_keep_separate_snapshots -->

@@ -93,6 +93,15 @@ class FileHookCoverage(PluginHookCase):
                 finding = self.hook_finding(report)
                 self.assertEqual(LIMIT in finding["explanation"], warned, finding)
                 self.assertEqual(MARKER in " ".join(finding["configured_evidence"]), warned, finding)
+        for sandbox, advice in (
+            ({"enabled": True, "filesystem": STRICT["filesystem"]},
+             "Set `sandbox.allowUnsandboxedCommands` to `false`."),
+            ({**STRICT, "filesystem": {**STRICT["filesystem"], "disabled": True}},
+             "Remove `sandbox.filesystem.disabled`, which turns off the sandbox's file limits."),
+        ):
+            with self.subTest(advice=advice):
+                markdown = section(self.selected("Edit", fmt="markdown", sandbox=sandbox), "Claude Code findings")
+                self.assertIn(f"{LIMIT} {advice}", markdown)
 
     # Why: #953
     def test_discovery_combines_sandbox_settings_while_selected_files_keep_separate_snapshots(self):

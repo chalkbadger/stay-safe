@@ -2020,12 +2020,11 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hoo
              and not entry["facts"].get("managed_hook_block")]
     if not hooks:
         return
-    sandboxes = {}
+    sandbox_advice = {}
     for snapshot in sandbox_snapshots:
         state = instruction_sandbox(snapshot, by_id, gaps, sources_read)
-        protected = (state["on"] and not state["files_off"] and state["has_deny_write"] and
-                     sandbox_setting("allowUnsandboxedCommands", snapshot, by_id, gaps)[0] == "false")
-        sandboxes[None if discovered else snapshot[0]] = protected, state["files_off"]
+        retries_off = sandbox_setting("allowUnsandboxedCommands", snapshot, by_id, gaps)[0] == "false"
+        sandbox_advice[None if discovered else snapshot[0]] = bash_write_fixes(state, retries_off)
     covered = {entry["source"] for entry in hooks
                if any(record.get("monitor_rewrite") == "applies" for record in entry["facts"]["handlers"])}
     settings = {(entry["source"], entry["name"]): entry["observations"] for entry in entries
@@ -2040,16 +2039,23 @@ def hook_coverage(by_id, permissions, gaps, scopes, discovered, cloud, local_hoo
         facts = entry["facts"]
         source = entry["source"]
         reason = (shared if not covered else None) if discovered else reasons.get(source)
-        protected, files_off = sandboxes.get(None if discovered else source, (False, False))
+        fixes = sandbox_advice.get(None if discovered else source, bash_write_fixes({}, False))
         offset = len(claude.HEADS[facts["kind"]]) + int(facts["allowlist"])
         for index, record in enumerate(facts["handlers"], offset):
             if reason and source not in covered and record.get("monitor_rewrite") in ("matcher", "if"):
                 record["monitor_permission"] = reason
                 entry["observations"][index] += "; Monitor changes and approvals ignored"
-            if record.get("misses_bash_writes") and not protected:
-                record["bash_write_limit"] = True
-                record["sandbox_files_off"] = files_off
+            if record.get("misses_bash_writes") and fixes:
+                record["bash_write_fixes"] = fixes
                 entry["observations"][index] += "; Bash writes outside hook coverage"
+
+
+def bash_write_fixes(sandbox, retries_off):
+    conditions = ((not sandbox.get("has_deny_write"), DENY_WRITE_ADVICE),
+                  (not sandbox.get("on"), TURN_ON),
+                  (not retries_off, f"set {NO_UNSANDBOXED}"),
+                  (sandbox.get("files_off"), FILES_ON))
+    return [advice for missing, advice in conditions if missing]
 
 
 def effect_entries(entry, hooks, files, report):
@@ -2141,15 +2147,15 @@ BASH_WRITE_LIMIT = "This hook doesn't see files written by Bash commands."
 
 
 def hook_coverage_limit(record):
-    return BASH_WRITE_LIMIT if record.get("bash_write_limit") else monitor_limit(record)
+    return BASH_WRITE_LIMIT if record.get("bash_write_fixes") else monitor_limit(record)
 
 
 def hook_coverage_advice(record):
     if not (limit := hook_coverage_limit(record)):
         return ""
-    if record.get("bash_write_limit"):
-        files = f" Also {FILES_ON}." if record["sandbox_files_off"] else ""
-        return f" {limit} {DENY_WRITE_ADVICE} to protect a guarded folder, then {TURN_ON} and set {NO_UNSANDBOXED}.{files}"
+    if fixes := record.get("bash_write_fixes"):
+        advice = series(fixes, " and ")
+        return f" {limit} {advice[0].upper()}{advice[1:]}."
     handler = "a second handler with a `Monitor(...)` `if` rule beside the existing Bash handler"
     fix = "Include `Monitor` in the matcher (such as `Bash|Monitor`)"
     if record["monitor_rewrite"] == "if":
