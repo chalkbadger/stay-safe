@@ -3176,7 +3176,7 @@ Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py)
 Tests: [test_verdicts.py](../tests/check_open_cases/test_verdicts.py), [test_inputs.py](../tests/check_open_cases/test_inputs.py)
 
 - An extra finding on a clean control is named in the failure. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
-- If the WebSockets control loses its credential-read finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
+- If a control loses its credential-read finding, the control fails. <!-- test_verdicts.py::test_controls_reject_spurious_and_missing_findings_even_at_exit_zero -->
 - An integer `0` in place of a boolean control value is rejected. <!-- test_inputs.py::test_a_numeric_zero_is_rejected_in_a_boolean_control -->
 
 ### Open Codex case scans that fail or change

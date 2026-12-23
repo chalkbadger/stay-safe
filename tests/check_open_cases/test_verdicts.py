@@ -11,12 +11,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.open_cases.cases import LEGACY_READS
+from scripts.open_cases.cases import BASE, LEGACY, LEGACY_READS, Answer, Pair
 from scripts.open_cases.check import CASES, FORMATS, main, scan, verdict
 from scripts.open_cases.inputs import INPUTS
 
 
 LEGACY_FINDINGS = [(*finding, "Configured legacy read warning.") for finding in LEGACY_READS]
+LOAD = Pair(999, '--config', 'case.toml', BASE + '[demo]\n', 'flag = "yes"\n', 'flag = false\n',
+            Answer(2, findings=LEGACY_READS, gap=('load', 'demo', 'flag'), withheld=r'\byes\b'), LEGACY, LEGACY)
+LOAD_GAP = 'Codex cannot load this config because demo.flag must be a boolean.'
 
 
 def response(fmt, status, findings=(), gaps=()):
@@ -43,19 +46,19 @@ def response(fmt, status, findings=(), gaps=()):
 
 
 def outcome(issue, side, fmt, result):
-    return verdict(CASES[issue], side, fmt, result)
+    return verdict({**CASES, LOAD.issue: LOAD}[issue], side, fmt, result)
 
 
 class VerdictTests(unittest.TestCase):
     def test_an_early_failure_on_the_second_scan_survives_all_later_passes(self):
-        calls, good = Counter(), {}
+        calls, good, first = Counter(), {}, min(CASES)
 
         def second_scan_fails(pair, side, fmt):
             key = (pair.issue, side, fmt)
             calls[key] += 1
             if key not in good:
                 good[key] = scan(pair, side, fmt)
-            if key == (251, 'probe', 'markdown') and calls[key] == 2:
+            if key == (first, 'probe', 'markdown') and calls[key] == 2:
                 return subprocess.CompletedProcess([], -9, b'', b'')
             return good[key]
 
@@ -66,9 +69,9 @@ class VerdictTests(unittest.TestCase):
         expected = {(issue, side, fmt): 2 for issue in CASES for side in ('probe', 'control') for fmt in FORMATS}
         self.assertEqual(calls, expected)
         self.assertEqual(status, 1)
-        self.assertIn('#251 probe markdown run 1: known wrong answer', lines)
+        self.assertIn(f'#{first} probe markdown run 1: known wrong answer', lines)
         self.assertEqual([s.rstrip() for s in lines if not s.endswith(('known wrong answer', 'expected answer'))],
-                         ['#251 probe markdown run 2: scanner crash (exit -9):'])
+                         [f'#{first} probe markdown run 2: scanner crash (exit -9):'])
         self.assertEqual(lines[-1], '#252 control sarif run 2: expected answer')
 
     def test_pairs_outside_the_required_inventory_are_named_and_fail_the_check(self):
@@ -81,11 +84,11 @@ class VerdictTests(unittest.TestCase):
         self.assertIn('#999: unscheduled issue', output.getvalue().splitlines())
 
     def test_a_load_error_can_keep_only_the_optional_findings_named_by_its_probe(self):
-        case = CASES[251]
+        case = LOAD
         optional = (('network_access', 'config-1:sandbox_workspace_write.network_access'),)
         pair = replace(case, expected_probe=replace(case.expected_probe, optional=optional))
         findings = [(*finding, 'Configured network access.') for finding in optional]
-        gap = 'Codex cannot load this config because aws conflicts with supports_websockets.'
+        gap = LOAD_GAP
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
                 passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
@@ -98,7 +101,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_fix_is_named_only_for_the_issue_specific_result(self):
         correct_gaps = {
-            251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
+            LOAD.issue: LOAD_GAP,
         }
         for fmt in FORMATS:
             for issue, gap in correct_gaps.items():
@@ -173,7 +176,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_load_error_with_the_supplied_invalid_value_is_still_wrong(self):
         for fmt in FORMATS:
-            for issue, field, value in ((251, 'aws conflicts with supports_websockets', 'true'),):
+            for issue, field, value in ((LOAD.issue, 'demo.flag', '"yes"'),):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
                         setting = field + (' = ' + value if leak else '')
@@ -186,11 +189,11 @@ class VerdictTests(unittest.TestCase):
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
                 result = response(fmt, 0, [('network_access', 'config-1:sandbox_workspace_write', 'unexpected')])
-                passed, msg = outcome(251, 'control', fmt, result)
+                passed, msg = outcome(LOAD.issue, 'control', fmt, result)
                 self.assertFalse(passed)
                 self.assertIn('control changed: exit 0', msg)
                 self.assertIn('network_access', msg)
-                passed, msg = outcome(251, 'control', fmt, response(fmt, 0))
+                passed, msg = outcome(LOAD.issue, 'control', fmt, response(fmt, 0))
                 self.assertFalse(passed)
                 self.assertIn('control changed: exit 0', msg)
 
