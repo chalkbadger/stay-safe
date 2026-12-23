@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
 from . import mcp_read_only
-from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name
+from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
@@ -2481,11 +2481,16 @@ LITERAL_HOOK_PATH = re.compile(r"(?:~/|/|[A-Za-z]:/)[\w.+@%,=-][\w./+@%,=-]*")
 def missing_hook_script(command):
     if not LITERAL_HOOK_PATH.fullmatch(command):
         return False
-    path = os.path.expanduser(command)
-    if not Path(path).is_absolute() or path.startswith(("//", "\\\\")):
+    path = Path(command)
+    if command.startswith("~/"):
+        home = user_home()
+        if home is None:
+            return False
+        path = home / command[2:]
+    if not path.is_absolute() or path.anchor.startswith(("//", "\\\\")):
         return False
     try:
-        os.stat(path)
+        path.lstat()
     except (FileNotFoundError, NotADirectoryError):
         return True
     except OSError:
