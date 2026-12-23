@@ -21,6 +21,7 @@
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
+- [See how messages from other Claude Code sessions reach me](#see_how_other_sessions_reach_claude-i-see-what-claude-code-does-with-messages-from-my-other-sessions)
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
 - [Find Claude Code instruction imports outside my working folder](#see_external_claude_instruction_imports-i-see-which-claude-code-instruction-files-import-from-outside-my-working-folder)
 - [Find hidden text in instruction files](#see_hidden_claude_instruction_text-i-see-which-instruction-files-and-imports-contain-hidden-text)
@@ -32,6 +33,7 @@
 - [Ship a sourced read-only catalog](#maintain_mcp_read_only_catalog-i-can-ship-a-sourced-catalog-of-mcp-read-only-settings-and-warnings)
 - [Ship current chalkbadger data](#ship_current_chalkbadger_data-i-can-prepare-a-release-with-the-current-published-chalkbadger-data)
 - [See when Codex won't load your settings](#see_when_codex_skips_my_settings-i-see-when-codex-wont-load-my-settings)
+- [See when Claude Code skips settings in a parent folder](#see_when_claude_code_skips_my_settings-i-see-when-claude-code-skips-settings-in-a-parent-folder)
 
 ### Share and verify a report
 
@@ -146,7 +148,7 @@ Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_
 - If `.git` points to a missing directory, I'm warned the file's location couldn't be checked. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
 - With a broken `.git` file, my starting folder's copy is still listed as unread. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
 - With a broken `.git` file and no agent settings, I get the default Codex report. <!-- test_local_settings.py::test_an_unresolved_git_marker_alone_keeps_the_default_codex_report -->
-- Outside Git, a copy only in a parent folder gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
+- Outside Git, a copy only in a parent folder produces no finding or inspection gap. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - When my home folder is the Git root, a copy there gets no warning. <!-- test_local_settings.py::test_outside_git_and_home_root_ignore_a_parent_copy -->
 - With `--check-local-hooks` in a subfolder or linked worktree, the copy at the repository root or main checkout stays unopened. <!-- test_local_settings.py::test_opt_in_does_not_open_copies_at_the_root_or_in_the_main_checkout -->
 - When I check the starting folder's switch and an unchecked repository-root copy remains, the blocking-hook advice still says the other copy leaves the hook state uncertain. <!-- test_local_settings.py::test_an_unchecked_root_copy_still_qualifies_the_hook_failure_advice -->
@@ -535,6 +537,14 @@ Tests: [test_claude_api_key_helper_risk.py](../tests/each_risk_shows_its_cause/t
 - A blank or wrong-type `apiKeyHelper` gets advice to fix or remove it. <!-- test_claude_api_key_helper_risk.py::test_malformed_helper_explains_how_to_fix_it -->
 - A project AWS, GCP or telemetry helper's warning says when Claude Code can run it. <!-- test_claude_cloud_helpers_risk.py::test_each_project_helper_names_its_file_and_withholds_the_command -->
 - With the same helper in both discovered files, the user one is marked overridden. <!-- test_claude_cloud_helpers_risk.py::test_project_helper_overrides_user_helper_only_during_discovery -->
+
+### Claude Code model gateway warnings
+Tests: [test_claude_model_gateway.py](../tests/each_risk_shows_its_cause/test_claude_model_gateway.py)
+
+- When I set a documented gateway override in `env`, the warning names the setting and cites a case of gateways injecting code into replies. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
+- The warning explains that a gateway can rewrite commands Claude runs and says what limits those commands. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
+- With only a gateway override and a recognized token in `env`, the report leaves `env` out of Not checked. <!-- test_claude_model_gateway.py::test_each_gateway_override_names_the_setting_and_explains_its_risk -->
+- With a gateway override beside the Foundry and Bedrock Mantle endpoints, the report warns for the gateway and lists the gap for other names in `env`. <!-- test_claude_model_gateway.py::test_other_endpoint_names_stay_in_not_checked_next_to_a_gateway -->
 
 ### Claude Code `fileSuggestion` and `statusLine` warnings
 Tests: [test_claude_file_suggestion_risk.py](../tests/each_risk_shows_its_cause/test_claude_file_suggestion_risk.py), [test_claude_status_line_risk.py](../tests/each_risk_shows_its_cause/test_claude_status_line_risk.py)
@@ -995,6 +1005,7 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 
 - Choosing `Show matching names` lists each recognized name with its service, without reading values. <!-- test_environment.py::test_only_names_are_compared_and_each_match_names_the_service -->
 - I set `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY`, choose `Show matching names`, and see it listed with Gemini API or AWS. <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
+- I set `ANTHROPIC_AUTH_TOKEN`, choose `Show matching names`, and see the name identified as Anthropic access. <!-- test_environment.py::test_check_env_lists_anthropic_auth_token_without_reading_its_value -->
 - I choose `Show matching names` and see safe underscore-prefixed credential names with their services. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
 - A name with an unsafe character or a partial match stays hidden, even when I choose to see matching names. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
 - The private check leaves prefixed names hidden until I consent and leaves their values unread. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
@@ -1063,6 +1074,8 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/test_env_credentials.py)
 
 - `ANTHROPIC_API_KEY` or `DATABASE_URL` in `env` warns that every command Claude runs gets it. <!-- test_env_credentials.py::test_credential_names_in_env_warn_in_all_five_formats_without_their_values -->
+- When I put `ANTHROPIC_AUTH_TOKEN` in `env`, the warning names it without showing its value. <!-- test_env_credentials.py::test_anthropic_auth_token_warns_in_all_formats_without_its_value -->
+- When I turn on the scrub with `ANTHROPIC_AUTH_TOKEN` in `env`, the warning says the scrub removes it only when it recognizes it. <!-- test_env_credentials.py::test_scrub_removes_anthropic_auth_token_only_when_recognized -->
 - With only recognized names, `env` is no longer listed under Not checked. <!-- test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked -->
 - Unrecognized names such as `DISABLE_AUTO_COMPACT` give no finding and keep `env` under Not checked. <!-- test_env_credentials.py::test_unrecognized_names_give_no_finding_keep_env_not_checked_and_stay_private -->
 - Moving the key out of `env` and scanning again clears the warning. <!-- test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning -->
@@ -1585,6 +1598,22 @@ Tests: [test_project_reliance.py](../tests/see_what_claude_code_does_without_ask
 - With bypass disabled, an invalid mode, or a saved setting that's absent, false, invalid or project-only, I see no conditional advice on the saved setting. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 - With bypass already selected in my user settings, I see the existing bypass finding and its project explanation without the conditional advice. <!-- test_project_reliance.py::test_flag_advice_stays_out_of_disabled_separate_or_incomplete_project_scans -->
 
+## [see_how_other_sessions_reach_claude] I see what Claude Code does with messages from my other sessions.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1030
+Tests: [tests/see_how_other_sessions_reach_claude/](../tests/see_how_other_sessions_reach_claude/)
+
+### Cross-session messages
+Tests: [test_inbound_messages.py](../tests/see_how_other_sessions_reach_claude/test_inbound_messages.py)
+
+- When `crossSessionInbound` is unset or `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
+- Those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
+- With `hold` or `refuse`, Markdown, plain text, HTML and JSON explain that Claude Code shows a notice or drops the message, respectively. <!-- test_inbound_messages.py::test_hold_and_refuse_explain_what_happens_in_four_formats -->
+- When I scan with no user or project settings file, the setup report tells me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_explains_turns -->
+- When my project settings stop delivery, the setup report omits the note about starting a turn. <!-- test_inbound_messages.py::test_discovery_stops_the_turn_note_when_project_settings_stop_delivery -->
+- When I select files separately, each snapshot explains its own inbound message setting. <!-- test_inbound_messages.py::test_separate_files_keep_their_own_inbound_message_notes -->
+- With these settings, the scan still shows the same four findings. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
+- With these settings, the scan still exits with status 0. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
+
 ## [see_instructions_above_my_claude_project] I see which instruction files above my project can reach Claude Code sessions started in it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/485
 Tests: [tests/see_instructions_above_my_claude_project/](../tests/see_instructions_above_my_claude_project/)
@@ -2059,6 +2088,7 @@ Tests: [test_hooks.py](../tests/see_what_my_hooks_can_do/test_hooks.py), [test_c
 - An MCP tool hook on `PreToolUse` shows its failure behavior in Your setup. <!-- test_codex_hook_failure.py::test_an_mcp_tool_hook_shows_its_failure_behavior_in_my_setup -->
 - An `onFailure` other than `"continue"` or `"block"` is listed under Not checked. <!-- test_codex_hook_failure.py::test_an_unknown_onfailure_value_is_not_checked -->
 - Hooks that can't stop a call, such as background hooks, get no failure text. <!-- test_codex_hook_failure.py::test_hooks_that_cannot_stop_a_call_get_no_failure_text -->
+- Only findings with a synchronous `PreToolUse` command hook tell me to check `sandbox_mode` for commands Codex types into an open terminal, once in What to do and once in the JSON explanation. <!-- test_codex_hook_failure.py::test_only_findings_with_synchronous_pretooluse_commands_explain_terminal_scope -->
 
 ### Claude Code hooks whose output can tell Claude what to install or run
 Tests: [test_hook_output.py](../tests/see_what_my_hooks_can_do/test_hook_output.py)
@@ -2269,6 +2299,17 @@ Tests: [test_edit_if_rule_may_skip_write.py](../tests/see_what_my_hooks_can_do/t
 - An HTTP hook's note tells me to check the path in the service it calls. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_guard_hook_whose_edit_if_rule_may_skip_write_says_so_in_every_report -->
 - An HTTP hook matching only `Edit`, or without an `Edit` `if` rule, gets no note. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_hook_that_cannot_see_write_or_has_no_edit_if_rule_gets_no_write_note -->
 - A pre-tool HTTP hook with an `if` rule says it runs only for matching calls. <!-- test_edit_if_rule_may_skip_write.py::test_an_http_pre_tool_hook_with_an_if_rule_says_in_its_entry_that_it_runs_only_for_matching_calls -->
+
+### Claude Code pre-tool hooks that cannot rewrite Monitor commands
+Tests: [test_monitor_hook_coverage.py](../tests/see_what_my_hooks_can_do/test_monitor_hook_coverage.py)
+
+- My hook's finding names the Monitor rewrite limit and configured allowance in Markdown, JSON and SARIF. <!-- test_monitor_hook_coverage.py::test_matcher_limit_and_permission_appear_on_the_hook_in_every_report -->
+- The suggested change addresses the matcher or `if` rule that limits the hook. <!-- test_monitor_hook_coverage.py::test_bash_matchers_and_bash_if_rules_limit_rewriting_in_different_ways -->
+- Hooks outside the documented rewrite cases and settings without an allowance get no note. <!-- test_monitor_hook_coverage.py::test_other_matchers_hooks_and_permissions_keep_their_original_findings -->
+- The note names the allow rule or permission mode that can let Monitor commands run without asking. <!-- test_monitor_hook_coverage.py::test_an_allow_rule_or_mode_can_trigger_the_note_in_its_own_snapshot -->
+- The note clears when a deciding handler in the same file can rewrite Monitor commands. <!-- test_monitor_hook_coverage.py::test_the_note_clears_when_another_handler_in_the_file_can_rewrite_monitor_calls -->
+- A handler in another file can clear the note in discovery. Selected files keep their own hook coverage. <!-- test_monitor_hook_coverage.py::test_monitor_coverage_combines_discovered_settings_and_keeps_selected_files_separate -->
+- In discovery, the note uses permissions from the settings scanned together for settings and plugin hooks. Selected files keep separate permission snapshots. <!-- test_monitor_hook_coverage.py::test_selected_files_do_not_share_permissions_but_discovered_hooks_do -->
 
 ### Invalid `timeout`, `async`, `asyncRewake` or `onFailure` on a Claude Code hook
 Tests: [test_claude_hook_fields.py](../tests/see_what_my_hooks_can_do/test_claude_hook_fields.py)
@@ -2824,6 +2865,25 @@ Tests: [test_server_settings.py](../tests/see_when_codex_skips_my_settings/test_
 - An HTTP authentication setting on a stdio server is named as the setting Codex rejects. <!-- test_status.py::test_stdio_rejects_http_authentication_settings_by_presence -->
 - A literal `bearer_token` on a stdio or HTTP server stops Codex loading the file. <!-- test_status.py::test_literal_mcp_bearer_token_is_rejected_on_both_transports -->
 
+## [see_when_claude_code_skips_my_settings] I see when Claude Code skips settings in a parent folder.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1031
+Tests: [tests/see_when_claude_code_skips_my_settings/](../tests/see_when_claude_code_skips_my_settings/)
+
+### Parent folders during discovery
+Tests: [test_parent_settings.py](../tests/see_when_claude_code_skips_my_settings/test_parent_settings.py)
+
+- When I scan from my repository, Markdown, the saved page and JSON name the settings files Claude Code skips in the folder above by relative path and point me to `~/.claude/settings.json`. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When I scan outside Git, the setup note names settings two folders up. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When I scan from a Git subfolder, the setup note names the repository root's shared settings file. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When Claude Code uses the repository root's local settings, the scan keeps that copy under Not checked and leaves it out of the setup note. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The setup note leaves out settings in my home folder's `.claude`. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The report keeps my folder names private. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The report leaves the skipped files' contents out. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- The scan leaves the skipped settings files unopened. <!-- test_parent_settings.py::test_identity_bb87e1_names_unloaded_settings_privately_in_each_report -->
+- When the scan can't determine the Git root, it reports the uncertain local settings location under Not checked and leaves parent local copies out of the setup note. <!-- test_parent_settings.py::test_unknown_repository_root_leaves_parent_local_settings_under_the_location_gap -->
+- When I set `CLAUDE_CONFIG_DIR` to a parent folder's `.claude`, the scan reads its shared file as user settings and leaves it out of the setup note. <!-- test_parent_settings.py::test_parent_config_directory_supplies_user_settings -->
+- When the scan can't check a parent settings path, it names the relative path under Not checked and exits 2. <!-- test_parent_settings.py::test_unreadable_parent_settings_path_is_an_inspection_gap -->
+
 ## [share_without_exposing_secrets] My report withholds commands, addresses, tokens and environment values; names need checking before sharing.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1
 Tests: [tests/share_without_exposing_secrets/](../tests/share_without_exposing_secrets/)
@@ -2838,6 +2898,11 @@ Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test
 Tests: [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py)
 
 - When I share a scan with a project allow trust note, Markdown, JSON, SARIF and the saved page withhold the project keys and adjacent account values. <!-- test_workspace_trust.py::test_project_allow_trust_explanation_keeps_project_keys_and_account_values_private -->
+
+### Claude Code model gateway addresses
+Tests: [test_claude_gateway_privacy.py](../tests/share_without_exposing_secrets/test_claude_gateway_privacy.py)
+
+- When I scan a public or loopback gateway address in `env`, the warning appears and the address stays out of every report format. <!-- test_claude_gateway_privacy.py::test_public_and_loopback_gateway_addresses_stay_out_of_every_format -->
 
 ### Codex values left out of a shared report
 Tests: [test_report.py](../tests/share_without_exposing_secrets/test_report.py), [test_apps_server_transport.py](../tests/share_without_exposing_secrets/test_apps_server_transport.py), [test_header_privacy.py](../tests/share_without_exposing_secrets/test_header_privacy.py), [test_rules_file.py](../tests/share_without_exposing_secrets/test_rules_file.py)

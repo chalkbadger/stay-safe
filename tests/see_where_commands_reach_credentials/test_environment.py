@@ -49,6 +49,14 @@ class EnvironmentCheckTests(ConfigCase):
                 status = error.code
         return status, stdout.getvalue(), errors.getvalue()
 
+    # Why: #998
+    def test_check_env_lists_anthropic_auth_token_without_reading_its_value(self):
+        status, out, err = self.check(NamesOnly(["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"]), REVEAL + "\n")
+        self.assertEqual((status, err), (0, ""))
+        self.assertIn("This command received ANTHROPIC_AUTH_TOKEN.", out)
+        self.assertIn("don’t need Anthropic access", out)
+        self.assertNotIn("ANTHROPIC_BASE_URL", out)
+
     # Why: #58
     def test_only_names_are_compared_and_each_match_names_the_service(self):
         services = {"GH_TOKEN": "GitHub", "GITHUB_TOKEN": "GitHub",

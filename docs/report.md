@@ -168,6 +168,7 @@ the JSON report keeps its own order.
 | 3 | Network access, credentials, and connected tools | `auto_mode_sandbox_hosts` | [I70](../incidents.md#i70-websites-told-coding-agents-to-push-repositories-to-gitcopies) |
 | 3 | Network access, credentials, and connected tools | `environment_inheritance` | [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
 | 3 | Network access, credentials, and connected tools | `environment_credentials` | [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking), [I23](../incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command) |
+| 3 | Network access, credentials, and connected tools | `model_gateway` | [supply-73c6ca](../incidents/supply-73c6ca.md) |
 | 3 | Network access, credentials, and connected tools | `automatic_tools` | [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I20](../incidents.md#i20-injected-text-turned-off-approvals) |
 | 3 | Network access, credentials, and connected tools | `approved_mcp_tools` | [I7](../incidents.md#i7-production-volumes-deleted-with-a-found-token), [I8](../incidents.md#i8-database-changes-after-an-order-to-stop), [I15](../incidents.md#i15-prompt-injection-through-github-issues) |
 | 3 | Network access, credentials, and connected tools | `computer_use` | [I65](../incidents.md#i65-powerpoint-automation-closed-open-presentations-without-saving) |

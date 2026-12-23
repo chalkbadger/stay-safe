@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-WHY = re.compile(r'# Why: #\d+(, #\d+)*')
+ISSUE_CITATION = r'(?:#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)'
+WHY = re.compile(rf'# Why: {ISSUE_CITATION}(, {ISSUE_CITATION})*')
 
 
 TOMLI_2_3_0 = {
@@ -92,7 +93,8 @@ class NoCommentsTests(unittest.TestCase):
             (root / 'tests' / 'nested').mkdir(parents=True)
             (root / 'tests' / 'nested' / 'test_cited.py').write_text(
                 'import unittest\n\n\n# Why: #12\ndef test_function():\n    pass\n\n\n'
-                'class Cases(unittest.TestCase):\n    # Why: #3, #45\n    @unittest.skip("x")\n'
+                'class Cases(unittest.TestCase):\n    # Why: #3, #45, https://github.com/example/harness/issues/67\n'
+                '    @unittest.skip("x")\n'
                 '    def test_decorated(self):\n        pass\n\n    # Why: #7\n'
                 '    async def test_async(self):\n        pass\n')
             (root / 'tests' / 'test_not_cited.py').write_text(
