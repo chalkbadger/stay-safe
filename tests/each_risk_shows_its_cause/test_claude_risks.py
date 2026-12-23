@@ -37,9 +37,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         heads = [item.split("\n\n")[1].split("** ", 1)[0] + "**" for item in found]
         self.assertEqual(heads, [
             f"**This file selects bypassPermissions, which can skip permission prompts. {BYPASS_SCOPE}**",
-            "**Bash commands outside the sandbox and the programs they start can read, delete or change any file "
-            "your account can, including the files in your home directory and credential files such as "
-            "`~/.ssh`, `~/.aws` and `.env` files.**",
+            "**Bash commands outside the sandbox can read, delete or change any file your account can, "
+            "including your credential files.**",
             "**When this setting starts Claude Code in `bypassPermissions`, Claude can rewrite "
             "`~/.claude/CLAUDE.md` without asking you.**",
             "**This file has an allow rule for every Bash command.**",

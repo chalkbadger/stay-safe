@@ -366,9 +366,10 @@ READ_SANDBOX_CHECK = {
     "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.",
     "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on.",
 }
-READ_TITLE = ("Bash commands outside the sandbox and the programs they start can read, delete or change any file "
-              "your account can, including the files in your home directory and credential files such as "
-              "`~/.ssh`, `~/.aws` and `.env` files.")
+READ_TITLE = ("Bash commands outside the sandbox can read, delete or change any file your account can, "
+              "including your credential files.")
+READ_REACH = ("That access extends to programs the commands start and covers files in your home directory as well as "
+              "credentials in `~/.ssh`, `~/.aws` and `.env` files.")
 AUTO_START_EXCEPTIONS = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
                          "2.1.325, and sessions where auto mode isn't available, start in `default`.")
 READ_CHECKS = {
@@ -4246,7 +4247,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     elif rule == READS:
         mode_note, sandbox_note = read_conditions(title, stated)
         title = READ_TITLE
-        lead = f"**{title}**"
+        lead = f"**{title}** {READ_REACH}"
         change = (f"*Change it:* `sandbox` in {path}, or ask Claude Code: \"Edit {path} to set `sandbox.enabled` to "
                   "`true` and `sandbox.allowUnsandboxedCommands` to `false`; show only what you change.\"")
         check = (f"*Check:* Look for `enabled` and `allowUnsandboxedCommands` under `sandbox` in {path}. "

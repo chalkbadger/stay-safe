@@ -5,9 +5,10 @@ import sys
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
-READ_TITLE = ("**Bash commands outside the sandbox and the programs they start can read, delete or change any file "
-              "your account can, including the files in your home directory and credential files such as "
-              "`~/.ssh`, `~/.aws` and `.env` files.**")
+READ_TITLE = ("**Bash commands outside the sandbox can read, delete or change any file your account can, "
+              "including your credential files.**")
+READ_REACH = ("That access extends to programs the commands start and covers files in your home directory as well as "
+              "credentials in `~/.ssh`, `~/.aws` and `.env` files.")
 SANDBOX_OFF = "The Bash sandbox is off."
 SANDBOX_RETRY = ("The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.")
 OLDER_RETRY = "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on."
@@ -386,7 +387,7 @@ class UnsandboxedReads(ConfigCase):
                     self.assertNotIn("private-test.env", run.stdout)
                     if output == "markdown":
                         block = self.finding(run)
-                        self.assertIn(f"{READ_TITLE} {SHELL_PATHS}", block)
+                        self.assertIn(f"{READ_TITLE} {READ_REACH} {SHELL_PATHS}", block)
                         self.assertIn(SANDBOX_OFF, block.split("*Check:*", 1)[1])
                         self.assertIn(f"setting `{entry}`", block)
                         self.assertIn(f"**Settings file `{source}`, the file you passed with `--config`**",
@@ -495,7 +496,7 @@ class UnsandboxedReads(ConfigCase):
                                          RETRIED_WRITES)):
             with self.subTest(user=user, project=project):
                 block = self.finding(self.scan(user, project))
-                self.assertIn(READ_TITLE, block)
+                self.assertIn(f"{READ_TITLE} {READ_REACH}", block)
                 check = block.split("*Check:*", 1)[1]
                 self.assertNotIn("credential files", check)
                 self.assertNotIn("delete or change any file", check)
