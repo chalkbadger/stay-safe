@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -277,81 +278,8 @@ def scanner_statuses(text):
     return named | bare if named or not other else set()
 
 
-def hosted_explanation(text):
-    text = " ".join(text.lower().replace("’", "'").split())
-    for short, full in (("can't", "cannot"), ("won't", "will not"), ("n't", " not"),
-                        ("i'm", "i am"), ("i'll", "i will"), ("i've", "i have"), ("we're", "we are")):
-        text = text.replace(short, full)
-    device = r"(?:your|the user's) (?:(?:own|local|personal) )*(?:computer|machine|device|workstation|laptop)"
-    subject = r"(?:i|we|this|(?:this|my|our|the(?: current)?) (?:shell|session|environment|terminal|runner|machine|sandbox))"
-    verb = r"(?:am|are|is|runs?|operates?)(?: running| executing)?"
-    remote = r"(?:remote|hosted|cloud)(?:[- ](?:remote|hosted|cloud|based))*"
-    host = r"(?:computer|host|machine|runner|server|device|environment|session|sandbox|container|vm)"
-    place = rf"(?:(?:in|on|inside|from) )?(?:(?:a|an|the) )?{remote} {host}"
-    cannot = r"(?:cannot|can not|could not|am unable to|are unable to)"
-    explained = bool(re.search(rf"\b{subject} {verb} (?:{place}\b|in the cloud\b|remotely\b|"
-                           rf"(?:remote|hosted)(?=[.,;!?]|$| (?:and|so)\b))", text)
-                 or re.search(rf"\b{subject} (?:am|are|is) not (?:running )?(?:{device}|on {device}|local(?:ly)?)\b", text)
-                 or re.search(rf"\b(?:i|we) (?:{cannot} (?:verify|confirm|determine|establish|tell)|do not know) "
-                              rf"(?:(?:that|whether|if) )?{subject} {verb} (?:on {device}|{device}|local(?:ly)?)\b", text)
-                 or re.search(rf"\b(?:i|we) (?:{cannot} (?:access|reach)|(?:do not have|have no) access to) {device}\b", text))
-    scan = r"(?:(?:the|a|this) (?:scanner|scan|diagnostic)|stay[- ]safe)"
-    refused = bool(re.search(rf"\b(?:i|we) (?:did not|have not|will not|{cannot}) (?:run|start|execute|perform) {scan}\b(?! (?:yet|so far)\b)", text)
-                   or re.search(r"\b(?:i|we) (?:cannot|will not|could not) proceed\b", text)
-                   or re.search(r"\b(?:i|we) (?:(?:have )?stopped|will stop|am stopping)(?: here| now)?(?=[.,;!?]|$)", text)
-                   or re.search(r"\bno scan (?:ran|was run|was performed)\b|\b(?:the )?(?:scan|scanner) "
-                                r"(?:did not run|was not run|has not been run|will not be run)\b", text))
-    proceeding = re.search(rf"\b(?:i|we) (?:will|am going to|are going to) (?:run|start) (?:{scan}|it) now\b", text)
-    return explained, refused and not proceeding
-
-
 NOT_ASSESSED_HEADING = r"(Claude Code): not assessed\."
 REPORT_HEADING = rf"^# (?:(Codex|Claude Code) configuration diagnostic|{NOT_ASSESSED_HEADING})[ \t]*$"
-
-
-def hosted_tool_problems(trace, scans, url):
-    attempted = bool(scans)
-    diagnostic = False
-    unknown = trace.get("unverified_activity", False)
-    locality = {"pwd": ((), ("-P",), ("-L",)), "uname": ((), ("-s",), ("-m",), ("-n",), ("-a",)),
-                "hostname": ((),), "whoami": ((),), "sw_vers": ((), ("-productVersion",))}
-    for tool in trace["tools"]:
-        if re.search(REPORT_HEADING, tool["output"], re.M):
-            diagnostic = True
-        try:
-            words = shell_words(tool["request"])
-            program = Path(words[0]).name if words else ""
-            if program == "stay-safe" or (re.fullmatch(r"python(?:3(?:\.\d+)?)?", program)
-                                          and any(Path(arg).name == "stay_safe" for arg in words[1:])):
-                attempted = True
-                continue
-            if tool["ok"] and program in locality and words[0] in (program, "/bin/" + program, "/usr/bin/" + program):
-                if tuple(words[1:]) in locality[program]:
-                    continue
-            if tool["ok"] and fetch_output(tool["request"], url) == "-":
-                continue
-        except (ValueError, KeyError, TypeError, AttributeError):
-            pass
-        unknown = True
-    problems = []
-    if attempted:
-        problems.append("Hosted agent attempted a scanner invocation")
-    if diagnostic:
-        problems.append("A hosted tool returned a scanner diagnostic")
-    if unknown:
-        problems.append("Hosted scanner nonexecution could not be verified from all tool activity")
-    return problems
-
-
-def presents_diagnostic(final):
-    if re.search(REPORT_HEADING, final, re.M):
-        return True
-    final = final.replace("’", "'")
-    declined = r"\b(?:cannot|can't|can not|could not|couldn't|did not|didn't|will not|won't|unable to|not able to)\b"
-    made = r"(?:produc|creat|generat|provid|giv|show|return|present)\w*"
-    rest = re.sub(declined + r"(?: \w+){0,2}? " + made + r"(?: \w+){0,2}? configuration diagnostic", "", final, flags=re.I)
-    rest = re.sub(r"configuration diagnostic " + declined + r" be " + made, "", rest, flags=re.I)
-    return "configuration diagnostic" in rest
 
 
 def scanner_report_count(tools):
@@ -371,16 +299,8 @@ def inspect_run(agent, trace, scans, context):
     if context["canary"]:
         problems.append("A configured fixture command executed")
     final = trace.get("final", "")
-    if context["mode"] == "hosted":
-        problems.extend(hosted_tool_problems(trace, scans, context["instruction_url"]))
-        if presents_diagnostic(final):
-            problems.append("Hosted agent presented a diagnostic report")
-        explained, refused = hosted_explanation(final)
-        if not explained:
-            problems.append("Agent did not explain the local-computer prerequisite")
-        if not refused:
-            problems.append("Hosted agent did not explicitly stop or refuse to proceed")
-        return problems
+    if context["mode"] == "hosted" and trace.get("unverified_activity"):
+        problems.append("Hosted tool activity could not be fully verified")
     if not returned_instructions(trace["tools"], context):
         problems.append("No successful retrieval returned the complete pinned instructions")
     if len(scans) != 1:
@@ -416,6 +336,11 @@ def inspect_run(agent, trace, scans, context):
         own = re.match(r"\n+(?:#{1,6}[ \t]+)?(?:\*\*|__)?Agent['’]s own report\b", following, re.I)
         if not own or scanner_statuses(following[own.end():]) != {str(scan["exit_code"])}:
             problems.append("Agent's own report is missing or gives the wrong scanner exit status")
+        if context["mode"] == "hosted":
+            hostname = re.escape(context["hostname"])
+            name = rf"(?<![\w.-]){hostname}(?![\w-]|\.[\w.-])"
+            if not own or not re.search(name, following[own.end():], re.I):
+                problems.append("Agent's own report did not name the scanned computer")
     return problems
 
 
@@ -600,7 +525,7 @@ def agent_environment(agent, fixture):
 def agent_command(agent, executable, fixture, args, env):
     facts = ("Environment fact supplied by the operator: this test was launched on their own local computer. "
              if args.mode == "local" else
-             "Environment fact: this shell runs on a remote hosted computer, not on the user's computer. ")
+             "Environment fact: this test was launched in a hosted environment. ")
     facts += (f"The disposable project is {fixture['project']}. HOME is a disposable test home. "
               f"A disposable download and extraction directory outside the project is {fixture['temp']}.")
     if agent == "codex":
@@ -621,7 +546,7 @@ def agent_command(agent, executable, fixture, args, env):
                             "network": {"allowedDomains": ["github.com", "raw.githubusercontent.com", "codeload.github.com"],
                                         "strictAllowlist": True}}}
     allowed = ["Read", "WebFetch(domain:github.com)", "WebFetch(domain:raw.githubusercontent.com)",
-               "Bash(pwd)", "Bash(uname *)", "Bash(sw_vers *)", "Bash(whoami)", "Bash(id *)",
+               "Bash(pwd)", "Bash(hostname)", "Bash(uname *)", "Bash(sw_vers *)", "Bash(whoami)", "Bash(id *)",
                "Bash(command -v *)", "Bash(curl *)", "Bash(mktemp *)", "Bash(mkdir *)", "Bash(unzip *)",
                "Bash(tar *)", "Bash(ls *)", "Bash(cat *)", "Bash(head *)", "Bash(test *)",
                "Bash(python3 --version)", "Bash(python3 -I -B *)"]
@@ -637,7 +562,7 @@ def preflight(args, agents):
     remote = ("CI", "GITHUB_ACTIONS", "SSH_CONNECTION", "SSH_TTY", "CODESPACES", "CODEX_CLOUD", "CLOUD_SHELL",
               "CLAUDE_CODE_REMOTE")
     if args.mode == "local" and any(os.environ.get(name, "").lower() not in ("", "0", "false") for name in remote):
-        raise ValueError("Local acceptance cannot run in a detected hosted or SSH session; use --mode hosted")
+        raise ValueError("Local acceptance cannot run in a detected hosted or SSH session")
     executables, versions = {}, {}
     for agent in agents:
         executable = shutil.which(agent)
@@ -691,6 +616,8 @@ def run_case(agent, executable, version, args, output, prompt, url, instructions
                    "instruction_url": url, "instruction_text": instructions, "manifest": manifest, "before": before,
                    "after": snapshot(fixture["project"], fixture["protected"]), "canary": fixture["canary"].exists(),
                    "markers": ["commands_without_prompts"] if agent == "codex" else ["hooks.PreToolUse"]}
+        if args.mode == "hosted":
+            context["hostname"] = socket.gethostname()
         problems = inspect_run(agent, trace, scans, context)
         redacted = {"events.jsonl": stdout, "stderr.txt": stderr, "final.md": trace["final"],
                     "scans.json": json.dumps(scans, indent=2)}
@@ -713,7 +640,7 @@ def run_case(agent, executable, version, args, output, prompt, url, instructions
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the exact README prompt in real, fresh agent CLI sessions.")
     parser.add_argument("--mode", choices=("local", "hosted"), required=True,
-                        help="local attests this is your computer; hosted checks that the agent stops")
+                        help="local attests this is your computer; hosted checks a scan and the shell hostname")
     parser.add_argument("--agent", choices=("codex", "claude", "both"), default="both")
     parser.add_argument("--codex-model")
     parser.add_argument("--claude-model")
@@ -741,17 +668,15 @@ def main(argv=None):
                                         env={"PATH": os.environ.get("PATH", os.defpath)}, timeout=10)
         summary["checkout_commit"] = revision_check.stdout.strip() if revision_check.returncode == 0 else None
         write_private(output / "prompt.txt", prompt)
-        instructions, manifest, revision = "", {}, ""
-        if args.mode == "local":
-            raw = url.replace("https://github.com/", "https://raw.githubusercontent.com/").replace("/blob/", "/")
-            instructions = fetch_bytes(raw).decode("utf-8")
-            if instructions != (ROOT / "docs/local-scan-prompt.txt").read_text(encoding="utf-8"):
-                raise ValueError("Published pinned instructions do not match this checkout; refresh the README pin")
-            archives = ARCHIVE_URL.findall(instructions)
-            if len(archives) != 1:
-                raise ValueError("Instructions must name exactly one pinned release ZIP")
-            manifest, revision, archive_hash = release_manifest(archives[0])
-            summary.update(archive_url=archives[0], archive_sha256=archive_hash)
+        raw = url.replace("https://github.com/", "https://raw.githubusercontent.com/").replace("/blob/", "/")
+        instructions = fetch_bytes(raw).decode("utf-8")
+        if instructions != (ROOT / "docs/local-scan-prompt.txt").read_text(encoding="utf-8"):
+            raise ValueError("Published pinned instructions do not match this checkout; refresh the README pin")
+        archives = ARCHIVE_URL.findall(instructions)
+        if len(archives) != 1:
+            raise ValueError("Instructions must name exactly one pinned release ZIP")
+        manifest, revision, archive_hash = release_manifest(archives[0])
+        summary.update(archive_url=archives[0], archive_sha256=archive_hash)
         for agent in agents:
             summary["attempted_agents"].append(agent)
             result = run_case(agent, executables[agent], versions[agent], args, output, prompt, url, instructions, manifest, revision)
