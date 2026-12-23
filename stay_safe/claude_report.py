@@ -1723,8 +1723,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
         explain_workspace_trust(risks, by_id, source_scopes, gap_notes)
     if discovered_files is not None:
         discovered_files.update(plugin_files)
-    sandbox_off = sandbox_off_sources(discovered_files, by_id, gaps, sources_read)
-    sandbox_reads = sandbox_read_blocks(discovered_files, by_id, gaps, sources_read,
+    summary_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread=False)
+    sandbox_off = sandbox_off_sources(summary_snapshots, bool(discovered_files), by_id, gaps, sources_read)
+    sandbox_reads = sandbox_read_blocks(summary_snapshots, bool(discovered_files), by_id, gaps,
                                         "project" in source_scopes.values() and project_place())
     if mcp_files:
         discovered_files.update(mcp_labels)
@@ -2623,16 +2624,13 @@ def sandbox_setting(name, sources, entries, gaps):
     return "unset", None
 
 
-def sandbox_off_sources(discovered_files, entries, gaps, sources_read):
-    if discovered_files:
-        if any(source not in sources_read for source in discovered_files):
-            return []
-        if any(gap in LOCAL_GAPS for gap in gaps):
-            return []
-        enabled, _ = sandbox_setting("enabled", discovered_files, entries, gaps)
-        return ["These settings leave"] if enabled in ("false", "false (default)") else []
-    return [f"`{source}` leaves" for source in sources_read
-            if sandbox_setting("enabled", [source], entries, gaps)[0] == "false"]
+def sandbox_off_sources(snapshots, discovered, entries, gaps, sources_read):
+    sentences = []
+    for sources in snapshots:
+        enabled, source = sandbox_setting("enabled", sources, entries, gaps)
+        if enabled == "false" or (discovered and enabled == "false (default)" and source in sources_read):
+            sentences.append("These settings leave" if discovered else f"`{sources[0]}` leaves")
+    return sentences
 
 
 READ_KINDS = (("ssh", "`~/.ssh`", "~/.ssh"), ("aws", "`~/.aws`", "~/.aws"),
@@ -2654,18 +2652,14 @@ def project_place():
     return "~/" + "/".join(folder.relative_to(home).parts)
 
 
-def sandbox_read_blocks(discovered_files, entries, gaps, sources_read, place=None):
-    if discovered_files:
-        if any(source not in sources_read for source in discovered_files) or any(gap in LOCAL_GAPS for gap in gaps):
-            return []
-        groups = [("These settings turn", list(discovered_files))]
-    else:
-        groups = [(f"`{source}` turns", [source]) for source in sources_read]
+def sandbox_read_blocks(snapshots, discovered, entries, gaps, place=None):
+    if not discovered:
         place = None
     sentences = []
-    for subject, sources in groups:
+    for sources in snapshots:
         if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
             continue
+        subject = "These settings turn" if discovered else f"`{sources[0]}` turns"
         facts = [entries[f"{source}:sandbox_reads"]["facts"] for source in sources
                  if f"{source}:sandbox_reads" in entries]
         sentences.append(read_block_sentence(subject, facts, place or None))
