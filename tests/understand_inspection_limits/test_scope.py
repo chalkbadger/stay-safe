@@ -29,6 +29,19 @@ class ScopeTests(ConfigCase):
                 markdown = run_home(home, *args, "--format", "markdown").stdout
                 self.assertIn("- " + expected, markdown)
 
+    # Why: #799
+    def test_instruction_file_scope_appears_in_claude_discovery_only(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        instruction_files = "It reads `CLAUDE.md`"
+        discovery = run_home(home, "--agent", "claude", "--format", "json")
+        self.assertIn(instruction_files, "\n".join(json.loads(discovery.stdout)["scope"]))
+
+        settings = home / ".claude/settings.json"
+        selected = run_home(home, "--agent", "claude", "--config", str(settings), "--format", "json")
+        selected_scope = "\n".join(json.loads(selected.stdout)["scope"])
+        self.assertIn("A scan with --config checks the selected files.", selected_scope)
+        self.assertNotIn(instruction_files, selected_scope)
+
     # Why: #119
     def test_selected_rules_file_is_named_when_it_has_no_saved_approvals(self):
         checkout = copy_checkout(self.root / "checkout")

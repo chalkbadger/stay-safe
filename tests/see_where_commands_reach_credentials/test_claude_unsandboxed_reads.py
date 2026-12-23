@@ -14,7 +14,7 @@ USER_GLOBAL = (GLOBAL, "settings-1:permissions.defaultMode")
 AUTO_RISKS = [(RULE, "settings-1:permissions.defaultMode"), (PROCESSES, "settings-1:permissions.defaultMode"),
               (PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode")]
 BUILT_IN_RISKS = [(RULE, "settings-1:sandbox.enabled"), (PROCESSES, "settings-1:sandbox.enabled"),
-                  (PUSHES, "settings-1:sandbox.enabled"), (DELETES, "settings-1:sandbox.enabled")]
+                  (PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode")]
 BUILT_IN_GLOBAL = (GLOBAL, "settings-1:sandbox.enabled")
 AUTO = {"permissions": {"defaultMode": "auto", "deny": ["Read(**/.env)", "Read(~/.ssh/**)"]}}
 FULL = {"enabled": True, "allowUnsandboxedCommands": False, "failIfUnavailable": True}
@@ -179,7 +179,7 @@ class UnsandboxedReads(ConfigCase):
         self.assertIn("start in auto mode from Claude Code 2.1.283", section(run.stdout, "Claude Code setup"))
         self.assertEqual(self.risks({}), [*BUILT_IN_RISKS, BUILT_IN_GLOBAL])
         self.assertEqual(self.risks({"sandbox": FULL}),
-                         [(PUSHES, "settings-1:sandbox.enabled"), (DELETES, "settings-1:sandbox.enabled"),
+                         [(PUSHES, "settings-1:permissions.defaultMode"), (DELETES, "settings-1:permissions.defaultMode"),
                           (HOSTS, "settings-1:sandbox.enabled"),
                           BUILT_IN_GLOBAL])
 
@@ -201,8 +201,10 @@ class UnsandboxedReads(ConfigCase):
                     self.assertIn(note, check)
                 else:
                     self.assertNotIn("`.claude/settings.json` and uses", block)
-                expected = BUILT_IN_RISKS if user == {"permissions": {"defaultMode": "default"}} else [
-                    *BUILT_IN_RISKS, BUILT_IN_GLOBAL]
+                expected = [*BUILT_IN_RISKS, BUILT_IN_GLOBAL]
+                if user == {"permissions": {"defaultMode": "default"}}:
+                    expected = [*BUILT_IN_RISKS[:2], (PUSHES, "settings-1:sandbox.enabled"),
+                                (DELETES, "settings-1:sandbox.enabled")]
                 self.assertEqual(self.risks(user, project), expected)
 
     # Why: #621
@@ -390,8 +392,10 @@ class UnsandboxedReads(ConfigCase):
                 self.assertNotIn("**/.env", run.stdout)
                 self.assertNotIn("~/.ssh/**", run.stdout)
 
-    # Why: #621
+    # Why: #621, #657
     def test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode(self):
+        exceptions = ("Sessions eligible for your organization's HIPAA configuration on Claude Code 2.1.285 through "
+                      "2.1.325, and sessions where auto mode isn't available, start in `default`.")
         item = ("so terminal and VS Code sessions start in auto mode from Claude Code 2.1.283. `claude -p` runs and the "
                 "Agent SDK start in `default`.")
         for user, project, lead in (({}, None, "This file omits `permissions.defaultMode`, "),
@@ -410,12 +414,25 @@ class UnsandboxedReads(ConfigCase):
                 self.assertNotIn("depends on the version", run.stdout)
                 self.assertNotIn("2.1.283", self.finding(run))
                 self.assertEqual(run.stdout.count("2.1.283"), 1)
-        plan = self.scan({}, {"permissions": {"defaultMode": "plan"}})
-        self.assertIn("2.1.283", self.finding(plan).split("*Check:*", 1)[1])
-        full = self.scan({"sandbox": FULL})
-        self.assertIn("This file omits `permissions.defaultMode`. The built-in mode depends on the version "
-                      "and how you start Claude Code.", section(full.stdout, "Claude Code setup"))
-        self.assertNotIn("**Not checked: how you start Claude Code.**", full.stdout)
+                self.assertEqual(run.stdout.count(exceptions), 1)
+                self.assertIn(item + " " + exceptions, gaps if user is None else section(run.stdout, "Claude Code setup"))
+        for mode, run in (("project plan", self.scan({}, {"permissions": {"defaultMode": "plan"}})),
+                          ("selected file", self.selected({}))):
+            with self.subTest(mode=mode):
+                check = self.finding(run).split("*Check:*", 1)[1].splitlines()[0]
+                self.assertIn("2.1.283", check)
+                self.assertEqual(run.stdout.count(exceptions), 1)
+                self.assertIn(exceptions, check)
+        with self.subTest(mode="full sandbox"):
+            full = self.scan({"sandbox": FULL})
+            self.assertIn("This file omits `permissions.defaultMode`. The built-in mode depends on the version "
+                          "and how you start Claude Code.", section(full.stdout, "Claude Code setup"))
+            self.assertNotIn("**Not checked: how you start Claude Code.**", full.stdout)
+            self.assertEqual(full.stdout.count(exceptions), 1)
+            findings = section(without_rule_links(full.stdout), "Claude Code findings").split("\n---\n")
+            [instructions] = [block for block in findings if f"`{GLOBAL}`" in block]
+            self.assertIn("`claude -p` and the Agent SDK start in `default` when no mode is selected. " + exceptions,
+                          instructions)
 
     # Why: #621
     def test_restating_the_starting_mode_keeps_counts_and_exit_status(self):

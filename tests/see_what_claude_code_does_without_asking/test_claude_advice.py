@@ -1,5 +1,8 @@
 import json
+import sys
+from unittest.mock import patch
 
+from stay_safe import claude, claude_report
 from tests.support import ConfigCase, agent_home, items, run_home, section
 from tests.split_parts_support import without_fallback, without_read_risks
 
@@ -423,6 +426,82 @@ class ClaudeAdviceTests(ConfigCase):
         project_risk, = json.loads(only.stdout)["risks"]
         self.assertEqual(project_risk["entry"], "settings-1:permissions.defaultMode")
         self.assertEqual(project_risk["explanation"], risk["explanation"])
+
+    # Why: #259
+    def test_project_bypass_advice_explains_manual_fallback_and_restoring_plan(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"plan"}}')
+        user = home / ".claude/settings.json"
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        bypass = '{"permissions":{"defaultMode":"bypassPermissions"}}'
+        shared.write_text(bypass)
+        fallback = "a new terminal session starts in Manual mode"
+        advice = (f"When Claude Code ignores this project request, {fallback}. "
+                  "Remove `permissions.defaultMode` from `.claude/settings.json` to restore `plan` from your user settings.")
+
+        def reports(status=0):
+            args = ("--agent", "claude")
+            encoded = run_home(home, *args, "--format", "json", cwd=project)
+            markdown = run_home(home, *args, "--format", "markdown", cwd=project)
+            self.assertEqual((encoded.returncode, markdown.returncode), (status, status))
+            if status == 0:
+                self.assertEqual((encoded.stderr, markdown.stderr), ("", ""))
+            return json.loads(encoded.stdout), markdown.stdout
+
+        data, markdown = reports()
+        self.assertEqual(data["inspection_gaps"], [])
+        risk, = [risk for risk in data["risks"] if risk["rule"] == "commands_without_prompts"]
+        for output in (risk["explanation"], section(markdown, "Claude Code findings")):
+            self.assertIn("From v2.1.257, project and project-local settings cannot enable this mode.", output)
+            self.assertIn("Earlier versions could use this file to select bypass.", output)
+        self.assertIn(advice, risk.get("advice", ""))
+        self.assertIn(advice, section(markdown, "Claude Code findings"))
+        for output in (json.dumps(data), markdown):
+            self.assertEqual(output.count(fallback), 1)
+
+        shared.write_text('{"permissions":{}}')
+        data, markdown = reports()
+        self.assertNotIn("commands_without_prompts", [risk["rule"] for risk in data["risks"]])
+        self.assertNotIn("`commands_without_prompts`", markdown)
+        modes = {entry["id"]: entry["observations"] for entry in data["catalog"]
+                 if entry["name"] == "permissions.defaultMode"}
+        self.assertEqual(modes, {"settings-1:permissions.defaultMode": ["plan"]})
+        self.assertIn("`settings-1`)**\n- Permission mode: `plan`", section(markdown, "Claude Code setup"))
+
+        shared.write_text(bypass)
+        local = shared.with_name("settings.local.json")
+        local.write_text('{"permissions":{"defaultMode":"acceptEdits"}}')
+        data, markdown = reports(2)
+        self.assertTrue(any(".claude/settings.local.json" in gap for gap in data["inspection_gaps"]))
+        self.assertIn("commands_without_prompts", [risk["rule"] for risk in data["risks"]])
+        for output in (json.dumps(data), markdown):
+            self.assertNotIn(fallback, output)
+
+        local.unlink()
+        for user_settings in ('{"permissions":{"defaultMode":"default"}}', '{}'):
+            user.write_text(user_settings)
+            data, markdown = reports()
+            self.assertIn("commands_without_prompts", [risk["rule"] for risk in data["risks"]])
+            for output in (json.dumps(data), markdown):
+                self.assertNotIn(fallback, output)
+
+        user.write_text('{"permissions":{"defaultMode":"plan"}}')
+        files = {"settings-1": "~/.claude/settings.json", "settings-2": ".claude/settings.json"}
+        for permissions in ({"defaultMode": "acceptEdits"}, {"defaultMode": "bypassPermissions"}, {}):
+            with self.subTest(managed_permissions=permissions):
+                managed = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                                 {"permissions": permissions})
+                with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                        claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                        claude, "read_managed_documents", return_value=[managed]):
+                    data = claude_report.inspect([user, shared], discovered=True, scopes=["user", "project"],
+                                                 discovered_files=files.copy())
+                self.assertIn("managed-settings", data["sources_read"])
+                risk, = [risk for risk in data["risks"] if risk["rule"] == "commands_without_prompts"]
+                markdown = claude_report.markdown(data, files)
+                for output in (risk.get("advice", ""), markdown):
+                    self.assertEqual(output.count(fallback), int(not permissions))
 
     # Why: #163
     def test_auto_mode_edit_is_conditional_on_user_settings(self):
