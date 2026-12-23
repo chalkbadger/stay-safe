@@ -125,6 +125,19 @@ class EditInstructions(InstructionCase):
         self.assertIn(EDIT_RULE, risk["advice"])
         self.assertNotIn("denyWrite", risk["advice"])
 
+    # Why: #1212
+    def test_a_deny_write_entry_with_default_retries_and_no_edit_rule_is_partly_enforced(self):
+        self.write("CLAUDE.md", NEVER)
+        project = {"sandbox": {"enabled": True, "filesystem": {"denyWrite": ["./tests"]}}}
+        risk, = self.found(self.scan(DEFAULT, project)[0], RULE)
+        self.assertIn(PARTLY, risk["explanation"])
+        self.assertIn(TOOLS_CAVEAT, risk["explanation"])
+        self.assertIn("retry commands outside the sandbox", risk["explanation"])
+        self.assertIn(EDIT_RULE, risk["advice"])
+        self.assertIn("`sandbox.allowUnsandboxedCommands` to `false`", risk["advice"])
+        for configured in ("`sandbox.enabled`", "`sandbox.filesystem.disabled`", DENY_WRITE):
+            self.assertNotIn(configured, risk["advice"])
+
     def test_rules_and_entries_that_miss_the_folder_leave_it_unenforced(self):
         self.write("CLAUDE.md", NEVER)
         cases = [user([rule]) for rule in ("Edit(./docs/**)", "Edit(tests)", "Edit(tests/*.py)", "Edit(/tests/**)",

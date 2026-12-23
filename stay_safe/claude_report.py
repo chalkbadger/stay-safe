@@ -3189,19 +3189,24 @@ def edit_state(folders, markers, sandbox):
     blocked = [not bash_write_fixes(sandbox, has_path) for has_path in covered]
     if all(ruled) and all(blocked):
         return None
+    file_tools_gap = ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to "
+                      "the folder it names, but Claude's file tools can still edit it")
     if all(blocked):
-        return ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to the "
-                "folder it names, but Claude's file tools can still edit it.", EDIT_RULE_ADVICE)
+        return f"{file_tools_gap}.", EDIT_RULE_ADVICE
     fixes = bash_write_fixes(sandbox, sandbox["on"] and all(covered))
     advice = series(fixes, " and ")
     block_advice = advice[0].upper() + advice[1:] + "."
-    if not any(ruled) and not any(blocked):
+    sandboxed = sandbox["on"] and not sandbox["files_off"]
+    retry_gap = "Claude Code can still retry commands outside the sandbox"
+    if not any(ruled) and sandboxed and all(covered):
+        return f"{file_tools_gap} and {retry_gap}.", f"{EDIT_RULE_ADVICE} {block_advice}"
+    if not any(ruled) and not (sandboxed and any(covered)):
         return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
     if all(ruled):
         if not sandbox["on"]:
             gap = "with the sandbox off, Bash commands can still write there"
-        elif all(covered) and not sandbox["files_off"]:
-            gap = "Claude Code can still retry commands outside the sandbox"
+        elif sandboxed and all(covered):
+            gap = retry_gap
         else:
             gap = "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there"
         return (f"it only partly enforced: an `Edit` deny rule covers the folder it names, but {gap}.", block_advice)
