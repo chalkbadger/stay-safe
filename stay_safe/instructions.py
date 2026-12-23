@@ -476,15 +476,14 @@ def read_instructions(start, project, home):
     read, gaps = [], []
     discovered, documents = {}, {}
     above_project = project.parents if project is not None else ()
-    broad_places = {Path("/"): "`/`"}
+    broad_places = {Path(start.anchor): "`/`"} if start.is_absolute() else {}
     if home is not None:
         broad_places[home / "Downloads"] = "`~/Downloads`"
         broad_places.setdefault(home, "`~`")
     for level, folder in enumerate((start, *start.parents)):
         prefix = "../" * level
-        place = None
+        place = broad_places.get(folder)
         if level:
-            place = broad_places.get(folder)
             if place is None and folder in above_project:
                 place = "a folder above your project"
             names, unchecked = parent_names(folder, home)
@@ -493,13 +492,14 @@ def read_instructions(start, project, home):
         else:
             names = present(folder)
         for name in names:
+            location = None if folder == home and name == ".claude/CLAUDE.md" else place
             relative = prefix + name
             text = read_instruction(name, folder)
             if isinstance(text, Exception):
                 gaps.append(INSTRUCTION_UNREAD.format(relative))
-                read.append(Instruction(relative, None, place))
+                read.append(Instruction(relative, None, location))
             else:
-                record = Instruction(relative, recognize(text), place)
+                record = Instruction(relative, recognize(text), location)
                 if folder != home or name != ".claude/CLAUDE.md":
                     record.unreviewed_programs = tuple(dict.fromkeys(unreviewed_program_lines(text)))
                     if hidden_text(text):
