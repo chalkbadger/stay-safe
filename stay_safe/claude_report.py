@@ -4094,7 +4094,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, st
                  "doesn't read.")
         if rule == INSTRUCTED_DATABASE.id:
             title, _, detail = risk["explanation"].partition(". ")
-            lead = f"**{title.removesuffix('.')}.** {detail}".rstrip()
+            title = title.removesuffix(".")
+            lead = f"**{title}.** {detail}".rstrip()
             if ENV_UNSURE in detail:
                 change = "*Change it:* Edit a settings file only when your check finds a rule missing."
         else:

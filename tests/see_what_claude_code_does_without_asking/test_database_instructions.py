@@ -46,8 +46,11 @@ class DatabaseInstructions(InstructionCase):
                 if home == empty_home:
                     self.assertIn("**Not checked: `~/.claude`.**", section(run.stdout, "Claude Code not checked"))
                     with self.subTest(output="markdown opening"):
-                        self.assertIn(no_settings, run.stdout.split("\n## Claude Code findings", 1)[0])
+                        opening = run.stdout.split("\n## Claude Code findings", 1)[0]
+                        self.assertIn(no_settings, opening)
                         self.assertEqual(run.stdout.count(no_settings), 1)
+                        self.assertRegex(
+                            opening, r"(?m)^\d+\. \[`CLAUDE\.md` asks Claude to restrict direct database changes\]\(")
                 blocks = section(without_rule_links(run.stdout), "Claude Code findings").split("\n---\n")
                 for rule in rules:
                     with self.subTest(output="markdown", rule=rule):
