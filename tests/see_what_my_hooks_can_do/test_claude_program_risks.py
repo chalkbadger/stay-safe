@@ -404,6 +404,19 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 self.assertFalse(any(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]))
 
     # Why: #261
+    def test_an_invalid_http_allowlist_beside_an_empty_list_keeps_the_network_finding(self):
+        user = {"allowedHttpHookUrls": "https://seed-collector.example/*"}
+        project = {**HTTP_HOOK, "allowedHttpHookUrls": []}
+        home, folder = self.case("invalid-list", user, project)
+        _, report = self.run_json(home, folder)
+        risk, = [risk for risk in report["risks"] if risk["rule"] == "network_access"]
+        self.assertEqual(risk["entry"], "settings-2:hooks.http")
+        self.assertIn(ALLOWED, risk["explanation"])
+        self.assertNotIn("blocked by empty allowedHttpHookUrls in the settings checked",
+                         self.catalog(report, "hooks.http")["settings-2"])
+        self.assertFalse(any(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]))
+
+    # Why: #261
     def test_an_empty_http_allowlist_does_not_block_hooks_in_another_selected_file(self):
         home, folder = self.case("separate-snapshots", {})
         first = self.config(json.dumps({**USER, "allowedHttpHookUrls": []}), "first.json")

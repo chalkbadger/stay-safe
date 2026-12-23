@@ -1119,8 +1119,8 @@ COMMAND = "command withheld"
 DISABLED = "turned off by disableAllHooks in this file"
 UNREAD_ENABLE = ("disableAllHooks turns off the hooks found, but .claude/settings.local.json, managed settings and "
                  "--settings were not read and could turn them back on.")
-UNREAD_HTTP_LIST = ("allowedHttpHookUrls blocks HTTP hooks in the settings checked, but settings outside this scan "
-                    "could add patterns that let them send: {}.")
+UNREAD_HTTP_LIST = ("allowedHttpHookUrls blocks HTTP hooks in the settings checked, but other settings that stay-safe "
+                    "didn't combine with these could add patterns: {}.")
 OTHER_HTTP_LISTS = ".claude/settings.local.json, managed settings and --settings"
 PROJECT = "project settings"
 HTTP = "HTTP hook"
@@ -1832,6 +1832,7 @@ class SettingsReader(Reader):
                          {"http_allowlist": "patterns" if patterns else "empty"})
             else:
                 self.gap("allowedHttpHookUrls is not a list of URL patterns; it was not evaluated.")
+                self.add(["allowedHttpHookUrls"], "setting", ["invalid; value withheld"], {"http_allowlist": "invalid"})
         self.commands(data)
         if "hooks" in data:
             self.add_hooks(data["hooks"], disabled=data.get("disableAllHooks") is True)
