@@ -307,7 +307,8 @@ FINDINGS = {
                "that an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
                "starting a deploy."},
     DELETES.id: {
-        "how": "A user reported that an unquoted path split at a space and Claude Code deleted their repository."},
+        "how": "Users reported Claude Code deleting a repository after an unquoted path split at a space, "
+               "and deleting files in Downloads with `rm`, which skips the Trash."},
     "global_instructions_writable": {
         "how": "A user reported that Claude rewrote a rule in their global instructions and that a later session "
                "followed the changed rule as if the user had written it."},

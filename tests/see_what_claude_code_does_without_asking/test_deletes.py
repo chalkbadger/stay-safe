@@ -3,7 +3,7 @@ from html import unescape
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home
+from tests.support import ConfigCase, agent_home, run_home, section
 
 RULE = "auto_mode_deletes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
@@ -42,7 +42,13 @@ class Deletes(ConfigCase):
                     else:
                         self.assertIn(RULE, shown)
                         shown = unescape(shown)
-                    for phrase in ("a classifier, not you, approves Bash commands", "folder you're working in",
+                        if output == "markdown":
+                            findings = section(shown, "Claude Code findings").split("\n---\n")
+                            warning, = [finding for finding in findings if f"`{RULE}`" in finding]
+                            self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", warning)
+                            self.assertIn("open pull requests or delete files with `rm`, stay-safe recognizes", shown)
+                    for phrase in ("a classifier, not you, approves Bash commands",
+                                   "Even with the sandbox on, they can delete files in the folder you're working in.",
                                    "Bash(rm *)", "permissions.ask", "match the command as written",
                                    "git worktree remove", "find -delete", "script", "won't trigger the prompt"):
                         self.assertIn(phrase, shown)
@@ -73,6 +79,8 @@ class Deletes(ConfigCase):
                 with self.subTest(key=key, rule=rule):
                     report = self.selected({"permissions": {"defaultMode": "auto", key: [rule]}})
                     self.assertEqual(delete_findings(report), [])
+        report = self.selected({"permissions": {"defaultMode": "auto", "ask": ["Bash(rm:*)"]}})
+        self.assertIn("stay-safe recognized rules for deleting files with `rm`", " ".join(report["inspection_gaps"]))
 
     # Why: #954
     def test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private(self):

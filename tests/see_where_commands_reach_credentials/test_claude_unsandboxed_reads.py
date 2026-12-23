@@ -321,8 +321,8 @@ class UnsandboxedReads(ConfigCase):
                    "programs, even ending your desktop session.")
         push = ("In auto mode, Claude can push to any branch of the repository you're working in, including the "
                 "default branch, and open pull requests there without asking you.")
-        delete = ("In auto mode, a classifier, not you, approves Bash commands. The sandbox still lets them delete "
-                  "files in the folder you're working in.")
+        delete = ("In auto mode, a classifier, not you, approves Bash commands. Even with the sandbox on, they can "
+                  "delete files in the folder you're working in.")
         delete_advice = ("Add `Bash(rm *)` to `permissions.ask` so Claude Code asks before each `rm` command. Bash rules "
                          "match the command as written, so a delete written another way, such as `git worktree remove` "
                          "or `find -delete`, or run from a script, won't trigger the prompt.")

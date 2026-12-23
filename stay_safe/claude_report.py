@@ -2897,10 +2897,7 @@ def auto_mode_command_risks(entry, sources, competing_rules):
         limits = series([commands[command][2] for command in missing], " or ")
         advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. Bash rules match the command as "
                   f"written, so {limits} won't trigger the prompt.")
-        explanation = rule.explanation
-        if rule == PUSHES:
-            actions = series([f"`{command}`" for command in missing], " and ")
-            explanation = PUSH_EXPLANATIONS.get(missing, f"In auto mode, Claude can run {actions} without asking you.")
+        explanation = PUSH_EXPLANATIONS[missing] if rule == PUSHES else rule.explanation
         risks.append({"rule": rule.id, "entry": entry, "incidents": list(rule.incidents),
                       "explanation": explanation, "advice": advice})
     return risks

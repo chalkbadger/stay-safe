@@ -46,7 +46,7 @@ PUSHES = Rule("auto_mode_pushes",
 
 AUTO_BASH_APPROVAL = "a classifier, not you, approves Bash commands"
 DELETES = Rule("auto_mode_deletes",
-               f"In auto mode, {AUTO_BASH_APPROVAL}. The sandbox still lets them delete files in the folder "
+               f"In auto mode, {AUTO_BASH_APPROVAL}. Even with the sandbox on, they can delete files in the folder "
                "you're working in.",
                ("deletion-523d24", "deletion-a947e9"))
 
