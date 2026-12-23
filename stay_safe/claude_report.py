@@ -2996,9 +2996,9 @@ def auto_mode_command_risks(entry, sources, competing_rules):
             continue
         rules = series([f"`Bash({command} *)`" for command in missing], " and ")
         asks = series([commands[command][1] for command in missing], " and ")
-        limits = series([commands[command][2] for command in missing], " or ")
+        limits = series([commands[command][2].removesuffix(",") for command in missing], ", or ")
         advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
-                  f"{claude.BASH_COMMAND_SPELLING} {limits} won't trigger the prompt.")
+                  f"{claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt.")
         explanation = rule.explanation
         if rule == PUSHES:
             push_commands = tuple(command for command in missing if command != claude.RELEASE_COMMAND)

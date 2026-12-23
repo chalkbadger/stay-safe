@@ -1290,18 +1290,14 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Turning the sandbox on leaves the push warning in place. <!-- test_pushes.py::test_the_sandbox_does_not_hide_the_warning -->
 - With no mode set, the warning points to `permissions.defaultMode`, even with the sandbox on. <!-- test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox -->
 - The push warning cites incidents I67 and I64. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
-- A file that sets `disableAutoMode` or another mode gets no push warning. <!-- test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning -->
-- Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
-- I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
-
-### Whether Claude Code in auto mode could push, open pull requests or publish releases
-Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_pushes.py)
-
 - Ask or deny rules covering Bash as a whole, or covering pushes, pull requests and releases, clear the warning. <!-- test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning -->
 - When releases and either pushes or pull requests are covered, I still see a warning and ask rule for the uncovered command. <!-- test_pushes.py::test_one_covered_command_leaves_advice_for_the_other -->
 - When releases are covered and I add `Bash(git push*)` or `Bash(gh pr create*)` to ask or deny, I see advice for the uncovered command. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
 - I add no-space wildcard rules for pushes, pull requests and releases to ask or deny and see no push warning. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
 - Covering rules in my project file clear the warning from my user file's auto mode. <!-- test_pushes.py::test_discovery_combines_push_rules_across_files -->
+- A file that sets `disableAutoMode` or another mode gets no push warning. <!-- test_pushes.py::test_disabled_auto_and_other_modes_give_no_warning -->
+- Narrower or rewritten push rules leave the warning in place. <!-- test_pushes.py::test_narrow_or_rewritten_push_rules_leave_the_warning_and_stay_private -->
+- I add `Bash(git push)`, `Bash(git pushx*)` or `Bash(git push --force*)` to ask or deny and still see the push warning. <!-- test_pushes.py::test_a_trailing_star_after_other_text_leaves_the_warning -->
 - With auto mode and no release rule, I see in all five formats that a classifier decides whether Claude can publish a release, with advice to add `Bash(gh release create *)`. <!-- test_pushes.py::test_auto_mode_shows_the_release_decision_and_ask_rule_in_each_format -->
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->

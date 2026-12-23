@@ -50,6 +50,7 @@ class Pushes(ConfigCase):
                 self.assertIn(RELEASE_DECISION, text)
                 self.assertIn(RELEASE_ASK, text)
                 self.assertNotIn("publish a release without asking", text)
+                self.assertNotIn(",,", text)
 
     # Why: #1056
     def test_push_and_pull_request_rules_leave_only_release_explanation_and_advice(self):
