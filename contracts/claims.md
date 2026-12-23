@@ -240,6 +240,7 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/test_claude_sandbox_summary.py)
 
 - When my settings leave the sandbox off, the opening says to set `sandbox.enabled` to `true`. <!-- test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit -->
+- When I have no user settings file and turn the sandbox off in project settings, I see the sandbox-off sentence in the report opening. <!-- test_claude_sandbox_summary.py::test_project_sandbox_reports_off_without_user_settings -->
 - If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
 - With several `--config` files, the sandbox-off sentence names only files setting `sandbox.enabled` to `false`. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
 - When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
@@ -1843,6 +1844,7 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - Denying `~/.ssh/` or `~/` notes that a trailing `/` works only from Claude Code v2.1.224. <!-- test_claude_sandbox_read_blocks.py::test_entries_ending_in_a_slash_name_the_version_that_honors_them -->
 - Locations denied in my user and project files are counted together. <!-- test_claude_sandbox_read_blocks.py::test_lists_merge_across_the_user_and_project_files -->
 - Denying nothing, or only absolute paths or `~/.aws/credentials`, leaves all three unblocked. <!-- test_claude_sandbox_read_blocks.py::test_no_deny_entries_report_none_and_say_what_to_add -->
+- When I have no user settings file and turn the sandbox on in project settings without read blocks, I see that it leaves `~/.ssh`, `~/.aws` and `.env` files in my home folder open. <!-- test_claude_sandbox_read_blocks.py::test_project_sandbox_reports_open_reads_without_user_settings -->
 - An `allowRead` entry inside a blocked location means that location no longer counts. <!-- test_claude_sandbox_read_blocks.py::test_a_narrower_allow_or_a_user_settings_env_pattern_is_not_counted -->
 - An `allowRead` entry stay-safe can't place, such as `.`, leaves the block unconfirmed. <!-- test_claude_sandbox_read_blocks.py::test_an_allow_entry_stay_safe_cant_place_leaves_the_block_unconfirmed -->
 - An unusual `allowRead` spelling can leave a credential block unconfirmed, with the reason shown and the path withheld. <!-- test_claude_sandbox_read_blocks.py::test_unusual_allow_paths_leave_covered_locations_unconfirmed_without_showing_paths -->
