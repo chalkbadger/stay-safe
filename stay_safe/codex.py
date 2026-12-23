@@ -59,10 +59,7 @@ MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its progra
                           "the environment exists or which machine would run the program.")
 INVALID_MCP_MAP = "Codex cannot load this configuration because {label} must be a table of strings."
 MCP_HTTP_AUTH_FIELDS = ("http_headers", "env_http_headers", "bearer_token_env_var", "oauth", "oauth_resource", "auth")
-MCP_OTHER_TRANSPORT = {
-    "env": {"http_headers_helper", *MCP_HTTP_AUTH_FIELDS, "bearer_token"},
-    "http_headers": {"args", "env", "env_vars", "cwd", "bearer_token"},
-}
+MCP_STDIO_FIELDS = ("args", "env", "env_vars", "cwd")
 WEB_SEARCH_MODES = {"disabled", "cached", "indexed", "live"}
 CACHED_FULL_ACCESS_GAP = ("With cached web search and full access, the provider's external web access "
                           "and the allowed search modes were not checked.")
@@ -622,7 +619,7 @@ class Reader:
     def mcp(self, data):
         apps_server_off = False
         servers = self.table(data.get("mcp_servers", {}), "mcp_servers")
-        known = {"command", "args", "env", "env_vars", "cwd", "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
+        known = {"command", *MCP_STDIO_FIELDS, "url", "bearer_token", *MCP_HTTP_AUTH_FIELDS,
                  "scopes", "name", "enabled",
                  "enabled_tools", "disabled_tools", "startup_timeout_sec", "startup_timeout_ms", "tool_timeout_sec",
                  "required", "startup_readiness", "default_tools_approval_mode", "tools", "http_headers_helper",
@@ -659,14 +656,21 @@ class Reader:
             field = "env" if stdio else "http_headers"
             values = server.get(field, {})
             valid = (stdio and bool(command.strip())) or http
-            rejected = [key for key in ("http_headers_helper", *MCP_HTTP_AUTH_FIELDS) if key in server] if stdio else []
+            if stdio:
+                opposite_fields = ("http_headers_helper", *MCP_HTTP_AUTH_FIELDS)
+            elif http:
+                opposite_fields = MCP_STDIO_FIELDS
+            else:
+                opposite_fields = ()
+            rejected = [key for key in opposite_fields if key in server]
+            transport_name = "stdio" if stdio else "HTTP"
             for key in rejected:
-                self.gap(f"Codex cannot load this configuration because stdio MCP server {name} sets {key}.")
+                self.gap(f"Codex cannot load this configuration because {transport_name} MCP server {name} sets {key}.")
             if "bearer_token" in server:
                 self.gap(f"Codex cannot load this configuration because MCP server {name} sets bearer_token.")
             if (stdio or http) and (rejected or "bearer_token" in server):
                 valid = False
-                obs.append("Codex rejects this stdio configuration" if stdio else "Codex rejects this HTTP configuration")
+                obs.append(f"Codex rejects this {transport_name} configuration")
             elif valid and not (isinstance(values, dict) and all(isinstance(v, str) for v in values.values())):
                 valid = False
                 obs.append("Codex rejects this configuration")
@@ -683,7 +687,7 @@ class Reader:
                 obs.append("transport unknown")
                 self.gap("An MCP transport is missing, conflicting or invalid.")
             policy, facts, policy_valid = self.mcp_tools(server, parts, enabled is True and valid)
-            if (enabled is True and valid and policy_valid and values and MCP_OTHER_TRANSPORT[field].isdisjoint(server)
+            if (enabled is True and valid and policy_valid and values
                     and (helper is None or valid_helper)):
                 if http:
                     self.http_headers(parts, values)

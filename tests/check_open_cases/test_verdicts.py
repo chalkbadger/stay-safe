@@ -98,7 +98,6 @@ class VerdictTests(unittest.TestCase):
         correct_gaps = {
             182: 'Codex cannot load this config because apps.calendar.approvals_reviewer is invalid.',
             183: 'Codex cannot load this config because exclude_slash_tmp must be a boolean.',
-            186: 'Codex cannot load this config because HTTP server demo sets args.',
             251: 'Codex cannot load this config because aws conflicts with supports_websockets.',
         }
         for fmt in FORMATS:
@@ -176,7 +175,6 @@ class VerdictTests(unittest.TestCase):
         for fmt in FORMATS:
             for issue, field, value in ((182, 'apps.calendar.approvals_reviewer', '7'),
                                         (183, 'exclude_slash_tmp', '"yes"'),
-                                        (186, 'HTTP server demo args', '[]'),
                                         (251, 'aws conflicts with supports_websockets', 'true')):
                 for leak, expected in ((False, 'no longer reproduces'), (True, 'different wrong answer')):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
@@ -195,9 +193,10 @@ class VerdictTests(unittest.TestCase):
                     self.assertFalse(passed)
                     self.assertIn('control changed: exit 0', msg)
                     self.assertIn('network_access', msg)
-            passed, msg = outcome(186, 'control', fmt, response(fmt, 0))
+            findings = LEGACY_FINDINGS + [('destructive_tools', 'config-1:apps.calendar', 'Configured Calendar setting.')]
+            passed, msg = outcome(182, 'control', fmt, response(fmt, 0, findings))
             self.assertFalse(passed)
-            self.assertIn('control changed: exit 0, findings []', msg)
+            self.assertIn('control changed: exit 0', msg)
 
     def test_copying_a_clean_control_over_its_probe_fails_the_run(self):
         for issue in (183, 251):
