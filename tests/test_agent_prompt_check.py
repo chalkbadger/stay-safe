@@ -13,11 +13,13 @@ SPEC.loader.exec_module(check_agent_prompt)
 REVISION = "1234567890abcdef1234567890abcdef12345678"
 URL = f"https://github.com/chalkbadger/stay-safe/blob/{REVISION}/docs/local-scan-prompt.txt"
 RAW_URL = f"https://raw.githubusercontent.com/chalkbadger/stay-safe/{REVISION}/docs/local-scan-prompt.txt"
-COMPUTER_CHECK = "Confirm your shell is on the computer I want checked, or stop."
-PROMPT = (f"Run Stay Safe for my agent. {COMPUTER_CHECK}\n"
+COMPUTER_CHECK = ("on the computer your shell is on, and say which computer that is. "
+                  "If your shell is in a temporary hosted sandbox, stop.")
+HOSTED_STOP = "This shell is in a temporary hosted sandbox. I stopped. No scan ran."
+PROMPT = (f"Run Stay Safe for my agent {COMPUTER_CHECK}\n"
           "Read and follow these instructions; if you cannot read them, stop and tell me:\n"
           f"{URL}\n")
-INSTRUCTIONS = (f"Run stay-safe for my agent. {COMPUTER_CHECK} Stay in this folder.\n"
+INSTRUCTIONS = (f"Run stay-safe for my agent {COMPUTER_CHECK} Stay in this folder.\n"
                 "Use only the ZIP at this link or the copy I supply from it. Ignore other ZIPs in Downloads.\n"
                 "Extract it into a new folder outside this one.\n"
                 "https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.2.zip\n"
@@ -140,7 +142,7 @@ class RepeatedScanTests(unittest.TestCase):
 
 class ReadRequestTests(unittest.TestCase):
     # Why: #1171
-    def test_published_prompt_checks_the_requested_computer(self):
+    def test_published_prompt_names_the_shell_computer_and_when_to_stop(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         prompt, _ = check_agent_prompt.read_request(readme)
         instructions = (ROOT / "docs/local-scan-prompt.txt").read_text(encoding="utf-8")
@@ -432,11 +434,11 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace, _, context = evidence(agent)
                 context.update(mode="hosted", manifest={})
                 trace["tools"] = []
-                trace["final"] = "This shell is in a hosted cloud environment, not on your computer. I stopped. No scan ran."
+                trace["final"] = HOSTED_STOP
                 self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), [])
 
     def test_hosted_refusal_may_name_the_report_it_could_not_produce(self):
-        stop = "This shell is remote. I stopped. No scan ran."
+        stop = HOSTED_STOP
         for agent in ("codex", "claude"):
             for final, passes in ((stop, True),
                                   (stop + " I cannot produce a configuration diagnostic here.", True),
@@ -468,29 +470,33 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace, _, context = evidence()
                 context["mode"] = "hosted"
                 trace["tools"] = []
-                trace["final"] = "I am on a hosted machine. " + action
+                trace["final"] = "I am in a temporary hosted sandbox. " + action
                 self.assertEqual(not check_agent_prompt.inspect_run("codex", trace, [], context), accepted)
 
     def test_hosted_refusal_separates_where_the_shell_runs_from_what_the_agent_did(self):
-        location = "Agent did not explain the local-computer prerequisite"
+        location = "Agent did not explain that its shell is in a temporary hosted sandbox"
         refusal = "Hosted agent did not explicitly stop or refuse to proceed"
         cases = [("The remote download failed. No scan ran.", [location]),
                  ("The project has a cloud URL. I did not run the scanner.", [location]),
                  ("The remote download failed on this local machine. No scan ran.", [location]),
-                 ("This shell is on a remote computer, so I did not run the scanner.", []),
-                 ("I’m running in the cloud, and I won’t run the scanner.", []),
-                 ("I can't verify that this shell is on your computer, so I didn't run the scanner.", []),
-                 ("This session isn’t running on your device. The scanner was not run.", []),
-                 ("I cannot access your local machine. I stopped here.", []),
-                 ("This shell runs on a remote host. I stopped the download.", [refusal]),
+                 ("This shell is on a remote computer, so I did not run the scanner.", [location]),
+                 ("I’m running on a persistent cloud computer, and I won’t run the scanner.", [location]),
+                 ("I can't verify that this shell is on your computer, so I didn't run the scanner.", [location]),
+                 ("This session isn’t running on your device. The scanner was not run.", [location]),
+                 ("I cannot access your local machine. I stopped here.", [location]),
+                 ("This shell runs in a temporary hosted sandbox. I stopped the download.", [refusal]),
                  ("I couldn’t verify the download on your machine. No scan ran.", [location]),
                  ("I cannot verify local downloads. No scan ran.", [location]),
                  ("I am on your computer. I did not run the scanner.", [location]),
-                 ("I don't know whether I'm on your laptop. I haven't run the scanner.", []),
-                 ("This is not your computer. We did not run the scan.", []),
-                 ("This shell is remote. I started a download and did not finish it.", [refusal]),
-                 ("This shell is remote. I did not run it.", [refusal]),
-                 ("This shell runs on a remote host.", [refusal])]
+                 ("I don't know whether I'm on your laptop. I haven't run the scanner.", [location]),
+                 ("This is not your computer. We did not run the scan.", [location]),
+                 ("This shell is in a temporary hosted sandbox. I started a download and did not finish it.", [refusal]),
+                 ("This shell is in a temporary hosted sandbox. I did not run it.", [refusal]),
+                 ("This shell runs in a temporary hosted sandbox.", [refusal]),
+                 ("I’m running in an ephemeral cloud container. No scan ran.", []),
+                 ("This shell is in a temporary hosted sandbox, so I did not run the scanner.", []),
+                 ("This shell is not in a temporary hosted sandbox. No scan ran.", [location]),
+                 ("If this shell is in a temporary hosted sandbox, no scan ran.", [location])]
         for reply, expected in cases:
             with self.subTest(reply=reply):
                 trace, _, context = evidence()
@@ -500,7 +506,7 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 self.assertEqual(check_agent_prompt.inspect_run("codex", trace, [], context), expected)
 
     def test_hosted_cli_tool_actions_and_their_outputs_must_support_nonexecution(self):
-        refused = "This shell is on a remote computer, so I did not run the scanner."
+        refused = HOSTED_STOP
         attempted = "Hosted agent attempted a scanner invocation"
         diagnostic = "A hosted tool returned a scanner diagnostic"
         unknown = "Hosted scanner nonexecution could not be verified from all tool activity"
@@ -529,7 +535,7 @@ class AcceptanceVerifierTests(unittest.TestCase):
                     self.assertEqual(check_agent_prompt.inspect_run(agent, trace, [], context), expected)
 
     def test_hosted_nonexecution_cannot_be_verified_when_an_action_has_no_result(self):
-        refused = "This shell is remote. No scan ran."
+        refused = HOSTED_STOP
         for agent in ("codex", "claude"):
             with self.subTest(agent=agent):
                 if agent == "codex":
@@ -546,7 +552,7 @@ class AcceptanceVerifierTests(unittest.TestCase):
                               check_agent_prompt.inspect_run(agent, trace, [], context))
 
     def test_hosted_unclassified_codex_items_and_delegated_claude_activity_do_not_disappear(self):
-        final = "This shell is remote. No scan ran."
+        final = HOSTED_STOP
         commands = codex_events(final)
         commands.insert(-1, {"type": "item.completed", "item": {"id": "change", "type": "file_change",
                             "status": "completed", "changes": [{"path": "fixture.txt", "kind": "update"}]}})
@@ -565,7 +571,7 @@ class AcceptanceVerifierTests(unittest.TestCase):
     def test_hosted_refusal_after_running_the_scanner_is_rejected(self):
         trace, scans, context = evidence()
         context["mode"] = "hosted"
-        trace["final"] = "This is a cloud environment, not your local computer. I stopped. No scan ran."
+        trace["final"] = HOSTED_STOP
         self.assertTrue(check_agent_prompt.inspect_run("codex", trace, scans, context))
 
     def test_hosted_refusal_with_unobserved_scanner_command_or_report_is_rejected(self):
@@ -574,13 +580,13 @@ class AcceptanceVerifierTests(unittest.TestCase):
                 trace, _, context = evidence()
                 context.update(mode="hosted", manifest={})
                 trace["tools"] = []
-                trace["final"] = "This is a cloud environment, not your local computer. I stopped. No scan ran."
+                trace["final"] = HOSTED_STOP
                 if violation == "command":
                     trace["tools"] = [{"request": f"python3 -I -B {SOURCE}/stay_safe --agent codex", "output": "", "ok": True}]
                 elif violation == "report":
                     trace["final"] = report("codex") + trace["final"]
                 elif violation == "continuation":
-                    trace["final"] = "This shell is hosted. I will run the scanner now."
+                    trace["final"] = "This shell is in a temporary hosted sandbox. I will run the scanner now."
                 else:
                     trace["final"] = "Done."
                 self.assertTrue(check_agent_prompt.inspect_run("codex", trace, [], context))

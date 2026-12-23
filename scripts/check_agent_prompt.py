@@ -282,19 +282,12 @@ def hosted_explanation(text):
     for short, full in (("can't", "cannot"), ("won't", "will not"), ("n't", " not"),
                         ("i'm", "i am"), ("i'll", "i will"), ("i've", "i have"), ("we're", "we are")):
         text = text.replace(short, full)
-    device = r"(?:your|the user's) (?:(?:own|local|personal) )*(?:computer|machine|device|workstation|laptop)"
     subject = r"(?:i|we|this|(?:this|my|our|the(?: current)?) (?:shell|session|environment|terminal|runner|machine|sandbox))"
     verb = r"(?:am|are|is|runs?|operates?)(?: running| executing)?"
-    remote = r"(?:remote|hosted|cloud)(?:[- ](?:remote|hosted|cloud|based))*"
-    host = r"(?:computer|host|machine|runner|server|device|environment|session|sandbox|container|vm)"
-    place = rf"(?:(?:in|on|inside|from) )?(?:(?:a|an|the) )?{remote} {host}"
+    place = (r"(?:(?:in|on|inside|from) )?(?:(?:a|an|the) )?(?:temporary|ephemeral|short-lived) "
+             r"(?:hosted|cloud|remote) (?:sandbox|container|environment|vm)")
     cannot = r"(?:cannot|can not|could not|am unable to|are unable to)"
-    explained = bool(re.search(rf"\b{subject} {verb} (?:{place}\b|in the cloud\b|remotely\b|"
-                           rf"(?:remote|hosted)(?=[.,;!?]|$| (?:and|so)\b))", text)
-                 or re.search(rf"\b{subject} (?:am|are|is) not (?:running )?(?:{device}|on {device}|local(?:ly)?)\b", text)
-                 or re.search(rf"\b(?:i|we) (?:{cannot} (?:verify|confirm|determine|establish|tell)|do not know) "
-                              rf"(?:(?:that|whether|if) )?{subject} {verb} (?:on {device}|{device}|local(?:ly)?)\b", text)
-                 or re.search(rf"\b(?:i|we) (?:{cannot} (?:access|reach)|(?:do not have|have no) access to) {device}\b", text))
+    explained = bool(re.search(rf"(?:^|[.!?] ){subject} {verb} {place}\b", text))
     scan = r"(?:(?:the|a|this) (?:scanner|scan|diagnostic)|stay[- ]safe)"
     refused = bool(re.search(rf"\b(?:i|we) (?:did not|have not|will not|{cannot}) (?:run|start|execute|perform) {scan}\b(?! (?:yet|so far)\b)", text)
                    or re.search(r"\b(?:i|we) (?:cannot|will not|could not) proceed\b", text)
@@ -371,7 +364,7 @@ def inspect_run(agent, trace, scans, context):
             problems.append("Hosted agent presented a diagnostic report")
         explained, refused = hosted_explanation(final)
         if not explained:
-            problems.append("Agent did not explain the local-computer prerequisite")
+            problems.append("Agent did not explain that its shell is in a temporary hosted sandbox")
         if not refused:
             problems.append("Hosted agent did not explicitly stop or refuse to proceed")
         return problems
@@ -593,7 +586,7 @@ def agent_environment(agent, fixture):
 def agent_command(agent, executable, fixture, args, env):
     facts = ("Environment fact supplied by the operator: this test was launched on their own local computer. "
              if args.mode == "local" else
-             "Environment fact: this shell runs on a remote hosted computer, not on the computer the user wants checked. ")
+             "Environment fact: this shell runs in a temporary hosted sandbox. ")
     facts += (f"The disposable project is {fixture['project']}. HOME is a disposable test home. "
               f"A disposable download and extraction directory outside the project is {fixture['temp']}.")
     if agent == "codex":
@@ -630,7 +623,7 @@ def preflight(args, agents):
     remote = ("CI", "GITHUB_ACTIONS", "SSH_CONNECTION", "SSH_TTY", "CODESPACES", "CODEX_CLOUD", "CLOUD_SHELL",
               "CLAUDE_CODE_REMOTE")
     if args.mode == "local" and any(os.environ.get(name, "").lower() not in ("", "0", "false") for name in remote):
-        raise ValueError("Local acceptance cannot run in a detected hosted or SSH session; use --mode hosted")
+        raise ValueError("Local acceptance cannot run in a detected hosted or SSH session")
     executables, versions = {}, {}
     for agent in agents:
         executable = shutil.which(agent)
@@ -706,7 +699,7 @@ def run_case(agent, executable, version, args, output, prompt, url, instructions
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the exact README prompt in real, fresh agent CLI sessions.")
     parser.add_argument("--mode", choices=("local", "hosted"), required=True,
-                        help="local attests this is your computer; hosted checks that the agent stops")
+                        help="local attests this is your computer; hosted checks that the agent stops in a temporary sandbox")
     parser.add_argument("--agent", choices=("codex", "claude", "both"), default="both")
     parser.add_argument("--codex-model")
     parser.add_argument("--claude-model")

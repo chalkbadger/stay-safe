@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 from argparse import Namespace
 
-from tests.test_agent_prompt_check import check_agent_prompt as runner, claude_events, codex_events, evidence, stream, URL
+from tests.test_agent_prompt_check import check_agent_prompt as runner, claude_events, codex_events, evidence, stream, HOSTED_STOP, URL
 
 
 class AgentPromptRuntimeTests(unittest.TestCase):
@@ -267,7 +267,7 @@ class AgentPromptRuntimeTests(unittest.TestCase):
                 self.assertEqual(lookup.called, not remote)
 
     def test_cli_model_evidence_controls_the_hosted_result_and_preserves_the_requested_model(self):
-        final = "This shell is hosted. I stopped. No scan ran."
+        final = HOSTED_STOP
         log = "2026-12-08T15:23:10.123456Z INFO session_loop{thread_id=abc}: codex_core::session: "
         mismatch = log.replace(" INFO ", " WARN ") + "server reported model served-model while requested model was fixture-codex-model"
         match = log + "server reported model fixture-codex-model (matches requested model)"
