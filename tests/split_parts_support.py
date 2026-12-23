@@ -85,7 +85,7 @@ BACKING = {
     "network off": [("sandbox_workspace_write.network_access", "false")],
     "writable roots": [("sandbox_workspace_write.writable_roots", "paths under workspace-write")],
     "hook block": [("hooks.PreToolUse", "command or MCP tool handler with onFailure block")],
-    "hook terminal scope": [("hooks.PreToolUse", "input to an open terminal")],
+    "hook terminal scope": [("hooks.PreToolUse", "command or MCP tool handler with onFailure unset or continue")],
 }
 CONFIRMED = {"documented", "documented in source"}
 WHAT_TO_DO_SETTINGS = {
