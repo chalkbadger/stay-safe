@@ -55,15 +55,21 @@ class CloudPushRules(InstructionCase):
 
     # Why: #1200
     def test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report(self):
+        override = self.root / "override"
+        override.mkdir()
+        (override / "settings.json").write_text("{}", encoding="utf-8")
         for project, recognized in (
             (user(deny=[PUSH]), "pushing"),
             (user(ask=[PR]), "opening pull requests"),
             (user(ask=[PR], deny=[PUSH]), "pushing"),
         ):
-            with self.subTest(project=project):
-                report, files = self.scan({}, project=project)
-                self.assert_cloud_note(report, files, PROJECT_CLOUD, "settings-2:", recognized,
-                                       f"{PROJECT_CLOUD} {LIMITS}")
+            for environment, source in (({}, "settings-2:"),
+                                        ({"CLAUDE_CONFIG_DIR": str(override)}, "settings-2:"),
+                                        ({"CLAUDE_CODE_REMOTE": "true"}, "settings-1:")):
+                with self.subTest(project=project, environment=environment):
+                    report, files = self.scan({}, project=project, **environment)
+                    self.assert_cloud_note(report, files, PROJECT_CLOUD, source, recognized,
+                                           f"{PROJECT_CLOUD} {LIMITS}")
 
     # Why: #1058, #1052, #1200
     def test_rules_outside_discovered_user_and_project_settings_leave_out_the_cloud_note(self):
