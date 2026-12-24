@@ -72,6 +72,13 @@ class BranchHookTests(ClaudeHookReportCase):
         for output in (markdown, self.sarif_text(sarif)[0]):
             self.assertIn("the branch that's checked out", output)
 
+        local.unlink()
+        _, report, markdown, sarif = self.outputs(home, folder)
+        risk, = report["risks"]
+        for output in (risk.get("state_note", ""), markdown, self.sarif_text(sarif)[0]):
+            self.assertNotIn("could turn these hooks off", output)
+            self.assertNotIn("`--agent claude --config .claude/settings.local.json`", output)
+
     # Why: #1348
     def test_a_selected_local_file_reports_its_disabled_hook(self):
         home, folder = self.case("selected-local")

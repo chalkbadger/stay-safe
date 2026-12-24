@@ -173,7 +173,7 @@ def mcp_asks_wording(exception, unread_names, bypass_off, flag_bypass):
                 f" unless a settings file stay-safe didn't read {verb}")
     also = f"{files[0].upper()}{files[1:]}, which stay-safe didn't read, can also approve it or select bypass mode."
     if exception != "unread bypass":
-        note += f", or when a settings file stay-safe didn't read approves it or selects bypass mode"
+        note += ", or when a settings file stay-safe didn't read approves it or selects bypass mode"
     return f"{MCP_ASKS_CORE}{suffix}. {also}", note
 
 
