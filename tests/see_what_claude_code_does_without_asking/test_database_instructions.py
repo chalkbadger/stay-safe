@@ -27,8 +27,7 @@ class DatabaseInstructions(InstructionCase):
                 for scope in (permission_scope, " ".join(full_scope().split())):
                     self.assertIn("direct `psql`, `mysql` or `sqlite3` commands", scope)
                     self.assertIn("an explicitly named MCP `execute_sql` tool", scope)
-                notes = section(text, "Claude Code not checked")
-                self.assertEqual("stay-safe recognized rules for direct database tools" in notes, bool(ask))
+                self.assertEqual(report["inspection_gaps"], [])
 
     # Why: #1160, #1255
     def test_push_and_database_findings_say_whether_settings_were_read(self):
@@ -118,10 +117,7 @@ class DatabaseInstructions(InstructionCase):
                     report, files = self.scan(project={"permissions": {action: [rule]}})
                     risks = self.found(report, RULE)
                     self.assertEqual(len(risks), 1 if action == "allow" else 0, risks)
-                    if rule in ("Bash(psql *)", "mcp__fixture_db__execute_sql"):
-                        notes = section(render(report, "markdown", files), "Claude Code not checked")
-                        recognized = "stay-safe recognized rules for direct database tools"
-                        self.assertEqual(recognized in notes, action in ("ask", "deny"), notes)
+                    self.assertEqual(report["inspection_gaps"], [])
         unrelated = ("Bash(echo *)", "Bash(mysqladmin *)", "Bash(psql --help)", "Bash(sqlite3 -readonly *)",
                      "mcp__execute_sql", "mcp__fixture_db__*", "mcp__fixture_db__list_tables",
                      "mcp__fixture_db__execute_sql_preview", "mcp__fixture_db__execute_sql(database:fixture)")

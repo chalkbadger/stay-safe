@@ -1,8 +1,10 @@
 import json
 import os
+from html import unescape
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from stay_safe.claude_report import inspect
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
 from tests.startup_config import StartupConfigCase
@@ -20,7 +22,8 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
         advice = ("While auto memory is on, Claude edits its auto memory files without asking, "
                   "so to control a command, use a permissions.ask or permissions.deny rule that matches "
                   "the command as written, such as Bash(git commit *), rather than a rule kept in memory.")
-        for project, user in (({}, {}), ({ENABLED: False}, {}), ({}, {DIRECTORY: "~/memory"})):
+        for project, user in (({ENABLED: False}, {}), ({}, {DIRECTORY: "~/memory"}),
+                              ({"env": {DISABLE: "0"}}, {})):
             self.write_settings(project, "project")
             self.write_settings(user, "user")
             with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
@@ -34,20 +37,60 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
                         output = section(output, "Claude Code setup")
                     if fmt == "json":
                         output = json.dumps(json.loads(output)["auto_memory"])
-                    self.assertIn(advice, output.replace("`", "").replace("<code>", "").replace("</code>", ""))
+                    output = unescape(output.replace("`", "").replace("<code>", "").replace("</code>", ""))
+                    self.assertIn("on by default in local sessions", output)
+                    if DIRECTORY not in user:
+                        folder = "~/.claude/projects/<project>/memory/"
+                    elif fmt == "json":
+                        folder = '"source": "settings-1", "place": "~"'
+                    else:
+                        folder = "Highest-priority directory in the files checked"
+                    self.assertIn(folder, output)
+                    self.assertIn(advice, output)
 
     # Why: #488
-    def test_local_setup_names_the_documented_default_and_per_project_folder(self):
-        plain = self.scan("markdown")
-        self.assertEqual((plain.returncode, plain.stderr), (0, ""))
-        setup = section(plain.stdout, "Claude Code setup")
-        report = json.loads(self.scan().stdout)
-        self.assertIn("on by default in local sessions", setup)
-        self.assertIn("auto_memory", report)
-        for output in (setup, json.dumps(report["auto_memory"])):
-            self.assertIn("on by default in local sessions", output)
-            self.assertIn("~/.claude/projects/<project>/memory/", output)
-        self.assertFalse(any(entry["name"] in (ENABLED, DIRECTORY, DISABLE) for entry in report["catalog"]))
+    def test_local_setup_omits_memory_paragraph_without_a_memory_setting(self):
+        with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
+            (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
+        for fmt in ("markdown", "plain", "html", "json"):
+            with self.subTest(format=fmt):
+                output = render(report, fmt, files)
+                if fmt == "json":
+                    snapshot = json.loads(output)
+                    self.assertNotIn("auto_memory", snapshot)
+                    self.assertFalse(any(entry["name"] in (ENABLED, DIRECTORY, DISABLE)
+                                         for entry in snapshot["catalog"]))
+                else:
+                    self.assertNotIn("on by default in local sessions", output)
+                    self.assertNotIn("Default directory for this project", output)
+                    self.assertNotIn("Claude edits its auto memory files without asking", output)
+
+    # Why: #1347
+    def test_scanner_environment_shows_memory_only_in_discovery(self):
+        selected = self.home / ".claude" / "settings.json"
+        for value in ("1", "unrecognized"):
+            with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home), DISABLE: value}, clear=True):
+                (discovered, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
+                explicit = inspect([selected])
+            for fmt in ("markdown", "plain", "html", "json"):
+                with self.subTest(value=value, format=fmt):
+                    found = render(discovered, fmt, files)
+                    skipped = render(explicit, fmt)
+                    if fmt == "json":
+                        self.assertIn("on by default in local sessions", json.loads(found)["auto_memory"]["default"])
+                        self.assertNotIn("auto_memory", json.loads(skipped))
+                    else:
+                        self.assertIn("on by default in local sessions", found)
+                        self.assertNotIn("on by default in local sessions", skipped)
+
+    # Why: #1347
+    def test_each_unrecognized_memory_setting_still_shows_the_default(self):
+        for settings in ({ENABLED: None}, {DIRECTORY: "relative"}, {"env": {DISABLE: "unknown"}}):
+            with self.subTest(setting=tuple(settings)):
+                self.write_settings(settings, "user")
+                run = self.scan()
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("on by default in local sessions", json.loads(run.stdout)["auto_memory"]["default"])
 
     # Why: #488
     def test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources(self):

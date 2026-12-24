@@ -379,7 +379,7 @@ class UnsandboxedReads(ConfigCase):
                         gaps = [note["message"]["text"] for note in notices if note["level"] == "warning"]
                     other = "settings-2" if source == "settings-1" else "settings-1"
                     self.assertCountEqual([gap.split(". ", 1)[0].rstrip(".") for gap in gaps], [
-                        f"{source}: permissions.deny contains rules that can take precedence over allow",
+                        f"{source}: Rule 1 in permissions.deny was not checked",
                         f"{other}: disableAutoMode is set",
                         f"{other}: sandbox.autoAllowBashIfSandboxed is unset",
                     ])

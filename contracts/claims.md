@@ -452,7 +452,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - A rule like `Bash(git:* push)` names no program and says `:*` is read as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - A rule like `Bash(git push *)` or `Bash(git:*)` names `git` as its program. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
-- Ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
+- Unrecognized ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - A permission list or sandbox field with the wrong type is named as unchecked. <!-- test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field -->
 - When I set `sandbox.filesystem.denyRead` to a non-list value, Not checked names the setting with its value withheld. <!-- test_claude_settings.py::test_non_list_deny_read_is_named_under_not_checked_without_its_value -->
 - When I give `sandbox.filesystem.allowRead` a non-list value, Not checked asks for a list of paths, withholds the value and the scan exits 2. <!-- test_claude_settings.py::test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value -->
@@ -461,9 +461,11 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
-- An ask rule on its own gets a note that its matches weren't checked. <!-- test_claude_settings.py::test_ask_only_rules_name_the_unchecked_list_without_a_finding -->
+- An unrecognized ask rule on its own is named by number without a finding. <!-- test_claude_settings.py::test_unrecognized_ask_rules_are_named_by_number_without_a_finding -->
 - When I ask before `git reset --hard` or deny `git clean`, Not checked warns in Markdown, JSON and SARIF that my rule can miss another spelling of the command. <!-- test_claude_settings.py::test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats -->
-- When I ask before Git commands with a broad rule such as `Bash(git *)`, Not checked has no warning about other spellings of the command. <!-- test_claude_settings.py::test_broad_git_ask_rules_keep_the_unchecked_note_without_a_command_spelling_caveat -->
+- A broad Git ask rule has no gap, and unrecognized Git rules unrelated to destructive commands have no command-spelling caveat. <!-- test_claude_settings.py::test_only_unrecognized_git_ask_rules_get_a_gap_and_unrelated_rules_get_no_spelling_caveat -->
+- With only `Bash(rm *)` and `Bash(git push *)` in ask and nothing else to check, discovery and `--config` both exit 0. <!-- test_claude_settings.py::test_recognized_ask_rules_allow_a_clean_exit_in_both_scan_modes -->
+- In a mix of recognized and unrecognized rules, Not checked names only the unrecognized rule by number, with its text withheld. <!-- test_claude_settings.py::test_only_unrecognized_ask_and_deny_rules_get_gaps_by_number -->
 
 ### Claude Code helper commands listed with the command withheld
 Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting/test_claude_api_key_helper.py), [test_claude_cloud_helpers.py](../tests/see_every_connection_and_setting/test_claude_cloud_helpers.py), [test_claude_file_suggestion.py](../tests/see_every_connection_and_setting/test_claude_file_suggestion.py), [test_claude_process_wrapper.py](../tests/see_every_connection_and_setting/test_claude_process_wrapper.py), [test_claude_ssh_host_commands.py](../tests/see_every_connection_and_setting/test_claude_ssh_host_commands.py), [test_claude_status_line.py](../tests/see_every_connection_and_setting/test_claude_status_line.py)
@@ -522,8 +524,10 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 ### Claude Code auto memory settings
 Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/test_claude_auto_memory.py)
 
-- With no auto memory setting, I see the local-session default and the documented per-project folder in setup and JSON. <!-- test_claude_auto_memory.py::test_local_setup_names_the_documented_default_and_per_project_folder -->
-- With auto memory unset, configured off or moved to another directory, I see in Markdown, plain text, HTML and JSON that Claude edits its auto memory files without asking while auto memory is on, with advice to use a matching ask or deny rule. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
+- With no auto memory setting, I see no auto memory paragraph in Markdown, plain text, HTML or JSON. <!-- test_claude_auto_memory.py::test_local_setup_omits_memory_paragraph_without_a_memory_setting -->
+- When a memory setting is configured, I see the auto memory paragraph in Markdown, plain text, HTML and JSON. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
+- When only the scanner's environment sets the memory switch, I see the memory paragraph only in discovery, in Markdown, plain text, HTML and JSON. <!-- test_claude_auto_memory.py::test_scanner_environment_shows_memory_only_in_discovery -->
+- When a memory setting is present with an unrecognized value, I still see the memory default in JSON. <!-- test_claude_auto_memory.py::test_each_unrecognized_memory_setting_still_shows_the_default -->
 - With memory switches set in user settings, project settings and the environment, I see their configured values and sources. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources -->
 - I set the directory in my user settings and see its place in setup without a finding. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding -->
 - When my project and user settings set different directories, I see the project directory named as the highest-priority directory read. <!-- test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read -->
@@ -1402,17 +1406,19 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
-- My user-level release ask rule is recognized under Not checked without a cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
+- My user-level release ask rule leaves no gap or cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
 ### Where Claude Code cloud sessions apply hooks and permission rules
 Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
 
-- When discovery recognizes push or pull-request ask or deny rules in `~/.claude/settings.json`, I see one user-settings note beside those rules under Not checked in Markdown, plain text, HTML, JSON and SARIF, even when the project's own rules get their own note. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
-- When discovery recognizes those rules only in `.claude/settings.json`, I see one note beside them under Not checked in all five formats explaining that project cloud threads skip the file's hooks and permission rules and what limits pushes and pull requests there. <!-- test_cloud_push_rules.py::test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report -->
+- When discovery recognizes push or pull-request ask or deny rules in `~/.claude/settings.json`, I see one cloud note in user setup in Markdown, plain text, HTML and JSON and as an informational SARIF notification, even when the project file gets its own note. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
+- When discovery recognizes those rules only in `.claude/settings.json`, I see one note in all five formats explaining that project cloud threads skip the file's hooks and permission rules and what limits pushes and pull requests there. Without a hook finding the note is in setup, or beside the rule gap when there is one. <!-- test_cloud_push_rules.py::test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report -->
 - With hooks and no ask or deny rules in my discovered project settings, I see the cloud-thread note once in all five formats, in the first hook finding. <!-- test_cloud_push_rules.py::test_discovered_project_hooks_put_the_cloud_note_only_in_the_first_hook_finding -->
 - When my discovered project settings only configure a known worm hook, I see the cloud-thread note once in that finding in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_worm_hook_puts_the_cloud_note_in_the_finding -->
 - With a project deny rule for pull-request merges, I see the cloud-thread note beside the rule under Not checked in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_deny_puts_the_cloud_note_under_not_checked -->
-- With hooks and unchecked rules in my discovered project settings, I see the cloud-thread note once under Not checked in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_hooks_and_rules_put_the_cloud_note_under_not_checked -->
+- With hooks and an unchecked rule in my discovered project settings, I see the cloud-thread note once under Not checked in all five formats, including when the only rule gap is an invalid rule or a non-list ask field. <!-- test_cloud_push_rules.py::test_discovered_project_hooks_and_rules_put_the_cloud_note_under_not_checked -->
+- With hooks and a recognized push rule in my discovered project settings, I see the cloud-thread note once in the first hook finding in all five formats. <!-- test_cloud_push_rules.py::test_recognized_project_rules_keep_the_cloud_note_in_the_first_hook_finding -->
+- With a recognized push rule and an unrecognized deny rule in my discovered user settings, I see the cloud note with the deny rule gap in all five formats. <!-- test_cloud_push_rules.py::test_recognized_user_push_rule_keeps_the_cloud_note_with_the_unrecognized_rule -->
 - When discovery finds unrelated user rules and scoped project rules, I see the project cloud-thread note under Not checked in all five formats, and no user-settings note or GitHub limits sentence. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
 - Rules in private local settings or a file I select with `--config` get no cloud note of their own. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
 
@@ -1447,7 +1453,7 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 - A covering rule in my discovered project settings clears the warning from my user settings. Scanning the same files as separate snapshots keeps the warning. <!-- test_global_instructions.py::test_discovered_project_rule_clears_user_mode_but_a_separate_snapshot_does_not -->
 - A project file that requests auto leaves the warning tied to my user mode or the built-in default. <!-- test_global_instructions.py::test_an_ignored_project_auto_request_keeps_the_user_mode -->
 - When I disable bypass mode, my bypass setting gives no warning about my global instructions. <!-- test_global_instructions.py::test_disabled_bypass_leaves_the_warning_out -->
-- Not checked says stay-safe recognized the ask rule for editing my global instructions. <!-- test_global_instructions.py::test_not_checked_says_stay_safe_recognized_a_global_instructions_rule -->
+- My recognized ask rule for editing global instructions leaves only the separate auto-mode gap. <!-- test_global_instructions.py::test_recognized_global_instructions_rule_leaves_only_the_auto_mode_gap -->
 - With `CLAUDE_CONFIG_DIR` set, `Edit` in ask or deny clears the warning. `Edit(~/.claude/CLAUDE.md)` and `Edit(~/.claude/**)` leave it. <!-- test_global_instructions.py::test_a_custom_config_directory_requires_a_whole_edit_rule -->
 
 ### Whether Claude Code in auto mode could stop other programs
@@ -1456,7 +1462,7 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 - With the sandbox off, the warning says I could lose my desktop session. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - What to change says Bash rules match commands as written, and the process finding says the rules can't see commands inside scripts. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - An ask or deny rule for one command leaves the edit for only the other. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
-- With one command covered, how my rules match other commands is under Not checked. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
+- A recognized rule for stopping one program leaves no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
 - I add `Bash(pkill*)` or `Bash(killall*)` to ask or deny and see the edit for only the other. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
 - I add `Bash(pkillx*)` to ask or deny and still see both edits. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
 - Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
@@ -1614,7 +1620,7 @@ Tests: [test_database_instructions.py](../tests/see_what_claude_code_does_withou
 - The finding names the tools checked and keeps the original instruction text private in every report format. <!-- test_database_instructions.py::test_the_finding_names_the_tools_and_protects_instruction_text_in_every_format -->
 - With unread local settings, the warning names the file and says stay-safe couldn't confirm a rule. <!-- test_database_instructions.py::test_unread_settings_keep_the_finding_uncertain_and_name_the_file -->
 - Scanning a project with a database instruction and no recognized approval rule shows the finding with exit status 0. <!-- test_database_instructions.py::test_the_command_reports_the_finding_with_success_status -->
-- I see the supported database tools in the JSON scope and full scope guide, with a specific inspection note when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
+- I see the supported database tools in the JSON scope and full scope guide, with no permission rule gap when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
 - When I scan push and database instructions and stay-safe reads no settings file, the Markdown opening says so once and both findings omit that sentence in Markdown, JSON and SARIF. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 - When stay-safe reads a settings file and recognizes no rule for my push or database instructions, both Markdown findings say so about the settings it read. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 
@@ -1740,16 +1746,18 @@ Tests: [tests/see_how_other_sessions_reach_claude/](../tests/see_how_other_sessi
 ### Cross-session messages
 Tests: [test_inbound_messages.py](../tests/see_how_other_sessions_reach_claude/test_inbound_messages.py)
 
-- When `crossSessionInbound` is unset or `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
-- When the report has no peer-message finding, those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
+- When `crossSessionInbound` is `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_accept_explains_turns_and_hold_in_four_formats -->
+- With `accept` and no peer-message finding, those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_accept_explains_turns_and_hold_in_four_formats -->
 - When I scan auto mode with `Bash(npm test)` allowed and `crossSessionInbound` unset or `accept`, the setup note in Markdown, plain text, HTML and JSON still says a message can start a turn. <!-- test_inbound_messages.py::test_peer_finding_replaces_hold_advice_in_four_formats -->
 - In those reports, the peer-message finding gives advice and the setup note leaves out the advice to set `"hold"`. <!-- test_inbound_messages.py::test_peer_finding_replaces_hold_advice_in_four_formats -->
 - When my user settings select auto mode and my project allows `Bash(npm test)`, the discovery scan keeps the turn sentence and leaves the `"hold"` advice out of the setup note while showing the peer-message finding. <!-- test_inbound_messages.py::test_discovery_peer_finding_replaces_hold_advice -->
-- When I scan auto mode without a narrow allow rule, the setup note still points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_auto_without_narrow_rules_and_bypass_keep_hold_advice -->
-- When I scan bypass mode with `crossSessionInbound` unset, the setup note still says a message can start a turn and points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_auto_without_narrow_rules_and_bypass_keep_hold_advice -->
-- When I select two files and only one gets the peer-message finding, the other snapshot keeps its setup advice. <!-- test_inbound_messages.py::test_peer_finding_only_replaces_advice_in_its_own_snapshot -->
+- When I scan prompting modes without a peer-message finding, I see no unset setup note in Markdown, plain text, HTML or JSON. <!-- test_inbound_messages.py::test_prompting_modes_without_peer_warning_omit_unset_note_in_four_formats -->
+- When I scan bypass mode with `crossSessionInbound` unset, the setup note still says a message can start a turn and points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_bypass_without_peer_warning_keeps_hold_advice -->
+- When discovery finds `bypassPermissions` in my user settings and my project file sets no mode, I see the unset note with the `"hold"` advice in Markdown and JSON. <!-- test_inbound_messages.py::test_discovery_keeps_unset_hold_advice_when_user_settings_select_bypass -->
+- When I select two files and only one gets the peer-message finding, I see the unset note only for that snapshot in JSON. <!-- test_inbound_messages.py::test_only_snapshot_with_peer_finding_shows_unset_note -->
+- When I render two selected files and only one gets the peer-message finding, I see the unset note only for that snapshot in Markdown, plain text and HTML. <!-- test_inbound_messages.py::test_rendered_unset_note_belongs_to_the_snapshot_with_the_finding -->
 - With `hold` or `refuse`, Markdown, plain text, HTML and JSON explain that Claude Code shows a notice or drops the message, respectively. <!-- test_inbound_messages.py::test_hold_and_refuse_explain_what_happens_in_four_formats -->
-- When I scan with no user or project settings file, the setup report tells me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_explains_turns -->
+- When I scan with no user or project settings file, I see no unset setup note in Markdown or JSON. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_omits_unset_note -->
 - When my project settings stop delivery, the setup report omits the note about starting a turn. <!-- test_inbound_messages.py::test_discovery_stops_the_turn_note_when_project_settings_stop_delivery -->
 - When I select files separately, each snapshot explains its own inbound message setting. <!-- test_inbound_messages.py::test_separate_files_keep_their_own_inbound_message_notes -->
 - With these settings, the scan shows the same findings as a scan of an empty settings file. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
@@ -2821,10 +2829,20 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - In Claude Code Markdown and JSON I see the MySQL server's linked Guarded badge and tested version, plus the bundled date for the report. <!-- test_chalkbadger_data.py::test_matches_are_listed_beside_the_configured_server_in_both_formats -->
 - I see Enforced for a boundary badge in Markdown and JSON. <!-- test_chalkbadger_data.py::test_boundary_badge_is_enforced_in_both_formats -->
 - For MySQL MCP version 1.1.6, Markdown and JSON say the incomplete CBW-2026-0009 list leaves its status unknown. <!-- test_chalkbadger_data.py::test_pin_outside_partial_list_stays_unknown_in_both_formats -->
+- In Claude Code Markdown and JSON, my MySQL MCP pin at or after the first fixed release is Not affected. <!-- test_chalkbadger_data.py::test_mysql_pins_at_or_after_the_fix_are_not_affected_in_both_formats -->
+- When my MySQL MCP pin equals a post-release fix, Claude Code Markdown and JSON report Not affected. <!-- test_chalkbadger_data.py::test_mysql_pin_equal_to_a_post_release_fix_is_not_affected_in_both_formats -->
+- When my Docker image digest is listed in a warning, Claude Code Markdown and JSON report Affected. <!-- test_chalkbadger_data.py::test_listed_docker_digest_stays_affected_in_both_formats -->
+- When my MySQL MCP pin matches a selected warning by range, Claude Code Markdown shows the range after Affected, and JSON includes the range. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
+- When I configure a MySQL MCP version range, Claude Code Markdown and JSON report an unknown warning status. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
+- When my MySQL MCP pin matches the range, the startup notice leads with the warning. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
+- When the selected data has an invalid affected range, Claude Code Markdown and JSON show an invalid-structure gap with no matches, and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_invalid_affected_range_rejects_the_selected_data_in_both_formats -->
 - When the selected data file is missing, unreadable, invalid or newer-format, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_unusable_data_is_an_inspection_gap_in_both_formats -->
 - When my selected copy predates the bundled copy, Markdown and JSON show both dates in an inspection gap. <!-- test_chalkbadger_data.py::test_selected_copy_published_before_the_bundle_names_both_dates -->
 
 - In Codex Markdown and JSON, I see CBW-2026-0007 marked Affected for MCP Toolbox 1.19.0 and Not affected for 1.20.0, with the data's publication date. <!-- test_codex_chalkbadger_data.py::test_selected_and_bundled_data_show_affected_and_fixed_pins -->
+- In Codex Markdown and JSON, I see the Toolbox warning's range when my pin matches by range, including for a prerelease of the fixed version. <!-- test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
+- In Codex Markdown and JSON, my Toolbox pin after the first fixed release is Not affected even when the affected-release list is incomplete. <!-- test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
+- When I configure MCP Toolbox by tag, Codex Markdown and JSON report an unknown warning status. <!-- test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
 - When the selected Codex data file is missing or invalid, Markdown and JSON show an inspection gap and the scan exits with status 2. <!-- test_codex_chalkbadger_data.py::test_missing_or_unusable_local_data_adds_a_gap -->
 - A single download serves the Codex and Claude Code reports in the same run. When the download fails, both reports show an inspection gap. <!-- test_codex_chalkbadger_data.py::test_one_download_supplies_both_reports_and_marks_a_failed_download_unchecked -->
 

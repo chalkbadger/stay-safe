@@ -4,8 +4,7 @@ from tests.support import without_bold
 from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, section, with_claude_finding_titles
 
 BROAD = "This file has an allow rule for every Bash command."
-DENY_GAP = ("settings-1: permissions.deny contains rules that can take precedence over allow. "
-            "Their matches were not checked.")
+DENY_GAP = "settings-1: Rule 1 in permissions.deny was not checked."
 PRIVATE = "private-synthetic-tool"
 
 
@@ -80,7 +79,9 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                  "the others. Their matches were not checked.")):
             with self.subTest(deny=deny):
                 report, leads, md = self.scan({"allow": ["Bash(*)"], "deny": deny}, code=2)
-                self.assertEqual(report["inspection_gaps"], [DENY_GAP])
+                expected_gap = (DENY_GAP if len(deny) == 1 else
+                                "settings-1: Rules 2 and 3 in permissions.deny were not checked.")
+                self.assertEqual(report["inspection_gaps"], [expected_gap])
                 self.assertEqual(leads, [f"{BROAD} {note}"])
                 self.assertIn("1. [Bash can skip prompts under allow rule 1 for commands your deny rules leave uncovered.]"
                               "(#claude-code-finding-1)", md)
@@ -136,8 +137,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         rules = {"allow": ["Bash"], "ask": ["Bash"]}
         for deny in (["Bash"], []):
             with self.subTest(deny=deny):
-                report, (lead,), md = self.scan({**rules, "deny": deny}, code=2)
-                self.assertTrue(any("permissions.ask" in gap for gap in report["inspection_gaps"]))
+                report, (lead,), md = self.scan({**rules, "deny": deny})
+                self.assertEqual(report["inspection_gaps"], [])
                 details = without_bold(section(with_claude_finding_titles(md), "Claude Code findings"))
                 title = ("A deny rule blocks all Bash commands, including allow rule 1." if deny else
                          "Any Bash command can run without asking when allow rule 1 applies.")
@@ -307,7 +308,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
     def test_without_a_project_whole_bash_deny_the_sandbox_warning_stays(self):
         user = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash"]},
                 "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
-        for name, deny, code in (("none", [], 0), ("scoped", ["Bash(rm *)"], 2), ("other", ["WebFetch"], 0)):
+        for name, deny, code in (("none", [], 0), ("scoped", ["Bash(rm *)"], 0), ("other", ["WebFetch"], 0)):
             with self.subTest(name=name):
                 report, risks, md = self.discover(name, user, {"permissions": {"deny": deny}}, code)
                 self.assertIn("eligible sandboxed Bash commands can still run without asking",

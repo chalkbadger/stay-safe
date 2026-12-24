@@ -37,14 +37,12 @@ class KubernetesMcpTests(ConfigCase):
         outputs = []
         for report_format in ("markdown", "json"):
             result = run_home(home, "--agent", "claude", "--format", report_format, cwd=project)
-            if deny or project_deny:
-                self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("not checked.", result.stderr)
-            else:
-                self.assertEqual((result.returncode, result.stderr), (0, ""))
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
             outputs.append(result.stdout)
         markdown, raw_json = outputs
-        return markdown, json.loads(raw_json)
+        report = json.loads(raw_json)
+        self.assertEqual(report["inspection_gaps"], [])
+        return markdown, report
 
     def finding(self, report, name=NAME):
         findings = [risk for risk in report["risks"]
