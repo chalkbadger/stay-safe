@@ -65,6 +65,11 @@ class RevisionTests(GitCase):
         self.assertEqual(self.git(checkout, "status", "--porcelain"), "")
         for name in ("stay_safe/rules.py", "stay_safe/codex.py", "stay_safe/codex_rules.py", "incidents.md",
                      "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py", "stay_safe/mcp_read_only.json",
+                     "stay_safe/claude_report_connections.py", "stay_safe/claude_report_context.py",
+                     "stay_safe/claude_report_finding_text.py", "stay_safe/claude_report_findings.py",
+                     "stay_safe/claude_report_hooks.py", "stay_safe/claude_report_opening.py",
+                     "stay_safe/claude_report_permissions.py", "stay_safe/claude_report_sandbox.py",
+                     "stay_safe/claude_report_setup.py",
                      "stay_safe/windows_readers.py", "stay_safe/stay-safe-v1.json"):
             path = checkout / name
             before = path.read_bytes()
