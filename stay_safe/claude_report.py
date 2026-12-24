@@ -4165,7 +4165,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             links.append(f"{finding_links([headless_finding])} for when this server starts without asking")
         else:
             if headless_finding:
-                links.append(f"{finding_links([headless_finding])} for startup outside interactive sessions")
+                links.append(f"{finding_links([headless_finding])} for headless and cloud startup")
             if trust_finding:
                 links.append(f"{finding_links([trust_finding])} for folder trust")
         if links:
