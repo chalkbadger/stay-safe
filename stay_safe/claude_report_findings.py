@@ -130,7 +130,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None, change_reference=None):
     from .report import FINDINGS
     rule = risk["rule"]
-    title = risk["title"] if "title" in risk else risk["_title"]
+    title = risk.get("_title") or risk["title"]
     lead = risk.get("_opening", risk["explanation"])
     if rule == CLAUDE_STARTUP.id:
         evidence = ("The permission mode Claude Code passed to the Stay Safe plugin."
@@ -159,7 +159,6 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         source = f"Configured in {path}." if rule == MCP_READ_ONLY_WARNING.id else ""
         return title, source, lead, f"*What to do:* {risk['advice']}"
     if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
-        title, detail = risk["title"], risk["explanation"]
         advice = f"*What to do:* {risk['advice']}"
         if rule == GLOBAL_INSTRUCTIONS.id and change_reference:
             advice += f"\n\n{change_reference}"
@@ -167,7 +166,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             settings = "$CLAUDE_CONFIG_DIR/settings.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/settings.json"
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
-        return title, detail, FINDINGS[rule]["how"], advice
+        return title, lead, FINDINGS[rule]["how"], advice
     if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_MEMORY.id):
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
     if rule == "known_worm_hook":

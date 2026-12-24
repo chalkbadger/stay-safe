@@ -36,7 +36,11 @@ class GlobalInstructions(ConfigCase):
                 self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
                 self.assertEqual(risk["configured_evidence"], [mode])
                 self.assertEqual(risk["incidents"], ["instructions-d00cc6"])
-                self.assertEqual(risk["title"], f"Claude can rewrite `{PATH}` without asking.")
+                title = f"When this setting starts Claude Code in `{mode}`, Claude can rewrite `{PATH}` without asking."
+                self.assertEqual(risk["title"], title)
+                result, = [item for item in json.loads(render(report, "sarif"))["runs"][0]["results"]
+                           if item["ruleId"] == RULE]
+                self.assertTrue(result["message"]["text"].startswith(title))
                 self.assertIn("later sessions", risk["explanation"])
                 for words in (f"Add `Edit({PATH})` to `permissions.ask`", BASH_NOTE):
                     self.assertIn(words, risk["advice"])
@@ -179,7 +183,10 @@ class GlobalInstructions(ConfigCase):
                     self.assertEqual(len(findings), 1, "the ignored project mode should leave the warning")
                     risk = findings[0]
                     self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
-                    self.assertIn(mode, risk["explanation"]) if mode else self.assertIn("built-in auto mode", risk["title"])
+                    if mode:
+                        self.assertIn(f"When this setting starts Claude Code in `{mode}`", risk["title"])
+                    else:
+                        self.assertIn("built-in auto mode", risk["title"])
                     if mode is None:
                         self.assertIn("Claude Code 2.1.283", run.stdout)
 

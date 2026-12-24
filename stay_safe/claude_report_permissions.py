@@ -117,8 +117,8 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
     if mode is None and not version_reported:
         explanation += f" {AUTO_START_CHECK}"
     return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
-             "title": title, "explanation": explanation, "advice": advice,
-             "_mode": mode, "_conditions": (READ_MODES[mode],) if mode else (),
+             "title": f"When this setting starts Claude Code in `{mode}`, {title}" if mode else title,
+             "_title": title, "explanation": explanation, "advice": advice, "_mode": mode,
              "_permission_change": ("user", "permissions.ask", [ask])}]
 
 

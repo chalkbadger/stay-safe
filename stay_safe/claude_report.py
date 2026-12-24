@@ -465,20 +465,28 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["_allowance"] = allowance
             risk["_title_template"] = title
             subject, opening = finding_sentences(risk["explanation"])
+            blocked, blocker = blocked_allowance(risk), blocked_elsewhere(risk)
             if CREDENTIAL_NOTE in risk["configured_evidence"]:
                 _, remainder = finding_sentences(opening)
                 opening = " ".join(filter(None, (subject, remainder,
                                                   "Anyone who can read the file could copy the stored value.")))
-            elif blocked := blocked_allowance(risk):
+                if denied_by := blocker or blocked:
+                    where = f"`{blocker[2]}`" if blocker else "this file"
+                    risk["_export_notes"] = (f"The Bash deny is rule {denied_by[1]} in `permissions.deny` in {where}.",)
+            elif blocked:
                 opening += (f" Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
-                            f"rule {blocked[1]} of `permissions.deny` stays.")
-            elif blocker := blocked_elsewhere(risk):
+                            f"rule {blocked[1]} of `permissions.deny` in this file stays.")
+            elif blocker:
                 opening = " ".join(filter(None, (
                     f"The Bash deny is rule {blocker[1]} in `permissions.deny` in `{blocker[2]}`.", opening,
                     "Claude Code checks deny rules before allow rules, so this allow rule has no effect while that deny rule stays."
                 )))
             else:
                 opening += " " + WHY["saved_approval"]
+                if scope(risk) == "broad: every command" and any(
+                    SCOPED_DENY.fullmatch(note) or note == claude.UNCERTAIN_BASH_DENY for note in risk["configured_evidence"]
+                ):
+                    risk["_export_notes"] = (subject,)
             risk["explanation"] = opening.strip()
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
@@ -685,7 +693,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if from_mcp_file(risk["entry"]) and shared_project_approval and MCP_AFTER_TRUST in risk["explanation"]:
             risk["explanation"] = risk["explanation"].replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
             risk["_shared_project_approval"] = True
-        if "_title" in risk and "_opening" not in risk:
+        if "_title" in risk and "title" not in risk and "_opening" not in risk:
             risk["_opening"] = risk["explanation"]
             risk["explanation"] = f"{risk['_title']} {risk['_opening']}"
         elif "title" not in risk and "_title" not in risk:

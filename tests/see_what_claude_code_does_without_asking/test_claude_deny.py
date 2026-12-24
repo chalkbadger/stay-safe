@@ -7,7 +7,7 @@ BROAD = "Any Bash command can run without asking when allow rule 1 applies."
 ALLOW_REASON = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
                 "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
 BLOCK_REASON = ("Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
-                "rule 1 of `permissions.deny` stays.")
+                "rule 1 of `permissions.deny` in this file stays.")
 BYPASS_CONDITION = " This file selects bypassPermissions."
 BYPASS_WHY = (" When bypassPermissions applies, Bash commands that can run do so without asking you, "
               "so injected or mistaken instructions could make Claude Code run code you didn't want.")
@@ -45,7 +45,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     details = section(with_claude_finding_titles(md), "Claude Code findings")
                     self.assertIn( "**A deny rule blocks all Bash commands, including allow rule 2.** Claude Code checks deny rules "
                                   "before allow rules, so this allow rule has no effect while rule 1 of "
-                                  "`permissions.deny` stays.", details)
+                                  "`permissions.deny` in this file stays.", details)
                     self.assertIn(f"*What to do:* Leave `{deny}` in `permissions.deny` to keep it blocked. You can "
                                   "remove rule 2 from `permissions.allow` without lifting the block.", details)
                     setup_lines = section(md, "Claude Code setup").splitlines()
@@ -90,7 +90,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 expected_gap = (DENY_GAP if len(deny) == 1 else
                                 "settings-1: Rules 2 and 3 in permissions.deny were not checked.")
                 self.assertEqual(report["inspection_gaps"], [expected_gap])
-                self.assertEqual(leads, [f"{note} {ALLOW_REASON}"])
+                self.assertEqual(leads, [f"{note} {ALLOW_REASON} This file has an allow rule for every Bash command."])
                 self.assertIn("1. [Bash can skip prompts under allow rule 1 for commands your deny rules leave uncovered.]"
                               "(#claude-code-finding-1)", md)
                 self.assertIn(note, section(md, "Claude Code findings"))
@@ -140,7 +140,8 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
     def test_a_possible_credential_stays_named_when_bash_is_blocked(self):
         report, leads, md = self.scan({"allow": [f"Bash(mysql -p{PRIVATE})"], "deny": ["Bash"]})
         self.assertEqual((report["inspection_gaps"], leads), ([], [
-            "Rule 1 in permissions.allow may contain a credential. Anyone who can read the file could copy the stored value."]))
+            "Rule 1 in permissions.allow may contain a credential. Anyone who can read the file could copy the stored value. "
+            "The Bash deny is rule 1 in `permissions.deny` in this file."]))
         self.assertIn("blocks all Bash commands", report["risks"][0]["title"])
 
     # Why: #387, #1345
@@ -208,7 +209,10 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         self.assertNotIn("for every Bash command", lead)
                     title = ("Bash allow rule 1 can skip prompts, but stay-safe couldn't determine its scope." if allow == rule else
                              "Bash can skip prompts under allow rule 1 for commands your deny rules leave uncovered.")
-                    self.assertIn(title + " " + lead,
+                    scope_note = " This file has an allow rule for every Bash command."
+                    if allow != rule:
+                        self.assertTrue(lead.endswith(scope_note), lead)
+                    self.assertIn(title + " " + lead.removesuffix(scope_note),
                                   without_bold(section(with_claude_finding_titles(md), "Claude Code findings")))
                     if extra:
                         self.assertIn("Rule 2 in permissions.deny blocks matching Bash commands", lead)
