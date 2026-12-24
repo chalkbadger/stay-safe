@@ -539,7 +539,7 @@ COMMANDS = {
         "check": COMMANDS_CHECK},
     "full-on-request-profile": {
         "what": 'Keep `approval_policy = "on-request"`. ' + WORKSPACE_PROFILE_ADVICE
-                + " " + ORDINARY_STILL_RUN + " " + SAVED_STILL,
+                + " " + ORDINARY_STILL_RUN + " In either profile, " + SAVED_STILL,
         "where": "`default_permissions` " + TOP,
         "ask": "Edit {file} to " + PROFILE_EDIT + " without changing `approval_policy`",
         "check": "Look for `approval_policy` and `default_permissions` in {where}."},
@@ -550,7 +550,8 @@ COMMANDS = {
         "ask": "Edit {file} to set `sandbox_mode = \"read-only\"` without changing `approval_policy`",
         "check": COMMANDS_CHECK},
     "full-profile": {
-        "what": "{command_intro}{approval}. " + WORKSPACE_PROFILE_ADVICE + " " + ORDINARY_STILL_RUN + " " + SAVED_STILL,
+        "what": "{command_intro}{approval}. " + WORKSPACE_PROFILE_ADVICE + " " + ORDINARY_STILL_RUN
+                + " In either profile, " + SAVED_STILL,
         "where": TOP,
         "ask": "Edit {file} to set {approval} and " + PROFILE_EDIT,
         "check": "Look for `approval_policy`{reviewer_check} and `default_permissions` in {where}."},
