@@ -39,7 +39,7 @@ class LegacySandboxCredentialTests(ConfigCase):
                     self.assertIn("deny", advice)
                     self.assertIn(READ_DENIES, advice)
 
-    # Why: #1144
+    # Why: #1133, #1144
     def test_unset_and_selected_profile_modes_leave_the_legacy_warning_out(self):
         open_profile = PROFILE.split('"~/.ssh"', 1)[0]
         cases = ("", PROFILE, 'sandbox_mode = "read-only"\n' + PROFILE, open_profile)

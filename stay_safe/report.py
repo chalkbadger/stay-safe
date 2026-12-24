@@ -748,7 +748,8 @@ def finding_context(report, files):
     ai_reviewers = ai_review_sources(report["catalog"])
     profiles = [source for source, messages in gaps.items()
                 if "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown." in messages
-                or ({codex_permissions.PROFILE_UNRESOLVED, codex_permissions.PROFILE_GAP} & messages
+                or ({codex_permissions.PROFILE_UNRESOLVED, codex_permissions.PROFILE_GAP,
+                     codex_permissions.PROFILE_CREDENTIAL_GAP} & messages
                     and MISSING_SANDBOX not in messages
                     and "sandbox_mode is unsupported or invalid; its value was withheld." not in messages
                     and source not in own)]
@@ -1056,9 +1057,9 @@ GAPS = {
         "**Not checked: your sandbox setting.** Your `sandbox_mode` value isn't one stay-safe supports, so it "
         f"can't tell what commands Codex runs are allowed to do. {WITHHELD}",
         "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`."),
-    codex_permissions.PROFILE_GAP: (
-        "**Not checked: your permission profiles.** " + codex_permissions.PROFILE_GAP,
-        "Review those settings in the files Codex uses."),
+    **{message: ("**Not checked: your permission profiles.** " + message,
+                 "Review those settings in the files Codex uses.")
+       for message in (codex_permissions.PROFILE_GAP, codex_permissions.PROFILE_CREDENTIAL_GAP)},
     codex_permissions.PROFILE_UNRESOLVED: (
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",

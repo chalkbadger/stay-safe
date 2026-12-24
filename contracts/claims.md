@@ -1113,9 +1113,10 @@ Tests: [test_codex_profile_reads.py](../tests/see_where_commands_reach_credentia
 
 - With `:workspace` or `:read-only` selected, I see a profile credential-read warning naming SSH and AWS directories in Markdown and JSON. <!-- test_codex_profile_reads.py::test_builtin_profiles_warn_about_both_credential_directories -->
 - When I deny SSH reads, the warning names AWS, and denying both clears the warning. <!-- test_codex_profile_reads.py::test_denying_each_directory_takes_it_out_of_the_warning -->
+- When my child profile extends `:workspace` and denies SSH reads, the warning still names my AWS directory. <!-- test_codex_profile_reads.py::test_a_child_deny_preserves_root_reads_from_the_builtin -->
 - When I deny one file in my SSH directory, the warning still names the directory. <!-- test_codex_profile_reads.py::test_partial_denies_still_leave_the_directory_readable -->
 - With minimal reads and workspace writes, I see no profile credential-read warning. <!-- test_codex_profile_reads.py::test_minimal_and_workspace_only_access_gives_no_warning -->
-- With a glob or absolute-path deny, I see the profile gap without a credential-read warning. <!-- test_codex_profile_reads.py::test_unchecked_absolute_and_glob_denies_keep_the_gap_without_the_warning -->
+- With a glob or absolute-path deny, I see both credential directories under Not checked without a credential-read warning. <!-- test_codex_profile_reads.py::test_unchecked_absolute_and_glob_denies_keep_the_gap_without_the_warning -->
 - When I deny home reads and reopen my SSH directory, the warning names SSH. <!-- test_codex_profile_reads.py::test_home_denies_inherit_and_specific_reads_reopen_a_directory -->
 - When scoped and direct rules disagree on my SSH directory, a deny keeps it out of the warning. <!-- test_codex_profile_reads.py::test_scoped_and_direct_entries_at_the_same_path_honor_deny_before_write_or_read -->
 - When I follow the built-in profile advice, the profile credential-read warning clears and Not checked still names the unread settings. <!-- test_codex_profile_reads.py::test_following_the_builtin_profile_advice_clears_the_warning -->
@@ -1958,6 +1959,7 @@ Tests: [test_codex_profile_sockets.py](../tests/see_what_the_sandbox_stops/test_
 - An all-sockets grant gives one warning about every Unix socket, even with a Docker socket entry. <!-- test_codex_profile_sockets.py::test_all_sockets_warns_once_even_with_a_docker_entry -->
 - An inherited Docker socket grant gives a warning that clears when my child profile denies the socket. <!-- test_codex_profile_sockets.py::test_an_inherited_docker_grant_warns_until_the_child_denies_it -->
 - I see no Docker socket warning for a denied socket, a different socket, an unselected profile, a conflicting selector or an unresolved parent. <!-- test_codex_profile_sockets.py::test_unselected_denied_and_unresolved_grants_stay_out -->
+- When my selected profile grants a parent directory of the Docker socket, Not checked still names Unix socket entries beyond Docker socket paths. <!-- test_codex_profile_sockets.py::test_a_parent_directory_grant_remains_under_not_checked -->
 - When I scan separate files and one defines the parent of the other's selected profile, the other file's Docker grant gives no warning. <!-- test_codex_profile_sockets.py::test_selected_snapshot_cannot_inherit_a_profile_from_another_file -->
 
 ### Codex workspace network findings on macOS

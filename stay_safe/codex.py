@@ -464,11 +464,12 @@ class Reader:
             self.add(["default_permissions"], "permission", [FULL_ACCESS_PROFILE], {"unrestricted_filesystem": True})
         resolved = codex_permissions.selected_profile(data) if profile and not full_profile else None
         if resolved is not None:
-            self.gap(codex_permissions.PROFILE_GAP, "default_permissions", "permissions")
+            directories = codex_permissions.credential_reads(resolved)
+            gap = codex_permissions.PROFILE_CREDENTIAL_GAP if directories is None else codex_permissions.PROFILE_GAP
+            self.gap(gap, "default_permissions", "permissions")
             grant = codex_permissions.docker_socket_grant(resolved)
             if grant:
                 self.add(["permissions"], "permission", [grant], {SOCKETS.id: True})
-            directories = codex_permissions.credential_reads(resolved)
             if directories:
                 name = data["default_permissions"]
                 builtin = name if name in codex_permissions.BUILTINS else None

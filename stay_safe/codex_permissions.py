@@ -4,8 +4,10 @@ from posixpath import normpath
 BUILTINS = (":read-only", ":workspace")
 PROFILE_UNRESOLVED = ("Named permission profiles are outside reader coverage; sandbox settings are not "
                       "effective-permission evidence.")
-PROFILE_GAP = ("Filesystem rules beyond ~/.ssh and ~/.aws, network domains, workspace roots, and profile entries "
-               "in other configuration files are not checked.")
+PROFILE_UNCHECKED_SCOPE = ("network domains, Unix socket entries other than Docker socket paths, workspace roots, "
+                           "and profile entries in other configuration files are not checked.")
+PROFILE_GAP = "Filesystem rules beyond ~/.ssh and ~/.aws, " + PROFILE_UNCHECKED_SCOPE
+PROFILE_CREDENTIAL_GAP = "Filesystem rules, including rules for ~/.ssh and ~/.aws, " + PROFILE_UNCHECKED_SCOPE
 ACCESS_PRIORITY = {"read": 1, "write": 2, "deny": 3, "none": 3}
 CREDENTIAL_DIRECTORIES = ("~/.ssh", "~/.aws")
 
@@ -80,16 +82,16 @@ def filesystem_entries(filesystem):
 def credential_reads(profile):
     filesystem = profile.get("filesystem", {})
     if not isinstance(filesystem, dict):
-        return ()
+        return None
     priorities = {}
     for path, access in filesystem_entries(filesystem):
         if not isinstance(access, str) or access not in ACCESS_PRIORITY:
-            return ()
+            return None
         priority = ACCESS_PRIORITY[access]
         if priority == 3 and (path.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", path)
                               or any(char in path for char in "*?[]{}")
                               or path.startswith(":workspace_roots")):
-            return ()
+            return None
         if path.startswith("~/") and ".." not in path.split("/"):
             path = normpath(path)
         priorities[path] = max(priorities.get(path, 0), priority)

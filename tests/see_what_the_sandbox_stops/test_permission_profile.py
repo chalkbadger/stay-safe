@@ -9,8 +9,8 @@ PROFILE_GAP = ("config-1: Named permission profiles are outside reader coverage;
                "effective-permission evidence.")
 CONFLICT_GAP = "config-1: default_permissions and sandbox_mode conflict; effective sandbox selection is unknown."
 SANDBOX_OFF = "**Your config turns off Codex’s sandbox.**"
-RESOLVED_GAP = ("config-1: Filesystem rules beyond ~/.ssh and ~/.aws, network domains, workspace roots, and "
-                "profile entries in other configuration files are not checked.")
+RESOLVED_GAP = ("config-1: Filesystem rules beyond ~/.ssh and ~/.aws, network domains, Unix socket entries other "
+                "than Docker socket paths, workspace roots, and profile entries in other configuration files are not checked.")
 PROFILE_SELECTION = '`default_permissions = "credential-safe"`'
 PROFILE_WORKSPACE = '`extends = ":workspace"`'
 PROFILE_READ_ONLY = '`extends = ":read-only"`'

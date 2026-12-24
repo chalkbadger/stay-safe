@@ -145,7 +145,7 @@
     "config": "approval_policy=\"on-request\"\ndefault_permissions=\":workspace\"",
     "entry": "default_permissions",
     "gaps": [
-      "Filesystem rules beyond ~/.ssh and ~/.aws, network domains, workspace roots, and profile entries in other configuration files are not checked."
+      "Filesystem rules beyond ~/.ssh and ~/.aws, network domains, Unix socket entries other than Docker socket paths, workspace roots, and profile entries in other configuration files are not checked."
     ]
   },
   {
@@ -154,7 +154,7 @@
     "config": "approval_policy=\"on-request\"\ndefault_permissions=\"example\"\n[permissions.example.network]\nunix_sockets={\"/var/run/docker.sock\"=\"allow\"}",
     "entry": "permissions",
     "gaps": [
-      "Filesystem rules beyond ~/.ssh and ~/.aws, network domains, workspace roots, and profile entries in other configuration files are not checked."
+      "Filesystem rules beyond ~/.ssh and ~/.aws, network domains, Unix socket entries other than Docker socket paths, workspace roots, and profile entries in other configuration files are not checked."
     ]
   },
   {
@@ -178,7 +178,7 @@
     "config": "approval_policy=\"on-request\"\ndefault_permissions=\"locked\"\n[permissions.locked.filesystem]\n\":root\"=\"deny\"\n[windows]\nsandbox=\"elevated\"",
     "entry": "permissions",
     "gaps": [
-      "Filesystem rules beyond ~/.ssh and ~/.aws, network domains, workspace roots, and profile entries in other configuration files are not checked.",
+      "Filesystem rules beyond ~/.ssh and ~/.aws, network domains, Unix socket entries other than Docker socket paths, workspace roots, and profile entries in other configuration files are not checked.",
       "Users report that the elevated Windows sandbox lets Codex read files that a permission profile's \"deny\" filesystem entries should block (https://github.com/openai/codex/issues/61669; reported, not verified; our reply: https://github.com/openai/codex/issues/61669#issuecomment-7776971549). Stay-safe did not check whether these read limits hold."
     ]
   },

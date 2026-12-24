@@ -75,6 +75,15 @@ class CodexProfileSocketTests(ConfigCase):
                 self.check_warning(inspect([self.config(selectors + profile)]), None, None)
 
     # Why: #1153
+    def test_a_parent_directory_grant_remains_under_not_checked(self):
+        profile = SELECTED + SOCKETS.replace(PATH, "/Users/me/.docker/run")
+        report = inspect([self.config(profile)])
+        self.check_warning(report, None, None)
+        limits = "Unix socket entries other than Docker socket paths"
+        self.assertIn(limits, render(report, "markdown"))
+        self.assertTrue(any(limits in gap for gap in json.loads(render(report, "json"))["inspection_gaps"]))
+
+    # Why: #1153
     def test_selected_snapshot_cannot_inherit_a_profile_from_another_file(self):
         selected = SELECTED + '[permissions.selected]\nextends = "parent"\n'
         parent = SOCKETS.replace("permissions.selected", "permissions.parent")
