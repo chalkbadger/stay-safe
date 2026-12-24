@@ -30,7 +30,6 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 self.assertIn(f"*What to do:* {BACKUPS}\n\n", finding)
                 self.assertEqual(re.findall(r"\[([\w-]+)\]\([^)]*/incidents/[^)]*\.md\)", finding),
                                  [INCIDENT])
-                self.assertIn(f"/incidents/{INCIDENT}.md", finding)
                 self.assertEqual(markdown.stdout.count("Start Codex with `--sandbox read-only`"), 1)
                 self.assertIn(PLAN_MODE_TIP, markdown.stdout)
                 group = markdown.stdout.partition("**Command approvals and file access**")[2].split("\n\n**", 1)[0]

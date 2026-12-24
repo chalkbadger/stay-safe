@@ -328,7 +328,8 @@ FINDINGS = {
                "starting a deploy."},
     DELETES.id: {
         "how": "Users reported Claude Code deleting a repository after an unquoted path split at a space, "
-               "and deleting files in Downloads with `rm`, which skips the Trash."},
+               "and deleting files in Downloads with `rm`, which skips the Trash. A user reported that removing a "
+               "worktree deleted model checkpoints."},
     PLUGIN_INSTALLS.id: {
         "how": "A user reported that two plugins and their marketplaces appeared mid-session without a visible "
                "consent step."},
