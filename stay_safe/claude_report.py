@@ -898,24 +898,24 @@ def markdown(report, files=None):
               f"- [What each Claude Code setting means, with official evidence]({meanings}) (`harnesses/claude-code.md`)"
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
+    startup_scope = report.get("_startup_scope", ())
+    mode_limit = " This report cannot see mode changes after startup." if claude_startup.LIMIT[1] in startup_scope else ""
     lines += [
         "- Settings you choose with command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
-        "and `--mcp-config`), managed settings and other files can override your config. "
-        "This report cannot see mode changes after startup.",
+        f"and `--mcp-config`), managed settings and other files can override your config.{mode_limit}",
         "- Whether connections work or what Claude Code allows at runtime. "
         "Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.",
         "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
         "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
     ]
     if cloud:
-        lines.append("- Hosted discovery reads `.claude/settings.json` in the current cloud checkout. "
-                     "Laptop settings, environment network policy, setup scripts and organization policy are outside this scan.")
+        lines.append(f"- {CLOUD_SCOPE[1]}")
     elif report.get("_discovered"):
         lines.append("- Discovery checks user and project settings together.")
     else:
         lines.append("- Files selected with `--config` are independent snapshots.")
     if report.get("_discovered"):
-        lines.extend(f"- {line}" for line in report["_startup_scope"] if line not in claude_startup.LIMIT)
+        lines.extend(f"- {line}" for line in startup_scope if line not in claude_startup.LIMIT)
     if MANAGED_HELPER_LIMIT in report["scope"]:
         lines.append(f"- {MANAGED_HELPER_LIMIT}")
     lines.extend(f"- {line}" for line in report.get("_scope_file_notes", ()))

@@ -114,6 +114,8 @@ class ScopeTests(ConfigCase):
                 else:
                     self.assertIn("Discovery checks user and project settings together.", limits)
                     self.assertNotIn("Files selected with `--config` are independent snapshots.", limits)
+                    for repeated_limit in claude_startup.LIMIT:
+                        self.assertNotIn(repeated_limit, limits)
 
     # Why: #799, #1344
     def test_instruction_file_scope_appears_in_claude_discovery_only(self):
