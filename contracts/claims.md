@@ -2189,6 +2189,15 @@ Tests: [test_claude_programs.py](../tests/see_what_my_hooks_can_do/test_claude_p
 - Hooks under a misspelled event are skipped, with the event's name withheld. <!-- test_claude_programs.py::test_if_filters_and_exec_form_are_noted_and_unknown_events_are_gaps -->
 - A malformed hook is reported as a gap naming what's wrong. <!-- test_claude_programs.py::test_malformed_hooks_name_the_field -->
 
+### Assay badges for Prismor's installed Claude Code hooks
+Issue: https://github.com/chalkbadger/stay-safe/issues/1184
+Tests: [test_prismor_hook_badges.py](../tests/see_what_my_hooks_can_do/test_prismor_hook_badges.py)
+
+- I see the linked Guarded badges, their tested release and the data publication date when I scan settings with Prismor's installer hooks in Markdown and JSON. <!-- test_prismor_hook_badges.py::test_installer_hooks_show_both_linked_guarded_badges_beside_their_settings_entry -->
+- My installed hook commands and paths stay out of Markdown, JSON and SARIF. <!-- test_prismor_hook_badges.py::test_installer_command_and_paths_are_withheld_in_all_three_formats -->
+- Prismor's dogfood hooks, its Codex dispatcher and commands in other forms get no badge. <!-- test_prismor_hook_badges.py::test_dogfood_codex_and_other_scripts_get_no_prismor_badge -->
+- With only a Prismor hook to match, missing or invalid selected data produces the data gap in Markdown and JSON, and the scan exits with status 2. <!-- test_prismor_hook_badges.py::test_unusable_data_keeps_the_existing_gap_and_exits_two_for_a_hook_only_scan -->
+
 ### Claude Code hook findings and how to remove a hook
 Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_claude_advice.py](../tests/see_what_my_hooks_can_do/test_claude_advice.py), [test_plugin_advice.py](../tests/see_what_my_hooks_can_do/test_plugin_advice.py), [test_keep_or_change.py](../tests/see_what_my_hooks_can_do/test_keep_or_change.py), [test_claude_hosted.py](../tests/see_what_my_hooks_can_do/test_claude_hosted.py)
 

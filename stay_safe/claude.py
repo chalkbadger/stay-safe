@@ -1874,7 +1874,7 @@ class SettingsReader(Reader):
             self.add_hooks(data["hooks"], disabled=data.get("disableAllHooks") is True)
 
     def add_hooks(self, value, *, disabled=False, **plugin):
-        records = self.handlers(value, worms=not plugin, disabled=disabled)
+        records = self.handlers(value, settings_file=not plugin, disabled=disabled)
         for record in records if plugin else []:
             record["edit_if_may_skip_write"] = False
         worms = [record for record in records if "worm" in record]
@@ -2009,7 +2009,7 @@ class SettingsReader(Reader):
                 facts["ssh_invalid_positions"] = invalid
             self.add([name], "program", observations, facts)
 
-    def handlers(self, value, worms=False, *, disabled=False):
+    def handlers(self, value, *, settings_file=False, disabled=False):
         if not isinstance(value, dict):
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
@@ -2036,6 +2036,9 @@ class SettingsReader(Reader):
                             if FIELD_TABLE[field].reason:
                                 problems.setdefault((event, group, field), []).append(position)
                         record = handler_record(event, group, position, handler, bad, matcher_bad, entry.get("matcher"))
+                        if (settings_file and handler["type"] == "command" and "args" not in handler
+                                and prismor_installer_command(handler["command"])):
+                            record["prismor_installer"] = True
                         if self.collect_hook_scripts and handler["type"] == "command" and "args" not in handler:
                             record["script_command"] = handler["command"]
                         if (self.scope == "project" and event == "SessionStart" and handler["type"] == "command"
@@ -2044,7 +2047,7 @@ class SettingsReader(Reader):
                                 and not any("command" in FIELD_TABLE[key].kinds
                                             for key in (handler.keys() & FIELD_TABLE.keys()) - {"type", "command"})):
                             record["startup_command"] = handler["command"]
-                        worm = (WORM_COMMANDS.get(handler["command"]) if worms and event == "SessionStart"
+                        worm = (WORM_COMMANDS.get(handler["command"]) if settings_file and event == "SessionStart"
                                 and handler["type"] == "command" and "args" not in handler else None)
                         if worm and self.scope == "project":
                             record["worm"] = worm
@@ -2357,6 +2360,22 @@ def malformed_fields(handler):
 
 
 SHELL_PIECE = re.compile(r"""\s+|#[^\n]*|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[;&|()<>]+|[^\s;&|()<>'"\\#]+|.""", re.S)
+
+PRISMOR_PATH = r'''(?:"[^"\r\n$`!]+"|'[^'\r\n]*'(?:"'"'[^'\r\n]*')*)'''
+PRISMOR_INSTALLER = re.compile(
+    rf"{PRISMOR_PATH}[ \t]+-I[ \t]+(?P<shim>{PRISMOR_PATH})[ \t]+hook-dispatch[ \t]+--agent[ \t]+claude"
+    rf"(?:[ \t]+--workspace[ \t]+{PRISMOR_PATH})?(?:[ \t]+--mode[ \t]+[a-zA-Z0-9_-]+)?")
+
+
+def prismor_installer_command(command):
+    match = PRISMOR_INSTALLER.fullmatch(command)
+    if match is None:
+        return False
+    quoted = match["shim"]
+    path = quoted[1:-1]
+    if quoted.startswith('"') and (re.match(r"[A-Za-z]:[/\\]", path) or path.startswith("\\\\")):
+        path = path.replace("\\", "/")
+    return path.rsplit("/", 1)[-1] == "hook-dispatch.py"
 
 
 def shell_words(command):

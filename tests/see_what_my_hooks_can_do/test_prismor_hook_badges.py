@@ -10,7 +10,7 @@ ASSAY_URL = "https://assay.chalkbadger.com/assays/{}/"
 POSIX = ('"/seed/Prismor Python/bin/python3" -I "/seed/prismor-private/hook-dispatch.py" '
          'hook-dispatch --agent claude')
 POSIX_QUOTED = ("'/seed/$Prismor Python/bin/python3' -I '/seed/$prismor-private/hook-dispatch.py' "
-                "hook-dispatch --agent claude --workspace '/seed/workspace-private & team' --mode enforce")
+                "hook-dispatch --agent claude --workspace '/seed/$workspace-private & team' --mode enforce")
 WINDOWS = (r'"C:\Seed\Prismor Python\python.exe" -I "C:\Seed\prismor-private\hook-dispatch.py" '
            r'hook-dispatch --agent claude --workspace "C:\Seed\workspace-private" --mode observe')
 
@@ -62,14 +62,15 @@ class PrismorHookBadgeTests(ConfigCase):
                 self.assertEqual(report["chalkbadger_data"]["published"], self.data["published"])
                 self.assertIn(f"Matched against chalkbadger data published {self.data['published']}, "
                               "from selected-data.json.", markdown.stdout)
-                user_group = re.search(r"\*\*Settings file [^\n]+\(`settings-1`\)\*\*\n([^\n]+(?:\n  - [^\n]+)*)",
-                                       markdown.stdout)
+                user_group = re.search(r"\*\*Settings file [^\n]+\(`settings-1`\)\*\*\n(.*?)(?:\n\n|\Z)",
+                                       markdown.stdout, re.S)
                 self.assertIsNotNone(user_group, markdown.stdout)
-                self.assertTrue(user_group[1].startswith("- `hooks`:"), user_group[1])
+                hook_block = re.search(r"^- `hooks`:[^\n]+(?:\n  - [^\n]+)*", user_group[1], re.M)
+                self.assertIsNotNone(hook_block, user_group[1])
                 for assay in ASSAYS:
                     line = (f"  - Assay badge [{assay}]({ASSAY_URL.format(assay)}): Guarded, "
                             f"tested on {TESTED} (Current). {self.messages[assay]}")
-                    self.assertIn(line, user_group[1])
+                    self.assertIn(line, hook_block[0])
                     self.assertEqual(markdown.stdout.count(line), 1)
 
     # Why: #1184
