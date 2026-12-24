@@ -67,6 +67,22 @@ class ReportSizeTests(unittest.TestCase):
                     report_size.main()
             return stdout.getvalue()
 
+    # Why: #1281
+    def test_near_duplicate_pairs_exclude_finding_metadata_on_real_fixtures(self):
+        expected_pairs = {"cc-auto.json": 0, "cc-pretool-hooks.json": 0}
+        for fixture_name, expected in expected_pairs.items():
+            with self.subTest(fixture=fixture_name):
+                metrics, _ = report_size.measure(ROOT, report_size.FIXTURES / fixture_name)
+                self.assertEqual(metrics[-1], expected)
+
+    # Why: #1281
+    def test_comparison_counts_two_reworded_prose_sentences_as_one_near_duplicate_pair(self):
+        base = "Review the permissions before you run commands in a shared project."
+        head = base + "\nReview the permissions before you run tools in a shared project."
+        output = self.compare_reports(base, head)
+        row = next(line for line in output.splitlines() if line.startswith("| cc-auto.json |"))
+        self.assertEqual([cell.strip() for cell in row.strip("|").split("|")[-2:]], ["1", "+1"])
+
     # Why: #1284
     def test_comparison_prints_sentences_whose_repeat_count_increased(self):
         sentence = "This repeated sentence mentions `allow.tool` as a concrete example."
