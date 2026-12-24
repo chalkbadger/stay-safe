@@ -219,15 +219,58 @@ class SandboxReadBlocks(ConfigCase):
                 self.assertIn(NOT_COUNTED, opening)
                 self.assertIn(NONE if filesystem is None else ALL, opening)
 
-    # Why: #633
-    def test_read_deny_rules_and_credentials_are_named_as_unchecked(self):
-        settings = {**sandbox(None, credentials={"files": []}), "permissions": {"deny": ["Read(~/.ssh/**)"]}}
-        opening = self.opening(self.run_scan(settings))
+    # Why: #1238
+    def test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap(self):
+        run = self.run_scan(
+            {"permissions": {"defaultMode": "bypassPermissions"}},
+            {**sandbox(credentials={"files": [{"path": "./.env", "mode": "deny"}]},
+                       allowUnsandboxedCommands=False),
+             "permissions": {"deny": ["Read(./.env)"]}},
+        )
+        self.assertEqual(run.returncode, 2)
+        opening = self.opening(run)
+        self.assertIn("commands from reading `~/.ssh`, `~/.aws`, `.env` files in your home folder or "
+                      "`.env` files in this project.", opening)
+        self.assertIn("stay-safe didn't check whether your `Read` deny rules block them too.", opening)
+        self.assertNotIn("**Not checked: other `sandbox` settings.**", run.stdout)
+        self.assertNotIn("`sandbox.credentials` block them too", opening)
+
+    # Why: #1238
+    def test_credentials_denies_count_and_the_report_names_which_settings_supply_the_blocks(self):
+        for filesystem, credentials, source in (
+            (None, ["~/.ssh", "~/.aws"], "`sandbox.credentials.files` blocks"),
+            ({"denyRead": ["~/.ssh"]}, ["~/.aws"], "`sandbox.filesystem.denyRead` and `sandbox.credentials.files` block"),
+            ({"denyRead": ["~/.ssh", "~/.aws"]}, ["./.env"], "`sandbox.filesystem.denyRead` blocks"),
+        ):
+            with self.subTest(filesystem=filesystem, credentials=credentials):
+                entries = [{"path": path, "mode": "deny"} for path in credentials]
+                opening = self.opening(self.run_scan(sandbox(filesystem, credentials={"files": entries})))
+                self.assertIn(f"{source} sandboxed commands from reading `~/.ssh` and `~/.aws`, but not "
+                              "`.env` files in your home folder.", opening)
+                self.assertIn("add `~/**/.env` to `sandbox.filesystem.denyRead`.", opening)
+
+    # Why: #1238
+    def test_mask_and_other_entries_do_not_count_as_read_blocks(self):
+        entries = [{"path": "~/.ssh", "mode": "mask"}, {"path": "~/.aws"}, "~/**/.env"]
+        opening = self.opening(self.run_scan(sandbox(credentials={"files": entries})))
         self.assertIn(NONE, opening)
-        self.assertIn("stay-safe didn't check whether your `Read` deny rules or `sandbox.credentials` block them too.",
-                      opening)
-        opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"]},
-                                                     credentials={"files": []})))
+        self.assertNotIn("didn't check whether", opening)
+
+    # Why: #1238
+    def test_disabled_filesystem_isolation_clears_credential_file_blocks(self):
+        entries = [{"path": path, "mode": "deny"} for path in ("~/.ssh", "~/.aws")]
+        opening = self.opening(self.run_scan(sandbox({"disabled": True}, credentials={"files": entries})))
+        self.assertIn(DISABLED, opening)
+        self.assertNotIn("blocks sandboxed commands from reading", opening)
+
+    # Why: #633
+    def test_read_deny_rules_are_named_as_unchecked_when_reads_remain_open(self):
+        permissions = {"deny": ["Read(~/.ssh/**)"]}
+        opening = self.opening(self.run_scan({**sandbox(), "permissions": permissions}))
+        self.assertIn(NONE, opening)
+        self.assertIn("stay-safe didn't check whether your `Read` deny rules block them too.", opening)
+        opening = self.opening(self.run_scan({**sandbox({"denyRead": ["~/.ssh", "~/.aws", "~/**/.env"]}),
+                                             "permissions": permissions}))
         self.assertIn(ALL, opening)
         self.assertNotIn("didn't check whether", opening)
 

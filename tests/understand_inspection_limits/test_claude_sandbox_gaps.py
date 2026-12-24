@@ -62,3 +62,12 @@ class ClaudeSandboxGapTests(ConfigCase):
                 matching = [gap for gap in json.loads(raw)["inspection_gaps"] if field in gap]
                 self.assertEqual(len(matching), 1)
                 self.assertNotIn("private-filesystem-value", markdown + raw)
+
+    # Why: #1238
+    def test_non_list_credential_files_name_the_field_to_fix(self):
+        for files in ("private-credentials-value", None):
+            with self.subTest(files=files):
+                markdown = self.scan({"enabled": True, "credentials": {"files": files}}, "markdown")
+                gaps = section(markdown, "Claude Code not checked")
+                self.assertIn("**Not checked: `sandbox.credentials.files`.** It needs a list of entries.", gaps)
+                self.assertNotIn("private-credentials-value", markdown)
