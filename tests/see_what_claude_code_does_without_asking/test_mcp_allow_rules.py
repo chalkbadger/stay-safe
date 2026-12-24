@@ -207,7 +207,7 @@ class McpAllowRules(ConfigCase):
                                         "ask": ["mcp__githubby__*"]})
         self.assertEqual(risk["configured_evidence"], ["server: github", "tool: get_issue"])
         self.assertEqual(report["inspection_gaps"], ["settings-1: Rule 1 in permissions.ask was not checked.",
-                                                    "settings-1: Rules 1, 2 and 4 in permissions.deny were not checked."])
+                                                    "settings-1: Rules 1 and 2 in permissions.deny were not checked."])
         for prefix in ({"deny": ["mcp__git"]}, {"ask": ["mcp__git__*"]}, {"deny": ["mcp__git__hub"]}):
             with self.subTest(prefix=prefix):
                 _, (risk,), _ = self.scan({"allow": ["mcp__github"], **prefix})

@@ -662,7 +662,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(json.loads(run.stdout)["inspection_gaps"], [])
 
-    # Why: #1343
+    # Why: #1343, #1380
     def test_only_unrecognized_ask_and_deny_rules_get_gaps_by_number(self):
         for kind in ("ask", "deny"):
             with self.subTest(kind=kind):
@@ -672,6 +672,6 @@ class ClaudeSettingsTests(ConfigCase):
                     *(["Read(**/.env)", "Edit(./src/**)"] if kind == "deny" else ["Agent"]),
                 ]}})
                 self.assertEqual(gaps, [
-                    f"settings-1: Rule 3 in permissions.{kind} was not checked.",
+                    f"settings-1: Rules 2 and 3 in permissions.{kind} were not checked.",
                 ])
                 self.assertNotIn("seed-private-rule", json.dumps([entries, gaps]))

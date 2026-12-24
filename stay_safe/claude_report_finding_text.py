@@ -252,7 +252,8 @@ def deny_headline(risk):
 def competing_rule_note(source, competing_rules, discovered, blocked, blocker=None):
     effects = {"deny": "block this action", "ask": "require approval"}
     notes = []
-    for other, (file_scope, kinds, _) in competing_rules.items():
+    unchecked = False
+    for other, (file_scope, kinds, _, has_unrecognized_rules) in competing_rules.items():
         if other == source:
             if blocked:
                 continue
@@ -270,4 +271,5 @@ def competing_rule_note(source, competing_rules, discovered, blocked, blocker=No
             continue
         consequence = " or ".join(effects[key] for key in kinds)
         notes.append(f" {subject} {' and '.join(kinds)} rules that could {consequence}.")
-    return "".join(notes) + " Their matches were not checked." if notes else ""
+        unchecked |= has_unrecognized_rules
+    return "".join(notes) + (" Their matches were not checked." if unchecked else "")
