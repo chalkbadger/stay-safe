@@ -124,6 +124,38 @@ class GroupedChangesTests(ConfigCase):
             for file in ("settings-1", "settings-2")
         ])
 
+    # Why: #1317
+    def test_discovery_sandbox_step_names_the_file_that_sets_enabled(self):
+        (self.root / ".claude").mkdir()
+        for mode, status in (("bypassPermissions", 0), ("auto", 2)):
+            user_settings = {"permissions": {"defaultMode": mode}}
+            (self.home / ".claude").mkdir(exist_ok=True)
+            (self.home / ".claude/settings.json").write_text(json.dumps(user_settings), encoding="utf-8")
+            for sandbox, source, path in (
+                ({"enabled": False}, "settings-2", ".claude/settings.json"),
+                ({}, "settings-1", "~/.claude/settings.json"),
+            ):
+                self.config(json.dumps({"sandbox": sandbox}), ".claude/settings.json")
+                with self.subTest(mode=mode, sandbox=sandbox, format="markdown"):
+                    run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+                    self.assertEqual(run.returncode, status, run.stderr)
+                    summary = self.change_summary(run.stdout)
+                    self.assertIn(f"`sandbox.allowUnsandboxedCommands` to `false` in `{path}`,", summary)
+                    opening = run.stdout.split("\n## Claude Code findings\n", 1)[0]
+                    self.assertEqual(opening.count("`sandbox.enabled`"), 1, opening)
+                with self.subTest(mode=mode, sandbox=sandbox, format="json"):
+                    run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.root)
+                    self.assertEqual(run.returncode, status, run.stderr)
+                    report = json.loads(run.stdout)
+                    rules = ["unsandboxed_reads"]
+                    if mode == "auto":
+                        rules.append("unsandboxed_processes")
+                    covered = [self.json_finding_number(report, rule, "settings-1:permissions.defaultMode")
+                               for rule in rules]
+                    edits = report["grouped_changes"]["edits"]
+                    self.assertEqual([(edit["file"], edit["findings"]) for edit in edits if edit["setting"] == "sandbox"],
+                                     [(source, sorted(covered))])
+
     # Why: #1266
     def test_markdown_states_the_bash_rule_limit_once_and_keeps_each_findings_examples(self):
         markdown = self.scan(AUTO).stdout
