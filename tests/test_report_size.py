@@ -78,6 +78,10 @@ class ReportSizeTests(unittest.TestCase):
                 "Covers [finding 1](#claude-code-finding-1).",
                 "Covers [finding 2](#claude-code-finding-2).",
             ),
+            "grouped finding references": (
+                "Covers findings [1](#claude-code-finding-1) and [2](#claude-code-finding-2).",
+                "Covers findings [3](#claude-code-finding-3) and [4](#claude-code-finding-4).",
+            ),
             "hook locations": (
                 "**Where to edit:** `<settings-1>`, under `hooks.PreToolUse`, matcher group 1, hook 1.",
                 "**Where to edit:** `<settings-1>`, under `hooks.PreToolUse`, matcher group 1, hook 2.",
