@@ -44,18 +44,26 @@ class SandboxSummary(ConfigCase):
         self.assertIn(run.returncode, (0, 2), run.stderr)
         return run.stdout.split("stay-safe read", 1)[0]
 
-    # Why: #588
+    # Why: #588, #1282
     def test_count_is_followed_by_the_sandbox_consequence_and_edit(self):
-        for user, project in (("{}", None), ('{"sandbox":{"enabled":false}}', "{}"),
-                              ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}')):
+        for user, project, has_step in (
+            ("{}", None, True),
+            ('{"sandbox":{"enabled":false}}', "{}", True),
+            ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}', False),
+            ('{"permissions":{"defaultMode":"default"}}', None, False),
+            ('{"permissions":{"defaultMode":"acceptEdits"}}', None, False),
+        ):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 opening = run.stdout.split("stay-safe read", 1)[0]
                 self.assertIn("0 things not checked.", opening)
-                self.assertIn("leave the Bash sandbox off", opening)
-                self.assertIn("which files it can change", opening)
-                self.assertIn("`sandbox.enabled` to `true`", opening)
+                if has_step:
+                    self.assertIn(SANDBOX_STEP, opening)
+                    self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
+                else:
+                    self.assertNotIn(SANDBOX_STEP, opening)
+                    self.assertIn("leave " + SANDBOX_PARAGRAPH, opening)
 
     # Why: #1282
     def test_discovery_gives_one_sandbox_edit_in_the_opening(self):
@@ -109,16 +117,19 @@ class SandboxSummary(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
-    # Why: #588
+    # Why: #588, #1282
     def test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off(self):
-        on = self.config(json.dumps({"sandbox": {"enabled": True}}), "first.json")
-        off = self.config(json.dumps({"sandbox": {"enabled": False}}), "second.json")
-        omitted = self.config("{}", "third.json")
-        run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
-        opening = run.stdout.split("stay-safe read", 1)[0]
-        self.assertIn("`settings-2` leaves the Bash sandbox off", opening)
-        self.assertNotIn("`settings-1` leaves", opening)
-        self.assertNotIn("`settings-3` leaves", opening)
+        for permissions, has_step in (({}, True), (OFF["permissions"], False)):
+            with self.subTest(permissions=permissions):
+                on = self.config(json.dumps({"sandbox": {"enabled": True}, "permissions": permissions}), "first.json")
+                off = self.config(json.dumps({"sandbox": {"enabled": False}, "permissions": permissions}), "second.json")
+                omitted = self.config(json.dumps({"permissions": permissions}), "third.json")
+                run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
+                opening = self.opening(run)
+                self.assertEqual("in `<settings-2>`, and list credential paths" in opening, has_step)
+                self.assertEqual("`settings-2` leaves " + SANDBOX_PARAGRAPH in opening, not has_step)
+                self.assertNotIn("`settings-1` leaves", opening)
+                self.assertNotIn("`settings-3` leaves", opening)
 
     def test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once(self):
         for settings in ((OFF,), (OFF, OFF)):
