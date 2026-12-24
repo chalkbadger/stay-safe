@@ -73,6 +73,7 @@ class TerminalTests(ConfigCase):
             "Claude can stop your programs or end your desktop session.",
             "Claude can push to any branch (including the default branch), open pull requests and try publishing releases.",
             "Bash can delete files in your working folder even with the sandbox on.",
+            "Claude can install plugins and add plugin marketplaces if the classifier approves.",
         )
         expected = {
             "cc-auto": (2, (*shell, "Claude can rewrite ~/.claude/CLAUDE.md without asking.",
@@ -105,7 +106,7 @@ class TerminalTests(ConfigCase):
                 if fixture == "cc-auto":
                     mode = "This file selects auto mode, where a classifier, not you, approves Bash commands."
                     sandbox = "The Bash sandbox is off."
-                    self.assertIn(f"{mode} Findings 2–6 depend on that mode. {sandbox}\n\n"
+                    self.assertIn(f"{mode} Findings 2–7 depend on that mode. {sandbox}\n\n"
                                   "Shell commands and permission mode", abilities)
                     self.assertEqual(output.count(mode), 1)
                     self.assertEqual(output.count(sandbox), 1)

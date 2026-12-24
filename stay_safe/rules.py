@@ -51,6 +51,13 @@ DELETES = Rule("auto_mode_deletes",
                "you're working in.",
                ("deletion-523d24", "deletion-a947e9"))
 
+PLUGIN_INSTALLS = Rule(
+    "auto_mode_plugin_installs",
+    "Claude can install plugins and add plugin marketplaces if the classifier approves. "
+    "Enabled plugins can load hooks, MCP servers and skills in later sessions.",
+    ("plugins-f66245",),
+)
+
 
 GLOBAL_INSTRUCTIONS = Rule("global_instructions_writable",
                            "When this setting starts Claude Code in `{}`, Claude can rewrite `{}` without asking you. "
@@ -254,6 +261,7 @@ RULES = (
     PROCESSES,
     PUSHES,
     DELETES,
+    PLUGIN_INSTALLS,
     GLOBAL_INSTRUCTIONS,
     INSTRUCTED_PUSHES,
     INSTRUCTED_DATABASE,

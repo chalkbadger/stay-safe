@@ -15,7 +15,7 @@ from xml.parsers.expat import ExpatError
 from . import mcp_read_only
 from .codex import MAX_BYTES, Reader, exclude_account_files, open_input, public_name, user_home
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
+from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -1234,10 +1234,16 @@ AUTO_MODE_COMMANDS = {
         "rm": ("deleting files with `rm`", "each `rm` command",
                "a delete written another way, such as `git worktree remove` or `find -delete`, or run from a script,"),
     },
+    PLUGIN_INSTALLS: {
+        "claude plugin": ("installing plugins and adding plugin marketplaces", "each `claude plugin` command",
+                          "an installation through edits to `~/.claude/settings.json` or plugin files, "
+                          "or through a script"),
+    },
 }
 
 
-CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMANDS[PUSHES], *AUTO_MODE_COMMANDS[DELETES], *DATABASE_CLIENTS)
+AUTO_MODE_COMMAND_PREFIXES = tuple(command for commands in AUTO_MODE_COMMANDS.values() for command in commands)
+CHECKED_COMMANDS = (*PROCESS_COMMANDS, *AUTO_MODE_COMMAND_PREFIXES, *DATABASE_CLIENTS)
 
 
 def covered_commands(specifier):

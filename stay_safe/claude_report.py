@@ -23,7 +23,7 @@ from .rules import (ALLOWED_DOMAINS, AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, B
                     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
                     INSTRUCTED_PUSHES,
                     KUBERNETES_MCP, LEGACY_MANAGED_SETTINGS, MANAGED_SETTINGS_MODE, MCP_READ_ONLY_WARNING, MODEL_GATEWAY,
-                    PARENT_INSTRUCTION, PEERS, PROCESSES,
+                    PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES,
                     PROJECT_MEMORY, PUSHES, READS as READ_RULE,
                     RELIANCE_INCIDENTS, SHELL_PREFIX, SOCKETS, TRUST_INCIDENT, UNIX_SOCKET, UNREVIEWED_PROGRAM,
                     USER_MANAGED_SETTINGS, cite,
@@ -327,6 +327,7 @@ WHY = {
     PUSHES.id: "A push or a pull request publishes commits where others can pull, review, merge or deploy them before "
                "you've seen them.",
     DELETES.id: "A mistaken delete can remove work that exists only on this computer.",
+    PLUGIN_INSTALLS.id: "",
     "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
                                 "run code you didn't want.",
     "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
@@ -1566,7 +1567,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
                 risk["advice"] = f"Remove {removal}"
             risk["explanation"] = f"{subject}. {risk['explanation']}"
             continue
-        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, DELETES.id, GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
+        if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id,
+                            GLOBAL_INSTRUCTIONS.id, INSTRUCTED_PUSHES.id,
                             INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id, INSTRUCTED_EDITS.id,
                             INSTRUCTED_DELETES.id, INSTRUCTED_NETWORK.id, PEERS.id, HOSTS.id, CREDENTIALS.id,
                             SOCKETS.id, UNIX_SOCKET.id, ALLOWED_DOMAINS.id, EXCLUDED_COMMANDS.id, BROAD_WRITES.id,
@@ -4240,7 +4242,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                   "`sandbox.failIfUnavailable` to `true`; show only what you change.\"")
         check = (f"*Check:* Look for `failIfUnavailable` under `sandbox` in {path}. "
                  "`.claude/settings.local.json`, `--settings` and managed settings can also set it.")
-    elif rule in (PROCESSES.id, PUSHES.id, DELETES.id):
+    elif rule in (PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id):
         if rule == PUSHES.id and title.endswith(" " + RELEASE_EXPLANATION):
             title = title.removesuffix(" " + RELEASE_EXPLANATION)
             lead = f"**{title}** {RELEASE_EXPLANATION}"
@@ -4862,7 +4864,7 @@ def opening_lead(rule, lead):
     return lead
 
 
-AUTO_OPENING_RULES = (PROCESSES.id, PUSHES.id, DELETES.id, PEERS.id)
+AUTO_OPENING_RULES = (PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id, PEERS.id)
 
 
 def shell_opening(risk, title, lead, path, multiple_settings):

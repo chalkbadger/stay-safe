@@ -27,7 +27,7 @@ class ClaudeOpeningTests(ConfigCase):
 
     # Why: #1271
     def test_short_shell_consequences_show_which_lines_depend_on_auto_mode(self):
-        for settings, last in ((AUTO, 6), ({}, 5)):
+        for settings, last in ((AUTO, 7), ({}, 6)):
             with self.subTest(settings=settings):
                 run = self.scan(settings)
                 self.assertEqual(run.returncode, 2 if settings else 0, run.stderr)
@@ -40,19 +40,20 @@ class ClaudeOpeningTests(ConfigCase):
                 self.assertIn("open pull requests", lines[2])
                 self.assertIn("try publishing releases", lines[2])
                 self.assertIn("delete files in your working folder", lines[3])
-                self.assertIn("rewrite", lines[4])
+                self.assertEqual(lines[4], "Claude can install plugins and add plugin marketplaces if the classifier approves.")
+                self.assertIn("rewrite", lines[5])
                 self.assertTrue(all(len(line.split()) <= 17 for line in lines), lines)
                 if settings:
-                    self.assertIn(f"{MODE} Findings 2–6 depend on that mode.", opening)
+                    self.assertIn(f"{MODE} Findings 2–7 depend on that mode.", opening)
                     self.assertEqual(opening.count("auto mode"), 1)
                     self.assertNotIn("auto mode", " ".join(lines))
-                    self.assertEqual(lines[5], "Your other Claude sessions can trigger commands matching your Bash "
+                    self.assertEqual(lines[6], "Your other Claude sessions can trigger commands matching your Bash "
                                               "allow rules without classifier checks.")
                 else:
                     self.assertIn("In auto mode, a classifier, not you, approves Bash commands. "
-                                  "Findings 2–4 depend on that mode.", opening)
-                    self.assertNotIn("auto mode", " ".join(lines[:4]))
-                    self.assertIn("in built-in auto mode", lines[4])
+                                  "Findings 2–5 depend on that mode.", opening)
+                    self.assertNotIn("auto mode", " ".join(lines[:5]))
+                    self.assertIn("in built-in auto mode", lines[5])
                     self.assertEqual(opening.count("built-in auto mode"), 1)
                 self.assertIn("even with the sandbox on", run.stdout)
 
@@ -61,12 +62,12 @@ class ClaudeOpeningTests(ConfigCase):
         run = self.scan(AUTO, {})
         self.assertEqual(run.returncode, 2, run.stderr)
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
-        self.assertRegex(opening, r"`settings-1` selects auto mode[^.]+\. Findings 3, 5, 7, 9 and 11 depend")
-        self.assertRegex(opening, r"In auto mode with `settings-2`[^.]+\. Findings 4, 6 and 8 depend")
-        self.assertRegex(opening, r"10\. \[[^\n]+in built-in auto mode\.\]\(#claude-code-finding-10\)")
+        self.assertRegex(opening, r"`settings-1` selects auto mode[^.]+\. Findings 3, 5, 7, 9, 11 and 13 depend")
+        self.assertRegex(opening, r"In auto mode with `settings-2`[^.]+\. Findings 4, 6, 8 and 10 depend")
+        self.assertRegex(opening, r"12\. \[[^\n]+in built-in auto mode\.\]\(#claude-code-finding-12\)")
         self.assertIn(f"1. [{READ_LINE}](#claude-code-finding-1)", opening)
         self.assertIn(f"2. [{READ_LINE}](#claude-code-finding-2)", opening)
-        self.assertRegex(opening, r"12\. \[[^\n]*starts with `npm`[^\n]*\]\(#claude-code-finding-12\)")
+        self.assertRegex(opening, r"14\. \[[^\n]*starts with `npm`[^\n]*\]\(#claude-code-finding-14\)")
 
     # Why: #1271
     def test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number(self):
@@ -88,7 +89,7 @@ class ClaudeOpeningTests(ConfigCase):
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
         shell = opening.split("**Network access**", 1)[0]
         self.assertEqual(shell.count("auto mode"), 1)
-        self.assertIn("findings 1–3", opening.lower())
+        self.assertIn("findings 1–4", opening.lower())
         self.assertNotIn("[In auto mode", shell)
         self.assertIn("even with the sandbox on", run.stdout)
 
@@ -99,12 +100,12 @@ class ClaudeOpeningTests(ConfigCase):
         markdown = result.stdout
         self.assertEqual(markdown.split("\n\n", 3)[2], ABILITIES)
         top = markdown.split(ABILITIES + "\n\n", 1)[1].split(CHANGES, 1)[0]
-        self.assertIn(f"{MODE} Findings 2–6 depend on that mode. {SANDBOX}\n\n**Shell commands and permission mode**", top)
+        self.assertIn(f"{MODE} Findings 2–7 depend on that mode. {SANDBOX}\n\n**Shell commands and permission mode**", top)
         self.assertEqual(markdown.count(MODE), 1)
         self.assertEqual(markdown.count(SANDBOX), 1)
         titles = re.findall(r"(?m)^(\d+)\. \[(.*)\]\(#claude-code-finding-(\d+)\)$", top)
         self.assertEqual([(number, target) for number, _, target in titles],
-                         [(str(number), str(number)) for number in range(1, 8)])
+                         [(str(number), str(number)) for number in range(1, 9)])
         self.assertEqual(titles[0][1], READ_LINE)
         for number, title, _ in titles:
             self.assertEqual(markdown.count(title), 1)
@@ -175,7 +176,7 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertEqual(page.count(READ_LINE), 1)
         self.assertNotIn("<strong>Fix first</strong>", page)
         targets = Targets(page)
-        for number in range(1, 8):
+        for number in range(1, 9):
             target = f"claude-code-finding-{number}"
             self.assertEqual(targets.ids.count(target), 1)
             self.assertEqual(targets.links.count(f"#{target}"), 2)

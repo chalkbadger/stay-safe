@@ -38,10 +38,10 @@ class GroupedChangesTests(ConfigCase):
         markdown = self.scan(AUTO).stdout
         summary = self.change_summary(markdown)
         mode = "settings-1:permissions.defaultMode"
-        reads, processes, push, delete, edit, peers = [
+        reads, processes, push, delete, plugins, edit, peers = [
             self.finding_number(markdown, rule, mode) for rule in (
                 "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_deletes",
-                "global_instructions_writable", "auto_mode_peer_messages")]
+                "auto_mode_plugin_installs", "global_instructions_writable", "auto_mode_peer_messages")]
         approval = self.finding_number(markdown, "saved_approval", "settings-1:permissions.allow.1")
         link = "#claude-code-finding-"
         self.assertEqual(summary, "\n".join([
@@ -50,8 +50,9 @@ class GroupedChangesTests(ConfigCase):
             f"`~/.ssh` in `sandbox.filesystem.denyRead`. Covers findings [{reads}]({link}{reads}) "
             f"and [{processes}]({link}{processes}).",
             f"2. Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings. Covers [finding {edit}]({link}{edit}).",
-            "3. Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh release create *)` and `Bash(rm *)` "
-            f"to `permissions.ask` in `<settings-1>`. Covers findings [{push}]({link}{push}) and [{delete}]({link}{delete}). "
+            "3. Add `Bash(git push *)`, `Bash(gh pr create *)`, `Bash(gh release create *)`, `Bash(rm *)` and `Bash(claude plugin *)` "
+            f"to `permissions.ask` in `<settings-1>`. Covers findings [{push}]({link}{push}), [{delete}]({link}{delete}) "
+            f"and [{plugins}]({link}{plugins}). "
             f"{BASH_NOTE}.",
             '4. Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there. '
             f"Covers [finding {peers}]({link}{peers}).",
@@ -63,7 +64,7 @@ class GroupedChangesTests(ConfigCase):
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
         second = {"permissions": {"defaultMode": "auto"}}
         report = json.loads(self.scan(AUTO, second, output="json").stdout)
-        self.assertEqual(len(report["risks"]), 12)
+        self.assertEqual(len(report["risks"]), 14)
         changes = report["grouped_changes"]
         self.assertEqual([change["file"] for change in changes["edits"]],
                          ["settings-1", "settings-2", "user settings", "settings-1", "settings-2"])
@@ -73,8 +74,8 @@ class GroupedChangesTests(ConfigCase):
         self.assertEqual([(edit["file"], edit["rules"], edit["findings"]) for edit in ask_edits], [
             ("user settings", ["Edit(~/.claude/CLAUDE.md)"],
              [self.json_finding_number(report, "global_instructions_writable", entry) for entry in (file_1, file_2)]),
-            *[(file, ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"],
-               [self.json_finding_number(report, rule, f"{file}:{mode}") for rule in ("auto_mode_pushes", "auto_mode_deletes")])
+            *[(file, ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin *)"],
+               [self.json_finding_number(report, rule, f"{file}:{mode}") for rule in ("auto_mode_pushes", "auto_mode_deletes", "auto_mode_plugin_installs")])
               for file in ("settings-1", "settings-2")],
         ])
         self.assertEqual(sorted([number for edit in changes["edits"] for number in edit["findings"]]
@@ -104,6 +105,7 @@ class GroupedChangesTests(ConfigCase):
                                       "These rules can't see commands inside a script"),
             "auto_mode_pushes": ("`git -C <folder> push`", "a git alias", "`gh api`"),
             "auto_mode_deletes": ("`git worktree remove`", "`find -delete`"),
+            "auto_mode_plugin_installs": ("`~/.claude/settings.json`", "plugin files", "script"),
         }
         for rule, phrases in examples.items():
             number = self.finding_number(markdown, rule, "settings-1:permissions.defaultMode")
@@ -114,7 +116,7 @@ class GroupedChangesTests(ConfigCase):
     # Why: #1266
     def test_bash_note_stays_in_the_first_finding_when_no_change_adds_bash_rules(self):
         config = {"permissions": {"defaultMode": "auto", "ask": [
-            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)"]}}
+            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin *)"]}}
         markdown = self.scan(config, config).stdout
         self.assertNotIn(BASH_NOTE, self.change_summary(markdown))
         number = self.finding_number(markdown, "unsandboxed_processes", "settings-1:permissions.defaultMode")
