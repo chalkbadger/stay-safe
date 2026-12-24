@@ -521,8 +521,10 @@ Tests: [test_claude_startup_config.py](../tests/see_every_connection_and_setting
 ### Claude Code auto memory settings
 Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/test_claude_auto_memory.py)
 
-- With no auto memory setting, I see the local-session default and the documented per-project folder in setup and JSON. <!-- test_claude_auto_memory.py::test_local_setup_names_the_documented_default_and_per_project_folder -->
-- With auto memory unset, configured off or moved to another directory, I see in Markdown, plain text, HTML and JSON that Claude edits its auto memory files without asking while auto memory is on, with advice to use a matching ask or deny rule. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
+- With no auto memory setting, I see no auto memory paragraph in Markdown, plain text, HTML or JSON. <!-- test_claude_auto_memory.py::test_local_setup_omits_memory_paragraph_without_a_memory_setting -->
+- When a memory setting is configured, I see the auto memory paragraph in Markdown, plain text, HTML and JSON. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
+- When only the scanner's environment sets the memory switch, I see the memory paragraph only in discovery, in Markdown, plain text, HTML and JSON. <!-- test_claude_auto_memory.py::test_scanner_environment_shows_memory_only_in_discovery -->
+- When a memory setting is present with an unrecognized value, I still see the memory default in JSON. <!-- test_claude_auto_memory.py::test_each_unrecognized_memory_setting_still_shows_the_default -->
 - With memory switches set in user settings, project settings and the environment, I see their configured values and sources. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources -->
 - I set the directory in my user settings and see its place in setup without a finding. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding -->
 - When my project and user settings set different directories, I see the project directory named as the highest-priority directory read. <!-- test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read -->
@@ -1733,16 +1735,18 @@ Tests: [tests/see_how_other_sessions_reach_claude/](../tests/see_how_other_sessi
 ### Cross-session messages
 Tests: [test_inbound_messages.py](../tests/see_how_other_sessions_reach_claude/test_inbound_messages.py)
 
-- When `crossSessionInbound` is unset or `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
-- When the report has no peer-message finding, those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_unset_and_accept_explain_turns_and_hold_in_four_formats -->
+- When `crossSessionInbound` is `accept`, Markdown, plain text, HTML and JSON tell me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_accept_explains_turns_and_hold_in_four_formats -->
+- With `accept` and no peer-message finding, those setup reports point me to `"hold"` in my user settings for a notice. <!-- test_inbound_messages.py::test_accept_explains_turns_and_hold_in_four_formats -->
 - When I scan auto mode with `Bash(npm test)` allowed and `crossSessionInbound` unset or `accept`, the setup note in Markdown, plain text, HTML and JSON still says a message can start a turn. <!-- test_inbound_messages.py::test_peer_finding_replaces_hold_advice_in_four_formats -->
 - In those reports, the peer-message finding gives advice and the setup note leaves out the advice to set `"hold"`. <!-- test_inbound_messages.py::test_peer_finding_replaces_hold_advice_in_four_formats -->
 - When my user settings select auto mode and my project allows `Bash(npm test)`, the discovery scan keeps the turn sentence and leaves the `"hold"` advice out of the setup note while showing the peer-message finding. <!-- test_inbound_messages.py::test_discovery_peer_finding_replaces_hold_advice -->
-- When I scan auto mode without a narrow allow rule, the setup note still points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_auto_without_narrow_rules_and_bypass_keep_hold_advice -->
-- When I scan bypass mode with `crossSessionInbound` unset, the setup note still says a message can start a turn and points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_auto_without_narrow_rules_and_bypass_keep_hold_advice -->
-- When I select two files and only one gets the peer-message finding, the other snapshot keeps its setup advice. <!-- test_inbound_messages.py::test_peer_finding_only_replaces_advice_in_its_own_snapshot -->
+- When I scan prompting modes without a peer-message finding, I see no unset setup note in Markdown, plain text, HTML or JSON. <!-- test_inbound_messages.py::test_prompting_modes_without_peer_warning_omit_unset_note_in_four_formats -->
+- When I scan bypass mode with `crossSessionInbound` unset, the setup note still says a message can start a turn and points me to `"hold"` for a notice. <!-- test_inbound_messages.py::test_bypass_without_peer_warning_keeps_hold_advice -->
+- When discovery finds `bypassPermissions` in my user settings and my project file sets no mode, I see the unset note with the `"hold"` advice in Markdown and JSON. <!-- test_inbound_messages.py::test_discovery_keeps_unset_hold_advice_when_user_settings_select_bypass -->
+- When I select two files and only one gets the peer-message finding, I see the unset note only for that snapshot in JSON. <!-- test_inbound_messages.py::test_only_snapshot_with_peer_finding_shows_unset_note -->
+- When I render two selected files and only one gets the peer-message finding, I see the unset note only for that snapshot in Markdown, plain text and HTML. <!-- test_inbound_messages.py::test_rendered_unset_note_belongs_to_the_snapshot_with_the_finding -->
 - With `hold` or `refuse`, Markdown, plain text, HTML and JSON explain that Claude Code shows a notice or drops the message, respectively. <!-- test_inbound_messages.py::test_hold_and_refuse_explain_what_happens_in_four_formats -->
-- When I scan with no user or project settings file, the setup report tells me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_explains_turns -->
+- When I scan with no user or project settings file, I see no unset setup note in Markdown or JSON. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_omits_unset_note -->
 - When my project settings stop delivery, the setup report omits the note about starting a turn. <!-- test_inbound_messages.py::test_discovery_stops_the_turn_note_when_project_settings_stop_delivery -->
 - When I select files separately, each snapshot explains its own inbound message setting. <!-- test_inbound_messages.py::test_separate_files_keep_their_own_inbound_message_notes -->
 - With these settings, the scan shows the same findings as a scan of an empty settings file. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
