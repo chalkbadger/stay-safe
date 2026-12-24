@@ -2717,12 +2717,12 @@ def sandbox_setting(name, sources, entries, gaps):
 
 
 def sandbox_off_sources(snapshots, discovered, entries, gaps, sources_read):
-    sentences = []
+    summaries = []
     for sources in snapshots:
         enabled, source = sandbox_setting("enabled", sources, entries, gaps)
         if enabled == "false" or (discovered and enabled == "false (default)" and source in sources_read):
-            sentences.append(None if discovered else sources[0])
-    return sentences
+            summaries.append((None if discovered else sources[0], source if enabled == "false" else None))
+    return summaries
 
 
 READ_KINDS = (("ssh", "`~/.ssh`", "~/.ssh"), ("aws", "`~/.aws`", "~/.aws"),
@@ -4823,12 +4823,15 @@ def changes_markdown(report, risks, files, stated):
             step += f" {claude.BASH_RULE_LIMIT}."
             stated.add(claude.BASH_RULE_LIMIT)
         steps.append(step)
-    remaining = []
+    bypass_steps, remaining = [], []
     for finding_number in sorted(links[position] for position in changes["individual_findings"]):
-        if step := individual_change(risks[finding_number - 1], report, files):
-            steps.append(f"{step} Covers {finding_links([finding_number])}.")
+        risk = risks[finding_number - 1]
+        if step := individual_change(risk, report, files):
+            target = bypass_steps if risk["rule"] == "commands_without_prompts" else steps
+            target.append(f"{step} Covers {finding_links([finding_number])}.")
         else:
             remaining.append(finding_number)
+    steps = bypass_steps + steps
     lines = ["## What to change", "", *(f"{number}. {step}" for number, step in enumerate(steps, 1))]
     if steps:
         lines.append("")
@@ -5082,7 +5085,10 @@ def markdown(report, files=None):
     after_counts = len(lines)
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     sandbox_off = report.get("_sandbox_off", [])
-    for number, source in enumerate(sandbox_off):
+    sandbox_edits = {edit["file"] for edit in report["grouped_changes"]["edits"] if edit["setting"] == "sandbox"}
+    sandbox_paragraphs = [label for label, source in sandbox_off
+                          if source not in sandbox_edits and (source is not None or not sandbox_edits)]
+    for number, source in enumerate(sandbox_paragraphs):
         if source is not None:
             subject = f"`{source}` leaves"
         elif multiple_settings:
@@ -5203,7 +5209,8 @@ def markdown(report, files=None):
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                            *context_markdown(conditions, files, multiple_settings, bypass_findings, sandbox_off,
+                                            *context_markdown(conditions, files, multiple_settings, bypass_findings,
+                                                              [label for label, _ in sandbox_off],
                                                               auto_findings, report["catalog"]),
                                             *overview,
                                             *change_lines]
