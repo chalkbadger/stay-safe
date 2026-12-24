@@ -1430,6 +1430,11 @@ ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognize
 ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names and values were withheld."
 
 
+PROJECT_CLOUD_NOTE = "Cloud threads in projects skip this file's hooks and permission rules."
+CLOUD_PUSH_LIMITS = ("The GitHub access you give Claude and your repository's branch rules limit where it "
+                     "can push or open pull requests there.")
+
+
 class SettingsReader(Reader):
     scope = None
     cloud = False
@@ -1624,6 +1629,7 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.mcp_competing = []
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
+        unchecked_rules = []
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -1702,17 +1708,25 @@ class SettingsReader(Reader):
                 if git_example is not None:
                     alternative = git_command_alternative(f"a `git {git_example}`", git_example)
                     detail += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
-                if (self.cloud_push_notes is not None and not self.cloud_push_notes
-                        and unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND))):
-                    if self.scope == "user":
-                        detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads "
-                                   "in projects, skip `~/.claude/settings.json`.")
-                    else:
-                        detail += " Cloud threads in projects skip this file's permission rules."
-                    detail += (" The GitHub access you give Claude and your repository's branch rules limit where it "
-                               "can push or open pull requests there.")
-                    self.cloud_push_notes.append(self.source)
-                self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
+                push_or_pr = bool(unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND)))
+                unchecked_rules.append((key, detail, push_or_pr))
+        push_note_key = None
+        project_note_key = None
+        if unchecked_rules and self.cloud_push_notes is not None:
+            if not self.cloud_push_notes:
+                push_note_key = next((key for key, _, push_or_pr in unchecked_rules if push_or_pr), None)
+            if self.scope == "project":
+                project_note_key = push_note_key or unchecked_rules[0][0]
+        for key, detail, _ in unchecked_rules:
+            if key == project_note_key:
+                detail += f" {PROJECT_CLOUD_NOTE}"
+            if key == push_note_key:
+                if self.scope == "user":
+                    detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads "
+                               "in projects, skip `~/.claude/settings.json`.")
+                detail += f" {CLOUD_PUSH_LIMITS}"
+                self.cloud_push_notes.append(self.source)
+            self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
             self.gap("permissions.allow is not a list; its rules were not evaluated.")

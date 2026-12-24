@@ -57,8 +57,12 @@ class CloudPushRules(InstructionCase):
         self.assert_project_cloud_note(report, files)
         hooks = [risk for risk in report["risks"] if risk["entry"].startswith("settings-2:hooks")]
         self.assertEqual(len(hooks), 2)
-        self.assertIn(PROJECT_CLOUD, json.dumps(hooks[0]))
-        self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[1]))
+        self.assertIn(PROJECT_CLOUD, json.dumps(hooks[1]))
+        self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[0]))
+        text = render(report, "markdown", files)
+        first_hook = next(block for block in text.split("### Claude Code finding ")
+                          if "`settings-2:hooks" in block)
+        self.assertIn(PROJECT_CLOUD, first_hook)
         self.assertNotIn(PROJECT_CLOUD, " ".join(report["inspection_gaps"]))
 
     # Why: #1277

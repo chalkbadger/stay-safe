@@ -2394,6 +2394,8 @@ def sarif_run(report, repo_locations=False):
             unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
         fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, PUSHES.id)
                   else ("explanation", "workspace_trust", "state_note"))
+        if risk["entry"] in report.get("_hooks", {}):
+            fields += ("check",)
         message = " ".join(risk[key] for key in fields if key in risk)
         results.append({"ruleId": rule, "level": "warning", "message": {"text": message},
                         "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
