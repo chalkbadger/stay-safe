@@ -37,6 +37,8 @@ class DockerSocket(ConfigCase):
         self.assertEqual(risk["incidents"], ["I16"])
         for words in ("Docker daemon", "whole machine", f"`{LIST}`", "macOS"):
             self.assertIn(words, f"{risk['title']} {risk['explanation']}")
+        self.assertIn("Claude Code's docs warn that a socket like this can lead to sandbox bypasses.", risk["explanation"])
+        self.assertNotIn("effectively grants access to the host system", risk["explanation"])
         self.assertIn("- Sandbox: on, with exceptions in `sandbox.network.allowUnixSockets`", self.setup(report))
         markdown = without_rule_links(render(report, "markdown"))
         self.assertIn(f"Rule `{RULE}` · setting `settings-1:{LIST}`", markdown)

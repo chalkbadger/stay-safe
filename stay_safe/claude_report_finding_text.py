@@ -118,8 +118,7 @@ WHY = {
               "approves it, your domain list doesn't stop the connection.",
     CREDENTIALS.id: "A command, or a program it starts, can act with the credential's access or show its value in "
                     "its output.",
-    SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses: access to the Docker "
-                "socket effectively grants access to the host system.",
+    SOCKETS.id: "Claude Code's docs warn that a socket like this can lead to sandbox bypasses.",
     UNIX_SOCKET.id: "The listening program's own access determines what it can do with a request.",
     EXCLUDED_COMMANDS.id: "The sandbox's file and network limits no longer constrain a matching command that runs.",
     BROAD_WRITES.id: "A mistaken or injected command could change or delete files beyond the project.",
