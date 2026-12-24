@@ -39,13 +39,13 @@ from .claude_report_finding_text import (
 )
 from .claude_report_findings import finding, headline, sandbox_mode_change
 from .claude_report_hooks import (
-    effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_failure_notes, hook_headline,
-    keeps_working, local_hook_failure_context, SELECTED_WORM_GAP, SELECTED_WORM_STEP, SHARED_HOOK_NOTES,
+    effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_headline,
+    keeps_working, local_hook_failure_context, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
     worm_headline,
 )
 from .claude_report_opening import (
-    AUTO_OPENING_RULES, bash_limit_once, change_location, changes_markdown, context_markdown,
-    finding_target, GROUP_LABELS, grouped_changes, NOTE, opening_lead, opening_title, shell_opening,
+    AUTO_OPENING_RULES, change_location, changes_markdown,
+    finding_target, GROUP_LABELS, grouped_changes, NOTE, opening_lead, opening_title, SharedConditions, shell_opening,
 )
 from .claude_report_permissions import (
     auto_mode_risks, bash_allowance_advice, database_instruction_risks, env_instruction_risks, env_messages,
@@ -722,46 +722,36 @@ def markdown(report, files=None):
     user_settings_location = report.get("_user_settings_location", DEFAULT_USER_SETTINGS_LOCATION)
     if cloud:
         lines += [CLOUD_CONTEXT, ""]
-    blocks, titles, stated = [], [], set()
+    blocks, titles = [], []
+    conditions = SharedConditions()
     hooks = report.get("_hooks", {})
-    notes_by_entry = {
-        risk["entry"]: hook_failure_notes(hooks[risk["entry"]])
-        for risk in risks
-        if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks
-    }
-    note_counts = {}
-    for notes in notes_by_entry.values():
-        for note in notes:
-            note_counts[note] = note_counts.get(note, 0) + 1
-    change_lines = changes_markdown(report, risks, files, stated) if risks else []
+    for number, risk in enumerate(risks, 1):
+        if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks:
+            for condition in hook_conditions(hooks[risk["entry"]]):
+                conditions.add("hook", condition, number)
+    change_lines = changes_markdown(report, risks, files, conditions) if risks else []
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
-    conditions = {}
-    mcp_startup_findings = {}
-    auto_findings = {}
-    bypass_findings = {}
     for number, risk in enumerate(risks, 1):
         source, _, name = risk["entry"].partition(":")
         path = f"`{files[source]}`" if source in files else f"`<{source}>`"
-        failure_notes = " ".join(note for note in notes_by_entry.get(risk["entry"], ()) if note_counts[note] == 1)
         title, lead, how, step = finding(risk, path, name.rsplit(".", 1)[-1],
                                          hooks.get(risk["entry"]),
                                          report.get("_source_scopes", {}).get(source), cloud,
-                                         report.get("_hosted", cloud), stated=stated,
-                                         shared_project_approval=shared_project_approval,
-                                         mcp_startup_findings=mcp_startup_findings, finding_number=number,
+                                         report.get("_hosted", cloud), conditions=conditions,
+                                         shared_project_approval=shared_project_approval, finding_number=number,
                                          push_settings_detail=push_settings_detail,
-                                         user_settings_location=user_settings_location, opening_conditions=conditions,
-                                         failure_notes=failure_notes, sandbox_edit_path=sandbox_edit_path)
-        step = bash_limit_once(step, stated)
+                                         user_settings_location=user_settings_location,
+                                         sandbox_edit_path=sandbox_edit_path)
+        step = conditions.bash_advice(step, number)
         title, lead = opening_title(title, lead, path)
         if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or
                 risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `bypassPermissions`")):
-            bypass_findings.setdefault(source, []).append(number)
+            conditions.add("bypassPermissions", source, number)
         lead = opening_lead(risk["rule"], lead)
         if (risk["rule"] in AUTO_OPENING_RULES or
                 risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
-            auto_findings.setdefault(source, []).append(number)
+            conditions.add("auto", source, number)
         if PLACE[risk["rule"]][0] == 1:
             title, lead = shell_opening(risk, title, lead, f"`{files.get(source, source)}`", multiple_settings)
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
@@ -818,9 +808,8 @@ def markdown(report, files=None):
     if risks:
         overview.append("")
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
-                                            *context_markdown(conditions, files, multiple_settings, bypass_findings,
-                                                              sandbox_paragraphs, auto_findings,
-                                                              report["catalog"], sandbox_edit_path),
+                                            *conditions.opening(files, multiple_settings, sandbox_paragraphs,
+                                                                report["catalog"], sandbox_edit_path),
                                             *overview,
                                             *change_lines]
     if gaps:
@@ -839,7 +828,7 @@ def markdown(report, files=None):
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
         gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}))
-        gap_details = [bash_limit_once(detail, stated) for detail in gap_details]
+        gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, "", "\n\n---\n\n".join(gap_details), ""]
     else:
         lines += ["stay-safe checked every Claude Code setting it supports in the files it read.", ""]
@@ -907,8 +896,7 @@ def markdown(report, files=None):
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
     lines += [f"- {line}" for line in report["scope"] if not (cloud and line == CLOUD_CONTEXT)]
-    lines += [f"- {SHARED_HOOK_NOTES.get(note, note)}"
-              for note, count in note_counts.items() if count > 1]
+    lines += conditions.limits()
     lines += ["", *chalkbadger_data.provenance_lines(report), "---", "",
               f"Made by stay-safe {made_by(report['provenance']) if meanings else '(commit unknown)'} · report format "
               f"{report['format_version']} · [Report a problem or suggest an idea]({REPOSITORY}/issues/new/choose)"]

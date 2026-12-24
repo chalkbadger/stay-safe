@@ -189,10 +189,6 @@ def missing_script_headline(records):
 
 HOOKS_STAY_ON = ", as long as hooks stay on."
 LOCAL_HOOKS_OFF = " `.claude/settings.local.json`, which stay-safe didn't read, can turn them off with `disableAllHooks`."
-SHARED_HOOK_NOTES = {
-    HOOK_CHECK_SCOPE: f"{HOOK_SCOPE_PREFIX} the `PreToolUse` hook failure rules in the findings.",
-    LOCAL_HOOKS_OFF.strip(): LOCAL_HOOKS_OFF.strip().replace("turn them off", "turn hooks off"),
-}
 DEFAULT_FAILURE_CONTEXT = (".", "")
 
 
@@ -597,17 +593,18 @@ def startup_advice(records):
     return what
 
 
-def hook_failure_notes(details):
+def hook_conditions(details):
     pretool = [record for record in details["handlers"] if record["event"] == "PreToolUse" and claude.decision_hook(record)
                and record["kind"] in ("command", "http") and not record.get("zero_ending")]
     if not pretool:
         return []
-    notes = [HOOK_CHECK_SCOPE]
+    notes = [(HOOK_CHECK_SCOPE, f"{HOOK_SCOPE_PREFIX} the `PreToolUse` hook failure rules in the findings.")]
     if any(record["kind"] == "command" and record["on_failure"] is None and not record["exec"] for record in pretool):
-        notes.append(WINDOWS_HOOK_FAILURE)
+        notes.append((WINDOWS_HOOK_FAILURE, WINDOWS_HOOK_FAILURE))
     local_note = details.get("failure_context", DEFAULT_FAILURE_CONTEXT)[1].strip()
     if local_note and any(record["on_failure"] == "block" for record in pretool):
-        notes.extend(re.split(r"(?<=\.) ", local_note))
+        notes.extend((note, note.replace("turn them off", "turn hooks off") if note == LOCAL_HOOKS_OFF.strip()
+                      else note) for note in re.split(r"(?<=\.) ", local_note))
     return notes
 
 

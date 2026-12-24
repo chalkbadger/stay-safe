@@ -17,7 +17,7 @@ from .claude_report_connections import (
     LOCAL_MCP_TITLE, MCP_AFTER_TRUST, mcp_overridden, MCP_OVERRIDDEN, MCP_PROJECT_TRUST, MCP_WITHOUT_ASKING,
     MONITOR_IF_ALLOWED, MONITOR_RUNS, PLUGIN_MCP_STARTS,
 )
-from .claude_report_context import DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, series
+from .claude_report_context import DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COMMAND_MESSAGES, HEADLINES, LOCAL_COMMAND_USE,
     PUSH_SETTINGS_DETAIL, READ_REACH, READ_SANDBOX, READ_SANDBOX_CHECK, READ_TITLE, read_why, READS, scope,
@@ -28,7 +28,6 @@ from .claude_report_hooks import (
     hook_advice, hook_coverage_limit, hook_headline, hook_trust, KEEP_COPY, KEEP_LIMIT, keeps_working,
     missing_script_headline, SKIPS_WRITE, startup_advice, worm_finding,
 )
-from .claude_report_opening import finding_links
 from .claude_report_permissions import (
     ENV_UNSURE, HOSTS_DOMAIN_LISTS, HOSTS_MANAGED_SETTING, RELEASE_EXPLANATION, RELIANCE_HOW,
 )
@@ -129,9 +128,9 @@ def read_context(explanation):
     return mode, READ_SANDBOX_CHECK[state]
 
 
-def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, stated, opening_conditions,
-            shared_project_approval, mcp_startup_findings, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
-            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, failure_notes="", sandbox_edit_path=None):
+def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, conditions,
+            shared_project_approval, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
+            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -251,38 +250,28 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if from_mcp_file(risk["entry"]):
         title, _, approval = risk["explanation"].partition(" on your computer. ")
         title += " on your computer."
-        conditions = []
+        startup = []
         if shared_project_approval and MCP_AFTER_TRUST in approval:
             approval = approval.replace(" approves it" + MCP_AFTER_TRUST, " lists this server as approved.")
-            conditions.append(MCP_PROJECT_TRUST)
-        if MCP_WITHOUT_ASKING in approval or MCP_WITHOUT_ASKING in mcp_startup_findings:
+            startup.append(MCP_PROJECT_TRUST)
+        if MCP_WITHOUT_ASKING in approval or conditions.has_first(MCP_WITHOUT_ASKING):
             approval = approval.replace(" " + MCP_WITHOUT_ASKING, "")
-            conditions.append(MCP_WITHOUT_ASKING)
+            startup.append(MCP_WITHOUT_ASKING)
         if trust := risk.get("workspace_trust"):
-            conditions.append(trust)
-        startup = ""
-        earlier_findings = set()
-        for condition in conditions:
-            if condition in mcp_startup_findings:
-                earlier_findings.add(mcp_startup_findings[condition])
-            else:
-                startup += f" {condition}"
-                mcp_startup_findings[condition] = finding_number
-        if earlier_findings:
-            links = series([finding_links([number]) for number in sorted(earlier_findings)], " and ")
-            startup += f" See {links} for when this server starts without asking."
+            startup.append(trust)
+        check = conditions.linked_check(startup, finding_number)
         return (title, f"**{title}** {approval} {why}", FINDINGS[rule]["how"], "\n\n".join([
             f"*What to do:* {risk['advice']}",
             f"*Check:* In {path}, this server's `command` and `args` are what it runs. If they name a script, "
             "check that file too." + (" In a git repository, `git log -p -- .mcp.json` shows who changed it."
-                                      if path == f"`{MCP_FILE}`" else "") + startup]))
+                                      if path == f"`{MCP_FILE}`" else "") + check]))
     how = FINDINGS[rule]["how"]
     if details is not None:
         what, change, check, why = hook_advice(rule, details, path)
         if "check" in risk:
             check += f" {risk['check']}"
-        if failure_notes:
-            check += f" {failure_notes}"
+        failure_note = conditions.hook_check(finding_number)
+        check += failure_note
         if from_branch(rule, details, cloud):
             check += BRANCH_REVIEW
             if not (details.get("private_hooks_off") or details.get("managed_hook_block")):
@@ -300,9 +289,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                 if permission and not hosted and "from_plugin" not in details:
                     if source_scope == "project" and not details.get("managed_hook_block"):
                         check += KEEP_COPY
-                    if KEEP_LIMIT not in stated:
-                        check += KEEP_LIMIT
-                        stated.add(KEEP_LIMIT)
+                    check += conditions.first(KEEP_LIMIT.strip(), finding_number)
                 named = sum(decides(record) for record in records) if permission else 0
                 if missing:
                     title = f"{missing_script_headline(missing)} {title}"
@@ -329,7 +316,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if "from_plugin" in details:
             return (title, f"{lead} {why}", how,
                     "\n\n".join(filter(None, [f"*What to do:* {details['plugin_advice']}", change,
-                                                 f"*Check:* {failure_notes}" if failure_notes else ""])))
+                                                 f"*Check:*{failure_note}" if failure_note else ""])))
     elif rule == "configured_program":
         name = risk["entry"].partition(":")[2]
         title = f"`{name}`"
@@ -448,7 +435,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     elif rule == READS:
         for note in read_context(title):
             if note:
-                opening_conditions.setdefault(note, []).append(risk["entry"].partition(":")[0])
+                conditions.add("read", note, (finding_number, risk["entry"].partition(":")[0]))
         title = READ_TITLE
         lead = f"**{title}** {READ_REACH}"
         path = sandbox_edit_path or path
