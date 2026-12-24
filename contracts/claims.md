@@ -1044,20 +1044,21 @@ Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 ### The rule index in `docs/rules.md`
 Tests: [test_index.py](../tests/follow_rule_evidence/test_index.py)
 
-- Each rule's section lists exactly the incidents that rule cites, in the rule's order. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
+- Each rule's section lists exactly its rule-level incidents in the rule's order. <!-- test_index.py::test_index_lists_each_rules_incidents_in_rule_order_and_links_their_own_entries -->
+- After a semicolon, I see each incident the rule cites only in some cases, in order and with its condition. <!-- test_index.py::test_index_lists_each_conditional_incident_after_a_semicolon_with_its_condition -->
+- Each incident link in a rule's list leads to that incident's own entry. <!-- test_index.py::test_index_lists_each_rules_incidents_in_rule_order_and_links_their_own_entries -->
+- The `auto_mode_pushes` incidents line says a finding that covers only `gh release create` cites no incident. <!-- test_index.py::test_rule_index_says_the_release_only_finding_cites_no_incident -->
 - The index's challenge link fills the form's required finding field with the rule ID. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
 - The `network_access` and `commands_without_prompts` sections note what their citations support. <!-- test_index.py::test_index_matches_rules_incidents_and_resolvable_links -->
+- A contributor adds a conditional citation that `CONDITIONAL_INCIDENTS` doesn't list, and the scan stops with an error naming the rule and incident. <!-- test_index.py::test_a_conditional_citation_outside_the_map_fails_naming_the_rule_and_incident -->
+- A contributor appends an incident to a finding that neither its rule nor `CONDITIONAL_INCIDENTS` lists, and the scan stops with an error naming both. <!-- test_index.py::test_a_citation_added_to_a_finding_outside_the_map_fails_naming_the_rule_and_incident -->
 
 ### The order of findings in `docs/report.md`
 Tests: [test_report_order.py](../tests/follow_rule_evidence/test_report_order.py)
 
-- I read the table under "The order of findings" in `docs/report.md`, and I see every rule in one row, in the order the report shows findings. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
-- I read a rule's row in that table, and I see exactly the incidents the rule cites, not counting notes after a semicolon. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_with_its_incidents -->
-- I read a rule's row in that table and its section in `docs/rules.md`, and I see its incidents in the same order. <!-- test_report_order.py::test_rule_index_and_order_table_list_each_rules_incidents_in_the_same_order -->
-- I read the part after a semicolon in a rule's row, and I see each incident stay-safe cites for that rule only in some cases, with its condition. <!-- test_report_order.py::test_order_table_lists_each_conditional_incident_after_a_semicolon_with_its_condition -->
-- A contributor adds a conditional citation that `CONDITIONAL_INCIDENTS` doesn't list, and the scan stops with an error naming the rule and incident. <!-- test_report_order.py::test_a_conditional_citation_outside_the_map_fails_naming_the_rule_and_incident -->
-- A contributor appends an incident to a finding that neither its rule nor `CONDITIONAL_INCIDENTS` lists, and the scan stops with an error naming both. <!-- test_report_order.py::test_a_citation_added_to_a_finding_outside_the_map_fails_naming_the_rule_and_incident -->
-- I follow an incident link in that table, and it leads to that incident's own entry in `incidents.md`. <!-- test_report_order.py::test_order_table_links_each_incident_to_its_own_entry -->
+- I see each rule once under its group and heading, in report order. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_and_links_the_index -->
+- The table has group, heading and rule columns and points to the rule index for incidents. <!-- test_report_order.py::test_order_table_lists_every_rule_in_report_order_and_links_the_index -->
+
 
 ## [see_where_commands_reach_credentials] I see where commands can reach my credentials, without the report showing them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
