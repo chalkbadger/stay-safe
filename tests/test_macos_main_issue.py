@@ -14,7 +14,7 @@ SHA = "9865a172e1a04385ed9626032047f64cb7818009"
 RUN = 51584474568
 RUN_URL = f"https://github.com/{REPO}/actions/runs/{RUN}"
 API = f"repos/{REPO}"
-JOBS = f"https://api.github.com/{API}/actions/runs/{RUN}/jobs?filter=latest&per_page=100"
+JOBS = f"https://api.github.com/{API}/actions/runs/{RUN}/jobs"
 ISSUES = f"{API}/issues"
 RECOVERY = "Python 3.8 to 3.15 recovery"
 MATRIX = "test (macos-latest, 3.11)"
@@ -25,15 +25,23 @@ SIMILAR_ISSUE = {"number": 1323, "title": TITLE + " again", "state": "open"}
 PULL_REQUEST = {"number": 1324, "title": TITLE, "state": "open", "pull_request": {}}
 
 
-def recorded_job(name, conclusion, label="macos-26-intel"):
-    return {"name": name, "labels": [label], "status": "completed", "conclusion": conclusion}
+def recorded_job(name, conclusion, label="macos-26-intel", attempt=1):
+    return {
+        "name": name, "labels": [label], "status": "completed", "conclusion": conclusion,
+        "run_attempt": attempt,
+    }
 
 
 class MacosMainIssueTests(unittest.TestCase):
-    def updates(self, macos, issues, later_jobs=()):
+    def updates(self, macos, issues, later_jobs=(), latest_jobs=None):
+        linux = recorded_job(LINUX, "failure", "ubuntu-24.04")
         responses = {
-            JOBS + "&page=1": {"jobs": macos + [recorded_job(LINUX, "failure", "ubuntu-24.04")]},
-            JOBS + "&page=2": {"jobs": list(later_jobs)},
+            JOBS + "?filter=all&per_page=100&page=1": {"jobs": macos + [linux]},
+            JOBS + "?filter=all&per_page=100&page=2": {"jobs": list(later_jobs)},
+            JOBS + "?filter=latest&per_page=100&page=1": {
+                "jobs": (macos if latest_jobs is None else latest_jobs) + [linux],
+            },
+            JOBS + "?filter=latest&per_page=100&page=2": {"jobs": list(later_jobs)},
             ISSUES + "?state=open&per_page=100": issues,
         }
         writes = []
@@ -122,3 +130,22 @@ class MacosMainIssueTests(unittest.TestCase):
         [(method, endpoint, fields)] = self.updates(jobs, [[]], later_jobs)
         self.assertEqual((method, endpoint), ("POST", ISSUES))
         self.assert_failure_body(fields["body"], MATRIX)
+
+    # Why: #1325
+    def test_rerunning_one_job_keeps_other_macos_results_and_replaces_its_old_result(self):
+        recovery = recorded_job(RECOVERY, "failure")
+        retry = recorded_job(MATRIX, "success", attempt=2)
+        jobs = [retry, recorded_job(MATRIX, "failure"), recovery]
+        writes = self.updates(jobs, [[OPEN_ISSUE]], latest_jobs=[retry])
+        self.assertEqual(len(writes), 1, writes)
+        [(method, endpoint, fields)] = writes
+        self.assertEqual((method, endpoint), ("POST", ISSUES + "/1325/comments"))
+        self.assertIn(SHA, fields["body"])
+        self.assertIn(RECOVERY, fields["body"])
+        self.assertNotIn(MATRIX, fields["body"])
+
+        jobs[-1] = recorded_job(RECOVERY, "success")
+        [comment, close] = self.updates(jobs, [[OPEN_ISSUE]], latest_jobs=[retry])
+        self.assertEqual(comment[:2], ("POST", ISSUES + "/1325/comments"))
+        self.assertIn("All macOS jobs passed", comment[2]["body"])
+        self.assertEqual(close, ("PATCH", ISSUES + "/1325", {"state": "closed"}))
