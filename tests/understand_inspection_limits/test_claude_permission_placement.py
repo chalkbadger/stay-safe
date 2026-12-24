@@ -63,5 +63,4 @@ class ClaudePermissionPlacementTests(ConfigCase):
     # Why: #1117
     def test_moving_the_deny_rule_to_permissions_deny_clears_the_note(self):
         self.check_reports({"deny": ["Read(./.env.local)"]}, [], [
-            "settings-1: permissions.deny contains rules that can take precedence over allow. "
-            "Their matches were not checked."])
+            "settings-1: Rule 1 in permissions.deny was not checked."])

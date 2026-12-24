@@ -657,7 +657,7 @@ RELIANCE_HOW = ("Repository settings could run commands on collaborators' machin
 MODE_INVALID = "permissions.defaultMode is unsupported or invalid; its value was withheld."
 RULES_UNREAD = ("permissions must be a table.", "permissions.deny must be a list of rule strings. Its rules were not evaluated.",
                 "permissions.ask must be a list of rule strings. Its rules were not evaluated.")
-RULE_UNREAD = re.compile(r"Rule \d+ in permissions\.(?:deny|ask) ")
+RULE_UNREAD = re.compile(r"Rule \d+ in permissions\.(?:deny|ask) (?:must |cannot )")
 HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evaluated.",
                 "hooks contains an event that is not a list of matcher groups; it was not evaluated.",
                 "hooks contains a matcher group without a list of handlers; it was not evaluated.",
@@ -687,7 +687,7 @@ def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, projec
         if f"{source}:permissions.disableBypassPermissionsMode" in entries:
             return None
         unread = unread or BYPASS_DISABLE_INVALID in mine or any(
-            gap in RULES_UNREAD + HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)
+            gap.startswith(RULES_UNREAD) or gap in HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)
         if source in project:
             mode = entries.get(f"{source}:permissions.defaultMode")
             if mode and mode["observations"] == ["bypassPermissions"]:

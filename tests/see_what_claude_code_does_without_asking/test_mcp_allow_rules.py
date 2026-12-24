@@ -33,9 +33,11 @@ class McpAllowRules(ConfigCase):
                     (home / "grant.sh").touch()
                 markdown = run_home(home, "--agent", "claude", **env)
                 report = run_home(home, "--agent", "claude", "--format", "json", **env)
-                self.assertEqual(markdown.returncode, 2, markdown.stderr)
-                self.assertEqual(report.returncode, 2, report.stderr)
-                finding, = [risk for risk in json.loads(report.stdout)["risks"] if risk["rule"] == RULE]
+                self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
+                self.assertEqual((report.returncode, report.stderr), (0, ""))
+                parsed = json.loads(report.stdout)
+                self.assertEqual(parsed["inspection_gaps"], [])
+                finding, = [risk for risk in parsed["risks"] if risk["rule"] == RULE]
                 expected = lead + (grant if present else ".")
                 self.assertTrue(finding["explanation"].endswith(expected), finding)
                 self.assertIn(expected + " " + WHY, section(markdown.stdout, "Claude Code findings"))

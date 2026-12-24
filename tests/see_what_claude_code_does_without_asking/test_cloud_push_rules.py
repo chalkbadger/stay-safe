@@ -3,7 +3,7 @@ import json
 
 from stay_safe.report import render
 from tests.instruction_support import InstructionCase, user
-from tests.support import run_home
+from tests.support import run_home, section
 
 
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
@@ -20,33 +20,54 @@ PR = "Bash(gh pr create *)"
 
 
 class CloudPushRules(InstructionCase):
-    def assert_cloud_note(self, report, files, note, source, recognized, *phrases, project=False):
+    def assert_cloud_note(self, report, files, note, source, *phrases, gap=False, project=False):
         for output in FORMATS:
             with self.subTest(output=output):
                 text = render(report, output, files)
                 self.assertEqual(text.count(note), 1)
                 self.assertEqual(text.count(LIMITS), 1)
                 if project:
-                    self.assert_project_deny_note(report, text)
+                    self.assertEqual(text.count(PROJECT_CLOUD), 1)
+                    project_note, = [entry for entry in report["catalog"]
+                                     if PROJECT_CLOUD in " ".join(entry["observations"])]
+                    self.assertEqual(project_note["source"], "settings-2")
                 else:
                     self.assertNotIn(PROJECT_CLOUD if note == USER_CLOUD else USER_CLOUD, text)
                 if output == "json":
-                    gaps = json.loads(text)["inspection_gaps"]
+                    parsed = json.loads(text)
+                    snippets = (parsed["inspection_gaps"] if gap else
+                                [f"{entry['source']}: {' '.join(entry['observations'])}"
+                                 for entry in parsed["catalog"]])
                 elif output == "sarif":
                     run, = json.loads(text)["runs"]
-                    gaps = [item["message"]["text"] for item in
-                            run["invocations"][0]["toolExecutionNotifications"]]
+                    snippets = [item["message"]["text"] for item in
+                                run["invocations"][0]["toolExecutionNotifications"]
+                                if item["level"] == ("warning" if gap else "note")]
+                elif output == "markdown":
+                    heading = "Claude Code not checked" if gap else "Claude Code setup"
+                    snippets = section(text, heading).splitlines()
                 else:
-                    gaps = unescape(text).splitlines()
-                gap, = [item for item in gaps if note in item]
-                self.assertIn(source if output in ("json", "sarif") else "Not checked:", gap)
-                for phrase in (f"stay-safe recognized rules for {recognized}", LIMITS, *phrases):
-                    self.assertIn(phrase, gap)
+                    heading = "Claude Code not checked" if gap else "Claude Code setup"
+                    if output == "html":
+                        block = unescape(text).split(f">{heading}</h2>", 1)[1].split("<h2", 1)[0]
+                    else:
+                        following = "Claude Code setup" if gap else "Claude Code sources"
+                        block = text.split(f"\n{heading}\n", 1)[1].split(f"\n{following}\n", 1)[0]
+                    snippets = block.splitlines()
+                snippet, = [item for item in snippets if note in item]
+                if output in ("json", "sarif"):
+                    self.assertTrue(snippet.startswith(f"{source}: "), snippet)
+                elif gap:
+                    self.assertIn("Not checked:", snippet)
+                for phrase in (LIMITS, *phrases):
+                    self.assertIn(phrase, snippet)
+        if not gap:
+            self.assertEqual(report["inspection_gaps"], [])
 
     def assert_project_deny_note(self, report, text):
         self.assertEqual(text.count(PROJECT_CLOUD), 1)
         gap, = [item for item in report["inspection_gaps"] if PROJECT_CLOUD in item]
-        self.assertTrue(gap.startswith("settings-2: permissions.deny "), gap)
+        self.assertTrue(gap.startswith("settings-2: Rule 1 in permissions.deny "), gap)
 
     def assert_no_cloud_note(self, text):
         for phrase in (USER_CLOUD, PROJECT_CLOUD, LIMITS):
@@ -87,7 +108,7 @@ class CloudPushRules(InstructionCase):
         report, files = self.scan({}, project=user(deny=["Bash(gh pr merge *)"]))
         self.assert_project_cloud_note(report, files)
         self.assertIn(PROJECT_CLOUD, next(gap for gap in report["inspection_gaps"]
-                                          if gap.startswith("settings-2: permissions.deny ")))
+                                          if gap.startswith("settings-2: Rule 1 in permissions.deny ")))
 
     # Why: #1277
     def test_discovered_project_hooks_and_rules_put_the_cloud_note_under_not_checked(self):
@@ -95,20 +116,43 @@ class CloudPushRules(InstructionCase):
         report, files = self.scan({}, project=project)
         self.assert_project_cloud_note(report, files)
         self.assertIn(PROJECT_CLOUD, next(gap for gap in report["inspection_gaps"]
-                                          if gap.startswith("settings-2: permissions.deny ")))
+                                          if gap.startswith("settings-2: Rule 1 in permissions.deny ")))
         self.assertNotIn(PROJECT_CLOUD, json.dumps(report["risks"]))
+
+        for ask, gap, diagnosis, caveat in (
+            ([5], "Rule 1 in permissions.ask must be written as text.", "must be written as text.", PROJECT_CLOUD),
+            ([5, PUSH], "Rule 1 in permissions.ask must be written as text.", "must be written as text.",
+             f"{PROJECT_CLOUD} {LIMITS}"),
+            (5, "permissions.ask must be a list of rule strings. Its rules were not evaluated.",
+             "must be a list of rule strings.", PROJECT_CLOUD),
+        ):
+            with self.subTest(ask=ask):
+                project = {"permissions": {"ask": ask}, "hooks": PROJECT_HOOKS}
+                report, files = self.scan(user(), project=project)
+                self.assertEqual(report["inspection_gaps"], [f"settings-2: {gap} {caveat}"])
+                self.assertNotIn(PROJECT_CLOUD, json.dumps(report["risks"]))
+                for output in FORMATS:
+                    with self.subTest(output=output):
+                        rendered = unescape(render(report, output, files))
+                        self.assertEqual(rendered.count(PROJECT_CLOUD), 1)
+                        self.assertEqual(rendered.count(LIMITS), int(LIMITS in caveat))
+                        if output in ("markdown", "plain", "html"):
+                            if output == "markdown":
+                                block = section(rendered, "Claude Code not checked")
+                            elif output == "html":
+                                block = rendered.split(">Claude Code not checked</h2>", 1)[1].split("<h2", 1)[0]
+                            else:
+                                block = rendered.split("\nClaude Code not checked\n", 1)[1].split("\nClaude Code setup\n", 1)[0]
+                            note_start = block.index(caveat)
+                            self.assertLess(block.index(diagnosis), note_start)
 
     # Why: #1058, #1052, #1200, #1277
     def test_discovered_user_rules_explain_cloud_limits_once_in_each_report(self):
-        for settings, recognized in (
-            (user(ask=[PUSH]), "pushing"),
-            (user(deny=[PR]), "opening pull requests"),
-            (user(ask=[PUSH], deny=[PR]), "opening pull requests"),
-        ):
+        for settings in (user(ask=[PUSH]), user(deny=[PR]), user(ask=[PUSH], deny=[PR])):
             for project in (None, user(ask=[PR], deny=[PUSH])):
                 with self.subTest(settings=settings, project=project):
                     report, files = self.scan(settings, project=project)
-                    self.assert_cloud_note(report, files, USER_CLOUD, "settings-1:", recognized,
+                    self.assert_cloud_note(report, files, USER_CLOUD, "settings-1",
                                            "on this computer", "~/.claude/settings.json", project=project is not None)
 
     # Why: #1200
@@ -116,19 +160,21 @@ class CloudPushRules(InstructionCase):
         override = self.root / "override"
         override.mkdir()
         (override / "settings.json").write_text("{}", encoding="utf-8")
-        for project, recognized in (
-            (user(deny=[PUSH]), "pushing"),
-            (user(ask=[PR]), "opening pull requests"),
-            (user(ask=[PR], deny=[PUSH]), "pushing"),
-            (user(ask=[PUSH], deny=["Bash(gh pr merge *)"]), "pushing"),
+        for project, gap in (
+            (user(deny=[PUSH]), False),
+            (user(ask=[PR]), False),
+            (user(ask=[PR], deny=[PUSH]), False),
+            (user(ask=[PUSH], deny=["Bash(gh pr merge *)"]), True),
         ):
-            for environment, source in (({}, "settings-2:"),
-                                        ({"CLAUDE_CONFIG_DIR": str(override)}, "settings-2:"),
-                                        ({"CLAUDE_CODE_REMOTE": "true"}, "settings-1:")):
+            for environment, source in (({}, "settings-2"),
+                                        ({"CLAUDE_CONFIG_DIR": str(override)}, "settings-2"),
+                                        ({"CLAUDE_CODE_REMOTE": "true"}, "settings-1")):
                 with self.subTest(project=project, environment=environment):
                     report, files = self.scan({}, project=project, **environment)
-                    self.assert_cloud_note(report, files, PROJECT_CLOUD, source, recognized,
-                                           f"{PROJECT_CLOUD} {LIMITS}")
+                    self.assert_cloud_note(report, files, PROJECT_CLOUD, source, f"{PROJECT_CLOUD} {LIMITS}", gap=gap)
+                    if gap:
+                        self.assertIn(f"{source}: Rule 1 in permissions.deny was not checked.",
+                                      report["inspection_gaps"][0])
 
     # Why: #1058, #1052, #1200, #1277
     def test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes(self):
@@ -158,7 +204,34 @@ class CloudPushRules(InstructionCase):
                 if env:
                     project.unlink()
                 run = run_home(self.home, "--agent", "claude", *args, cwd=self.project, **env)
-                self.assertEqual(run.returncode, 2, run.stderr)
-                self.assertIn("See Claude Code not checked in the report.", run.stderr)
-                self.assertIn("stay-safe recognized rules for pushing", run.stdout)
+                if env:
+                    self.assertEqual(run.returncode, 2, run.stderr)
+                    self.assertIn("1 thing not checked.", run.stderr)
+                    self.assertIn("settings.local.json", section(run.stdout, "Claude Code not checked"))
+                else:
+                    self.assertEqual((run.returncode, run.stderr), (0, ""))
+                    self.assertIn("0 things not checked.", run.stdout)
+                self.assertNotIn("Rule 1 in permissions.", section(run.stdout, "Claude Code not checked"))
                 self.assert_no_cloud_note(run.stdout)
+
+    # Why: #1343
+    def test_recognized_user_push_rule_keeps_the_cloud_note_with_the_unrecognized_rule(self):
+        report, files = self.scan(user(ask=[PUSH], deny=["Bash(private-command *)"]))
+        self.assert_cloud_note(report, files, USER_CLOUD, "settings-1", "on this computer", gap=True)
+        gap, = report["inspection_gaps"]
+        self.assertTrue(gap.startswith("settings-1: Rule 1 in permissions.deny was not checked."))
+        self.assertNotIn("private-command", json.dumps(report))
+
+    # Why: #1343
+    def test_recognized_project_rules_keep_the_cloud_note_in_the_first_hook_finding(self):
+        report, files = self.scan(user(), project={**user(ask=[PUSH]), "hooks": PROJECT_HOOKS})
+        for output in FORMATS:
+            with self.subTest(output=output):
+                rendered = render(report, output, files)
+                self.assertEqual(rendered.count(PROJECT_CLOUD), 1)
+                self.assertEqual(rendered.count(LIMITS), 1)
+        self.assertEqual(report["inspection_gaps"], [])
+        hooks = [risk for risk in report["risks"] if risk["entry"].startswith("settings-2:hooks")]
+        self.assertEqual(len(hooks), 2)
+        self.assertEqual(hooks[1]["check"], f"{PROJECT_CLOUD} {LIMITS}")
+        self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[0]))

@@ -4,7 +4,7 @@ To refine an issue, follow https://github.com/chalkbadger/wirth/blob/main/skills
 
 To implement an issue, follow https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md#claims-and-evidence and record results under https://github.com/chalkbadger/wirth/blob/main/docs/workflow.md#record-execution-results; for this repository's own PRs, also follow CONTRIBUTING.md#development-and-review.
 
-To review a PR or address its Wirth findings, follow https://github.com/chalkbadger/wirth/blob/main/skills/wirth-review/SKILL.md.
+To review a PR or address its Wirth findings, follow https://github.com/chalkbadger/wirth/blob/main/skills/wirth-review/SKILL.md and use the [stay-safe threat model](docs/security.md).
 
 For diagnostic requests, follow the instructions below. Do not fetch or run Wirth workflows.
 When asked for a stay-safe diagnostic, run `python3 -m stay_safe` from this checkout.

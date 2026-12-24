@@ -1410,6 +1410,7 @@ ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognize
 ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names and values were withheld."
 
 
+CLOUD_THREADS = "cloudThreads"
 PROJECT_CLOUD_NOTE = "Cloud threads in projects skip this file's hooks and permission rules."
 CLOUD_PUSH_LIMITS = ("The GitHub access you give Claude and your repository's branch rules limit where it "
                      "can push or open pull requests there.")
@@ -1609,104 +1610,107 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.mcp_competing = []
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
-        unchecked_rules = []
+        rule_gaps = []
+        unrecognized_rules = []
+        project_rules = False
+        push_or_pr = False
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
-                self.gap(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
+                rule_gaps.append(f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.")
                 continue
-            has_rule = unchecked = False
+            has_rule = False
+            unchecked = []
             git_example = None
-            covered, unchecked_covered = set(), set()
             for position, item in enumerate(value, 1):
+                label = f"Rule {position} in permissions.{key}"
                 if not isinstance(item, str):
-                    self.gap(f"Rule {position} in permissions.{key} must be written as text.")
-                elif not item.strip():
-                    self.gap(f"Rule {position} in permissions.{key} cannot be blank.")
-                elif not (found := RULE.fullmatch(item)):
-                    self.gap(f"Rule {position} in permissions.{key} must use Tool or Tool(specifier).")
-                else:
-                    has_rule = True
-                    self.has_permission_rules = True
-                    tool = found[1]
-                    if tool in ("Bash", "Monitor") and found[2] in (None, "*"):
-                        self.monitor_blocked = True
-                    if item in global_instruction_rules:
-                        covered.add(item)
-                    if key == "deny" and tool == "Read" and found[2] in ENV_READ_DENIES:
-                        covered.add(ENV_READ)
-                    if key == "deny" and (marker := instruction_marker(tool, found[2], self.scope)):
-                        covered.add(marker)
-                    if found[2] is None and (tool.startswith("mcp__") or
-                                             "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
-                        mcp_parts = mcp_rule(tool)
-                        self.mcp_competing.append((key, position, tool, mcp_parts))
-                        if mcp_parts and mcp_parts[1] == DATABASE_MCP_TOOL:
-                            unchecked_covered.add(DATABASE_MCP_TOOL)
-                    if key == "ask" and item in USAGE_ASK_TOOLS:
-                        self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
-                    if key == "deny" and item in WHOLE_TOOL_DENIES:
-                        covered.update(covered_commands(found[2]) if tool == "Bash" else ())
-                        self.whole_denies.setdefault(tool, (position, item))
-                        self.add(["permissions", "deny", str(position)], "deny rule",
-                                 [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
-                        continue
-                    if key == "deny" and tool == "Bash" and uncertain_bash_pattern(found[2]):
-                        self.gap(f"Could not determine the Bash pattern's scope in rule {position} of permissions.deny.")
-                        self.uncertain_bash_deny = True
-                        continue
-                    if key == "deny" and tool == "WebFetch" and webfetch_scope(found[2]) is None:
-                        self.gap(f"Could not check rule {position} in permissions.deny. It uses an unsupported "
-                                 "WebFetch specifier. Its value was withheld.")
-                        continue
-                    unchecked = True
-                    if tool == "Bash":
-                        unchecked_covered.update(covered_commands(found[2]))
-                        if git_example is None and (destructive := DESTRUCTIVE_GIT_RULE.match(found[2] or "")):
-                            git_example = " ".join(destructive[1].split())
-                    if key == "deny" and tool in ("Bash", "WebFetch"):
-                        self.scoped_denies.setdefault(tool, []).append(position)
+                    rule_gaps.append(f"{label} must be written as text.")
+                    continue
+                if not item.strip():
+                    rule_gaps.append(f"{label} cannot be blank.")
+                    continue
+                if not (found := RULE.fullmatch(item)):
+                    rule_gaps.append(f"{label} must use Tool or Tool(specifier).")
+                    continue
+                has_rule = self.has_permission_rules = True
+                tool, specifier = found.groups()
+                commands = covered_commands(specifier) if tool == "Bash" else set()
+                self.covered_commands.update(commands)
+                recognized = bool(commands)
+                if tool in ("Bash", "Monitor") and specifier in (None, "*"):
+                    self.monitor_blocked = recognized = True
+                if item in global_instruction_rules:
+                    self.covered_commands.add(item)
+                    recognized = True
+                if key == "deny" and tool == "Read" and specifier in ENV_READ_DENIES:
+                    self.covered_commands.add(ENV_READ)
+                    recognized = True
+                if key == "deny" and (marker := instruction_marker(tool, specifier, self.scope)):
+                    self.covered_commands.add(marker)
+                    recognized = True
+                if specifier is None and (tool.startswith("mcp__") or
+                                          "*" in tool and "mcp__".startswith(tool.partition("*")[0])):
+                    mcp_parts = mcp_rule(tool)
+                    self.mcp_competing.append((key, position, tool, mcp_parts))
+                    if mcp_parts is not None:
+                        recognized = True
+                        if mcp_parts[1] == DATABASE_MCP_TOOL:
+                            self.covered_commands.add(DATABASE_MCP_TOOL)
+                if key == "ask" and item in USAGE_ASK_TOOLS:
+                    self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
+                    recognized = True
+                if key == "deny" and item in WHOLE_TOOL_DENIES:
+                    self.whole_denies.setdefault(tool, (position, item))
+                    self.add(["permissions", key, str(position)], "deny rule",
+                             [f"tool: {tool}", f"blocks Claude Code from using {tool}"], {})
+                    continue
+                if key == "deny" and tool == "Bash" and uncertain_bash_pattern(specifier):
+                    rule_gaps.append(f"Could not determine the Bash pattern's scope in rule {position} of permissions.deny.")
+                    self.uncertain_bash_deny = True
+                    continue
+                if key == "deny" and tool == "WebFetch" and webfetch_scope(specifier) is None:
+                    rule_gaps.append(f"Could not check rule {position} in permissions.deny. It uses an unsupported "
+                                     "WebFetch specifier. Its value was withheld.")
+                    continue
+                project_rules = True
+                push_or_pr |= bool(commands.intersection((PUSH_COMMAND, PR_COMMAND)))
+                if key == "deny" and tool in ("Bash", "WebFetch"):
+                    self.scoped_denies.setdefault(tool, []).append(position)
+                if not recognized:
+                    unchecked.append(str(position))
+                    if git_example is None and tool == "Bash" and (destructive := DESTRUCTIVE_GIT_RULE.match(specifier or "")):
+                        git_example = " ".join(destructive[1].split())
             if has_rule:
                 self.competing_kinds.append(key)
-            self.covered_commands.update(covered, unchecked_covered)
             if unchecked:
-                kinds = (["stopping programs"] if unchecked_covered.intersection(PROCESS_COMMANDS) else [])
-                kinds.extend(kind for group in AUTO_MODE_COMMANDS.values() for command, (kind, _, _) in group.items()
-                             if command in unchecked_covered)
-                if unchecked_covered.intersection((*DATABASE_CLIENTS, DATABASE_MCP_TOOL)):
-                    kinds.append("direct database tools")
-                listed = ", ".join(kinds[:-1]) + (" and " if len(kinds) > 1 else "") + kinds[-1] if kinds else ""
-                if covered.intersection(GLOBAL_INSTRUCTION_RULES):
-                    if kinds:
-                        listed += " and editing your global instructions"
-                    else:
-                        listed = "editing your global instructions"
-                    detail = f"stay-safe recognized rules for {listed}. Other matches were not checked."
+                if len(unchecked) == 1:
+                    message = f"Rule {unchecked[0]} in permissions.{key} was not checked."
                 else:
-                    detail = (f"stay-safe recognized rules for {listed} but did not check which other "
-                              "commands match." if kinds else "Their matches were not checked.")
+                    numbers = ", ".join(unchecked[:-1]) + " and " + unchecked[-1]
+                    message = f"Rules {numbers} in permissions.{key} were not checked."
                 if git_example is not None:
                     alternative = git_command_alternative(f"a `git {git_example}`", git_example)
-                    detail += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
-                push_or_pr = bool(unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND)))
-                unchecked_rules.append((key, detail, push_or_pr))
-        push_note_key = None
-        project_note_key = None
-        if unchecked_rules and self.cloud_push_notes is not None:
-            if not self.cloud_push_notes:
-                push_note_key = next((key for key, _, push_or_pr in unchecked_rules if push_or_pr), None)
-            if self.scope == "project":
-                project_note_key = push_note_key or unchecked_rules[0][0]
-        for key, detail, _ in unchecked_rules:
-            if key == project_note_key:
-                detail += f" {PROJECT_CLOUD_NOTE}"
-            if key == push_note_key:
+                    message += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
+                unrecognized_rules.append(message)
+        rule_gaps = unrecognized_rules + rule_gaps
+        notes = []
+        if self.cloud_push_notes is not None:
+            if self.scope == "project" and (project_rules or rule_gaps):
+                notes.append(PROJECT_CLOUD_NOTE)
+            if push_or_pr and not self.cloud_push_notes:
                 if self.scope == "user":
-                    detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads "
-                               "in projects, skip `~/.claude/settings.json`.")
-                detail += f" {CLOUD_PUSH_LIMITS}"
+                    notes.append("Your user settings apply on this computer. Cloud sessions, including cloud threads "
+                                 "in projects, skip `~/.claude/settings.json`.")
+                notes.append(CLOUD_PUSH_LIMITS)
                 self.cloud_push_notes.append(self.source)
-            self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
+        if notes:
+            if rule_gaps:
+                rule_gaps[0] += " " + " ".join(notes)
+            else:
+                self.add([CLOUD_THREADS], "setup note", [" ".join(notes)])
+        for message in rule_gaps:
+            self.gap(message)
         rules = table.get("allow", [])
         if not isinstance(rules, list):
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
