@@ -84,14 +84,14 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         for key in ("ask",):
             with self.subTest(key=key):
                 rules = ["Bash(git status)", "WebFetch"]
-                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, key: rules},
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, key: ["Bash(git *)"]},
                                                "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
                                                            "failIfUnavailable": True}}))
                 args = ("--agent", "claude", "--config", str(path))
                 data = self.run_cli(*args, "--format", "json")
-                self.assertEqual(data.returncode, 2)
+                self.assertEqual(data.returncode, 0, data.stderr)
                 report = json.loads(data.stdout)
-                self.assertIn("permissions." + key, " ".join(report["inspection_gaps"]))
+                self.assertEqual(report["inspection_gaps"], [])
                 self.assertEqual([r["rule"] for r in report["risks"]], ["saved_approval", "network_access"])
                 md = self.run_cli(*args, "--format", "markdown").stdout
                 overview, details = with_claude_finding_titles(md).split("## Claude Code findings", 1)
@@ -124,9 +124,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     run = run_home(home, *args, "--format", "json", cwd=project)
                     self.assertEqual((run.returncode, run.stderr), (2, closing_line(run.stdout)))
                     report = json.loads(run.stdout)
-                    self.assertEqual(report["inspection_gaps"], [f"{source}: permissions.{key} contains rules "
-                                                                 "that can take precedence over allow. "
-                                                                 "Their matches were not checked."
+                    self.assertEqual(report["inspection_gaps"], [f"{source}: Rule 1 in permissions.{key} was not checked."
                                                                  + (PROJECT_CLOUD if scope == "project" else "")])
                     risk, = report["risks"]
                     lead = risk["explanation"]
@@ -172,11 +170,14 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     gaps.append(f"settings-2: Rule 2 in permissions.{kind} cannot be blank.")
                     gaps.append(f"settings-2: Rule 3 in permissions.{kind} must use Tool or Tool(specifier).")
                     if valid_rule:
-                        gaps.append(f"settings-2: permissions.{kind} contains rules that can take precedence over "
-                                    "allow. Their matches were not checked." + PROJECT_CLOUD)
+                        if valid_rule.startswith("Read"):
+                            gaps.append(f"settings-2: Rule 4 in permissions.{kind} was not checked." + PROJECT_CLOUD)
+                        else:
+                            gaps[0] += PROJECT_CLOUD
                         self.assertIn(f"project settings (settings-2) have {kind} rules that could {effect}",
                                       risk["explanation"])
                     else:
+                        gaps[0] += PROJECT_CLOUD
                         self.assertNotIn(f"{kind} rules", risk["explanation"])
                     self.assertCountEqual(report["inspection_gaps"], gaps)
                     self.assertNotIn("private-competitor", run.stdout)

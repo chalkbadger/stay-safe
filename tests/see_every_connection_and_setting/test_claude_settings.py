@@ -348,7 +348,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(gaps, [])
 
     # Why: #163
-    def test_ask_and_deny_rules_and_uncovered_settings_are_gaps(self):
+    def test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps(self):
         for kind in ("ask", "deny"):
             with self.subTest(kind=kind):
                 entries, gaps = self.read({"permissions": {"defaultMode": "plan", "allow": ["Bash"], kind: ["Bash(seed-private-rule)"],
@@ -358,7 +358,7 @@ class ClaudeSettingsTests(ConfigCase):
                 self.assertEqual(self.catalog(entries)["sandbox.enabled"], (["false (default)"], set()))
                 self.assertEqual(gaps, sorted([
                     "settings-1: permissions contains fields outside reader coverage; their values were withheld.",
-                    f"settings-1: permissions.{kind} contains rules that can take precedence over allow. Their matches were not checked.",
+                    f"settings-1: Rule 1 in permissions.{kind} was not checked.",
                     "settings-1: Settings outside reader coverage were not evaluated: other fields whose "
                     "names were withheld.",
                     "settings-1: env was checked only for credential names stay-safe recognizes; its other names "
@@ -573,11 +573,10 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertEqual(markdown.stdout.count("replace each listed rule with a string in the form"), 2)
 
     # Why: #163
-    def test_ask_only_rules_name_the_unchecked_list_without_a_finding(self):
+    def test_unrecognized_ask_rules_are_named_by_number_without_a_finding(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "ask": ["Bash(git status)"]}})
         self.assertFalse(any(any(entry["facts"].values()) for entry in entries))
-        self.assertEqual(gaps, ["settings-1: permissions.ask contains rules that can take precedence over allow. "
-                                "Their matches were not checked."])
+        self.assertEqual(gaps, ["settings-1: Rule 1 in permissions.ask was not checked."])
 
     # Why: #1057, #1266
     def test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats(self):
@@ -594,8 +593,8 @@ class ClaudeSettingsTests(ConfigCase):
             ("deny", ["Bash(git sparse-checkout *)"], "sparse-checkout"),
         ):
             path = self.config(json.dumps({"permissions": {kind: rules}}), "settings.json")
-            intro = (f"permissions.{kind} contains rules that can take precedence over allow. "
-                     "Their matches were not checked.")
+            intro = (f"Rule 1 in permissions.{kind} was not checked." if len(rules) == 1 else
+                     f"Rules 1 and 2 in permissions.{kind} were not checked.")
             alternative = (f"`git {example}` written another way, such as `git -C <folder> {example}`, "
                            "or run from a script or a git alias, won't match it.")
             caveat = "Bash rules match the command as written"
@@ -625,17 +624,13 @@ class ClaudeSettingsTests(ConfigCase):
                                          "The built-in mode depends on the version and how you start Claude Code.")
 
     # Why: #1057
-    def test_broad_git_ask_rules_keep_the_unchecked_note_without_a_command_spelling_caveat(self):
-        for rule, detail in (
-            ("Bash(git *)", "stay-safe recognized rules for pushing but did not check which other commands match."),
-            ("Bash(git)", "Their matches were not checked."),
-            ("Bash(git restore-mtime *)", "Their matches were not checked."),
-            ("Bash(git checkout --ours *)", "Their matches were not checked."),
-        ):
+    def test_only_unrecognized_git_ask_rules_get_a_gap_and_unrelated_rules_get_no_spelling_caveat(self):
+        _, gaps = self.read({"permissions": {"ask": ["Bash(git *)"]}})
+        self.assertEqual(gaps, [])
+        for rule in ("Bash(git)", "Bash(git restore-mtime *)", "Bash(git checkout --ours *)"):
             with self.subTest(rule=rule):
                 _, gaps = self.read({"permissions": {"ask": [rule]}})
-                self.assertEqual(gaps, ["settings-1: permissions.ask contains rules that can take precedence "
-                                        f"over allow. {detail}"])
+                self.assertEqual(gaps, ["settings-1: Rule 1 in permissions.ask was not checked."])
 
     # Why: #1343
     def test_recognized_ask_rules_allow_a_clean_exit_in_both_scan_modes(self):
@@ -658,6 +653,7 @@ class ClaudeSettingsTests(ConfigCase):
             with self.subTest(kind=kind):
                 entries, gaps = self.read({"permissions": {"defaultMode": "default", kind: [
                     "Bash(git *)", "mcp__fixture__query", "Bash(seed-private-rule)", "Edit",
+                    *(["Read(**/.env)"] if kind == "deny" else []),
                 ]}})
                 self.assertEqual(gaps, [
                     f"settings-1: Rule 3 in permissions.{kind} was not checked.",

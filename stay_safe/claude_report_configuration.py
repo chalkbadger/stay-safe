@@ -31,7 +31,7 @@ from .claude_report_connections import MCP_DECISION, MCP_SERVER_PATTERNS, MCP_TO
 from .claude_report_context import (
     ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, DATABASE_COMMAND_SCOPE,
     DATABASE_MCP_SCOPE, from_mcp_file, GIT_LOCAL_GAPS, LOCAL_GAPS, LOCAL_LOCATION_GAP, LOCAL_SWITCH_GAPS,
-    MISSING_FILE_AUTO, MODE_OMITTED, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series,
+    MISSING_FILE_AUTO, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, ROOT_LOCAL_GAPS, series,
 )
 from .claude_report_hooks import SELECTED_WORM_GAP, SELECTED_WORM_STEP
 from .claude_report_permissions import ENV_LINES, flag_winner
@@ -824,20 +824,26 @@ def gap_blocks(gaps, files, entries, notes):
     rule_lists = {}
     for text in gaps:
         match = RULE_GAP.fullmatch(text)
-        if match:
+        if match and match[4].startswith(("must ", "cannot ")):
             source, number, field, reason = match.groups()
-            groups = rule_lists.setdefault((source, field), [])
+            diagnosis, _, caveat = reason.partition(". ")
+            groups, caveats = rule_lists.setdefault((source, field), ([], []))
+            if caveat:
+                reason = diagnosis + "."
+                caveats.append(caveat)
             if not groups or groups[-1][0] != reason:
                 groups.append((reason, []))
             groups[-1][1].append(number)
         else:
             block = gap(text, files, entries, gaps)
             blocks.append(block + (f"\n\n**{notes[text]}**" if text in notes else ""))
-    for (source, field), groups in rule_lists.items():
+    for (source, field), (groups, caveats) in rule_lists.items():
         lines = [f"**Not checked: invalid rules in `{field}`.**", ""]
         for reason, numbers in groups:
             subject = "Rule" if len(numbers) == 1 else "Rules"
             lines.append(f"- {subject} {series(numbers, ' and ')} {reason}")
+        if caveats:
+            lines += ["", *caveats]
         lines += ["", f"*What to do:* In `{field}`, replace each listed rule with a string in the form "
                   "`Tool` or `Tool(specifier)`, or remove it.", "", f"*File `{files.get(source, source)}`*"]
         blocks.append("\n".join(lines))
@@ -851,7 +857,7 @@ def setup_line(entry, files, cloud=False, report=None):
     if entry["name"] in MEMORY_LABELS:
         name, value = entry["name"].removeprefix("env."), entry["observations"][0]
         return f"- {MEMORY_LABELS[entry['name']]} (`{name}`): configured as `{value}`."
-    if entry["name"] == MODE_OMITTED:
+    if entry["kind"] == "setup note":
         return "- " + " ".join(entry["observations"])
     if entry["name"] == claude.INBOUND and len(entry["observations"]) > 1:
         value, note = entry["observations"]

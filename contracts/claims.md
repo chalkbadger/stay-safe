@@ -449,7 +449,7 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - A rule like `Bash(git:* push)` names no program and says `:*` is read as text. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - A rule like `Bash(git push *)` or `Bash(git:*)` names `git` as its program. <!-- test_claude_settings.py::test_a_bash_rule_names_its_program_only_when_the_rule_can_match_that_program -->
 - Turning the sandbox off shows `sandbox.enabled` as `false`. <!-- test_claude_settings.py::test_allow_rules_for_shell_commands_and_web_fetches -->
-- Ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
+- Unrecognized ask and deny rules and unread settings are listed as not checked, without their values. <!-- test_claude_settings.py::test_unrecognized_ask_and_deny_rules_and_uncovered_settings_are_gaps -->
 - A permission list or sandbox field with the wrong type is named as unchecked. <!-- test_claude_settings.py::test_malformed_permission_lists_and_sandbox_fields_name_the_field -->
 - When I set `sandbox.filesystem.denyRead` to a non-list value, Not checked names the setting with its value withheld. <!-- test_claude_settings.py::test_non_list_deny_read_is_named_under_not_checked_without_its_value -->
 - When I give `sandbox.filesystem.allowRead` a non-list value, Not checked asks for a list of paths, withholds the value and the scan exits 2. <!-- test_claude_settings.py::test_non_list_allow_read_exits_2_and_reports_the_field_without_its_value -->
@@ -458,9 +458,11 @@ Tests: [test_claude_settings.py](../tests/see_every_connection_and_setting/test_
 - A non-text allow entry is reported by rule number, and valid rules keep their findings. <!-- test_claude_settings.py::test_allow_list_reports_non_text_positions_and_keeps_valid_rules -->
 - Allowing `Read`, `Write` or `Edit` names those tools as examples under "Not checked". <!-- test_claude_settings.py::test_file_tool_allowances_are_named_under_not_checked -->
 - Several malformed allow rules are listed in order, with one repair step per file. <!-- test_claude_settings.py::test_malformed_allow_rules_have_ordered_positions_and_one_repair_per_file -->
-- An ask rule on its own gets a note that its matches weren't checked. <!-- test_claude_settings.py::test_ask_only_rules_name_the_unchecked_list_without_a_finding -->
+- An unrecognized ask rule on its own is named by number without a finding. <!-- test_claude_settings.py::test_unrecognized_ask_rules_are_named_by_number_without_a_finding -->
 - When I ask before `git reset --hard` or deny `git clean`, Not checked warns in Markdown, JSON and SARIF that my rule can miss another spelling of the command. <!-- test_claude_settings.py::test_destructive_git_rules_get_a_command_spelling_caveat_in_three_formats -->
-- When I ask before Git commands with a broad rule such as `Bash(git *)`, Not checked has no warning about other spellings of the command. <!-- test_claude_settings.py::test_broad_git_ask_rules_keep_the_unchecked_note_without_a_command_spelling_caveat -->
+- A broad Git ask rule has no gap, and unrecognized Git rules unrelated to destructive commands have no command-spelling caveat. <!-- test_claude_settings.py::test_only_unrecognized_git_ask_rules_get_a_gap_and_unrelated_rules_get_no_spelling_caveat -->
+- When all my ask rules are recognized and there is nothing else to check, discovery and `--config` both exit 0. <!-- test_claude_settings.py::test_recognized_ask_rules_allow_a_clean_exit_in_both_scan_modes -->
+- In a mix of recognized and unrecognized rules, Not checked names only the unrecognized rule by number, with its text withheld. <!-- test_claude_settings.py::test_only_unrecognized_ask_and_deny_rules_get_gaps_by_number -->
 
 ### Claude Code helper commands listed with the command withheld
 Tests: [test_claude_api_key_helper.py](../tests/see_every_connection_and_setting/test_claude_api_key_helper.py), [test_claude_cloud_helpers.py](../tests/see_every_connection_and_setting/test_claude_cloud_helpers.py), [test_claude_file_suggestion.py](../tests/see_every_connection_and_setting/test_claude_file_suggestion.py), [test_claude_process_wrapper.py](../tests/see_every_connection_and_setting/test_claude_process_wrapper.py), [test_claude_ssh_host_commands.py](../tests/see_every_connection_and_setting/test_claude_ssh_host_commands.py), [test_claude_status_line.py](../tests/see_every_connection_and_setting/test_claude_status_line.py)
@@ -1395,17 +1397,19 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
-- My user-level release ask rule is recognized under Not checked without a cloud push note. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
+- My user-level release ask rule leaves no gap or cloud push note. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
 ### Where Claude Code cloud sessions apply hooks and permission rules
 Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
 
-- When discovery recognizes push or pull-request ask or deny rules in `~/.claude/settings.json`, I see one user-settings note beside those rules under Not checked in Markdown, plain text, HTML, JSON and SARIF, even when the project's own rules get their own note. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
-- When discovery recognizes those rules only in `.claude/settings.json`, I see one note beside them under Not checked in all five formats explaining that project cloud threads skip the file's hooks and permission rules and what limits pushes and pull requests there. <!-- test_cloud_push_rules.py::test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report -->
+- When discovery recognizes push or pull-request ask or deny rules in `~/.claude/settings.json`, I see one cloud note in user setup in Markdown, plain text, HTML and JSON and as an informational SARIF notification, even when the project file gets its own note. <!-- test_cloud_push_rules.py::test_discovered_user_rules_explain_cloud_limits_once_in_each_report -->
+- When discovery recognizes those rules only in `.claude/settings.json`, I see one note in all five formats explaining that project cloud threads skip the file's hooks and permission rules and what limits pushes and pull requests there. Without a hook finding the note is in setup, or beside the rule gap when there is one. <!-- test_cloud_push_rules.py::test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report -->
 - With hooks and no ask or deny rules in my discovered project settings, I see the cloud-thread note once in all five formats, in the first hook finding. <!-- test_cloud_push_rules.py::test_discovered_project_hooks_put_the_cloud_note_only_in_the_first_hook_finding -->
 - When my discovered project settings only configure a known worm hook, I see the cloud-thread note once in that finding in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_worm_hook_puts_the_cloud_note_in_the_finding -->
 - With a project deny rule for pull-request merges, I see the cloud-thread note beside the rule under Not checked in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_deny_puts_the_cloud_note_under_not_checked -->
 - With hooks and unchecked rules in my discovered project settings, I see the cloud-thread note once under Not checked in all five formats. <!-- test_cloud_push_rules.py::test_discovered_project_hooks_and_rules_put_the_cloud_note_under_not_checked -->
+- With hooks and a recognized push rule in my discovered project settings, I see the cloud-thread note once in the first hook finding in all five formats. <!-- test_cloud_push_rules.py::test_recognized_project_rules_keep_the_cloud_note_in_the_first_hook_finding -->
+- With a recognized push rule and an unrecognized deny rule in my discovered user settings, I see the cloud note with the deny rule gap in all five formats. <!-- test_cloud_push_rules.py::test_recognized_user_push_rule_keeps_the_cloud_note_with_the_unrecognized_rule -->
 - When discovery finds unrelated user rules and scoped project rules, I see the project cloud-thread note under Not checked in all five formats, and no user-settings note or GitHub limits sentence. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
 - Rules in private local settings or a file I select with `--config` get no cloud note of their own. <!-- test_cloud_push_rules.py::test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes -->
 
@@ -1440,7 +1444,7 @@ Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_
 - A covering rule in my discovered project settings clears the warning from my user settings. Scanning the same files as separate snapshots keeps the warning. <!-- test_global_instructions.py::test_discovered_project_rule_clears_user_mode_but_a_separate_snapshot_does_not -->
 - A project file that requests auto leaves the warning tied to my user mode or the built-in default. <!-- test_global_instructions.py::test_an_ignored_project_auto_request_keeps_the_user_mode -->
 - When I disable bypass mode, my bypass setting gives no warning about my global instructions. <!-- test_global_instructions.py::test_disabled_bypass_leaves_the_warning_out -->
-- Not checked says stay-safe recognized the ask rule for editing my global instructions. <!-- test_global_instructions.py::test_not_checked_says_stay_safe_recognized_a_global_instructions_rule -->
+- My recognized ask rule for editing global instructions leaves only the separate auto-mode gap. <!-- test_global_instructions.py::test_recognized_global_instructions_rule_leaves_only_the_auto_mode_gap -->
 - With `CLAUDE_CONFIG_DIR` set, `Edit` in ask or deny clears the warning. `Edit(~/.claude/CLAUDE.md)` and `Edit(~/.claude/**)` leave it. <!-- test_global_instructions.py::test_a_custom_config_directory_requires_a_whole_edit_rule -->
 
 ### Whether Claude Code in auto mode could stop other programs
@@ -1449,7 +1453,7 @@ Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/tes
 - With the sandbox off, the warning says I could lose my desktop session. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - What to change says Bash rules match commands as written, and the process finding says the rules can't see commands inside scripts. <!-- test_processes.py::test_auto_mode_warns_about_other_programs_and_shows_both_edits_and_limits -->
 - An ask or deny rule for one command leaves the edit for only the other. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
-- With one command covered, how my rules match other commands is under Not checked. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
+- A recognized rule for stopping one program leaves no permission rule gap. <!-- test_processes.py::test_ask_or_deny_leaves_only_the_other_edit -->
 - I add `Bash(pkill*)` or `Bash(killall*)` to ask or deny and see the edit for only the other. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
 - I add `Bash(pkillx*)` to ask or deny and still see both edits. <!-- test_processes.py::test_a_trailing_star_without_a_space_covers_the_command_it_starts -->
 - Ask or deny rules covering both commands or all of Bash clear the process warning. <!-- test_processes.py::test_both_commands_or_all_bash_covered_leaves_the_read_warning_unless_bash_is_denied -->
@@ -1607,7 +1611,7 @@ Tests: [test_database_instructions.py](../tests/see_what_claude_code_does_withou
 - The finding names the tools checked and keeps the original instruction text private in every report format. <!-- test_database_instructions.py::test_the_finding_names_the_tools_and_protects_instruction_text_in_every_format -->
 - With unread local settings, the warning names the file and says stay-safe couldn't confirm a rule. <!-- test_database_instructions.py::test_unread_settings_keep_the_finding_uncertain_and_name_the_file -->
 - Scanning a project with a database instruction and no recognized approval rule shows the finding with exit status 0. <!-- test_database_instructions.py::test_the_command_reports_the_finding_with_success_status -->
-- I see the supported database tools in the general permission scope, with a specific inspection note when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
+- I see the supported database tools in the general permission scope, with no permission rule gap when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
 - When I scan push and database instructions and stay-safe reads no settings file, the Markdown opening says so once and both findings omit that sentence in Markdown, JSON and SARIF. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 - When stay-safe reads a settings file and recognizes no rule for my push or database instructions, both Markdown findings say so about the settings it read. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 

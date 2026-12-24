@@ -152,11 +152,11 @@ class Pushes(ConfigCase):
     def test_release_rule_is_recognized_without_a_cloud_push_note(self):
         home = agent_home(self.root, claude=json.dumps({"permissions": {"ask": [RELEASE_ASK]}}))
         run = run_home(home, "--agent", "claude", cwd=self.root)
-        notes = section(run.stdout, "Claude Code not checked")
-        self.assertIn("stay-safe recognized rules for publishing releases", notes)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("0 things not checked.", run.stdout)
         self.assertIn("push, open pull requests, publish releases",
                       section(run.stdout, "What the Claude Code report can't see"))
-        self.assertNotIn("Cloud sessions, including cloud threads", notes)
+        self.assertNotIn("Cloud sessions, including cloud threads", run.stdout)
 
     # Why: #678, #1266, #1280
     def test_selected_auto_mode_warns_in_all_five_formats(self):
