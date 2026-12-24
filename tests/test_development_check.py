@@ -1,6 +1,7 @@
 import ast
 import hashlib
 import io
+import json
 import re
 import shlex
 import shutil
@@ -53,6 +54,49 @@ def comments_and_docstrings(root):
             if isinstance(node, DOCUMENTED) and ast.get_docstring(node, clean=False) is not None:
                 found.append(f'{name}:{node.body[0].lineno}: docstring')
     return sorted(found)
+
+
+class TestEnvironmentTests(unittest.TestCase):
+    # Why: #1304
+    def test_loading_test_package_keeps_parent_session_out_of_the_scan(self):
+        script = """
+import os
+import sys
+from unittest.mock import patch
+
+import tests
+from stay_safe.cli import main
+
+os.chdir(sys.argv[1])
+with patch("stay_safe.claude_startup.running_options", return_value=[b"--dangerously-skip-permissions"]):
+    status = main(["--agent", "claude", "--format", "json"])
+inherited = sorted(name for name in os.environ if name == "CLAUDECODE" or name.startswith("CLAUDE_CODE_"))
+if inherited:
+    raise AssertionError(f"Scan inherited {inherited}")
+raise SystemExit(status)
+"""
+        with tempfile.TemporaryDirectory() as home:
+            settings = Path(home) / ".claude"
+            settings.mkdir()
+            (settings / "settings.json").write_text("{}", encoding="utf-8")
+            env = {
+                "HOME": home,
+                "PYTHONPATH": str(ROOT / "tests" / "fixture_site"),
+                "CLAUDECODE": "1",
+                "CLAUDE_CODE_SESSION_ID": "12345678-1234-1234-1234-123456789abc",
+                "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "true",
+                "CLAUDE_CODE_TEST_SENTINEL": "inherited",
+            }
+            run = subprocess.run(
+                [sys.executable, "-B", "-c", script, home],
+                cwd=ROOT, env=env, capture_output=True, text=True, timeout=15,
+            )
+        self.assertTrue(run.stdout, run.stderr)
+        self.assertEqual(
+            [risk for risk in json.loads(run.stdout)["risks"] if risk["rule"] == "claude_startup_permission_flag"],
+            [],
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
 
 
 class NoCommentsTests(unittest.TestCase):
