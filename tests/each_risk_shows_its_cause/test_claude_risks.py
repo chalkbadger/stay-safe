@@ -81,23 +81,26 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
 
     # Why: #387
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):
-        for key in ("ask",):
-            with self.subTest(key=key):
-                rules = ["Bash(git status)", "WebFetch"]
-                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, key: ["Bash(git *)"]},
+        rules = ["Bash(git status)", "WebFetch"]
+        for ask, status, gaps in (
+            (rules, 2, ["settings-1: Rules 1 and 2 in permissions.ask were not checked."]),
+            (["Bash(git *)"], 0, []),
+        ):
+            with self.subTest(ask=ask):
+                path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules, "ask": ask},
                                                "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": False,
                                                            "failIfUnavailable": True}}))
                 args = ("--agent", "claude", "--config", str(path))
                 data = self.run_cli(*args, "--format", "json")
-                self.assertEqual(data.returncode, 0, data.stderr)
+                self.assertEqual(data.returncode, status, data.stderr)
                 report = json.loads(data.stdout)
-                self.assertEqual(report["inspection_gaps"], [])
+                self.assertEqual(report["inspection_gaps"], gaps)
                 self.assertEqual([r["rule"] for r in report["risks"]], ["saved_approval", "network_access"])
                 md = self.run_cli(*args, "--format", "markdown").stdout
                 overview, details = with_claude_finding_titles(md).split("## Claude Code findings", 1)
                 for risk in report["risks"]:
                     lead = risk["explanation"]
-                    self.assertIn(key + " rules", lead)
+                    self.assertIn("ask rules", lead)
                     self.assertIn("matches were not checked", lead)
                     self.assertNotIn("outside the sandbox", lead)
                     first, _, rest = lead.partition(". ")
