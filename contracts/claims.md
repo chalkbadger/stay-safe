@@ -754,8 +754,9 @@ Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py)
 - A Codex report links to a full scope that holds every scope line of that report. <!-- test_scope.py::test_the_full_scope_holds_every_scope_line -->
 - For the fixed Claude Code settings examples, the report summarizes the limits in at most 1,024 characters, links to the full scope, and leaves out discovery-only details. <!-- test_scope.py::test_claude_selected_fixture_scope_is_short_and_links_to_the_full_scope -->
 - When the reported revision is unknown, the Claude Code report names the guide and section to open. <!-- test_scope.py::test_claude_scope_points_to_the_guide_when_the_revision_is_unknown -->
-- The Claude Code scope says discovery checks user and project settings together, `--config` files separately. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
-- When I select Claude Code settings with `--config`, the scope leaves out the discovery bullet about reading my instruction files. <!-- test_scope.py::test_instruction_file_scope_appears_in_claude_discovery_only -->
+- The full scope guide covers every line the Claude Code JSON scope can report. <!-- test_scope.py::test_the_full_scope_holds_every_claude_code_scope_line -->
+- The Claude Code report describes how it read the files for this scan. The JSON scope and full scope guide describe discovery and selected-file snapshots. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
+- Discovery lists the instruction files it read in the report. A selected-file report leaves out that note and the discovery description. <!-- test_scope.py::test_instruction_file_scope_appears_in_claude_discovery_only -->
 
 ### What the Claude Code startup notice shows
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py)
@@ -785,7 +786,7 @@ Tests: [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test
 ### Claude Code system policy inspection limits
 Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/test_claude_managed_settings.py), [test_claude_managed_policy_access.py](../tests/understand_inspection_limits/test_claude_managed_policy_access.py)
 
-- When my optional system file is absent, I see the remote policy and cache scope limits without an inspection error. <!-- test_claude_managed_settings.py::test_missing_system_file_has_only_scope_limits -->
+- When my optional system file is absent, the JSON scope and full scope guide explain the remote policy and cache limits without an inspection error in the scan. <!-- test_claude_managed_settings.py::test_missing_system_file_has_only_scope_limits -->
 - When my system file or its switch cannot be read as supported input, I see the reason and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_system_file_and_invalid_value_are_inspection_gaps -->
 - When a symbolic link leads outside the system folder, I see a gap and no policy from its target. <!-- test_claude_managed_settings.py::test_system_settings_links_do_not_supply_policy -->
 - When a system policy file is a symbolic link, I see an inspection gap and status 2. <!-- test_claude_managed_policy_access.py::test_file_links_keep_the_gap_and_warn_only_when_the_text_does_not_stay_inside -->
@@ -795,13 +796,13 @@ Tests: [test_claude_managed_settings.py](../tests/understand_inspection_limits/t
 - When Linux reports the default overflow ID for an other-writable policy folder, I still see the mode warning. <!-- test_claude_managed_policy_access.py::test_linux_overflow_ids_leave_one_ownership_gap_and_keep_the_other_write_warning -->
 - When a local policy document or drop-in folder can't be read, I see its inspection gap and exit status 2. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
 - When an unreadable source could change the local policy choice, I see that stay-safe can't determine which source Claude Code uses. <!-- test_claude_managed_settings.py::test_unusable_ranked_documents_give_gaps_and_qualify_source_selection -->
-- When optional local policy documents are absent, I see the limits of the scan without a policy inventory or inspection gap. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
+- When optional local policy documents are absent, the report has no policy inventory or inspection gap, and the JSON scope and full scope guide explain the limits. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
 - When the chosen source specifies a policy helper, I see that its output can change the policy. <!-- test_claude_managed_settings.py::test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits -->
 
 ### Claude Code managed policy inspection limits on Windows
 Tests: [test_claude_windows_managed_settings.py](../tests/understand_inspection_limits/test_claude_windows_managed_settings.py)
 
-- When the Windows registry policy values are absent, I see the inspection limits without a gap. <!-- test_claude_windows_managed_settings.py::test_missing_and_unreadable_registry_values_have_different_status -->
+- When the Windows registry policy values are absent, I see no inspection gap and can find the inspection limits in the JSON scope and full scope guide. <!-- test_claude_windows_managed_settings.py::test_missing_and_unreadable_registry_values_have_different_status -->
 - When a Windows registry policy value cannot be read, I see the gap and exit status 2. <!-- test_claude_windows_managed_settings.py::test_missing_and_unreadable_registry_values_have_different_status -->
 - When my Program Files policy file or drop-in folder is linked or unreadable, I see a gap, exit status 2 and no chosen source. <!-- test_claude_windows_managed_settings.py::test_unreadable_program_files_policy_leaves_hkcu_unselected -->
 
@@ -879,7 +880,7 @@ Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/
 ### Claude Code spending limits
 Tests: [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_limits.py)
 
-- Scans of user settings, a selected file or the cloud say no setting limits spending. <!-- test_spend_limits.py::test_every_claude_code_report_says_its_settings_cannot_limit_spending -->
+- For scans of user settings, a selected file or the cloud, the JSON scope and full scope guide explain that the scanned settings cannot limit spending. <!-- test_spend_limits.py::test_every_claude_code_report_says_its_settings_cannot_limit_spending -->
 - Markdown and JSON don't say whether my account has a spend limit. <!-- test_spend_limits.py::test_the_report_does_not_say_whether_a_limit_is_set -->
 
 ### Limits on checking hooks in the Codex home
@@ -1105,7 +1106,7 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 ### Credential names Claude Code commands may inherit at startup
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
 
-- When a readable Claude Code settings file leaves out `env`, the report gives one reminder about inherited keys, points to `--check-env` in the session I want to check and cites I36. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
+- When a readable Claude Code settings file leaves out `env`, the JSON scope and full scope guide each give one reminder about inherited keys, point to `--check-env` in the session I want to check and cite I36. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
 - Adding a credential to the scanner's environment leaves that Claude Code report unchanged. <!-- test_environment.py::test_claude_report_points_to_private_check_without_inspecting_credential_names -->
 
 ### Codex environment variables passed to commands
@@ -1269,7 +1270,7 @@ Tests: [test_startup_flags.py](../tests/see_what_claude_code_does_without_asking
 - When the session marker is set but no Claude Code process is present, the gap explains why the marker can appear in an IDE terminal. <!-- test_startup_flags.py::test_marked_terminal_without_a_claude_process_explains_the_marker -->
 - When my launch selects an unrecognized mode, I see a start-up mode gap and the scan exits 2. <!-- test_startup_flags.py::test_unrecognized_starting_mode_gives_an_inspection_gap -->
 - When I select a settings file, I see that the report leaves launch flags unchecked. <!-- test_startup_flags.py::test_selected_settings_snapshot_leaves_startup_unchecked -->
-- When discovery shows a launch finding, I see that other launch options go unchecked. <!-- test_startup_flags.py::test_session_launch_reports_flags_with_what_to_do -->
+- When discovery shows a launch finding, the report summarizes which launch options and mode changes it cannot see. The JSON scope and full scope guide explain the limits in full. <!-- test_startup_flags.py::test_session_launch_reports_flags_with_what_to_do -->
 - When I include a private argument, option name and unrecognized mode on the launch command, Markdown, JSON, SARIF and the saved page withhold them. <!-- test_startup_flags.py::test_command_line_details_stay_out_of_markdown_json_saved_report_and_sarif -->
 
 ### Claude Code permission mode during a Bash scan on Linux (tested with Claude Code 2.1.357)
@@ -1397,7 +1398,7 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - When my rules cover pushes and pull requests, the explanation and ask advice name only releases. <!-- test_pushes.py::test_push_and_pull_request_rules_leave_only_release_explanation_and_advice -->
 - When an ask or deny rule covers `gh release create`, I no longer see the release warning. <!-- test_pushes.py::test_covering_ask_or_deny_rules_clear_the_release_warning -->
 - With a narrower rule or an allow rule for release creation, I still see the release warning. <!-- test_pushes.py::test_narrow_or_unrelated_rules_leave_the_release_warning -->
-- My user-level release ask rule is recognized under Not checked without a cloud push note. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
+- My user-level release ask rule is recognized under Not checked without a cloud push note. The JSON scope and full scope guide include releases among the supported permission checks. <!-- test_pushes.py::test_release_rule_is_recognized_without_a_cloud_push_note -->
 
 ### Where Claude Code cloud sessions apply hooks and permission rules
 Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_asking/test_cloud_push_rules.py)
@@ -1609,7 +1610,7 @@ Tests: [test_database_instructions.py](../tests/see_what_claude_code_does_withou
 - The finding names the tools checked and keeps the original instruction text private in every report format. <!-- test_database_instructions.py::test_the_finding_names_the_tools_and_protects_instruction_text_in_every_format -->
 - With unread local settings, the warning names the file and says stay-safe couldn't confirm a rule. <!-- test_database_instructions.py::test_unread_settings_keep_the_finding_uncertain_and_name_the_file -->
 - Scanning a project with a database instruction and no recognized approval rule shows the finding with exit status 0. <!-- test_database_instructions.py::test_the_command_reports_the_finding_with_success_status -->
-- I see the supported database tools in the general permission scope, with a specific inspection note when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
+- I see the supported database tools in the JSON scope and full scope guide, with a specific inspection note when I add a recognized database ask rule. <!-- test_database_instructions.py::test_general_scope_names_database_tools_with_and_without_a_recognized_rule -->
 - When I scan push and database instructions and stay-safe reads no settings file, the Markdown opening says so once and both findings omit that sentence in Markdown, JSON and SARIF. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 - When stay-safe reads a settings file and recognizes no rule for my push or database instructions, both Markdown findings say so about the settings it read. <!-- test_database_instructions.py::test_push_and_database_findings_say_whether_settings_were_read -->
 
@@ -2628,7 +2629,7 @@ Tests: [test_plugin_names.py](../tests/see_what_plugins_and_mcp_servers_add/test
 - An ID with two `@` stays out of Markdown, JSON and SARIF, even beside a safe one. <!-- test_plugin_names.py::test_the_marker_in_a_plugin_id_stays_out_even_beside_a_valid_one -->
 - My saved page shows a safe plugin ID and withholds an unsafe one. <!-- test_plugin_names.py::test_the_saved_page_shows_a_safe_id_and_withholds_an_unsafe_one -->
 - A plugin value other than `true` or `false` is named by position, not ID. <!-- test_plugin_names.py::test_an_invalid_value_still_names_only_the_position -->
-- My Claude Code report mentions plugin and marketplace names in Markdown and in the JSON scope. <!-- test_plugin_names.py::test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json -->
+- My Claude Code report reminds me to review plugin and marketplace names before sharing in Markdown, in the JSON scope and in the full scope guide. <!-- test_plugin_names.py::test_the_sharing_reminder_covers_plugin_and_marketplace_names_in_markdown_and_json -->
 
 ### Hooks in a Claude Code plugin
 Tests: [test_plugin_hooks.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_hooks.py), [test_plugin_folders.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_folders.py)

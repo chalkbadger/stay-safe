@@ -1,10 +1,11 @@
 import json
 
 from tests.managed_settings import FILE, KEY, SOURCE, ManagedSettingsCase
+from tests.support import full_scope
 
 
 class ManagedInspectionTests(ManagedSettingsCase):
-    # Why: #490
+    # Why: #490, #1344
     def test_missing_system_file_has_only_scope_limits(self):
         for folder_exists in (True, False):
             with self.subTest(folder_exists=folder_exists):
@@ -16,7 +17,8 @@ class ManagedInspectionTests(ManagedSettingsCase):
                     self.assertEqual((run.returncode, run.stderr), (0, ""))
                 report = json.loads(json_run.stdout)
                 self.assertEqual(report["inspection_gaps"], [])
-                for output in (" ".join(report["scope"]), markdown_run.stdout):
+                self.assertIn("docs/report.md#full-scope)", markdown_run.stdout)
+                for output in (" ".join(report["scope"]), " ".join(full_scope().split())):
                     for text in ("remote policy", "server-managed cache", "which policy Claude Code applies"):
                         self.assertIn(text, output)
 
@@ -135,7 +137,7 @@ class ManagedInspectionTests(ManagedSettingsCase):
                 self.assertIn(name, gap)
                 self.assertIn(reason, gap)
 
-    # Why: #961
+    # Why: #961, #1344
     def test_missing_ranked_sources_have_no_gap_and_scope_names_policy_limits(self):
         self.drop_ins.rename(self.drop_ins.with_name("absent"))
         for helper_source in (None, "file", "plist"):
@@ -162,9 +164,11 @@ class ManagedInspectionTests(ManagedSettingsCase):
                         if helper_source == "file":
                             self.assertIn("Skipped sources: `file`", run.stdout)
                         scope = run.stdout.partition("## What the Claude Code report can't see")[2]
-                    self.assertIn("rank above these local sources", scope)
-                    self.assertIn("computer-wide", scope)
-                    self.assertIn("per-user profiles", scope)
+                        self.assertIn("docs/report.md#full-scope)", scope)
+                    details = scope if fmt == "json" else " ".join(full_scope().split())
+                    self.assertIn("rank above these local sources", details)
+                    self.assertIn("computer-wide", details)
+                    self.assertIn("per-user profiles", details)
                     self.assertEqual("helper's output can change the policy" in scope, chosen_helper)
                     if chosen_helper:
                         self.assertIn("doesn't run it", scope)

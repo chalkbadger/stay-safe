@@ -1,7 +1,12 @@
 import json
+import os
 from pathlib import Path
+import re
+import sys
+from unittest.mock import patch
 
-from stay_safe import claude_report
+from stay_safe import claude, claude_report, claude_startup
+from stay_safe.instructions import read_instructions
 from stay_safe.report import inspect, render
 from tests.support import ConfigCase, agent_home, copy_checkout, full_scope, run_checkout, run_home, section
 
@@ -40,7 +45,57 @@ class ScopeTests(ConfigCase):
         self.assertIn("Full scope of this report: see the Full scope section of stay-safe's docs/report.md.",
                       section(render(report, "markdown"), "What the Claude Code report can't see"))
 
-    # Why: #272
+    # Why: #1344
+    def test_the_full_scope_holds_every_claude_code_scope_line(self):
+        config = self.config('{"permissions":{"defaultMode":"default"}}', "settings.json")
+        mcp = self.config('{"mcpServers":{}}', ".mcp.json")
+        self.config("These are project instructions.", "CLAUDE.md")
+        instructions, _ = read_instructions(self.root, self.root, self.root)
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json", {"policyHelper": "fixture-helper"})
+        with patch.dict(os.environ, {}, clear=True), patch.object(claude, "windows_managed_paths", return_value=None), \
+                patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: self.root}), \
+                patch.object(claude, "read_managed_documents", return_value=[policy]), \
+                patch.object(claude, "managed_admin_groups", return_value={0}):
+            reports = [
+                claude_report.inspect([config]),
+                claude_report.inspect([config], discovered=True, cloud=True),
+                claude_report.inspect([config], discovered=True, discovered_files={}, local_hook_state=False,
+                                      instructions=instructions,
+                                      mcp_files=[("../.mcp.json", mcp)]),
+            ]
+            with patch.object(claude, "windows_managed_paths", return_value=(self.root, self.root / "legacy.json")), \
+                    patch.object(claude, "read_windows_managed_documents", return_value=[]):
+                reports.append(claude_report.inspect([config], discovered=True))
+            with patch.dict(os.environ, {"CLAUDECODE": "1"}), \
+                    patch.object(claude_startup, "running_options") as launch, \
+                    patch.object(claude_startup, "live_mode") as live:
+                launch.return_value, live.return_value = [], None
+                reports.append(claude_report.inspect([config], discovered=True))
+                launch.return_value, live.return_value = [b"--permission-mode", b"plan"], "acceptEdits"
+                reports.append(claude_report.inspect([config], discovered=True))
+
+        full = " ".join(full_scope().split())
+        for report in reports:
+            for line in json.loads(render(report, "json"))["scope"]:
+                with self.subTest(limit=line):
+                    if line.startswith("Claude Code started with `--permission-mode "):
+                        line = re.sub(r"(?<=--permission-mode )\w+(?=`\.$)", "<mode>", line)
+                    elif line.startswith("Claude Code reported `"):
+                        line = re.sub(r"(?<=reported `)\w+(?=`)", "<mode>", line)
+                    elif line.startswith("stay-safe read `"):
+                        line = re.sub(r"^stay-safe read .*? for ", "stay-safe read `<files>` for ", line)
+                        line = re.sub(r"what else (?:it asks|they ask) Claude", "what else `<it asks or they ask>` Claude", line)
+                    elif line.startswith("Discovery also looks for `.mcp.json`"):
+                        line = line.split(" It found ", 1)[0] + " It found"
+                    line = re.sub(r"\[I36\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/incidents.md"
+                                  r"(#i36-paid-api-key-in-the-environment-used-without-asking)\)",
+                                  r"[I36](../incidents.md\1)", line)
+                    line = line.replace("See I36 (reported, not verified).",
+                                        "See [I36](../incidents.md#i36-paid-api-key-in-the-environment-used-without-asking) "
+                                        "(reported, not verified).")
+                    self.assertIn(" ".join(line.split()), full)
+
+    # Why: #272, #1344
     def test_permission_scope_distinguishes_discovery_from_explicit_files(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
         expected = ("Discovery checks user and project settings together. Files selected with --config are "
@@ -51,12 +106,21 @@ class ScopeTests(ConfigCase):
                 data = run_home(home, *args, "--format", "json")
                 self.assertIn(expected, json.loads(data.stdout)["scope"])
                 markdown = run_home(home, *args, "--format", "markdown").stdout
-                self.assertIn("- " + expected, markdown)
+                self.assertIn(expected, " ".join(full_scope().split()))
+                limits = section(markdown, "What the Claude Code report can't see")
+                if selection:
+                    self.assertIn("Files selected with `--config` are independent snapshots.", limits)
+                    self.assertNotIn("Discovery checks user and project settings together.", limits)
+                else:
+                    self.assertIn("Discovery checks user and project settings together.", limits)
+                    self.assertNotIn("Files selected with `--config` are independent snapshots.", limits)
 
-    # Why: #799
+    # Why: #799, #1344
     def test_instruction_file_scope_appears_in_claude_discovery_only(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        (home / "CLAUDE.md").write_text("Project context.", encoding="utf-8")
         instruction_files = "It reads `CLAUDE.md`"
+        observed = "stay-safe read `CLAUDE.md` for instructions"
         discovery = run_home(home, "--agent", "claude", "--format", "json")
         self.assertIn(instruction_files, "\n".join(json.loads(discovery.stdout)["scope"]))
 
@@ -65,6 +129,13 @@ class ScopeTests(ConfigCase):
         selected_scope = "\n".join(json.loads(selected.stdout)["scope"])
         self.assertIn("A scan with --config checks the selected files.", selected_scope)
         self.assertNotIn(instruction_files, selected_scope)
+
+        heading = "What the Claude Code report can't see"
+        for args in ((), ("--config", str(settings))):
+            markdown = run_home(home, "--agent", "claude", *args, "--format", "markdown")
+            limits = section(markdown.stdout, heading)
+            self.assertEqual(observed in limits, not args)
+            self.assertNotIn(instruction_files, limits)
 
     # Why: #119
     def test_selected_rules_file_is_named_when_it_has_no_saved_approvals(self):

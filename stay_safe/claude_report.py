@@ -638,8 +638,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
     for risk in risks:
         risk.pop("_permission_change", None)
+    parent_mcp_note = parent_note(mcp_labels)
     return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_note(mcp_labels),
+            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
+            "_discovered": discovered,
+            "_scope_file_notes": read_note + parent_mcp_note,
             "_startup_scope": startup_scope,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
@@ -895,8 +898,31 @@ def markdown(report, files=None):
               f"- [What each Claude Code setting means, with official evidence]({meanings}) (`harnesses/claude-code.md`)"
               if meanings else "Source links are left out because stay-safe couldn't tell which commit it's running from.",
               "", f"## What the {HARNESS} report can't see", ""]
-    lines += [f"- {line}" for line in report["scope"] if not (cloud and line == CLOUD_CONTEXT)]
+    lines += [
+        "- Settings you choose with command-line flags (such as `--settings`, `--permission-mode`, `--allowedTools` "
+        "and `--mcp-config`), managed settings and other files can override your config. "
+        "This report cannot see mode changes after startup.",
+        "- Whether connections work or what Claude Code allows at runtime. "
+        "Stay-safe reads your settings from files and doesn't start Claude Code. Watch what Claude Code asks before it acts.",
+        "- Private values such as commands, addresses and tokens are left out, but names like `github` are shown as written. "
+        "Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.",
+    ]
+    if cloud:
+        lines.append("- Hosted discovery reads `.claude/settings.json` in the current cloud checkout. "
+                     "Laptop settings, environment network policy, setup scripts and organization policy are outside this scan.")
+    elif report.get("_discovered"):
+        lines.append("- Discovery checks user and project settings together.")
+    else:
+        lines.append("- Files selected with `--config` are independent snapshots.")
+    if report.get("_discovered"):
+        lines.extend(f"- {line}" for line in report["_startup_scope"] if line not in claude_startup.LIMIT)
+    if MANAGED_HELPER_LIMIT in report["scope"]:
+        lines.append(f"- {MANAGED_HELPER_LIMIT}")
+    lines.extend(f"- {line}" for line in report.get("_scope_file_notes", ()))
     lines += conditions.limits()
+    guide = source_link(revision, "docs/report.md")
+    lines += ["", f"[Full scope of this report]({guide}#full-scope)" if guide
+              else "Full scope of this report: see the Full scope section of stay-safe's docs/report.md."]
     lines += ["", *chalkbadger_data.provenance_lines(report), "---", "",
               f"Made by stay-safe {made_by(report['provenance']) if meanings else '(commit unknown)'} · report format "
               f"{report['format_version']} · [Report a problem or suggest an idea]({REPOSITORY}/issues/new/choose)"]
