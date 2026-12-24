@@ -48,12 +48,15 @@ def sentences(text):
     yield text[start:].strip()
 
 
-def sentence_counts(markdown):
-    text = re.sub(
+def without_link_targets(markdown):
+    return re.sub(
         r"`[^`]*`|\[((?:`[^`]*`|[^\[\]`\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)",
         lambda match: match[1] if match[1] is not None else match[0],
         markdown,
     )
+
+
+def sentence_counts(text):
     counts, examples = Counter(), {}
     for sentence in sentences(text):
         masked = re.sub(r"`[^`]*`", "X", sentence)
@@ -74,11 +77,12 @@ def measure(checkout, fixture):
         report = json.loads(scan(checkout, fixture, "json", env))
     markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
     report.pop("provenance", None)
-    counts, _ = sentence_counts(markdown)
+    counts, _ = sentence_counts(without_link_targets(markdown))
+    near_duplicate_counts, _ = sentence_counts(markdown)
     metrics = (
         len(markdown), len(report["risks"]), len(report["inspection_gaps"]),
         sum(count - 1 for count in counts.values()),
-        sum(looks_alike(left, right) for left, right in combinations(counts, 2)),
+        sum(looks_alike(left, right) for left, right in combinations(near_duplicate_counts, 2)),
     )
     markdown = re.sub(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )",
                       "Made by stay-safe", markdown, flags=re.MULTILINE)
@@ -132,8 +136,8 @@ def findings(markdown):
 
 
 def report_changes(base, head):
-    previous, _ = sentence_counts(base)
-    counts, examples = sentence_counts(head)
+    previous, _ = sentence_counts(without_link_targets(base))
+    counts, examples = sentence_counts(without_link_targets(head))
     for sentence, count in counts.items():
         if count > max(1, previous[sentence]):
             example = " ".join(examples[sentence].splitlines())
