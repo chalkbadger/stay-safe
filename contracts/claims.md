@@ -839,6 +839,7 @@ Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 - With gaps in both Codex and Claude Code reports, one last line counts them all. <!-- test_status.py::test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run -->
 - Gaps in Claude Code settings point me to the "Claude Code not checked" heading. <!-- test_status.py::test_claude_code_closing_line_names_the_claude_code_not_checked_heading -->
 - An invalid argument prints no report and exits with status 1. <!-- test_status.py::test_invalid_arguments_print_no_report_and_exit_1 -->
+- When I ask for `--help`, I see `sarif` as a format choice and no `--sarif-repo-locations` option. <!-- test_status.py::test_help_omits_the_retired_sarif_location_option -->
 
 ### A Claude Code settings file without a permission mode
 Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
@@ -3203,6 +3204,7 @@ Tests: [test_sarif.py](../tests/export_private_sarif/test_sarif.py)
 
 - A complete inspection with no findings exports SARIF with no results or warnings. <!-- test_sarif.py::test_complete_and_gaps_only_reports_distinguish_an_empty_result_from_incomplete_inspection -->
 - Saved-rule findings keep their rule ID, explanation and logical entry ID. <!-- test_sarif.py::test_each_risk_keeps_its_rule_explanation_and_logical_entry_and_each_gap_is_a_warning -->
+- When I export a committed config I select, I see logical setting locations and pinned rule links without the file path. <!-- test_sarif.py::test_committed_config_keeps_logical_locations_and_pinned_rule_links -->
 - In a Codex and Claude Code export, each agent's run holds only its own findings. <!-- test_sarif.py::test_two_agents_keep_their_own_results_and_notifications -->
 - I export Codex and Claude Code scans to SARIF, and each result lists its JSON finding's incident IDs. <!-- test_sarif.py::test_each_result_lists_the_incident_ids_its_json_finding_cites -->
 - Private paths, commands, addresses and header values stay out of the export. <!-- test_sarif.py::test_private_inputs_stay_withheld_throughout_the_document -->
