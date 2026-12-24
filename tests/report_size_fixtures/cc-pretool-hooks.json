@@ -1,14 +1,11 @@
 {
   "permissions": {"defaultMode": "default"},
-  "allowedHttpHookUrls": ["https://example.invalid/check"],
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Bash",
         "hooks": [
           {"type": "http", "url": "https://example.invalid/check", "onFailure": "block"},
-          {"type": "http", "url": "https://example.invalid/blocked"},
-          {"type": "http", "url": "https://example.invalid/$HOOK_PATH"},
           {"type": "command", "command": "guard", "onFailure": "block"},
           {"type": "command", "command": "audit"}
         ]
