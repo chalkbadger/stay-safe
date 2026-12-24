@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -415,6 +416,62 @@ finally:
             with self.subTest(phrase=phrase):
                 self.assertEqual(run.stdout.count(phrase), 1)
                 self.assertIn(phrase, first_check)
+
+    # Why: #1265
+    def test_server_checks_link_to_the_shared_startup_conditions_that_apply(self):
+        trust = "When you trust this folder, an interactive session starts the servers your project approves without asking."
+        recorded_trust = "The repository's own approval does not count without exact-folder trust."
+        approval = "approved by enabledMcpjsonServers in "
+        project_approval = approval + ".claude/settings.json once you trust this folder"
+        user_approval = approval + "~/.claude/settings.json"
+        cases = (
+            ("three", {
+                "alpha": (1, 1, (), project_approval),
+                "beta": (2, 1, (1,), project_approval),
+                "parent": (3, 2, (1,), project_approval),
+            }, 1, 1),
+            ("split", {
+                "alpha": (2, 1, (), user_approval),
+                "beta": (3, 1, (2,), project_approval),
+                "gamma": (4, 1, (2, 3), project_approval),
+                "omega": (5, 1, (2,), user_approval),
+            }, 2, 3),
+            ("single", {"alpha": (1, 1, (), project_approval)}, 1, None),
+        )
+        for label, servers, headless_finding, trust_finding in cases:
+            with self.subTest(label):
+                user = {"enabledMcpjsonServers": [name for name, case in servers.items() if case[3] == user_approval]}
+                project = {"enabledMcpjsonServers": [name for name, case in servers.items() if case[3] == project_approval]}
+                if label == "split":
+                    project["permissions"] = {"defaultMode": "default", "allow": ["Bash(ls *)"]}
+                home, folder = self.project({name: STDIO for name, case in servers.items() if case[1] == 1},
+                                            user, project, name=label)
+                if label == "three":
+                    (folder.parent / ".mcp.json").write_text(json.dumps({"mcpServers": {"parent": STDIO}}),
+                                                            encoding="utf-8")
+                run = self.scan(home, folder)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                findings = dict(re.findall(r"^### Claude Code finding (\d+)\n\n(.*?)(?=^### |\Z)",
+                                           section(run.stdout, "Claude Code findings"), re.MULTILINE | re.DOTALL))
+                self.assertEqual(run.stdout.count(WITHOUT_ASKING), 1)
+                self.assertEqual(run.stdout.count(recorded_trust), 1)
+                if trust_finding is None:
+                    self.assertEqual(run.stdout.count(PROJECT_APPROVAL.replace("enableAllProjectMcpServers",
+                                                                              "enabledMcpjsonServers")), 1)
+                else:
+                    self.assertEqual(run.stdout.count(trust), 1)
+                for name, (number, source, targets, evidence) in servers.items():
+                    with self.subTest(server=name):
+                        finding = findings[str(number)]
+                        check, = re.findall(r"^\*Check:\* (.+)$", finding, re.MULTILINE)
+                        self.assertEqual(WITHOUT_ASKING in check, number == headless_finding)
+                        self.assertEqual(trust in check, number == trust_finding)
+                        self.assertEqual(recorded_trust in check, number == (trust_finding or headless_finding))
+                        self.assertIn("*What to do:* To stop Claude Code starting this server", finding)
+                        self.assertIn(f'`"disabledMcpjsonServers": ["{name}"]`', finding)
+                        self.assertIn(f'`mcp-{source}:mcpServers.{name}` = `transport: stdio; program: npx; {evidence}`', finding)
+                        self.assertEqual(tuple(int(target) for target in re.findall(r"\]\(#claude-code-finding-(\d+)\)", check)),
+                                         targets)
 
     # Why: #632
     def test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers(self):
