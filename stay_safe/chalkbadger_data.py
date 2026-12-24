@@ -8,7 +8,8 @@ import re
 import stat
 
 from .mcp_read_only import catalog_key
-from .mcp_warning_versions import RELEASE
+from .mcp_read_only_warnings import compare_with_release, matches_affected_range
+from .mcp_warning_versions import RELEASE, parse_boundary
 
 FILENAME = "stay-safe-v1.json"
 HOST = "chalkbadger.com"
@@ -121,6 +122,7 @@ def validate_records(data):
                 or not re.fullmatch(r"CBW-\d{4}-\d{4}", warning["id"])
                 or warning["url"] != "https://chalkbadger.com/#warnings/" + warning["id"]
                 or not string_list(versions) or not versions or (fixed is not None and not text(fixed))
+                or ("affected" in warning and parse_boundary(warning["affected"], affected=True) is None)
                 or type(complete) is not bool or not string_list(links) or any(link not in incidents for link in links)):
             raise ValueError
     for badge in badges:
@@ -150,15 +152,23 @@ def version_key(ecosystem, version):
     return version
 
 
-def warning_state(warning, tool):
-    if tool["pin"] != "exact" or not tool["version"]:
-        return "unknown"
+def listed_release(warning, tool):
     ecosystem = tool["ecosystem"]
     found = version_key(ecosystem, tool["version"])
-    if found in [version_key(ecosystem, version) for version in warning["versions"]]:
+    return any(found == version_key(ecosystem, version) for version in warning["versions"])
+
+
+def warning_state(warning, tool):
+    if tool["pin"] != "exact" or not tool["version"] or tool["ecosystem"] == "docker":
+        return "unknown"
+    if listed_release(warning, tool):
         return "affected"
     fixed = warning["fixed"]
-    if warning["complete"] or (fixed and found == version_key(ecosystem, fixed)):
+    if fixed and compare_with_release(tool["ecosystem"], tool["version"], fixed) in (0, 1):
+        return "not affected"
+    if matches_affected_range(tool, warning.get("affected")):
+        return "affected"
+    if warning["complete"]:
         return "not affected"
     return "unknown"
 
@@ -170,7 +180,8 @@ def match(entry, data, packages):
     if tool_id is None:
         return
     warnings = [
-        {**{key: warning[key] for key in ("id", "title", "scope", "status", "action", "url", "versions", "fixed")},
+        {**{key: warning[key] for key in ("id", "title", "scope", "status", "action", "url", "versions", "fixed", "affected")
+            if key in warning},
          "state": warning_state(warning, tool),
          "incidents": [{"id": incident, "title": data["incidents"][incident]["title"],
                         "url": data["incidents"][incident]["url"]} for incident in warning["incidents"]]}
@@ -234,7 +245,10 @@ def server_lines(entry):
     for warning in details["warnings"]:
         state = warning["state"]
         if state == "affected":
-            state = "Affected: " + ", ".join(warning["versions"])
+            if "affected" in warning and not listed_release(warning, entry["tool"]):
+                state = f"Affected: `{warning['affected']}`"
+            else:
+                state = "Affected: " + markdown_text(", ".join(warning["versions"]))
         elif state == "not affected":
             state = "Not affected"
         elif entry["tool"]["pin"] != "exact":
@@ -243,7 +257,7 @@ def server_lines(entry):
             state = "Can't tell from the listed releases"
         fixed = f" First fixed release: {warning['fixed']}." if warning["fixed"] else ""
         lines.append(f"  - chalkbadger warning [{warning['id']}]({warning['url']}): "
-                     f"{markdown_text(warning['title'])}. {markdown_text(state)}.{markdown_text(fixed)} "
+                     f"{markdown_text(warning['title'])}. {state}.{markdown_text(fixed)} "
                      f"Scope: {markdown_text(warning['scope'])}. {markdown_text(warning['action'])}")
         for incident in warning["incidents"]:
             lines.append(f"  - Incident [{markdown_text(incident['id'])}]({incident['url']}): "
