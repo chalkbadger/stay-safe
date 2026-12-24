@@ -187,7 +187,8 @@ class SharedConditions:
         return re.sub(re.escape(claude.BASH_COMMAND_SPELLING) + r" ([a-z])",
                       lambda match: match[1].upper(), text)
 
-    def opening(self, files, multiple_settings, sandbox_paragraphs, catalog, sandbox_edit_path):
+    def opening(self, files, settings, sandbox_paragraphs, catalog, sandbox_edit_path, *, selected):
+        multiple_settings = len(settings) > 1
         off = READ_SANDBOX_CHECK["off"]
         reads = self.for_placement("read")
         auto_notes = {source: note for note, uses in reads if AUTO_BASH_APPROVAL in note for _, source in uses}
@@ -211,8 +212,12 @@ class SharedConditions:
             if sources:
                 if multiple_settings or (note == off and sandbox_edit_path):
                     names = list(dict.fromkeys(f"`{files.get(source, source)}`" for source in sources))
-                    note = (f"The Bash sandbox is off in {sandbox_edit_path or series(names, ' and ')}."
-                            if note == off else label_condition(note, names))
+                    if note == off:
+                        note = f"The Bash sandbox is off in {sandbox_edit_path or series(names, ' and ')}."
+                        if selected and multiple_settings and set(settings).difference(sources):
+                            note += " See Claude Code setup for the sandbox state of the other files."
+                    else:
+                        note = label_condition(note, names)
                 sentences.append(note)
         return [" ".join(sentences), ""] if sentences else []
 

@@ -28,11 +28,13 @@ class ClaudeSnapshotLabelTests(ConfigCase):
         lines = opening.splitlines()
         reads = "Unsandboxed Bash commands can read your credentials and change or delete your files."
         instructions = "Claude can rewrite `~/.claude/CLAUDE.md` without asking."
-        for number, source, title, rule in (
-            (2, 1, reads, "unsandboxed_reads"),
-            (3, 2, reads, "unsandboxed_reads"),
-            (8, 1, instructions, "global_instructions_writable"),
-            (9, 2, instructions, "global_instructions_writable"),
+        for number, source, title, rule, export_title in (
+            (2, 1, reads, "unsandboxed_reads", reads),
+            (3, 2, reads, "unsandboxed_reads", reads),
+            (8, 1, instructions, "global_instructions_writable",
+             "When this setting starts Claude Code in `auto`, Claude can rewrite `~/.claude/CLAUDE.md` without asking."),
+            (9, 2, instructions, "global_instructions_writable",
+             "When this setting starts Claude Code in `bypassPermissions`, Claude can rewrite `~/.claude/CLAUDE.md` without asking."),
         ):
             with self.subTest(number=number):
                 entry = f"settings-{source}:permissions.defaultMode"
@@ -40,10 +42,10 @@ class ClaudeSnapshotLabelTests(ConfigCase):
                 detail = details.split(f"\n### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
                 self.assertIn(f"*Rule `{rule}` · setting `{entry}`", detail)
                 risk, = (risk for risk in report["risks"] if (risk["rule"], risk["entry"]) == (rule, entry))
-                self.assertEqual(risk["title"], title)
+                self.assertEqual(risk["title"], export_title)
                 result, = (item for item in sarif if item["ruleId"] == rule
                            and item["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == entry)
-                self.assertTrue(result["message"]["text"].startswith(f"{title} "))
+                self.assertTrue(result["message"]["text"].startswith(f"{export_title} "))
         self.assertIn("1. [Claude can skip permission prompts.](#claude-code-finding-1)", lines)
         self.assertIn("The Bash sandbox is off in `settings-1` and `settings-2`.", opening)
         self.assertNotIn(SANDBOX_REFERENCE, opening)
