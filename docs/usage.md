@@ -107,7 +107,7 @@ Anyone who can read that terminal can see the names you reveal. In an agent sess
 | --- | --- |
 | [GitHub CLI](https://cli.github.com/manual/gh_help_environment) | `GH_TOKEN`, `GITHUB_TOKEN` |
 | [OpenAI API](https://developers.openai.com/api/docs/quickstart) | `OPENAI_API_KEY` |
-| [Anthropic API](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python) | `ANTHROPIC_API_KEY` |
+| [Anthropic API](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python) | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` |
 | [Gemini API](https://ai.google.dev/gemini-api/docs/api-key) | `GEMINI_API_KEY`, `GOOGLE_API_KEY` |
 | [AWS](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html) | `AWS_SECRET_ACCESS_KEY` |
 

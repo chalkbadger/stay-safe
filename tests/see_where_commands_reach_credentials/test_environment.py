@@ -2,11 +2,13 @@ from collections.abc import Mapping
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import os
+import re
 import subprocess
 import sys
 from unittest.mock import patch
 
 from stay_safe.cli import main
+from stay_safe.rules import CREDENTIAL_SERVICES
 from tests.support import ConfigCase, REPORT, ROOT
 
 
@@ -37,6 +39,19 @@ class NamesOnly(Mapping):
 
 
 class EnvironmentCheckTests(ConfigCase):
+    # Why: #1213
+    def test_usage_guide_lists_the_known_names_and_their_services(self):
+        guide = (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
+        _, table = guide.split("| Service | Known names |\n| --- | --- |\n")
+        service_labels = {"GitHub CLI": "GitHub", "OpenAI API": "OpenAI", "Anthropic API": "Anthropic"}
+        documented = []
+        for row in table.split("\n\n", 1)[0].splitlines():
+            _, label, names, _ = row.split("|")
+            label = re.sub(r"^\[([^\]]+)\]\([^)]+\)$", r"\1", label.strip())
+            service = service_labels.get(label, label)
+            documented.extend((name.strip().strip("`"), service) for name in names.split(","))
+        self.assertCountEqual(documented, CREDENTIAL_SERVICES.items())
+
     def check(self, env, answer, args=("--check-env",), terminal_input=True, terminal_output=True):
         stdin = (Terminal if terminal_input else io.StringIO)(answer)
         stdout = Terminal() if terminal_output else io.StringIO()
