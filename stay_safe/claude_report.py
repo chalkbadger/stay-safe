@@ -69,7 +69,7 @@ from .claude_report_configuration import (
 )
 
 
-def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, discovered_files=None, cloud=False,
+def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=()):
     entries, gaps, sources_read = [], list(gaps), []
@@ -79,7 +79,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     read_only_bytes, read_only_catalog = mcp_read_only.load_catalog(gaps)
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
     provenance = identify(hashes=hashes)
-    repo_locations = {}
     competing_rules = {}
     mcp_denies = set()
     marketplaces = {}
@@ -91,18 +90,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     settings_that_may_not_load = set()
     for index, path in enumerate(paths, 1):
         source = f"settings-{index}"
-        selected = (repo_files or {}).get(path)
         file_scope = scopes[index - 1]
         overrides = (remote_control_overrides
                      if account_file is not None and file_scope in ("user", "project") else None)
         found, missing = read_file(path, source, discovered=discovered, sources_read=sources_read,
-                                   scope=file_scope, location=selected, competing_rules=competing_rules, cloud=cloud,
+                                   scope=file_scope, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces, remote_control_overrides=overrides,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
                                    project_guard_sources=project_guard_sources, monitor_permissions=monitor_permissions,
                                    cloud_push_notes=cloud_push_notes)
-        if selected and selected.lines:
-            repo_locations[source] = (selected.uri, selected.lines)
         if scopes[index - 1] == "project" and source not in sources_read and not found:
             project_unread = True
         entries.extend(found)
@@ -623,8 +619,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), repo_files=None, dis
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
     for risk in risks:
         risk.pop("_permission_change", None)
-    return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_note(mcp_labels),
+    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_note(mcp_labels),
             "_startup_scope": startup_scope,
             "_sandbox_off": sandbox_off,
             "_sandbox_reads": sandbox_reads,
@@ -710,7 +705,7 @@ def markdown(report, files=None):
         if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks:
             for condition in hook_conditions(hooks[risk["entry"]]):
                 conditions.add("hook", condition, number)
-    change_lines = changes_markdown(report, risks, files, conditions) if risks else []
+    change_lines, change_references = changes_markdown(report, risks, files, conditions) if risks else ([], {})
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     for number, risk in enumerate(risks, 1):
@@ -723,7 +718,8 @@ def markdown(report, files=None):
                                          shared_project_approval=shared_project_approval, finding_number=number,
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location,
-                                         sandbox_edit_path=sandbox_edit_path)
+                                         sandbox_edit_path=sandbox_edit_path,
+                                         change_reference=change_references.get(number))
         step = conditions.bash_advice(step, number)
         title, lead = opening_title(title, lead, path)
         if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or

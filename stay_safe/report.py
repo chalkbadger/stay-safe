@@ -25,7 +25,6 @@ from . import chalkbadger_data, codex_instructions
 from . import mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, unreviewed_program_explanation
-from .repo_locations import setting_line
 from .rules import (BRANCH_INCIDENT, CLAUDE_STARTUP, DELETES, DOCKER_SOCKET_INCIDENT, HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP,
                     LEGACY_CREDENTIAL_READS,
                     MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SANDBOX_OFF_EXPLANATION,
@@ -142,7 +141,7 @@ def kubernetes_mcp_messages(entry):
             "Also turn off the `config` toolset and give the server a kubeconfig for an identity with read-only cluster permissions.")
 
 
-def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None, repo_files=None,
+def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False):
     entries, gaps, coverage = [], list(gaps), {}
@@ -151,14 +150,13 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     read_only_bytes, read_only_catalog = mcp_read_only.load_catalog(gaps)
     hashes = fingerprints(catalog=catalog, snapshots={MCP_READ_ONLY_CATALOG: read_only_bytes})
     provenance = identify(hashes=hashes)
-    repo_locations, discovery_settings = {}, {}
+    discovery_settings = {}
     blocked_settings = set() if legacy_config else blocked_system_settings(system_requirements)
     plugins = (system_requirements or {}).get(PLUGINS_REQUIREMENT)
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
-        selected = (repo_files or {}).get(path)
         home_config = instruction_home is not None and index == 1
-        found, missing = read_file(path, source, discovered=discovered, workspace=workspace, location=selected,
+        found, missing = read_file(path, source, discovered=discovered, workspace=workspace,
                                    check_header_credentials=check_header_credentials, coverage=coverage,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
                                    blocked_settings=blocked_settings,
@@ -166,8 +164,6 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    plugins_pinned=home_config and plugins is not None,
                                    mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
                                    read_only_catalog=read_only_catalog)
-        if selected and selected.lines:
-            repo_locations[source] = (selected.uri, selected.lines)
         entries.extend(found)
         gaps.extend(missing)
     if plugins is not None:
@@ -270,8 +266,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     if system_requirements is not None:
         scope[scope.index(MANAGED_POLICY_SCOPE)] = OVERRIDE_SCOPE + RUNTIME_SCOPE
         scope.append(SYSTEM_REQUIREMENTS_SCOPE)
-    return {**({"_repo_locations": repo_locations} if repo_locations else {}),
-            "format_version": 3, "harness": "Codex", "provenance": provenance,
+    return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "scope": scope,
             **({"system_requirements": system_requirements} if system_requirements else {}),
             **({"project_instructions": instructions} if instructions is not None else {}),
@@ -2218,7 +2213,7 @@ def markdown(report, files=None):
     return "\n".join(lines) + "\n"
 
 
-INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked)\)|\*\*|\*")
+INLINE = re.compile(r"`([^`\n]*)`|\[((?:`[^`\n]*`|[^\]`\n])*)\]\((https://[^)\s]*|#finding-\d+|#not-checked-\d+|#claude-code-finding-\d+|#claude-code-not-checked|#what-to-change)\)|\*\*|\*")
 NUMBERED = re.compile(r"(\d+)\. (.*)")
 STYLE = """body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
 p, li { overflow-wrap: anywhere; }
@@ -2326,10 +2321,10 @@ def plain(report, files=None):
     return "\n".join(lines) + "\n"
 
 
-def sarif_run(report, repo_locations=False):
+def sarif_run(report):
     from .claude_report import MODE_OMITTED
 
-    rules, results, unlocated = {}, [], []
+    rules, results = {}, []
     for risk in report["risks"]:
         rule = risk["rule"]
         if rule not in rules:
@@ -2339,14 +2334,6 @@ def sarif_run(report, repo_locations=False):
                 descriptor["helpUri"] = url
             rules[rule] = descriptor
         location = {"logicalLocations": [{"fullyQualifiedName": risk["entry"]}]}
-        source, name = risk["entry"].split(":", 1)
-        if source in report.get("_repo_locations", {}):
-            uri, lines = report["_repo_locations"][source]
-            line = setting_line(risk, tuple(parts(name)), lines, report)
-            if line is not None:
-                location["physicalLocation"] = {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}
-        if repo_locations and "physicalLocation" not in location:
-            unlocated.append({"ruleId": rule, "logicalId": risk["entry"]})
         fields = (("explanation", "advice") if rule in (CLAUDE_STARTUP.id, DELETES.id, PLUGIN_INSTALLS.id, PUSHES.id)
                   else ("explanation", "workspace_trust", "state_note"))
         if risk["entry"] in report.get("_hooks", {}):
@@ -2364,20 +2351,6 @@ def sarif_run(report, repo_locations=False):
             notifications.append({"level": "note", "message": {
                 "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
-    if unlocated:
-        if len(unlocated) == len(results):
-            descriptor = {"id": "no-repository-locations"}
-            message = "No finding in this run has a verified repository file and line."
-        else:
-            descriptor = {"id": "partial-repository-locations"}
-            count = len(unlocated)
-            message = (f"{count} of {len(results)} findings "
-                       f"{'has' if count == 1 else 'have'} no verified repository file and line.")
-        driver["notifications"] = [descriptor]
-        notifications.append({"level": "warning", "descriptor": descriptor,
-                              "properties": {"unlocatedFindings": unlocated},
-                              "message": {"text": message + " Select a committed file with --config and check that "
-                                                  "its contents match HEAD and the setting has an explicit line."}})
     scope = report.get("_startup_scope")
     return {
         **({"properties": {"startupScope": scope}} if scope else {}),
@@ -2388,8 +2361,8 @@ def sarif_run(report, repo_locations=False):
     }
 
 
-def sarif(reports, repo_locations=False):
-    return json.dumps({"version": "2.1.0", "runs": [sarif_run(report, repo_locations) for report in reports]}, indent=2) + "\n"
+def sarif(reports):
+    return json.dumps({"version": "2.1.0", "runs": [sarif_run(report) for report in reports]}, indent=2) + "\n"
 
 
 def public(report):
@@ -2408,9 +2381,9 @@ def render(report, format_name="markdown", files=None):
     return markdown(report, files)
 
 
-def render_all(runs, format_name="markdown", *, repo_locations=False):
+def render_all(runs, format_name="markdown"):
     if format_name == "sarif":
-        return sarif((report for report, _ in runs), repo_locations)
+        return sarif(report for report, _ in runs)
     if len(runs) == 1:
         return render(runs[0][0], format_name, runs[0][1])
     if format_name == "json":

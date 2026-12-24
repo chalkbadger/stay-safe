@@ -151,33 +151,30 @@ class SarifTests(ConfigCase):
                 self.assertNotIn(private, encoded)
         self.assertNotIn("physicalLocation", encoded)
 
-    def test_opted_in_location_validates_against_the_same_schema(self):
+    # Why: #619
+    def test_committed_config_keeps_logical_locations_and_pinned_rule_links(self):
         project = self.root.resolve() / "tracked"
         project.mkdir()
         path = project / "sample.toml"
         path.write_text(QUIET.replace("on-request", "never"))
         for args in (("init", "-q"), ("add", "--", path.name),
                      ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")):
-            subprocess.run(["git", *args], cwd=project, check=True)
-        result = run_checkout(self.checkout, "--config", path.name, "--format", "sarif", "--sarif-repo-locations",
-                              cwd=project)
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        document = json.loads(result.stdout)
-        self.validate(document)
-        location, = document["runs"][0]["results"][0]["locations"]
-        self.assertEqual(location["physicalLocation"], {"artifactLocation": {"uri": "sample.toml"},
-                                                      "region": {"startLine": 1}})
-
-        path.write_text("\n" + path.read_text())
-        fallback = run_checkout(self.checkout, "--config", path.name, "--format", "sarif", "--sarif-repo-locations",
-                                cwd=project)
-        self.assertEqual((fallback.returncode, fallback.stderr), (0, ""))
-        document = json.loads(fallback.stdout)
-        self.validate(document)
-        invocation, = document["runs"][0]["invocations"]
-        warning, = invocation["toolExecutionNotifications"]
-        self.assertTrue(invocation["executionSuccessful"])
-        self.assertEqual(warning["descriptor"]["id"], "no-repository-locations")
+            subprocess.run(["git", *args], cwd=project, check=True, timeout=10)
+        document = self.export("--config", path.name, status=0, cwd=project)
+        run, = document["runs"]
+        expected = [("commands_without_prompts", "approval_policy"),
+                    ("legacy_sandbox_credential_reads", "sandbox_mode")]
+        self.assertEqual([(finding["ruleId"], finding["locations"]) for finding in run["results"]],
+                         [(rule, [{"logicalLocations": [{"fullyQualifiedName": f"config-1:{setting}"}]}])
+                          for rule, setting in expected])
+        self.assertEqual([rule["helpUri"] for rule in run["tool"]["driver"]["rules"]],
+                         [f"https://github.com/chalkbadger/stay-safe/blob/{COPY_REVISION}/docs/rules.md#{rule}"
+                          for rule, _ in expected])
+        invocation, = run["invocations"]
+        self.assertEqual(invocation.get("toolExecutionNotifications", []), [])
+        encoded = json.dumps(document)
+        for private in (str(project), path.name):
+            self.assertNotIn(private, encoded)
 
     # Why: #350
     def test_save_rejects_sarif_before_writing_any_report(self):
