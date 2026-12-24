@@ -11,7 +11,7 @@ USER_CLOUD = "Cloud sessions, including cloud threads in projects, skip"
 PROJECT_CLOUD = "Cloud threads in projects skip this file's hooks and permission rules."
 PROJECT_HOOKS = {
     "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}],
-    "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}],
+    "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "http", "url": "https://example.invalid"}]}],
 }
 LIMITS = ("The GitHub access you give Claude and your repository's branch rules "
           "limit where it can push or open pull requests there.")
@@ -55,7 +55,7 @@ class CloudPushRules(InstructionCase):
     def test_discovered_project_hooks_put_the_cloud_note_only_in_the_first_hook_finding(self):
         report, files = self.scan({}, project={"hooks": PROJECT_HOOKS})
         self.assert_project_cloud_note(report, files)
-        hooks = self.found(report, "configured_program")
+        hooks = [risk for risk in report["risks"] if risk["entry"] == "settings-2:hooks"]
         self.assertEqual(len(hooks), 2)
         self.assertIn(PROJECT_CLOUD, json.dumps(hooks[0]))
         self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[1]))
