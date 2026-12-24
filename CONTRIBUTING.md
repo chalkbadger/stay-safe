@@ -76,6 +76,8 @@ Run `python3 scripts/report_size.py --base origin/main` to compare report sizes 
 - **Repeated sentences** counts extra copies of sentences or lines longer than 40 characters after replacing inline code with a placeholder and keeping only the visible text of Markdown links.
 - **Near-duplicate sentence pairs** counts pairs of different sentences or lines longer than 40 characters that are more than 85% similar after replacing inline code with a placeholder. It leaves out rule footers, hook locations and “Covers finding” references.
 
+Both sentence counts ignore leading list markers, enclosing emphasis and a final period. A linked title at the start of a line is counted on its own when followed by an em dash and advice.
+
 The hosted checks run the same tests on each platform with
 `python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`,
 after `python3 -m pip install "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0`.
@@ -130,6 +132,7 @@ The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-wh
 ### Before asking for review
 
 Read the report-size comment before marking a pull request ready, and fix any unintended sentence repeats or finding changes it shows.
+For a pull request from a fork, read the table in the Report size run's job summary.
 
 Keep at most six of your PRs open without a first review, and stack a PR
 on at most one unreviewed PR, so a review's findings reach your next PRs
