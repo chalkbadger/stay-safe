@@ -1417,7 +1417,7 @@ Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_
 
 - With auto mode and no covering rule, I see the warning and the `Bash(rm *)` ask rule in all five formats, with the sandbox on or off. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
 - The warning cites `deletion-523d24`, `deletion-a947e9`, and `worktree-cb7c90`. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
-- The Markdown warning describes how removing a worktree deleted model checkpoints. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
+- The Markdown warning describes how removing a worktree deleted model checkpoints. The JSON scope and full scope guide name `rm` among the supported permission checks. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
 - Built-in auto mode and a selected file with no mode show the warning. <!-- test_deletes.py::test_omitted_modes_show_the_warning -->
 - An ask or deny rule covering `rm` clears the warning. <!-- test_deletes.py::test_covering_ask_or_deny_rules_clear_the_warning -->
 - With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->

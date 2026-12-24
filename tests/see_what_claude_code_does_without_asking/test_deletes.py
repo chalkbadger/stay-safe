@@ -3,7 +3,7 @@ from html import unescape
 
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
-from tests.support import ConfigCase, agent_home, run_home, section, with_claude_finding_titles
+from tests.support import ConfigCase, agent_home, full_scope, run_home, section, with_claude_finding_titles
 
 RULE = "auto_mode_deletes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
@@ -25,10 +25,12 @@ class Deletes(ConfigCase):
         self.assertEqual(len(warnings), 1, "Expected one auto_mode_deletes finding")
         return warnings[0]
 
-    # Why: #954, #1280, #1300
+    # Why: #954, #1280, #1300, #1344
     def test_auto_mode_warns_and_shows_the_ask_rule_in_each_format(self):
         for enabled in (True, False):
             report = self.selected({**AUTO, "sandbox": {"enabled": enabled, "allowUnsandboxedCommands": False}})
+            for scope in (" ".join(report["scope"]), " ".join(full_scope().split())):
+                self.assertIn("open pull requests, publish releases or delete files with `rm`, stay-safe recognizes", scope)
             for output in FORMATS:
                 with self.subTest(enabled=enabled, output=output):
                     shown = render(report, output)
@@ -50,8 +52,7 @@ class Deletes(ConfigCase):
                             self.assertIn(
                                 "**Bash can delete files in your working folder even with the sandbox on.**", warning)
                             self.assertIn("removing a worktree deleted model checkpoints.", warning)
-                            self.assertIn("open pull requests, publish releases or delete files with `rm`, "
-                                          "stay-safe recognizes", shown)
+                            self.assertIn("docs/report.md#full-scope)", section(shown, "What the Claude Code report can't see"))
                     classifier = "a classifier, not you, approves Bash commands"
                     if output in ("json", "sarif"):
                         consequence = "Even with the sandbox on, they can delete files in the folder you're working in."
