@@ -407,7 +407,9 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 finding = section(shown, "Claude Code findings")
                 self.assertIn("Remove it to stop this handoff.", finding)
                 self.assertNotIn("allowedHttpHookUrls", finding)
-                for output in (run.stdout, shown, run_home(home, "--format", "sarif", cwd=folder).stdout):
+                sarif = run_home(home, "--format", "sarif", cwd=folder)
+                self.assertEqual(sarif.returncode, 0)
+                for output in (run.stdout, shown, sarif.stdout):
                     self.assertNotIn(address, output)
                     self.assertNotIn(pattern, output)
 
@@ -416,6 +418,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         for index, (patterns, address) in enumerate((
                 ([HTTP_ORIGIN + "/*"], HTTP_URL + "/$TARGET"),
                 ([HTTP_ORIGIN + "/*"], HTTP_URL + "#fragment"),
+                (["http://localhost:*"], "http://localhost/hook"),
                 ([HTTP_ORIGIN + "/other", HTTP_ORIGIN + "/**/hook"], HTTP_URL),
                 ([HTTP_URL, HTTP_ORIGIN + "/**/hook"], HTTP_URL))):
             with self.subTest(patterns=patterns, address=address):
@@ -439,10 +442,13 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         risk, = report["risks"]
         self.assertEqual(risk["rule"], "network_access")
         for number in (1, 3):
-            self.assertIn(f"matcher group 1, hook {number}", risk["title"])
-        self.assertNotIn("matcher group 1, hook 2", risk["title"])
+            self.assertIn(f"matcher group 1, hook {number}", risk["explanation"])
+        self.assertNotIn("matcher group 1, hook 2", risk["explanation"])
         observations = self.catalog(report, "hooks.http")["settings-2"]
         self.assertIn(f"PostToolUse: matcher group 1, hook 2; {HTTP_BLOCK}", observations)
+        shown = run_home(home, cwd=folder).stdout
+        self.assertIn("PostToolUse: matcher group 1, hook 2; blocked by `allowedHttpHookUrls` in the settings checked",
+                      shown)
         self.assertEqual(sum(gap.startswith("allowedHttpHookUrls blocks") for gap in report["inspection_gaps"]), 1)
         self.assertNotIn("seed-", run.stdout)
 

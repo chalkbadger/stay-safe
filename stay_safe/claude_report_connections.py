@@ -28,7 +28,7 @@ WORDS = {"default": "`default` (asks before most actions)", "manual": "`manual` 
          "false (default)": "off (Claude Code's default)", "true": "on", "false": "off", "absent": "none found",
          "broad: every command": "every command", "every address": "every address",
          "addresses withheld": "some addresses (left out)",
-         claude.HTTP_LIST_BLOCK: "blocked by empty `allowedHttpHookUrls` in the settings checked",
+         claude.HTTP_LIST_BLOCK: claude.HTTP_LIST_BLOCK.replace("allowedHttpHookUrls", "`allowedHttpHookUrls`"),
          COLON_TEXT: "Claude Code reads its `:*` as text"}
 
 
@@ -417,6 +417,6 @@ def plugin_hooks(turned_on, entries, files, scopes, coverage):
         if programs or unlisted:
             labels[f"{source}-bin"] = f"bin/ {copy}"
     switches = [entry for entry in entries
-                if "disable_all_hooks" in entry["facts"] or entry["facts"].get("http_allowlist")]
+                if "disable_all_hooks" in entry["facts"] or "http_allowlist" in entry["facts"]]
     gaps.extend(resolve([*switches, *found], True))
     return found, gaps, labels

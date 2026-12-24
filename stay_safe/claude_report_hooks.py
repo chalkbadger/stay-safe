@@ -9,7 +9,7 @@ from .rules import GOAL_INCIDENT
 from .claude_report_context import (
     LOCAL_SWITCH_RESULTS, place, series, STARTUP_CHOICES, subject, UNREAD_LOCAL_GAPS, where,
 )
-from .claude_report_finding_text import finding_sentences, WHAT, WHY
+from .claude_report_finding_text import finding_sentences, HTTP_HOOK_ACTION, WHAT, WHY
 from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
 
 
@@ -446,7 +446,7 @@ def branch_notes(rule, details, cloud):
 
 
 def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=False, decision=None):
-    records = facts["handlers"]
+    records = [record for record in facts["handlers"] if not record.get("http_blocked")]
     running = [record for record in records if runs(record)]
     remaining = [record for record in running if not record.get("missing_script")]
     places = series([f"on {place(record)}" for record in remaining], " and ") if remaining else ""
@@ -504,7 +504,9 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
             lead += f" {subject(record)} has an `if` rule on an event without tool calls, so it never runs."
         if include_coverage and (limit := hook_coverage_limit(record)):
             lead += " " + limit
-    if facts["allowlist"] and invalid:
+    if facts["allowlist"] and len(running) > 1:
+        lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether every address matches it."
+    elif facts["allowlist"] and invalid:
         lead += " `allowedHttpHookUrls` is set. stay-safe didn't check whether the configured address matches it."
     elif facts["allowlist"]:
         lead += (" `allowedHttpHookUrls` is set, so Claude Code sends only if the address matches it; stay-safe didn't "
@@ -686,8 +688,9 @@ def hook_advice(rule, details, path):
         check = (f"*Check:* In {path}, {owner} `url` is the address it sends to. Find out who controls it before you "
                  "trust it.")
         if details["allowlist"]:
-            what = ("Keep the hook if its recipient needs those event details. Remove it to stop this handoff, or check that "
-                    "`allowedHttpHookUrls` lists only addresses you trust.")
+            what = HTTP_HOOK_ACTION + ", or check that `allowedHttpHookUrls` lists only addresses you trust."
+        elif details.get("http_list_matched"):
+            what = HTTP_HOOK_ACTION + "."
     else:
         if not any(record["exec"] for record in running):
             target = f"{owner} `command` is what it runs"
