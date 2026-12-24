@@ -249,7 +249,11 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When I scan Bash allow rules, the opening names their reported programs or the rule number for a withheld program. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
 - When I scan an auto-mode file alongside a default-mode file, Markdown names the auto-mode file in the mode and sandbox sentences. <!-- test_claude_opening.py::test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off -->
 - When I select files with explicit and built-in auto mode, I see which findings depend on each file's mode. <!-- test_claude_opening.py::test_explicit_and_built_in_auto_conditions_name_their_own_findings -->
-- When I select a bypass-mode file, the linked consequence states the mode and the details say what happens to Bash prompts. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- When I select one bypass-mode file and one auto-mode file, Markdown names each file and the findings that depend on its mode. <!-- test_claude_opening.py::test_bypass_and_auto_conditions_name_their_own_findings -->
+- When I select two bypass-mode files, Markdown gives each file its own mode sentence with that file's dependent findings. <!-- test_claude_opening.py::test_two_bypass_files_list_only_their_own_mode_findings -->
+- When I scan the bypass-mode fixture in Markdown, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- When I scan the bypass-mode fixture in the terminal, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- The bypass-mode fixture's Markdown details say what happens to Bash prompts when bypass mode applies. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
 - When I save the auto-mode report, I can follow the opening's links to the numbered findings. <!-- test_claude_opening.py::test_saved_page_has_both_sections_and_working_links -->
 - When my selected Claude Code settings produce no findings, the Markdown leaves out both opening sections. <!-- test_claude_opening.py::test_no_findings_omit_both_sections -->
 
@@ -2759,6 +2763,7 @@ Tests: [test_project_mcp_servers.py](../tests/see_what_plugins_and_mcp_servers_a
 - Markdown setup names the rejected server's configured program and the file that rejects it, with no claim that it starts. <!-- test_project_mcp_servers.py::test_a_rejected_server_has_no_finding_even_when_every_server_is_approved -->
 - With three servers, the note that `claude -p` starts them without asking appears once. <!-- test_project_mcp_servers.py::test_shared_sentences_appear_once_in_a_report_with_three_servers -->
 - With three project-approved servers, I see once what folder trust changes about startup and what stay-safe found about recorded trust. <!-- test_project_mcp_servers.py::test_three_project_approved_servers_share_the_trust_explanation -->
+- From a server's Check, I can follow links to the shared startup conditions that apply to it. <!-- test_project_mcp_servers.py::test_server_checks_link_to_the_shared_startup_conditions_that_apply -->
 - The note about starting servers without asking appears once, in the first finding. <!-- test_project_mcp_servers.py::test_the_shared_sentence_opens_the_first_finding_shown_and_skips_rejected_servers -->
 - The advice to stop a server names the user settings file `CLAUDE_CONFIG_DIR` selects. <!-- test_project_mcp_servers.py::test_the_advice_names_the_user_file_claude_config_dir_selects -->
 - An unreadable `.mcp.json` or a malformed server gives a gap and exit status 2. <!-- test_project_mcp_servers.py::test_unreadable_files_malformed_servers_and_header_helpers_are_not_checked -->

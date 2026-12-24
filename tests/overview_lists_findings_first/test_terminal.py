@@ -64,7 +64,7 @@ class TerminalTests(ConfigCase):
             status = cli.main(["--agent", agent, "--config", str(fixture)])
         return status, out.getvalue(), err.getvalue()
 
-    # Why: #1280, #1273
+    # Why: #1280, #1287, #1273
     def test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once(self):
         read = "Unsandboxed Bash commands can read your credentials and change or delete your files."
         shell = (
@@ -78,8 +78,8 @@ class TerminalTests(ConfigCase):
             "cc-auto": (2, (*shell, "Claude can rewrite ~/.claude/CLAUDE.md without asking.",
                             "Your other Claude sessions can trigger commands matching your Bash allow rules without classifier checks.",
                             "Bash can skip prompts when a command starts with npm and allow rule 1 applies.")),
-            "cc-bypass": (2, ("Claude can skip permission prompts when this file selects bypassPermissions.", read,
-                              "Claude can rewrite ~/.claude/CLAUDE.md without asking when this file starts it in bypassPermissions.")),
+            "cc-bypass": (2, ("Claude can skip permission prompts.", read,
+                              "Claude can rewrite ~/.claude/CLAUDE.md without asking.")),
             "cc-default": (0, (*shell, "Claude can rewrite ~/.claude/CLAUDE.md without asking in built-in auto mode.")),
             "cc-hooks-mcp": (2, ("Hook 1 in group 1 under hooks.PreToolUse can block or change a matching tool call, "
                                  "or approve it without asking you.",)),
@@ -106,6 +106,11 @@ class TerminalTests(ConfigCase):
                 self.assertEqual(tuple(title for _, title in known), titles)
                 for _, title in opening:
                     self.assertEqual(output.count(title), 1, title)
+                if fixture == "cc-bypass":
+                    self.assertIn("This file selects bypassPermissions, where Bash commands run without asking you. "
+                                  "Findings 1 and 3 depend on that mode. The Bash sandbox is off.\n\n"
+                                  "Shell commands and permission mode", abilities)
+                    self.assertEqual(abilities.count("bypassPermissions"), 1)
                 if fixture == "cc-auto":
                     mode = "This file selects auto mode, where a classifier, not you, approves Bash commands."
                     sandbox = "The Bash sandbox is off."
