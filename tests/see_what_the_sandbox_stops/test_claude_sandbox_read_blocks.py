@@ -154,7 +154,7 @@ class SandboxReadBlocks(ConfigCase):
                               "`.env` files in your home folder.", opening)
                 self.assertNotIn(path, run.stdout)
 
-    # Why: #798
+    # Why: #798, #1238
     def test_only_the_unpadded_deny_counts_as_a_block(self):
         padded = "  ~/.ssh  "
         run = self.run_scan(sandbox({"denyRead": [padded]}))
@@ -168,6 +168,11 @@ class SandboxReadBlocks(ConfigCase):
         opening = self.opening(self.run_scan(sandbox({"denyRead": ["~/.ssh"]})))
         self.assertIn(partial("`~/.ssh`", "`~/.aws` or `.env` files in your home folder"), opening)
         self.assertNotIn(note, opening)
+
+        run = self.run_scan(sandbox(credentials={"files": [{"path": padded, "mode": "deny"}]}))
+        self.assertIn(NONE, self.opening(run))
+        self.assertIn("Check `sandbox.credentials.files` entries for spaces around paths.", self.opening(run))
+        self.assertNotIn(padded, run.stdout)
 
     # Why: #798
     def test_a_non_list_deny_does_not_count_as_a_block(self):
@@ -320,7 +325,7 @@ class SandboxReadBlocks(ConfigCase):
                       "re-open them.", opening)
         self.assertNotIn("doesn't block sandboxed commands from reading `~/.ssh`", opening)
 
-    # Why: #633
+    # Why: #633, #1238
     def test_a_bare_tilde_is_not_counted_as_the_home_folder(self):
         opening = self.opening(self.run_scan(sandbox({"denyRead": ["~"]})))
         self.assertIn(UNCONFIRMED, opening)
@@ -329,6 +334,10 @@ class SandboxReadBlocks(ConfigCase):
         opening = self.opening(self.run_scan(sandbox({"denyRead": ["~", "~/.ssh"]})))
         self.assertIn("blocks sandboxed commands from reading `~/.ssh`. stay-safe couldn't confirm that it blocks "
                       "`~/.aws` or `.env` files in your home folder.", opening)
+
+        opening = self.opening(self.run_scan(sandbox(credentials={"files": [{"path": "~", "mode": "deny"}]})))
+        self.assertIn("A `sandbox.credentials.files` entry of `~` alone has no documented meaning. "
+                      "Write `~/` for your home folder.", opening)
 
     # Why: #633
     def test_entries_ending_in_a_slash_name_the_version_that_honors_them(self):

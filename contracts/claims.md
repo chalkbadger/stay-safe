@@ -1899,8 +1899,10 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - An `allowRead` wildcard in the first folder name re-opens the matching credential folder and leaves the other blocked. <!-- test_claude_sandbox_read_blocks.py::test_a_wildcard_first_folder_only_reopens_the_matching_credential_folder -->
 - My `denyRead` entry counts as a block only when I remove the surrounding spaces. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
 - When I pad my `denyRead` entry with spaces, the report tells me what to check without showing the entry. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
+- When I pad a credential-file deny path with spaces, the report names `sandbox.credentials.files` without showing the entry. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
 - When I set `denyRead` to a non-list value, it contributes no block. <!-- test_claude_sandbox_read_blocks.py::test_a_non_list_deny_does_not_count_as_a_block -->
 - A bare `~` in `denyRead` isn't counted as my home folder. <!-- test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder -->
+- When I deny a bare `~` in my credential-file settings, the note names `sandbox.credentials.files`. <!-- test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder -->
 - An `allowRead` of my whole home folder, `/` or an unrelated folder keeps the block. <!-- test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block -->
 - Setting `sandbox.filesystem.disabled` in my user settings leaves nothing blocked. <!-- test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered -->
 - `sandbox.filesystem.disabled` in my project settings has no effect, and the blocks still count. <!-- test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect -->
@@ -1928,6 +1930,7 @@ Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/
 - When I leave `allowRead` out, give it an empty list or list a path that re-opens a block, I see the corresponding sandbox result without a malformed-list gap. <!-- test_claude_sandbox_project_env.py::test_leaving_allow_read_out_or_using_a_list_preserves_the_read_block_report -->
 - An `allowRead` wider than the project, or outside it, keeps its `.env` files blocked. <!-- test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block -->
 - A wider `allowRead` over a wildcard `.env` deny warns about macOS before Claude Code v2.1.236. <!-- test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version -->
+- When a wider `allowRead` overlaps my wildcard credential-file deny, the macOS version note names `sandbox.credentials.files`. <!-- test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version -->
 - With my home folder unknown, a `~/` `denyRead` entry doesn't block this project's `.env` files, and a `~/` `allowRead` entry can re-open them. <!-- test_claude_sandbox_project_env.py::test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project -->
 - A `**/.env` deny only in my user settings doesn't count for this project. <!-- test_claude_sandbox_project_env.py::test_a_user_settings_env_pattern_does_not_count_for_the_project -->
 - Without project settings, or with `--config`, the line names only home-folder locations. <!-- test_claude_sandbox_project_env.py::test_without_project_settings_the_line_names_only_the_home_folder -->
