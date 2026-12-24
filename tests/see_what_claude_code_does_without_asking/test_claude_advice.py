@@ -381,10 +381,6 @@ class ClaudeAdviceTests(ConfigCase):
             self.assertEqual((data.returncode, markdown.returncode), (0, 0))
             return json.loads(data.stdout), markdown.stdout
 
-        def bypass_advice(rendered):
-            return "\n\n".join(item for item in items(section(rendered, "Claude Code findings"))
-                               if f"`{BYPASS}`" in item)
-
         data, markdown = reports()
         risk = self.assert_finding(data, BYPASS, "settings-2:permissions.defaultMode",
                                    configured_evidence=["bypassPermissions"])
@@ -392,7 +388,7 @@ class ClaudeAdviceTests(ConfigCase):
         self.assertEqual(catalog["settings-2:permissions.defaultMode"], ["bypassPermissions"])
         self.assertEqual(catalog["settings-2:sandbox.autoAllowBashIfSandboxed"], ["true"])
         self.assertIn("Auto-allow sandboxed Bash commands: on", section(markdown, "Claude Code setup"))
-        finding = bypass_advice(markdown)
+        finding = section(markdown, "Claude Code findings")
         self.assertIn("project and project-local settings cannot enable this mode.", risk["explanation"])
         self.assertIn("project and project-local settings cannot enable bypassPermissions.", finding)
         for output in (risk["explanation"], finding):
@@ -413,9 +409,8 @@ class ClaudeAdviceTests(ConfigCase):
         project_finding = self.assert_finding(data, BYPASS, "settings-2:permissions.defaultMode")
         self.assertIn("eligible sandboxed Bash commands", user_finding["explanation"])
         self.assertNotIn("set that sandbox option", project_finding["explanation"])
-        finding = bypass_advice(markdown)
-        self.assertIn("Edit `~/.claude/settings.json`", finding)
-        self.assertNotIn("Edit `.claude/settings.json`", finding)
+        self.assertIn("Edit `~/.claude/settings.json`", markdown)
+        self.assertNotIn("Edit `.claude/settings.json`", markdown)
 
         copy = self.config(config, "explicit-snapshot.json")
         for path in (shared, copy):
@@ -423,10 +418,9 @@ class ClaudeAdviceTests(ConfigCase):
             line = selected["risks"][0]["explanation"]
             self.assertIn("If the settings checked apply", line)
             self.assertIn("eligible sandboxed Bash commands", line)
-            finding = bypass_advice(rendered)
-            self.assertIn("If this file can select bypass mode", finding)
+            self.assertIn("If this file can select bypass mode", section(rendered, "Claude Code findings"))
             self.assertNotIn("explicit-snapshot.json", rendered)
-            self.assertNotIn("Edit `.claude/settings.json`", finding)
+            self.assertNotIn("Edit `.claude/settings.json`", rendered)
 
         user.parent.rename(home / "saved-user-settings")
         only = run_home(home, "--format", "json", cwd=project)
