@@ -397,7 +397,7 @@ overrides and live connections are outside discovery.
 [Sandbox path prefixes]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1470-L1480
 [Sandbox path wildcards]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1484-L1491
 [Sandbox credentials]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L403-L410
-[Credential file scope]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1855-L1859
+[Credential file scope]: https://github.com/pleaseai/claude-code-docs/blob/b280238413ae8dcfacf9d8280b8b462fd33112ab/docs/settings-reference.md#L2012
 [Sandbox filesystem disabled]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1660
 [Sandbox trailing slash]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1482
 [Sandbox filesystem disabled scope]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1638
