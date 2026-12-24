@@ -15,7 +15,7 @@ from tests.support import closing_line, ROOT, finding_items
 
 SAMPLE = ROOT / "tests" / "runs_without_a_coding_agent" / "sample.toml"
 COMMIT_LINK = re.compile(r"https://github\.com/chalkbadger/stay-safe/blob/(?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)/")
-FOOTER_REVISION = re.compile(r"^Made by stay-safe `(?:[0-9a-f]{7}|v[0-9]+\.[0-9]+\.[0-9]+)`(?= · report format )", re.M)
+FOOTER_REVISION = re.compile(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )", re.M)
 
 
 def isolated_python_bin(root):
