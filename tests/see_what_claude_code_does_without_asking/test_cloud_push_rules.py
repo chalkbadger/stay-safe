@@ -20,13 +20,16 @@ PR = "Bash(gh pr create *)"
 
 
 class CloudPushRules(InstructionCase):
-    def assert_cloud_note(self, report, files, note, source, recognized, *phrases):
+    def assert_cloud_note(self, report, files, note, source, recognized, *phrases, project=False):
         for output in FORMATS:
             with self.subTest(output=output):
                 text = render(report, output, files)
                 self.assertEqual(text.count(note), 1)
                 self.assertEqual(text.count(LIMITS), 1)
-                self.assertNotIn(PROJECT_CLOUD if note == USER_CLOUD else USER_CLOUD, text)
+                if project:
+                    self.assert_project_deny_note(report, text)
+                else:
+                    self.assertNotIn(PROJECT_CLOUD if note == USER_CLOUD else USER_CLOUD, text)
                 if output == "json":
                     gaps = json.loads(text)["inspection_gaps"]
                 elif output == "sarif":
@@ -39,6 +42,11 @@ class CloudPushRules(InstructionCase):
                 self.assertIn(source if output in ("json", "sarif") else "Not checked:", gap)
                 for phrase in (f"stay-safe recognized rules for {recognized}", LIMITS, *phrases):
                     self.assertIn(phrase, gap)
+
+    def assert_project_deny_note(self, report, text):
+        self.assertEqual(text.count(PROJECT_CLOUD), 1)
+        gap, = [item for item in report["inspection_gaps"] if PROJECT_CLOUD in item]
+        self.assertTrue(gap.startswith("settings-2: permissions.deny "), gap)
 
     def assert_no_cloud_note(self, text):
         for phrase in (USER_CLOUD, PROJECT_CLOUD, LIMITS):
@@ -81,7 +89,7 @@ class CloudPushRules(InstructionCase):
                                           if gap.startswith("settings-2: permissions.deny ")))
         self.assertNotIn(PROJECT_CLOUD, json.dumps(report["risks"]))
 
-    # Why: #1058, #1052, #1200
+    # Why: #1058, #1052, #1200, #1277
     def test_discovered_user_rules_explain_cloud_limits_once_in_each_report(self):
         for settings, recognized in (
             (user(ask=[PUSH]), "pushing"),
@@ -92,7 +100,7 @@ class CloudPushRules(InstructionCase):
                 with self.subTest(settings=settings, project=project):
                     report, files = self.scan(settings, project=project)
                     self.assert_cloud_note(report, files, USER_CLOUD, "settings-1:", recognized,
-                                           "on this computer", "~/.claude/settings.json")
+                                           "on this computer", "~/.claude/settings.json", project=project is not None)
 
     # Why: #1200
     def test_discovered_project_rules_explain_cloud_thread_limits_once_in_each_report(self):
@@ -112,8 +120,8 @@ class CloudPushRules(InstructionCase):
                     self.assert_cloud_note(report, files, PROJECT_CLOUD, source, recognized,
                                            f"{PROJECT_CLOUD} {LIMITS}")
 
-    # Why: #1058, #1052, #1200
-    def test_rules_outside_discovered_user_and_project_settings_leave_out_the_cloud_note(self):
+    # Why: #1058, #1052, #1200, #1277
+    def test_unrelated_user_and_unread_or_selected_rules_leave_out_their_cloud_notes(self):
         unrelated = user(allow=[PUSH, PR], deny=["Bash(git pushx*)"], ask=["Bash(echo *)"])
         for local in (None, self.project / ".claude" / "settings.local.json"):
             with self.subTest(local=local):
@@ -121,7 +129,11 @@ class CloudPushRules(InstructionCase):
                     local.write_text(json.dumps(user(ask=[PUSH], deny=[PR])), encoding="utf-8")
                 report, files = self.scan(unrelated, project=unrelated)
                 for output in FORMATS:
-                    self.assert_no_cloud_note(render(report, output, files))
+                    with self.subTest(output=output):
+                        text = render(report, output, files)
+                        self.assert_project_deny_note(report, text)
+                        self.assertNotIn(USER_CLOUD, text)
+                        self.assertNotIn(LIMITS, text)
 
         settings = self.home / ".claude" / "settings.json"
         rules = json.dumps(user(ask=[PUSH], deny=[PR]))
