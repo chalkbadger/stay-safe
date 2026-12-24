@@ -91,6 +91,18 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertIn("stay-safe checked every Claude Code setting it supports", section(run.stdout, "Claude Code not checked"))
 
     # Why: #1380
+    def test_a_checked_mcp_ask_rule_keeps_the_bash_note_without_an_unchecked_match(self):
+        path = self.config(json.dumps({"permissions": {"allow": ["Bash(npm *)", "mcp__github"],
+                                                       "ask": ["mcp__github__create_pull_request"]}}))
+        run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "json")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        report = json.loads(run.stdout)
+        self.assertEqual(report["inspection_gaps"], [])
+        bash, = (risk for risk in report["risks"] if risk["rule"] == "saved_approval")
+        self.assertIn("This file also has ask rules that could require approval.", bash["explanation"])
+        self.assertNotIn("Their matches were not checked.", bash["explanation"])
+
+    # Why: #1380
     def test_discovered_allowance_names_a_recognized_project_deny_without_an_unchecked_match(self):
         home = agent_home(self.root, claude='{"permissions":{"allow":["Bash"]}}')
         project = self.root / "project"
@@ -102,6 +114,24 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         findings = section(run.stdout, "Claude Code findings")
         self.assertIn("Your project settings (settings-2) have deny rules that could block this action.", findings)
         self.assertNotIn("Their matches were not checked.", findings)
+
+    # Why: #1380
+    def test_discovered_allowance_marks_an_unsupported_project_deny_as_unchecked(self):
+        home = agent_home(self.root, claude='{"permissions":{"allow":["Bash(npm *)"]}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"deny":["WebFetch(foo:bar)"]}}')
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
+        report = json.loads(run.stdout)
+        self.assertEqual(report["inspection_gaps"], ["settings-2: Could not check rule 1 in permissions.deny. "
+                                                    "It uses an unsupported WebFetch specifier. Its value was withheld."
+                                                    + PROJECT_CLOUD])
+        bash, = (risk for risk in report["risks"] if risk["rule"] == "saved_approval")
+        self.assertIn("Your project settings (settings-2) have deny rules that could block this action. "
+                      "Their matches were not checked.", bash["explanation"])
 
     # Why: #387, #1345, #1380
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):

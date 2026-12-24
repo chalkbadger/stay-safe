@@ -582,10 +582,12 @@ Tests: [test_claude_risks.py](../tests/each_risk_shows_its_cause/test_claude_ris
 
 - `bypassPermissions` and each Bash or WebFetch allow rule get warnings naming their setting and incidents. <!-- test_claude_risks.py::test_each_claude_code_warning_names_its_rule_setting_and_incidents -->
 - The `bypassPermissions` warning says which versions and files can't enable it, in JSON and Markdown. <!-- test_claude_risks.py::test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown -->
-- Each allowance's warning mentions ask rules in the same file. Its details add the unchecked-match sentence when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
+- Each allowance's warning mentions ask rules in the same file, in both overview and details, with the unchecked-match sentence in the details when a rule is unrecognized. <!-- test_claude_risks.py::test_competing_permission_rules_are_visible_on_each_affected_finding -->
 - A recognized ask rule keeps its note on the allowance's warning without the unchecked-match sentence, with exit status 0. <!-- test_claude_risks.py::test_a_recognized_ask_rule_keeps_its_note_without_an_unchecked_match -->
+- An MCP ask rule checked by an MCP allowance keeps the Bash allowance's note without the unchecked-match sentence or inspection gaps, with exit status 0. <!-- test_claude_risks.py::test_a_checked_mcp_ask_rule_keeps_the_bash_note_without_an_unchecked_match -->
 - Without `--config`, an allowance's warning names the other file holding a competing rule. <!-- test_claude_risks.py::test_discovered_allowance_names_competing_rules_in_the_other_file -->
 - A recognized project deny rule keeps its note on the user allowance's warning without the unchecked-match sentence. <!-- test_claude_risks.py::test_discovered_allowance_names_a_recognized_project_deny_without_an_unchecked_match -->
+- An unsupported project deny rule keeps the unchecked-match sentence on the user allowance's warning and appears under Not checked. <!-- test_claude_risks.py::test_discovered_allowance_marks_an_unsupported_project_deny_as_unchecked -->
 - A valid ask or deny rule among malformed ones is still noted in the warning. <!-- test_claude_risks.py::test_malformed_ask_and_deny_entries_keep_valid_competitors_visible -->
 
 ### Claude Code credential helper warnings
@@ -1350,7 +1352,7 @@ Tests: [test_mcp_allow_rules.py](../tests/see_what_claude_code_does_without_aski
 - A deny or ask rule for that server or tool is named beside the allowance. <!-- test_mcp_allow_rules.py::test_a_same_file_deny_or_ask_rule_is_named_beside_the_allowance -->
 - A matching MCP ask rule in the same file is described in the allow finding and stays off Not checked. <!-- test_mcp_allow_rules.py::test_a_same_file_mcp_allowance_checks_the_ask_rule_it_reaches -->
 - Deny or ask rules for another server or tool, or in another file, stay off the allow finding and appear by number under Not checked. <!-- test_mcp_allow_rules.py::test_rules_for_another_server_tool_or_file_are_not_named -->
-- A deny or ask rule like `mcp__*` is named as not checked against these tools. <!-- test_mcp_allow_rules.py::test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked -->
+- A deny or ask rule like `mcp__*` is named as not checked against these tools and appears by number under Not checked, with exit status 2. <!-- test_mcp_allow_rules.py::test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked -->
 - With a name withheld, a competing deny or ask rule is named only by position. <!-- test_mcp_allow_rules.py::test_a_withheld_allowance_withholds_the_competing_rule_text_too -->
 - A server or tool name like `sk-private-server` or `ghp_private-tool` is withheld from the report. <!-- test_mcp_allow_rules.py::test_a_name_outside_the_shareable_rule_is_withheld -->
 - With only these MCP rules allowed, I get no "outside reader coverage" gap. <!-- test_mcp_allow_rules.py::test_the_coverage_gap_goes_only_when_every_allow_rule_is_read -->
@@ -2920,7 +2922,7 @@ Tests: [test_kubernetes_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/te
 
 - When I configure Kubernetes MCP Server as a Claude Code command using npm or PyPI, Markdown and JSON explain the `configuration_view` credential risk and give me ways to reduce it. <!-- test_kubernetes_mcp.py::test_command_server_reports_the_credential_risk_and_fixes_in_both_formats -->
 - When I configure the Kubernetes MCP Server image on `quay.io` or `ghcr.io` from the catalog, Markdown and JSON show the kubeconfig warning. <!-- test_kubernetes_mcp.py::test_catalog_images_report_the_kubeconfig_warning_in_both_formats -->
-- When my Claude Code settings deny `configuration_view` directly or deny its server's tools, Markdown and JSON say a configured deny covers it and link the upstream report. The report still lists that rule by number under Not checked when no MCP allowance covers it. <!-- test_kubernetes_mcp.py::test_deny_for_the_tool_or_its_server_is_reported_in_both_formats -->
+- When my Claude Code settings deny `configuration_view` directly or deny its server's tools without a matching allowance, Markdown and JSON acknowledge the deny and link the upstream report, and Not checked lists the rule by number. <!-- test_kubernetes_mcp.py::test_deny_for_the_tool_or_its_server_is_reported_in_both_formats -->
 - When I configure an HTTP URL, a different npm package, or a rejected Kubernetes command server, Markdown and JSON list the server without a kubeconfig finding. <!-- test_kubernetes_mcp.py::test_server_without_an_applicable_kubeconfig_warning_is_still_listed -->
 - When a Kubernetes server's name contains `__` or ends in `_`, Markdown and JSON suggest a server-wide deny and acknowledge it once I configure it. <!-- test_kubernetes_mcp.py::test_finding_acknowledges_wildcard_denies_for_servers_with_double_or_trailing_underscores -->
 

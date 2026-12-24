@@ -3,7 +3,7 @@ import json
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.support import without_bold
-from tests.support import ConfigCase, agent_home, plugin_home, run_home, section, with_claude_finding_titles
+from tests.support import ConfigCase, agent_home, closing_line, plugin_home, run_home, section, with_claude_finding_titles
 
 RULE = "approved_mcp_tools"
 GAP = "settings-1: permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
@@ -219,13 +219,22 @@ class McpAllowRules(ConfigCase):
         self.assertEqual(risk["configured_evidence"], ["server: github", EVERY])
         self.assertEqual(report["inspection_gaps"], ["settings-2: Rule 1 in permissions.deny was not checked."])
 
-    # Why: #727
+    # Why: #727, #1380
     def test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked(self):
-        _, (risk,), _ = self.scan({"allow": ["mcp__github"], "deny": ["mcp__*"], "ask": ["mcp__github__get_*"]})
+        permissions = {"allow": ["mcp__github"], "deny": ["mcp__*"], "ask": ["mcp__github__get_*"]}
+        report, (risk,), text = self.scan(permissions)
         self.assertEqual(risk["configured_evidence"],
                          ["server: github", EVERY, "deny rule 1 not checked", "ask rule 1 not checked"])
         self.assertIn("stay-safe didn't check whether rule 1 in `permissions.deny` and rule 1 in `permissions.ask` "
                       "match these tools.", risk["explanation"])
+        messages = [f"Rule 1 in permissions.{key} was not checked." for key in ("ask", "deny")]
+        self.assertEqual(report["inspection_gaps"], [f"settings-1: {message}" for message in messages])
+        for message in messages:
+            self.assertIn(message, section(text, "Claude Code not checked"))
+        home = agent_home(self.root)
+        run = run_home(home, "--agent", "claude", "--config", str(self.root / "settings.json"))
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stderr, closing_line(run.stdout))
 
     # Why: #727
     def test_the_coverage_gap_goes_only_when_every_allow_rule_is_read(self):
