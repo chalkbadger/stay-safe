@@ -1,4 +1,4 @@
-from ntpath import splitdrive
+import re
 from posixpath import normpath
 
 BUILTINS = (":read-only", ":workspace")
@@ -86,7 +86,7 @@ def credential_reads(profile):
         if not isinstance(access, str) or access not in ACCESS_PRIORITY:
             return ()
         priority = ACCESS_PRIORITY[access]
-        if priority == 3 and (path.startswith(("/", "\\")) or splitdrive(path)[0]
+        if priority == 3 and (path.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", path)
                               or any(char in path for char in "*?[]{}")
                               or path.startswith(":workspace_roots")):
             return ()
