@@ -107,12 +107,12 @@ class GlobalInstructions(ConfigCase):
         anchor = "settings-1:permissions.defaultMode"
 
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
-        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.returncode, 0, run.stderr)
         findings = [risk for risk in json.loads(run.stdout)["risks"] if risk["entry"] == anchor]
         self.assertEqual([(risk["rule"], risk["configured_evidence"]) for risk in findings], [(RULE, ["absent"])])
 
         run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
-        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.returncode, 0, run.stderr)
         line, = [line for line in run.stdout.splitlines() if f"`{RULE}`" in line and "· setting" in line]
         self.assertTrue(line.endswith(f"· setting `{anchor}` = `absent`*"), line)
 
@@ -191,8 +191,10 @@ class GlobalInstructions(ConfigCase):
         self.assertEqual(self.findings(self.selected(disabled)), [])
 
     # Why: #955
-    def test_not_checked_says_stay_safe_recognized_a_global_instructions_rule(self):
-        line = "stay-safe recognized rules for editing your global instructions. Other matches were not checked."
+    def test_recognized_global_instructions_rule_leaves_only_the_auto_mode_gap(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "ask": [f"Edit({PATH})"]}})
-        self.assertTrue(any(line in gap for gap in json.loads(render(report, "json"))["inspection_gaps"]))
-        self.assertIn(line, section(render(report, "markdown"), "Claude Code not checked"))
+        gap, = json.loads(render(report, "json"))["inspection_gaps"]
+        self.assertIn("permissions.defaultMode is auto", gap)
+        notes = section(render(report, "markdown"), "Claude Code not checked")
+        self.assertIn("auto", notes)
+        self.assertNotIn("Rule 1 in permissions.ask", notes)

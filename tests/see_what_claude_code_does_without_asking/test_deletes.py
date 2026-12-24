@@ -110,7 +110,8 @@ class Deletes(ConfigCase):
                     report = self.selected({"permissions": {"defaultMode": "auto", key: [rule]}})
                     self.assertEqual(delete_findings(report), [])
         report = self.selected({"permissions": {"defaultMode": "auto", "ask": ["Bash(rm:*)"]}})
-        self.assertIn("stay-safe recognized rules for deleting files with `rm`", " ".join(report["inspection_gaps"]))
+        gap, = report["inspection_gaps"]
+        self.assertIn("permissions.defaultMode is auto", gap)
 
     # Why: #954
     def test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private(self):

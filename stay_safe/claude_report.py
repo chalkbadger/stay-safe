@@ -31,7 +31,7 @@ from .claude_report_connections import (
 from .claude_report_context import (
     DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, GIT_LOCAL_GAPS, HARNESS, LOCAL_GAPS, LOCAL_GIT,
     LOCAL_LOCATION_GAP, LOCAL_SWITCH_GAPS, LOCAL_SWITCH_GIT, LOCAL_SWITCH_NOTES, LOCAL_SWITCH_RESULTS,
-    MODE_OMITTED, PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, series,
+    PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP, series,
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, competing_rule_note, DATABASE_INSTRUCTION,
@@ -530,7 +530,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                              if (entry := by_id[risk["entry"]])["kind"] == "hook"
                              and source_scopes.get(entry["source"]) == "project"), None)
         if project_hook is not None:
-            project_hook["check"] = claude.PROJECT_CLOUD_NOTE
+            source = by_id[project_hook["entry"]]["source"]
+            note = by_id.get(f"{source}:{claude.CLOUD_THREADS}")
+            project_hook["check"] = note["observations"][0] if note else claude.PROJECT_CLOUD_NOTE
+            if note:
+                entries.remove(note)
     first = next((risk for risk in ordered(risks) if from_mcp_file(risk["entry"])
                   and risk["rule"] == "configured_program"), None)
     listed = next((entry["source"] for entry in entries if from_mcp_file(entry["source"])

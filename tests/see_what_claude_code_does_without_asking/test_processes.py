@@ -57,8 +57,7 @@ class Processes(ConfigCase):
                         self.assertIn(second, risk["advice"])
                         self.assertNotIn(first, risk["advice"])
                         self.assertIn("auto mode", risk["explanation"])
-                        self.assertTrue(any(f"permissions.{key}" in gap and "other commands" in gap
-                                            for gap in report["inspection_gaps"]))
+                        self.assertEqual(report["inspection_gaps"], [])
 
     def test_a_trailing_star_without_a_space_covers_the_command_it_starts(self):
         for key in ("ask", "deny"):
