@@ -1,8 +1,10 @@
 import json
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import runpy
-from subprocess import CompletedProcess
+from subprocess import CalledProcessError, CompletedProcess
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +13,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "macos_main_issue.py"
 TITLE = "macOS Checks fail on main"
 REPO = "chalkbadger/stay-safe"
 SHA = "9865a172e1a04385ed9626032047f64cb7818009"
+NEWER_SHA = "de68a80062826d42c5eba7ff9d52efc166f0a7a7"
 RUN = 51584474568
 RUN_URL = f"https://github.com/{REPO}/actions/runs/{RUN}"
 API = f"repos/{REPO}"
@@ -29,7 +32,8 @@ def recorded_job(name, conclusion, label="macos-26-intel"):
 
 
 class MacosMainIssueTests(unittest.TestCase):
-    def updates(self, jobs, issues, *, later_jobs=None, run_id=RUN, sha=SHA):
+    def updates(self, jobs, issues, *, later_jobs=None, run_id=RUN, sha=SHA,
+                head=None, head_status=0, writes=None):
         endpoint = f"{API}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
         pages = [{"jobs": jobs}]
         if later_jobs is not None:
@@ -38,9 +42,16 @@ class MacosMainIssueTests(unittest.TestCase):
             endpoint: pages,
             ISSUES + "?state=open&per_page=100": issues,
         }
-        writes = []
+        if writes is None:
+            writes = []
 
         def run(args, **kwargs):
+            if args == ["git", "ls-remote", "--exit-code", f"https://github.com/{REPO}.git", "refs/heads/main"]:
+                stdout = "" if head_status else f"{head or sha}\trefs/heads/main\n"
+                result = CompletedProcess(args, head_status, stdout=stdout)
+                if kwargs.get("check"):
+                    result.check_returncode()
+                return result
             if args[:4] == ["gh", "api", "--paginate", "--slurp"]:
                 self.assertEqual(os.environ["GH_TOKEN"], "offline-test-token")
                 data = responses[args[4]]
@@ -105,6 +116,33 @@ class MacosMainIssueTests(unittest.TestCase):
     def test_green_run_without_a_tracking_issue_posts_nothing(self):
         jobs = [recorded_job(MATRIX, "success"), recorded_job(RECOVERY, "success")]
         self.assertEqual(self.updates(jobs, [[SIMILAR_ISSUE]]), [])
+
+    # Why: #1340
+    def test_stale_failed_run_skips_opening_an_issue(self):
+        jobs = [recorded_job(MATRIX, "failure")]
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(self.updates(jobs, [[]], head=NEWER_SHA), [])
+        self.assertEqual(output.getvalue().splitlines(), [
+            f"Skipped macOS tracking issue update for {SHA}: main is now at {NEWER_SHA}.",
+        ])
+
+    # Why: #1340
+    def test_stale_green_run_skips_closing_the_open_issue(self):
+        jobs = [recorded_job(MATRIX, "success"), recorded_job(RECOVERY, "success")]
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(self.updates(jobs, [[OPEN_ISSUE]], head=NEWER_SHA), [])
+        self.assertEqual(output.getvalue().splitlines(), [
+            f"Skipped macOS tracking issue update for {SHA}: main is now at {NEWER_SHA}.",
+        ])
+
+    # Why: #1340
+    def test_failed_main_head_read_raises_without_writing_the_issue(self):
+        jobs = [recorded_job(MATRIX, "failure")]
+        writes = []
+        with self.assertRaises(CalledProcessError) as error:
+            self.updates(jobs, [[]], head_status=128, writes=writes)
+        self.assertEqual(error.exception.returncode, 128)
+        self.assertEqual(writes, [])
 
     # Why: #1325
     def test_cancelled_skipped_or_missing_macos_jobs_leave_the_issue_as_it_is(self):
