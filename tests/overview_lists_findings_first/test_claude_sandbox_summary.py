@@ -46,24 +46,20 @@ class SandboxSummary(ConfigCase):
 
     # Why: #588, #1282
     def test_count_is_followed_by_the_sandbox_consequence_and_edit(self):
-        for user, project, has_step in (
-            ("{}", None, True),
-            ('{"sandbox":{"enabled":false}}', "{}", True),
-            ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}', False),
-            ('{"permissions":{"defaultMode":"default"}}', None, False),
-            ('{"permissions":{"defaultMode":"acceptEdits"}}', None, False),
+        for user, project, has_step, has_paragraph in (
+            ("{}", None, True, False),
+            ('{"sandbox":{"enabled":false}}', "{}", True, False),
+            ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}', True, True),
+            ('{"permissions":{"defaultMode":"default"}}', None, False, True),
+            ('{"permissions":{"defaultMode":"acceptEdits"}}', None, False, True),
         ):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 opening = run.stdout.split("stay-safe read", 1)[0]
                 self.assertIn("0 things not checked.", opening)
-                if has_step:
-                    self.assertIn(SANDBOX_STEP, opening)
-                    self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
-                else:
-                    self.assertNotIn(SANDBOX_STEP, opening)
-                    self.assertIn("leave " + SANDBOX_PARAGRAPH, opening)
+                self.assertEqual(SANDBOX_STEP in opening, has_step, opening)
+                self.assertEqual("leave " + SANDBOX_PARAGRAPH in opening, has_paragraph, opening)
 
     # Why: #1282
     def test_discovery_gives_one_sandbox_edit_in_the_opening(self):
@@ -149,6 +145,7 @@ class SandboxSummary(ConfigCase):
         opening = self.opening(run)
         self.assertIn("In WSL2, set " + SANDBOX_STEP, opening)
         self.assertNotIn("leaves " + SANDBOX_PARAGRAPH, opening)
+        self.assertNotIn(WINDOWS, opening)
         self.assertEqual(run.stdout.count(WINDOWS), 1, run.stdout)
 
     def test_on_macos_and_linux_the_opening_leaves_out_the_windows_note(self):
