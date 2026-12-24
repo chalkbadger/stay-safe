@@ -572,6 +572,21 @@ class ClaudeSettingsTests(ConfigCase):
         self.assertIn(f"Rule 1 {text}", markdown.stdout)
         self.assertEqual(markdown.stdout.count("replace each listed rule with a string in the form"), 2)
 
+    # Why: #1380
+    def test_an_unrecognized_mcp_ask_rule_is_listed_by_number_under_not_checked(self):
+        home = agent_home(self.root)
+        path = self.config('{"permissions":{"ask":["mcp__github__create_pull_request"]}}')
+        args = ("--agent", "claude", "--config", str(path))
+        markdown = run_home(home, *args)
+        data = run_home(home, *args, "--format", "json")
+        for run in (markdown, data):
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertEqual(run.stderr, closing_line(run.stdout))
+            self.assertNotIn("mcp__github__create_pull_request", run.stdout)
+        self.assertEqual(json.loads(data.stdout)["inspection_gaps"],
+                         ["settings-1: Rule 1 in permissions.ask was not checked."])
+        self.assertIn("Rule 1 in permissions.ask was not checked.", section(markdown.stdout, "Claude Code not checked"))
+
     # Why: #163
     def test_unrecognized_ask_rules_are_named_by_number_without_a_finding(self):
         entries, gaps = self.read({"permissions": {"defaultMode": "default", "ask": ["Bash(git status)"]}})

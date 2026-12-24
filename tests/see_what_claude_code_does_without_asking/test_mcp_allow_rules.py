@@ -190,21 +190,34 @@ class McpAllowRules(ConfigCase):
                       "rule 1 from `permissions.allow` without lifting the block.", findings)
         self.assertNotIn(WHY, findings)
 
-    # Why: #727, #1345
+    # Why: #1380
+    def test_a_same_file_mcp_allowance_checks_the_ask_rule_it_reaches(self):
+        home = agent_home(self.root)
+        path = self.config('{"permissions":{"allow":["mcp__github"],"ask":["mcp__github__create_pull_request"]}}')
+        run = run_home(home, "--agent", "claude", "--config", str(path), "--format", "markdown")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("stay-safe checked every Claude Code setting it supports", section(run.stdout, "Claude Code not checked"))
+        self.assertIn("Rule 1 in `permissions.ask` (`mcp__github__create_pull_request`) makes Claude Code "
+                      "ask before some of these tools.", section(run.stdout, "Claude Code findings"))
+
+    # Why: #727, #1345, #1380
     def test_rules_for_another_server_tool_or_file_are_not_named(self):
-        _, (risk,), _ = self.scan({"allow": ["mcp__github__get_issue"],
-                                   "deny": ["mcp__stripe", "mcp__github__create_issue", "Bash", "Read"],
-                                   "ask": ["mcp__githubby__*"]})
+        report, (risk,), _ = self.scan({"allow": ["mcp__github__get_issue"],
+                                        "deny": ["mcp__stripe", "mcp__github__create_issue", "Bash", "Read"],
+                                        "ask": ["mcp__githubby__*"]})
         self.assertEqual(risk["configured_evidence"], ["server: github", "tool: get_issue"])
+        self.assertEqual(report["inspection_gaps"], ["settings-1: Rule 1 in permissions.ask was not checked.",
+                                                    "settings-1: Rules 1, 2 and 4 in permissions.deny were not checked."])
         for prefix in ({"deny": ["mcp__git"]}, {"ask": ["mcp__git__*"]}, {"deny": ["mcp__git__hub"]}):
             with self.subTest(prefix=prefix):
                 _, (risk,), _ = self.scan({"allow": ["mcp__github"], **prefix})
                 self.assertEqual((risk["configured_evidence"], risk["explanation"]), (
                     ["server: github", EVERY],
                     f"This file lets Claude Code use every tool on the `github` MCP server without asking. {WHY}"))
-        _, risks, _ = self.scan({"allow": ["mcp__github"]}, {"deny": ["mcp__github"]})
+        report, risks, _ = self.scan({"allow": ["mcp__github"]}, {"deny": ["mcp__github"]})
         risk, = risks
         self.assertEqual(risk["configured_evidence"], ["server: github", EVERY])
+        self.assertEqual(report["inspection_gaps"], ["settings-2: Rule 1 in permissions.deny was not checked."])
 
     # Why: #727
     def test_a_deny_or_ask_rule_stay_safe_cannot_read_is_named_as_unchecked(self):

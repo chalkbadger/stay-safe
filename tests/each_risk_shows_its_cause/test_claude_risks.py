@@ -80,7 +80,30 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         self.assertNotIn("project and project-local settings cannot enable bypassPermissions.",
                          self.run_cli(*args, "--format", "markdown").stdout)
 
-    # Why: #387, #1345
+    # Why: #1380
+    def test_a_recognized_ask_rule_keeps_its_note_without_an_unchecked_match(self):
+        path = self.config('{"permissions":{"allow":["Bash(npm *)"],"ask":["Bash(rm *)"]}}')
+        run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "markdown")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertIn("This file also has ask rules that could require approval.", findings)
+        self.assertNotIn("Their matches were not checked.", findings)
+        self.assertIn("stay-safe checked every Claude Code setting it supports", section(run.stdout, "Claude Code not checked"))
+
+    # Why: #1380
+    def test_discovered_allowance_names_a_recognized_project_deny_without_an_unchecked_match(self):
+        home = agent_home(self.root, claude='{"permissions":{"allow":["Bash"]}}')
+        project = self.root / "project"
+        shared = project / ".claude/settings.json"
+        shared.parent.mkdir(parents=True)
+        shared.write_text('{"permissions":{"deny":["Bash(rm *)"]}}')
+        run = run_home(home, "--agent", "claude", cwd=project)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        findings = section(run.stdout, "Claude Code findings")
+        self.assertIn("Your project settings (settings-2) have deny rules that could block this action.", findings)
+        self.assertNotIn("Their matches were not checked.", findings)
+
+    # Why: #387, #1345, #1380
     def test_competing_permission_rules_are_visible_on_each_affected_finding(self):
         rules = ["Bash(git status)", "WebFetch"]
         for ask, status, gaps in (
@@ -102,7 +125,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                 for risk in report["risks"]:
                     lead = risk["explanation"]
                     self.assertIn("ask rules", lead)
-                    self.assertIn("matches were not checked", lead)
+                    self.assertEqual("Their matches were not checked." in lead, bool(gaps))
                     self.assertNotIn("outside the sandbox", lead)
                     first, _, rest = lead.partition(". ")
                     title = (first + "." if risk["rule"] == "network_access" else
@@ -153,7 +176,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     independent, = json.loads(selected.stdout)["risks"]
                     self.assertNotIn(f"{key} rules", independent["explanation"])
 
-    # Why: #272, #1345
+    # Why: #272, #1345, #1380
     def test_malformed_ask_and_deny_entries_keep_valid_competitors_visible(self):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default","allow":["Bash"]}}')
         project = self.root / "project"
@@ -176,10 +199,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     gaps.append(f"settings-2: Rule 2 in permissions.{kind} cannot be blank.")
                     gaps.append(f"settings-2: Rule 3 in permissions.{kind} must use Tool or Tool(specifier).")
                     if valid_rule:
-                        if valid_rule.startswith("Read"):
-                            gaps.append(f"settings-2: Rule 4 in permissions.{kind} was not checked." + PROJECT_CLOUD)
-                        else:
-                            gaps[0] += PROJECT_CLOUD
+                        gaps.append(f"settings-2: Rule 4 in permissions.{kind} was not checked." + PROJECT_CLOUD)
                         self.assertIn(f"project settings (settings-2) have {kind} rules that could {effect}",
                                       risk["explanation"])
                     else:
