@@ -1,5 +1,7 @@
 # Security policy
 
+See the [stay-safe threat model](docs/security.md).
+
 ## Reporting a vulnerability
 
 Report a vulnerability privately: open this repository's **Security** tab and
