@@ -1065,6 +1065,7 @@ Tests: [test_codex_legacy_reads.py](../tests/see_where_commands_reach_credential
 Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_environment.py)
 
 - Choosing `Show matching names` lists each recognized name with its service, without reading values. <!-- test_environment.py::test_only_names_are_compared_and_each_match_names_the_service -->
+- In the usage guide's known-names table, I see each known name `Show matching names` recognizes, with its service. <!-- test_environment.py::test_usage_guide_lists_the_known_names_and_their_services -->
 - I set `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `AWS_SECRET_ACCESS_KEY`, choose `Show matching names`, and see it listed with Gemini API or AWS. <!-- test_environment.py::test_gemini_and_aws_key_names_are_listed_with_the_service_their_docs_name -->
 - I set `ANTHROPIC_AUTH_TOKEN`, choose `Show matching names`, and see the name identified as Anthropic access. <!-- test_environment.py::test_check_env_lists_anthropic_auth_token_without_reading_its_value -->
 - I choose `Show matching names` and see safe underscore-prefixed credential names with their services. <!-- test_environment.py::test_check_env_reveals_only_safe_prefixed_credential_names_after_consent -->
@@ -1721,7 +1722,7 @@ Tests: [test_inbound_messages.py](../tests/see_how_other_sessions_reach_claude/t
 - When I scan with no user or project settings file, the setup report tells me a message can start a turn while I'm away. <!-- test_inbound_messages.py::test_discovery_with_no_settings_files_explains_turns -->
 - When my project settings stop delivery, the setup report omits the note about starting a turn. <!-- test_inbound_messages.py::test_discovery_stops_the_turn_note_when_project_settings_stop_delivery -->
 - When I select files separately, each snapshot explains its own inbound message setting. <!-- test_inbound_messages.py::test_separate_files_keep_their_own_inbound_message_notes -->
-- With these settings, the scan still shows the same four findings. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
+- With these settings, the scan shows the same findings as a scan of an empty settings file. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
 - With these settings, the scan still exits with status 0. <!-- test_inbound_messages.py::test_setup_notes_leave_findings_and_exit_status_as_on_main -->
 
 ## [see_instructions_above_my_claude_project] I see which instruction files above my project can reach Claude Code sessions started in it.
