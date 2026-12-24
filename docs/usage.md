@@ -412,8 +412,6 @@ and sandbox guidance.
 - `2`: the report was printed and names things in your setup that were not checked. The last line on stderr says how many, and where to read them. In Markdown that is the Codex report's Not checked or Problems in your config file heading and the Claude Code report's Claude Code not checked heading. In JSON it is `inspection_gaps`, and in SARIF `toolExecutionNotifications`. In every format the line counts config problems and things not checked separately, for example "1 config problem and 1 thing not checked." When one run prints both reports, the count covers both.
 - `1`: no report was printed, for example because the arguments were invalid, Python is too old, or `--check-env` ran outside an interactive terminal. Read the error on stderr, not the output.
 
-Recognized Claude Code ask and deny rules can be present in a report that exits 0. Unrecognized rules are named by number under Claude Code not checked. A cloud caveat in setup or a hook finding does not affect the exit status.
-
 See [the inspection-limits contract](../contracts/claims.md#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
 for what accompanies a report with gaps.
 

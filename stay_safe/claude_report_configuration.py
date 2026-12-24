@@ -74,8 +74,8 @@ SCOPE = [
     "When the project's `.claude/settings.json` has a `SessionStart` hook that runs `node .claude/setup.mjs`, "
     "stay-safe also reads `.claude/setup.mjs` to compare it with a known worm loader. It reads no other script a hook "
     "names.",
-    "Claude Code combines permission rules across its settings files. Stay-safe reports where ask and deny rules "
-    "are configured and which deny rules block a whole tool. For commands that stop programs, push, open pull requests, "
+    "Claude Code combines permission rules across its settings files. Stay-safe names ask and deny rules it "
+    "doesn't recognize, and deny rules that block a whole tool. For commands that stop programs, push, open pull requests, "
     "publish releases or delete files with `rm`, stay-safe recognizes rules for all shell commands and specific command prefixes. "
     f"The same check covers {DATABASE_COMMAND_SCOPE}. Stay-safe also recognizes rules for {DATABASE_MCP_SCOPE} "
     "and some rules that cover edits to your global instructions. Other matches were not checked.",

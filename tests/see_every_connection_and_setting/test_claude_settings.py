@@ -653,7 +653,8 @@ class ClaudeSettingsTests(ConfigCase):
             with self.subTest(kind=kind):
                 entries, gaps = self.read({"permissions": {"defaultMode": "default", kind: [
                     "Bash(git *)", "mcp__fixture__query", "Bash(seed-private-rule)", "Edit",
-                    *(["Read(**/.env)"] if kind == "deny" else []),
+                    "Monitor",
+                    *(["Read(**/.env)", "Edit(./src/**)"] if kind == "deny" else ["Agent"]),
                 ]}})
                 self.assertEqual(gaps, [
                     f"settings-1: Rule 3 in permissions.{kind} was not checked.",

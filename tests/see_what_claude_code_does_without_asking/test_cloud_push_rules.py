@@ -119,6 +119,33 @@ class CloudPushRules(InstructionCase):
                                           if gap.startswith("settings-2: Rule 1 in permissions.deny ")))
         self.assertNotIn(PROJECT_CLOUD, json.dumps(report["risks"]))
 
+        for ask, gap, diagnosis, caveat in (
+            ([5], "Rule 1 in permissions.ask must be written as text.", "must be written as text.", PROJECT_CLOUD),
+            ([5, PUSH], "Rule 1 in permissions.ask must be written as text.", "must be written as text.",
+             f"{PROJECT_CLOUD} {LIMITS}"),
+            (5, "permissions.ask must be a list of rule strings. Its rules were not evaluated.",
+             "must be a list of rule strings.", PROJECT_CLOUD),
+        ):
+            with self.subTest(ask=ask):
+                project = {"permissions": {"ask": ask}, "hooks": PROJECT_HOOKS}
+                report, files = self.scan(user(), project=project)
+                self.assertEqual(report["inspection_gaps"], [f"settings-2: {gap} {caveat}"])
+                self.assertNotIn(PROJECT_CLOUD, json.dumps(report["risks"]))
+                for output in FORMATS:
+                    with self.subTest(output=output):
+                        rendered = unescape(render(report, output, files))
+                        self.assertEqual(rendered.count(PROJECT_CLOUD), 1)
+                        self.assertEqual(rendered.count(LIMITS), int(LIMITS in caveat))
+                        if output in ("markdown", "plain", "html"):
+                            if output == "markdown":
+                                block = section(rendered, "Claude Code not checked")
+                            elif output == "html":
+                                block = rendered.split(">Claude Code not checked</h2>", 1)[1].split("<h2", 1)[0]
+                            else:
+                                block = rendered.split("\nClaude Code not checked\n", 1)[1].split("\nClaude Code setup\n", 1)[0]
+                            note_start = block.index(caveat)
+                            self.assertLess(block.index(diagnosis), note_start)
+
     # Why: #1058, #1052, #1200, #1277
     def test_discovered_user_rules_explain_cloud_limits_once_in_each_report(self):
         for settings in (user(ask=[PUSH]), user(deny=[PR]), user(ask=[PUSH], deny=[PR])):
