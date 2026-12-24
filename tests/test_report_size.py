@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -207,6 +208,30 @@ class ReportSizeTests(unittest.TestCase):
         _, (markdown, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery")
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
+
+    # Why: #1301
+    def test_comparison_reports_a_discovery_only_change_under_its_fixture(self):
+        with TemporaryDirectory() as directory:
+            checkout = Path(directory) / "head"
+            subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(checkout), "HEAD"],
+                           cwd=ROOT, check=True, timeout=60)
+            try:
+                script = "scripts/report_size.py"
+                shutil.copyfile(ROOT / script, checkout / script)
+                source = checkout / "stay_safe" / "claude.py"
+                original = source.read_text(encoding="utf-8")
+                note = "Cloud threads in projects skip this file's hooks and permission rules."
+                self.assertEqual(original.count(note), 1)
+                source.write_text(original.replace(note, note + " Fixture-only wording."), encoding="utf-8")
+                result = subprocess.run([sys.executable, script, "--base", "HEAD"], cwd=checkout,
+                                        capture_output=True, encoding="utf-8", timeout=60)
+            finally:
+                subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
+                               cwd=ROOT, check=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE), ["### cc-discovery"])
+        self.assertIn("### cc-discovery\n\nReport text changed.", result.stdout)
+        self.assertNotIn("No report text changed", result.stdout)
 
     # Why: #1301
     def test_comparison_names_the_only_changed_structured_output_under_its_fixture(self):

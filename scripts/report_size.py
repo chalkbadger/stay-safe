@@ -84,7 +84,6 @@ def sentence_counts(text, *, prose_only=False):
         for sentence in sentences(line):
             if prose_only and sentence.startswith(FINDING_METADATA_PREFIXES):
                 continue
-            sentence = EMPHASIS.sub(r"\2", sentence)
             masked = re.sub(r"`[^`]*`", "X", sentence)
             key = masked.removesuffix(".")
             if len(key) > 40:
