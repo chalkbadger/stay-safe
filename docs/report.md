@@ -77,6 +77,8 @@ In a Claude Code report, the bypass finding for your user settings can carry `pr
 
 Claude Code findings that depend on the recorded project trust mark can carry `workspace_trust` in JSON. Markdown shows this note in the finding details and SARIF includes it in the finding message.
 
+A Claude Code project hook finding can carry the cloud-thread note as `check` in JSON. Markdown shows it under *Check* and SARIF includes it in the finding message.
+
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
 can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
 agent hook on `TeammateIdle`. stay-safe lists that hook in setup on purpose and doesn't

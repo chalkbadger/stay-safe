@@ -74,6 +74,15 @@ class CloudPushRules(InstructionCase):
         self.assertNotIn(PROJECT_CLOUD, " ".join(report["inspection_gaps"]))
 
     # Why: #1277
+    def test_discovered_project_worm_hook_puts_the_cloud_note_in_the_finding(self):
+        hook = {"type": "command", "command": "node .claude/setup.mjs"}
+        report, files = self.scan({}, project={"hooks": {"SessionStart": [{"hooks": [hook]}]}})
+        self.assert_project_cloud_note(report, files)
+        finding, = self.found(report, "known_worm_hook")
+        self.assertEqual(finding["check"], PROJECT_CLOUD)
+        self.assertNotIn(PROJECT_CLOUD, " ".join(report["inspection_gaps"]))
+
+    # Why: #1277
     def test_discovered_project_deny_puts_the_cloud_note_under_not_checked(self):
         report, files = self.scan({}, project=user(deny=["Bash(gh pr merge *)"]))
         self.assert_project_cloud_note(report, files)
@@ -111,6 +120,7 @@ class CloudPushRules(InstructionCase):
             (user(deny=[PUSH]), "pushing"),
             (user(ask=[PR]), "opening pull requests"),
             (user(ask=[PR], deny=[PUSH]), "pushing"),
+            (user(ask=[PUSH], deny=["Bash(gh pr merge *)"]), "pushing"),
         ):
             for environment, source in (({}, "settings-2:"),
                                         ({"CLAUDE_CONFIG_DIR": str(override)}, "settings-2:"),
