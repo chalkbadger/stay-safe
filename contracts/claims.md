@@ -708,7 +708,7 @@ Tests: [test_connected_tool_approval.py](../tests/findings_say_what_to_do/test_c
 ### Advice on Claude Code allow rules
 Tests: [test_claude_advice.py](../tests/findings_say_what_to_do/test_claude_advice.py), [test_keep_or_change.py](../tests/findings_say_what_to_do/test_keep_or_change.py)
 
-- Findings for bypass mode, an off sandbox, and `Bash` and `WebFetch` allow rules tell me what to change, where, and how to check it. <!-- test_claude_advice.py::test_each_claude_code_finding_says_what_to_change_where_and_how_to_check -->
+- Findings for bypass mode, an off sandbox, and `Bash` and `WebFetch` allow rules tell me what to change, where, and how to check it. <!-- test_claude_advice.py::test_bypass_off_sandbox_and_bash_webfetch_allow_rules_show_changes_locations_and_checks -->
 - Findings for `Bash`, `Bash(git status)`, `WebFetch(domain:*)` and a single-domain `WebFetch` allow rule each mention my other rules. <!-- test_keep_or_change.py::test_claude_allow_edits_withdraw_only_the_chosen_bash_or_fetch_allowance -->
 - For a Bash rule like `Bash(git:* push)`, the finding says Claude Code reads `:*` as text. <!-- test_claude_advice.py::test_a_bash_rule_with_a_colon_wildcard_before_the_end_says_claude_code_reads_it_as_text -->
 - A `WebFetch` or `WebFetch(domain:*)` rule gets advice to remove it. <!-- test_claude_advice.py::test_all_domain_rule_gets_broad_advice_and_distinct_evidence -->
@@ -1457,8 +1457,8 @@ Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_
 Tests: [test_plugin_installs.py](../tests/see_what_claude_code_does_without_asking/test_plugin_installs.py)
 
 - I see the classifier's role, the ask rule and its limits, and plugins-f66245 in all five formats. <!-- test_plugin_installs.py::test_auto_mode_shows_the_plugin_decision_and_ask_rule_in_each_format -->
-- A covering ask or deny rule clears the plugin finding. <!-- test_plugin_installs.py::test_covering_ask_and_deny_rules_clear_the_plugin_finding -->
-- A narrower ask rule, including the install and marketplace ask rules together, or a covering allow rule leaves the finding, and its advice names `Bash(claude plugin *)`. <!-- test_plugin_installs.py::test_a_narrow_ask_or_covering_allow_rule_leaves_the_plugin_finding -->
+- Ask or deny rules covering both plugin command spellings clear the plugin finding. <!-- test_plugin_installs.py::test_covering_ask_and_deny_rules_clear_the_plugin_finding -->
+- Ask or deny rules covering only one spelling, narrower ask rules, or a covering allow rule leave the finding, and its advice names `Bash(claude plugin*)`. <!-- test_plugin_installs.py::test_a_narrow_ask_or_covering_allow_rule_leaves_the_plugin_finding -->
 - Default mode leaves out the plugin finding. <!-- test_plugin_installs.py::test_default_mode_does_not_warn_about_plugin_installs -->
 - With the sandbox required in auto mode, I see the plugin finding when unsandboxed retries are on and it clears when retries are off. <!-- test_plugin_installs.py::test_auto_mode_plugin_finding_clears_when_unsandboxed_retries_are_off -->
 
@@ -2221,7 +2221,7 @@ Tests: [test_prismor_hook_badges.py](../tests/see_what_my_hooks_can_do/test_pris
 - My project settings show both badges in Markdown and JSON for a Prismor installer hook with the dispatcher outside the project. <!-- test_prismor_hook_badges.py::test_project_settings_with_an_absolute_dispatcher_outside_the_project_get_both_badges -->
 - My installed hook commands and paths stay out of Markdown, JSON and SARIF. <!-- test_prismor_hook_badges.py::test_installer_command_and_paths_are_withheld_in_all_three_formats -->
 - Prismor's dogfood hooks, its Codex dispatcher and commands in other forms get no badge. <!-- test_prismor_hook_badges.py::test_dogfood_codex_and_other_scripts_get_no_prismor_badge -->
-- With only a Prismor hook to match, missing or invalid selected data produces the data gap in Markdown and JSON, and the scan exits with status 2. <!-- test_prismor_hook_badges.py::test_unusable_data_keeps_the_existing_gap_and_exits_two_for_a_hook_only_scan -->
+- When I scan settings with only a hook and select missing or invalid Chalkbadger data, I see the data gap in Markdown and JSON and the scan exits with status 2. <!-- test_prismor_hook_badges.py::test_unusable_data_keeps_the_existing_gap_and_exits_two_for_a_hook_only_scan -->
 
 ### Claude Code hook findings and how to remove a hook
 Tests: [test_claude_program_risks.py](../tests/see_what_my_hooks_can_do/test_claude_program_risks.py), [test_claude_advice.py](../tests/see_what_my_hooks_can_do/test_claude_advice.py), [test_plugin_advice.py](../tests/see_what_my_hooks_can_do/test_plugin_advice.py), [test_keep_or_change.py](../tests/see_what_my_hooks_can_do/test_keep_or_change.py), [test_claude_hosted.py](../tests/see_what_my_hooks_can_do/test_claude_hosted.py)
