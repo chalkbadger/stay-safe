@@ -1,9 +1,11 @@
 from tests.support import without_rule_links
 import hashlib
 import json
+from pathlib import Path
 import shutil
 from unittest.mock import patch
 
+from stay_safe import provenance
 from stay_safe.provenance import identify
 from stay_safe.report import inspect, render
 from tests.support import closing_line
@@ -65,6 +67,11 @@ class RevisionTests(GitCase):
         self.assertEqual(self.git(checkout, "status", "--porcelain"), "")
         for name in ("stay_safe/rules.py", "stay_safe/codex.py", "stay_safe/codex_rules.py", "incidents.md",
                      "harnesses/claude-code.md", "stay_safe/_tomli/_parser.py", "stay_safe/mcp_read_only.json",
+                     "stay_safe/claude_report_connections.py", "stay_safe/claude_report_context.py",
+                     "stay_safe/claude_report_finding_text.py", "stay_safe/claude_report_findings.py",
+                     "stay_safe/claude_report_hooks.py", "stay_safe/claude_report_opening.py",
+                     "stay_safe/claude_report_permissions.py", "stay_safe/claude_report_sandbox.py",
+                     "stay_safe/claude_report_configuration.py",
                      "stay_safe/windows_readers.py", "stay_safe/stay-safe-v1.json"):
             path = checkout / name
             before = path.read_bytes()
@@ -80,6 +87,12 @@ class RevisionTests(GitCase):
                 self.assertNotEqual(changed["rules_revision"], original["rules_revision"])
             path.write_bytes(before)
         self.assertEqual(identify(checkout), original)
+
+    # Why: #1326
+    def test_every_module_is_in_the_fingerprint(self):
+        root = Path(provenance.__file__).resolve().parents[1]
+        for path in sorted((root / "stay_safe").rglob("*.py")):
+            self.assertIn(path.relative_to(root).as_posix(), provenance.SOURCE_FILES)
 
     def test_clean_crlf_clone_retains_revision_and_cli_links(self):
         checkout = self.checkout()
