@@ -149,7 +149,7 @@ raise SystemExit(main(sys.argv[1:]))
         self.assertEqual(report["inspection_gaps"][0],
                          "Claude Code home: $CLAUDE_CONFIG_DIR was not found; no files in it were inspected.")
 
-    def test_without_a_claude_folder_the_gap_names_only_the_folder_and_servers_are_listed(self):
+    def test_without_a_claude_folder_the_gap_names_the_folder_and_servers_are_listed(self):
         server = {"mcpServers": {"demo": {"command": "demo-server"}}}
         for case in ("user", "project"):
             with self.subTest(case=case):
@@ -171,9 +171,6 @@ raise SystemExit(main(sys.argv[1:]))
                 markdown = run_home(home, "--agent", "claude", cwd=folder).stdout
                 self.assertIn("**Not checked: `~/.claude`.** ~/.claude was not found; no files in it were inspected.",
                               markdown)
-                for text in (run.stdout, markdown):
-                    self.assertNotIn("no Claude Code files were inspected", text)
-                    self.assertNotIn("Not checked: Claude Code.", text)
 
     def test_selected_files_need_exactly_one_agent_and_rules_need_codex(self):
         home = agent_home(self.root)

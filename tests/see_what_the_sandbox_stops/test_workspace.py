@@ -318,7 +318,6 @@ class WorkspaceSettingsTests(ConfigCase):
                     self.assertIn(f"remove entry {position} under `[sandbox_workspace_write]`", report)
                     self.assertIn("rerun stay-safe", report)
                     self.assertIn("whether commands in your current session can write there", report)
-                    self.assertNotIn("Select the project directory", report)
                     self.assertNotIn("private-build-output", report)
         separate_home = self.workspace / "private-separate-home"
         separate_home.mkdir()

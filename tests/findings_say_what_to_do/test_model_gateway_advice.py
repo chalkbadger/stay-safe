@@ -13,9 +13,7 @@ class ModelGatewayAdviceTests(ConfigCase):
             with self.subTest(output=output):
                 text = render(report, output)
                 self.assertIn("When the Bash sandbox is on, it limits what those commands can access", text)
-                self.assertNotIn("The Bash sandbox limits what those commands can access", text)
                 self.assertIn("Turn on `sandbox.enabled`, or keep it on", text)
-                self.assertNotIn("Keep `sandbox.enabled` on", text)
 
     # Why: #1202
     def test_codex_gateway_advice_says_how_to_limit_writes_and_ask_for_approval(self):

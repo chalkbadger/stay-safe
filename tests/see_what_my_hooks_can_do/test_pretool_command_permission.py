@@ -33,7 +33,7 @@ class PreToolCommandPermission(ConfigCase):
                 self.assertIn("**" + title + "** " + INPUT + " " + CHECK, finding)
                 self.assertEqual(finding.count(CAPABILITY), 1)
                 edit = finding.split("*Change it,", 1)[1].split("*Check:*", 1)[0]
-                self.assertNotIn("approve the tool call", edit)
+                self.assertNotIn("approve it without asking you", edit)
                 self.assertNotIn(INPUT, edit)
                 self.assertIn("program reviewing those calls, remove hook 1 from the first group", finding)
                 self.assertIn("with `args`, its `args` list too", finding)

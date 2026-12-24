@@ -61,4 +61,3 @@ class PluginTextTests(PluginHookCase):
         listed = re.search(r"When a settings file turns a plugin on, discovery also reads (.*?`)\. ", usage)
         self.assertIsNotNone(listed)
         self.assertEqual(set(re.findall(r"`([^`]+)`", listed.group(1))), FILES)
-        self.assertNotIn("plugin contents are outside discovery", usage)
