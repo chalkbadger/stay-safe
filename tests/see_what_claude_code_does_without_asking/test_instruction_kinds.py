@@ -121,7 +121,10 @@ class InstructionKinds(InstructionCase):
         for rule, kind in KINDS.items():
             with self.subTest(rule=rule):
                 block, = [block for block in blocks if f"Rule `{rule}`" in block]
-                self.assertIn(f"`CLAUDE.md` asks Claude {kind}", block)
+                expected = ("Claude may still make direct database changes despite your instruction.** "
+                            "The restriction comes from `CLAUDE.md`." if rule == "unenforced_database_instruction"
+                            else f"`CLAUDE.md` asks Claude {kind}")
+                self.assertIn(expected, block)
         self.assertIn("stay-safe read `CLAUDE.md` " + NOTE, section(run.stdout, "What the Claude Code report can't see"))
 
     def test_unreadable_files_name_every_kind_under_not_checked(self):
