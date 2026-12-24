@@ -7,7 +7,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          {"type": "command", "command": "bash ./missing-hook.sh"}
+          {"type": "command", "command": "~/missing-hook.sh"}
         ]
       }
     ]

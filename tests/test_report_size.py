@@ -173,7 +173,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1284
     def test_comparison_counts_a_sentence_repeated_in_real_finding_titles(self):
-        _, markdown = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
+        _, (markdown, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
         sentence = "This is a classifier, not you, deciding what to stop."
         edited, count = re.subn(r"^([12]\. \[.+)(\]\(#claude-code-finding-[12]\))$",
                                 rf"\1 {sentence}\2", markdown, flags=re.MULTILINE)
@@ -204,7 +204,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1301
     def test_discovery_fixture_measures_cloud_thread_note_and_missing_hook_script(self):
-        _, markdown = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery")
+        _, (markdown, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery")
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
