@@ -3169,12 +3169,15 @@ def auto_mode_command_risks(entry, sources, competing_rules):
         advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
                   f"{claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt.")
         explanation = rule.explanation
+        incidents = list(rule.incidents)
         if rule == PUSHES:
             push_commands = tuple(command for command in missing if command != claude.RELEASE_COMMAND)
             explanation = PUSH_EXPLANATIONS[push_commands] if push_commands else RELEASE_EXPLANATION
+            if not push_commands:
+                incidents = []
             if push_commands and claude.RELEASE_COMMAND in missing:
                 explanation = f"{explanation.removesuffix('.')}, and it can try to publish a release. {RELEASE_EXPLANATION}"
-        risks.append({"rule": rule.id, "entry": entry, "incidents": list(rule.incidents),
+        risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
                       "explanation": explanation, "advice": advice,
                       "_permission_change": ("source", "permissions.ask", edits)})
     return risks
@@ -4295,6 +4298,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
             lead = f"**{title}** {RELEASE_EXPLANATION}"
         elif title == RELEASE_EXPLANATION:
             why = "Publishing a release puts it in front of other people."
+            how = ""
         if rule == DELETES.id:
             title = "In auto mode, Bash commands can delete files in your working folder, even with the sandbox on."
             lead = f"**{title}**"
@@ -5134,8 +5138,10 @@ def markdown(report, files=None):
             evidence = f"*Evidence:* {how}"
             if citations:
                 evidence += f" *Related examples:* {citations} ({report['incident_status']})."
-        else:
+        elif how:
             evidence = f"*How it has gone wrong:* {how} {citations} ({report['incident_status']})."
+        else:
+            evidence = ""
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
         if risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
@@ -5143,7 +5149,7 @@ def markdown(report, files=None):
             kind = "policy access"
         lead = lead.strip()
         blocks.append("\n\n".join([
-            f"### {HARNESS} finding {number}", *([lead] if lead else []), evidence, step,
+            f"### {HARNESS} finding {number}", *filter(None, (lead, evidence)), step,
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     overview = []

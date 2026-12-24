@@ -90,6 +90,32 @@ class Pushes(ConfigCase):
         self.assertIn("[Claude can publish a release if the classifier approves.](#claude-code-finding-", markdown)
         self.assertIn("\nPublishing a release puts it in front of other people.\n", markdown)
 
+    # Why: #1217
+    def test_release_only_finding_omits_push_and_pull_request_history(self):
+        push, pr = PUSH_COVERING[0], PR_COVERING[0]
+        for rules, expected in (([], ["I67", "I64"]), ([push], ["I67", "I64"]),
+                                ([pr], ["I67", "I64"]), ([push, pr], [])):
+            permissions = {"defaultMode": "auto"}
+            if rules:
+                permissions["ask"] = rules
+            report = self.selected({"permissions": permissions})
+            for output in ("markdown", "plain", "html", "json", "sarif"):
+                with self.subTest(rules=rules, output=output):
+                    text = render(report, output)
+                    if output == "json":
+                        risk, = self.pushes(json.loads(text))
+                        incidents = risk["incidents"]
+                    elif output == "sarif":
+                        run, = json.loads(text)["runs"]
+                        risk, = [result for result in run["results"] if result["ruleId"] == RULE]
+                        incidents = risk["properties"]["incidents"]
+                    else:
+                        block, = [block for block in re.split(r"Claude Code finding \d+", text)[1:] if RULE in block]
+                        incidents = re.findall(r"\bI(?:67|64)\b", block)
+                        if output in ("markdown", "plain"):
+                            self.assertEqual("How it has gone wrong:" in block, bool(expected))
+                    self.assertEqual(incidents, expected)
+
     # Why: #1056
     def test_covering_ask_or_deny_rules_clear_the_release_warning(self):
         for key in ("ask", "deny"):
