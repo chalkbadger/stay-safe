@@ -39,6 +39,33 @@ def scan(checkout, fixture, output_format, env):
     return result.stdout
 
 
+def sentences(text):
+    start = 0
+    for part in re.finditer(r"`[^`]*`|(?<=[.!?])\s+|\n+", text):
+        if not part[0].startswith("`"):
+            yield text[start:part.start()].strip()
+            start = part.end()
+    yield text[start:].strip()
+
+
+def without_link_targets(markdown):
+    return re.sub(
+        r"`[^`]*`|\[((?:`[^`]*`|[^\[\]`\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)",
+        lambda match: match[1] if match[1] is not None else match[0],
+        markdown,
+    )
+
+
+def sentence_counts(text):
+    counts, examples = Counter(), {}
+    for sentence in sentences(text):
+        masked = re.sub(r"`[^`]*`", "X", sentence)
+        if len(masked) > 40:
+            counts[masked] += 1
+            examples.setdefault(masked, sentence)
+    return counts, examples
+
+
 def measure(checkout, fixture):
     env = os.environ.copy()
     for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR",
@@ -50,20 +77,24 @@ def measure(checkout, fixture):
         report = json.loads(scan(checkout, fixture, "json", env))
     markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
     report.pop("provenance", None)
-    masked = re.sub(r"`[^`]*`", "X", markdown)
-    sentences = (part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", masked))
-    counts = Counter(sentence for sentence in sentences if len(sentence) > 40)
-    return (
+    counts, _ = sentence_counts(without_link_targets(markdown))
+    near_duplicate_counts, _ = sentence_counts(markdown)
+    metrics = (
         len(markdown), len(report["risks"]), len(report["inspection_gaps"]),
         sum(count - 1 for count in counts.values()),
-        sum(looks_alike(left, right) for left, right in combinations(counts, 2)),
+        sum(looks_alike(left, right) for left, right in combinations(near_duplicate_counts, 2)),
     )
+    markdown = re.sub(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )",
+                      "Made by stay-safe", markdown, flags=re.MULTILINE)
+    return metrics, markdown
 
 
 def measure_all(checkout, fixtures):
-    rows = {fixture.name: measure(checkout, fixture) for fixture in fixtures}
+    rows, reports = {}, {}
+    for fixture in fixtures:
+        rows[fixture.name], reports[fixture.name] = measure(checkout, fixture)
     rows["Total"] = tuple(sum(column) for column in zip(*rows.values()))
-    return rows
+    return rows, reports
 
 
 def measure_base(ref, fixtures):
@@ -88,6 +119,51 @@ def print_row(cells):
     print("| " + " | ".join(map(str, cells)) + " |")
 
 
+def findings(markdown):
+    titles = {number: title + suffix for title, number, suffix in re.findall(
+        r"^\d+\. \[(.*?)\]\(#(?:claude-code-)?finding-(\d+)\)([^\n]*)$", markdown, re.MULTILINE,
+    )}
+    results = {}
+    for number, block in re.findall(
+        r"^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
+        markdown, re.MULTILINE | re.DOTALL,
+    ):
+        rule_line = re.search(r"^\*Rule (?:\[)?`([^`]+)`(?:\]\([^\n]*?\))? · [^`\n]+`([^`]+)`[^\n]*$",
+                              block, re.MULTILINE)
+        if rule_line:
+            results.setdefault(rule_line.groups(), Counter())[(titles.get(number), block[:rule_line.end()].strip())] += 1
+    return results
+
+
+def report_changes(base, head):
+    previous, _ = sentence_counts(without_link_targets(base))
+    counts, examples = sentence_counts(without_link_targets(head))
+    for sentence, count in counts.items():
+        if count > max(1, previous[sentence]):
+            example = " ".join(examples[sentence].splitlines())
+            yield f"- Repeated {count} times: {example}"
+    base_findings, head_findings = findings(base), findings(head)
+    for status, keys in (
+        ("Added", head_findings.keys() - base_findings.keys()),
+        ("Removed", base_findings.keys() - head_findings.keys()),
+        ("Changed", {key for key in head_findings.keys() & base_findings.keys()
+                     if base_findings[key] != head_findings[key]}),
+    ):
+        for rule, entry in sorted(keys):
+            yield f"- {status} `{rule}` · `{entry}`"
+
+
+def print_report_changes(base, head):
+    if head == base:
+        print("\nNo report text changed on the fixtures.")
+        return
+    for fixture, markdown in head.items():
+        if markdown != base[fixture]:
+            changes = list(report_changes(base[fixture], markdown))
+            print(f"\n### {fixture}\n")
+            print("\n".join(changes) if changes else "Report text changed.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Measure stay-safe reports on fixed fixtures.")
     parser.add_argument("--base", metavar="REF", help="compare the metrics with a Git revision")
@@ -96,8 +172,8 @@ def main():
     if not fixtures:
         parser.error(f"no report-size fixtures in {FIXTURES}")
 
-    head = measure_all(ROOT, fixtures)
-    base = measure_base(args.base, fixtures) if args.base else None
+    head, head_reports = measure_all(ROOT, fixtures)
+    base, base_reports = measure_base(args.base, fixtures) if args.base else (None, None)
     headings = ["Fixture"]
     for metric in METRICS:
         headings.append(metric)
@@ -113,6 +189,8 @@ def main():
                 difference = value - base[fixture][index]
                 cells.append(f"{difference:+d}" if difference else "0")
         print_row(cells)
+    if base_reports is not None:
+        print_report_changes(base_reports, head_reports)
 
 
 if __name__ == "__main__":

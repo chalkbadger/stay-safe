@@ -96,7 +96,8 @@ WHAT_TO_DO_SETTINGS = {
                              'sandbox_mode = "read-only"': "sandbox read-only", "writable_roots": "writable roots"},
     ("sandbox_mode", 1): {'sandbox_mode = "workspace-write"': "sandbox workspace-write",
                           "allowed_sandbox_modes": "required sandbox modes",
-                          'sandbox_mode = "read-only"': "sandbox read-only", "writable_roots": "writable roots"},
+                          'sandbox_mode = "read-only"': "sandbox read-only", "--sandbox read-only": "sandbox read-only",
+                          "writable_roots": "writable roots"},
     ("mcp_servers", 2): {'default_tools_approval_mode = "writes"': "server writes",
                          'default_tools_approval_mode = "prompt"': "server prompt",
                          'approval_policy = "never"': "approval never", "enabled_tools": "server enabled_tools",
@@ -367,6 +368,9 @@ EXPECTED = {
         f"If you switched to a profile to restrict credential reads, review `default_permissions` and "
         f"the selected profile’s filesystem entries in {SECOND_FILE}. Check that the write limits and "
         "credential-directory denies match what you intended."),
+    ("workspace_write_without_prompts", "config-2:sandbox_mode"):
+        "*What to do:* Keep backups and anything you can't lose outside the workspace and `writable_roots`. "
+        "Start Codex with `--sandbox read-only` to limit writes while planning a cleanup.",
     ("network_access", "config-2:sandbox_workspace_write.network_access"): network(SECOND_FILE),
     ("saved_approval", "rules-1:prefix_rule.1"): saved(1),
 }

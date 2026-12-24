@@ -44,7 +44,9 @@ class NamedAppValidationTests(ConfigCase):
                 rows = {e["id"]: e["observations"] for e in report["catalog"]}
                 self.assertIn("tool approval: prompt", rows["config-1:apps.notes.tools.archive"])
                 observed = {(r["entry"], r["rule"]) for r in report["risks"]}
-                self.assertEqual(observed, {notes_risk, ("config-1:sandbox_mode", "legacy_sandbox_credential_reads")} | (calendar_risks if valid else set()))
+                self.assertEqual(observed, {notes_risk, ("config-1:sandbox_mode", "legacy_sandbox_credential_reads"),
+                                            ("config-1:sandbox_mode", "workspace_write_without_prompts")}
+                                | (calendar_risks if valid else set()))
                 if valid:
                     self.assertEqual(report["inspection_gaps"], [])
                 else:

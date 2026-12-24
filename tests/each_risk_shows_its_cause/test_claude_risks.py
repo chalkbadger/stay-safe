@@ -9,6 +9,7 @@ from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, item
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
             "sandbox": {"enabled": False}}
 BYPASS_SCOPE = "From v2.1.257, project and project-local settings cannot enable this mode."
+PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permission rules."
 
 
 class ClaudeRiskTests(ConfigCase, ReportRuns):
@@ -122,7 +123,8 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     report = json.loads(run.stdout)
                     self.assertEqual(report["inspection_gaps"], [f"{source}: permissions.{key} contains rules "
                                                                  "that can take precedence over allow. "
-                                                                 "Their matches were not checked."])
+                                                                 "Their matches were not checked."
+                                                                 + (PROJECT_CLOUD if scope == "project" else "")])
                     risk, = report["risks"]
                     lead = risk["explanation"]
                     self.assertIn(f"{scope} settings ({source})", lead)
@@ -168,7 +170,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                     gaps.append(f"settings-2: Rule 3 in permissions.{kind} must use Tool or Tool(specifier).")
                     if valid_rule:
                         gaps.append(f"settings-2: permissions.{kind} contains rules that can take precedence over "
-                                    "allow. Their matches were not checked.")
+                                    "allow. Their matches were not checked." + PROJECT_CLOUD)
                         self.assertIn(f"project settings (settings-2) have {kind} rules that could {effect}",
                                       risk["explanation"])
                     else:

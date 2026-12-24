@@ -23,6 +23,8 @@ class ReservedAppsTests(ConfigCase):
         self.assertEqual({(r["rule"], r["entry"]) for r in report["risks"]}, {
             ("legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
             ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"),
+            ("workspace_write_without_prompts", "config-1:sandbox_mode"),
+            ("workspace_write_without_prompts", "config-2:sandbox_mode"),
             ("automatic_tools", "config-2:apps._default"),
             ("automatic_tools", "config-2:apps.alpha"), ("destructive_tools", "config-2:apps.alpha"),
             ("automatic_tools", "config-2:apps.alpha.tools.edit"), ("destructive_tools", "config-2:apps.alpha.tools.edit")})

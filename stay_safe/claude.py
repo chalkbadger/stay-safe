@@ -51,6 +51,8 @@ ADDITIONAL_DIRECTORIES = "permissions.additionalDirectories"
 EXCEPTION_LIST_INVALID = "`{}` should be a list of text entries; stay-safe skipped it."
 PADDED_DENY_PATH = "?a space-padded path"
 DENY_READ_LIST = "sandbox.filesystem.denyRead must be a list of paths. stay-safe skipped it."
+CREDENTIAL_FILES = "sandbox.credentials.files"
+CREDENTIAL_FILES_LIST = f"{CREDENTIAL_FILES} must be a list of entries. stay-safe skipped it."
 ALLOW_READ_LIST = "sandbox.filesystem.allowRead must be a list of paths. stay-safe couldn't check it."
 DENY_WRITE_LIST = "sandbox.filesystem.denyWrite must be a list of paths. stay-safe skipped it."
 ALLOW_WRITE_LIST = f"{ALLOW_WRITE} must be a list of paths. stay-safe couldn't check it."
@@ -1436,6 +1438,11 @@ ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognize
 ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names and values were withheld."
 
 
+PROJECT_CLOUD_NOTE = "Cloud threads in projects skip this file's hooks and permission rules."
+CLOUD_PUSH_LIMITS = ("The GitHub access you give Claude and your repository's branch rules limit where it "
+                     "can push or open pull requests there.")
+
+
 class SettingsReader(Reader):
     scope = None
     cloud = False
@@ -1630,6 +1637,7 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.mcp_competing = []
         global_instruction_rules = ("Edit",) if os.environ.get("CLAUDE_CONFIG_DIR") else GLOBAL_INSTRUCTION_RULES
+        unchecked_rules = []
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
@@ -1708,17 +1716,25 @@ class SettingsReader(Reader):
                 if git_example is not None:
                     alternative = git_command_alternative(f"a `git {git_example}`", git_example)
                     detail += f" {BASH_COMMAND_SPELLING} {alternative} won't match it."
-                if (self.cloud_push_notes is not None and not self.cloud_push_notes
-                        and unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND))):
-                    if self.scope == "user":
-                        detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads "
-                                   "in projects, skip `~/.claude/settings.json`.")
-                    else:
-                        detail += " Cloud threads in projects skip this file's permission rules."
-                    detail += (" The GitHub access you give Claude and your repository's branch rules limit where it "
-                               "can push or open pull requests there.")
-                    self.cloud_push_notes.append(self.source)
-                self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
+                push_or_pr = bool(unchecked_covered.intersection((PUSH_COMMAND, PR_COMMAND)))
+                unchecked_rules.append((key, detail, push_or_pr))
+        push_note_key = None
+        project_note_key = None
+        if unchecked_rules and self.cloud_push_notes is not None:
+            if not self.cloud_push_notes:
+                push_note_key = next((key for key, _, push_or_pr in unchecked_rules if push_or_pr), None)
+            if self.scope == "project":
+                project_note_key = push_note_key or unchecked_rules[0][0]
+        for key, detail, _ in unchecked_rules:
+            if key == project_note_key:
+                detail += f" {PROJECT_CLOUD_NOTE}"
+            if key == push_note_key:
+                if self.scope == "user":
+                    detail += (" Your user settings apply on this computer. Cloud sessions, including cloud threads "
+                               "in projects, skip `~/.claude/settings.json`.")
+                detail += f" {CLOUD_PUSH_LIMITS}"
+                self.cloud_push_notes.append(self.source)
+            self.gap(f"permissions.{key} contains rules that can take precedence over allow. {detail}")
         rules = table.get("allow", [])
         if not isinstance(rules, list):
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
@@ -2048,6 +2064,9 @@ class SettingsReader(Reader):
         if "filesystem" in other_fields and not isinstance(filesystem, dict):
             self.gap(SANDBOX_FILESYSTEM_OBJECT)
             other_fields.remove("filesystem")
+        credentials = value.get("credentials")
+        if isinstance(credentials, dict) and credentials.keys() <= {"files"}:
+            other_fields.discard("credentials")
         others = other_fields or not isinstance(network, dict) or set(network) - {
             "strictAllowlist", "allowedDomains", *SOCKETS} or strict is not None and not isinstance(strict, bool)
         if others:
@@ -2138,18 +2157,22 @@ class SettingsReader(Reader):
             self.gap(FILESYSTEM_LIST_GAPS[field])
         if "allowWrite" not in invalid_lists:
             self.sandbox_exception_list(filesystem, ALLOW_WRITE, sandbox_write_path)
+        credentials = table.get("credentials")
+        credential_files = credentials.get("files") if isinstance(credentials, dict) else None
+        if isinstance(credentials, dict) and "files" in credentials and not isinstance(credential_files, list):
+            self.gap(CREDENTIAL_FILES_LIST)
+        credential_denies = [entry.get("path") for entry in read_list(credential_files)
+                             if isinstance(entry, dict) and entry.get("mode") == "deny"]
         deny_read = filesystem.get("denyRead")
         deny_write = filesystem.get("denyWrite")
         allow_read = filesystem.get("allowRead")
         allow_write = filesystem.get("allowWrite")
-        facts = {"deny": [read_path(item, self.scope) for item in read_list(deny_read)],
+        facts = {"deny": [read_deny_path(item, self.scope) for item in read_list(deny_read)],
+                 "credential_deny": [read_deny_path(item, self.scope) for item in credential_denies],
                  "allow": [read_path(item, self.scope, allow=True)[0] for item in read_list(allow_read)],
                  "invalid_allow": "allowRead" in invalid_lists,
                  "disabled": filesystem.get("disabled", False),
                  "project": self.scope == "project",
-                 "project_env": self.scope == "project" and any(
-                     isinstance(item, str) and item in PROJECT_ENV for item in read_list(deny_read)),
-                 "credentials": "credentials" in table,
                  "read_deny": isinstance(deny, list) and any(isinstance(rule, str) and READ_RULE.match(rule)
                                                               for rule in deny),
                  "block_reads": permissions.get(MEMORY_READ_BLOCK, False) is not False,
@@ -2163,7 +2186,7 @@ class SettingsReader(Reader):
         if MEMORY_READ_BLOCK in permissions:
             facts["memory_read_block"] = permissions[MEMORY_READ_BLOCK] is True
         if ("filesystem" in table or MEMORY_READ_BLOCK in permissions
-                or any(facts[key] for key in ("credentials", "read_deny", "block_reads", "domains"))):
+                or any(facts[key] for key in ("credential_deny", "read_deny", "block_reads", "domains"))):
             self.add(["sandbox_reads"], "sandbox reads", [], facts)
 
 
@@ -2204,6 +2227,12 @@ def project_path(item):
 
 def read_list(value):
     return value if isinstance(value, list) else []
+
+
+def read_deny_path(item, scope):
+    if scope == "project" and isinstance(item, str) and item in PROJECT_ENV:
+        return "project", False
+    return read_path(item, scope)
 
 
 def read_path(item, scope, *, allow=False):

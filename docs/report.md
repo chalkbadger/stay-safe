@@ -21,7 +21,7 @@ In the terminal, look for the same number, such as `Finding 3`.
 See [how the introduction reports an empty or comment-only file passed to `--rules`](../contracts/claims.md#what-a-report-says-it-covers).
 When stay-safe cannot read any selected file, the introduction points to Not checked for the reason. Multiple config labels share one description.
 For each Codex config file it read, the introduction counts the file's top-level keys and tables: how many stay-safe interpreted, how many a Not checked item names, and how many it doesn't recognize. [See how the counts add up](../contracts/claims.md#how-much-of-a-codex-file-the-report-interpreted). The JSON report gives them as numbers under `top_level_settings`.
-The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents
+The detailed findings come next, in the list's order. Each finding says what it means for you, how it has gone wrong in reported incidents when one is recorded,
 and what to do, then ends with one line giving its rule ID, entry ID and configured
 values. What to do gives a lower-friction option where the
 [meanings table](../harnesses/codex.md) backs one, a stricter one, and how to change it; some
@@ -76,6 +76,8 @@ A Codex `ruled_out` entry based on system requirements includes a `requirement` 
 In a Claude Code report, the bypass finding for your user settings can carry `project_reliance` in JSON: [the statement about a project that relies on permission prompts](../contracts/claims.md#a-project-that-relies-on-prompts-my-bypass-mode-turns-off), which Markdown shows after the finding's explanation.
 
 Claude Code findings that depend on the recorded project trust mark can carry `workspace_trust` in JSON. Markdown shows this note in the finding details and SARIF includes it in the finding message.
+
+A Claude Code project hook finding can carry the cloud-thread note as `check` in JSON. Markdown shows it under *Check* and SARIF includes it in the finding message.
 
 In a Claude Code report, a setup line can carry an entry for a prompt or agent hook that
 can keep Claude, a subagent or a teammate working, such as a prompt hook on `Stop` or an
@@ -135,6 +137,7 @@ the JSON report keeps its own order.
 | 1 | A known worm's startup command | `known_worm_hook` | [I19](../incidents.md#i19-worm-persisted-through-agent-startup-hooks), [I69](../incidents.md#i69-worm-planted-agent-startup-hooks-in-owners-repositories) |
 | 2 | Command approvals and file access | `unrestricted_filesystem` | [I1](../incidents.md#i1-home-directory-deleted-by-rm--rf), [I3](../incidents.md#i3-windows-drive-wiped), [I32](../incidents.md#i32-powershell-cleanup-deleted-files-in-the-home-directory), [I20](../incidents.md#i20-injected-text-turned-off-approvals), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor); [sandbox-faadcd](../incidents/sandbox-faadcd.md) when Codex config sets `sandbox_mode = "danger-full-access"` |
 | 2 | Command approvals and file access | `legacy_sandbox_credential_reads` | [credentials-bf682e](../incidents/credentials-bf682e.md) |
+| 2 | Command approvals and file access | `workspace_write_without_prompts` | [deletion-d80592](../incidents/deletion-d80592.md), [worktree-cb7c90](../incidents/worktree-cb7c90.md) |
 | 2 | Command approvals and file access | `commands_without_prompts` | [I2](../incidents.md#i2-home-directory-added-to-a-delete-command), [I3](../incidents.md#i3-windows-drive-wiped), [I24](../incidents.md#i24-driver-update-followed-by-boot-and-network-failures); [I13](../incidents.md#i13-repository-settings-run-commands-on-collaborators-machines), [I14](../incidents.md#i14-readme-injection-bypassed-a-command-allowlist), [I18](../incidents.md#i18-malware-tried-installed-agents-with-approvals-skipped), [I33](../incidents.md#i33-intruders-changed-claude-code-project-settings-to-download-a-backdoor) when a Claude Code project relies on prompts that bypass mode in the user settings turns off; [sandbox-faadcd](../incidents/sandbox-faadcd.md) when Codex config sets `approval_policy = "never"` |
 | 2 | Command approvals and file access | `claude_startup_permission_flag` | [I18](../incidents.md#i18-malware-tried-installed-agents-with-approvals-skipped) |
 | 2 | Command approvals and file access | `unsandboxed_reads` | [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash) |

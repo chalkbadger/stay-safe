@@ -1,7 +1,17 @@
+from collections import Counter
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+
+from scripts import report_size
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,3 +52,113 @@ class ReportSizeTests(unittest.TestCase):
                 if not compare:
                     self.assertTrue(all(row[0] > 0 for row in values))
                     self.assertGreater(values[0][1], 0)
+
+    def compare_reports(self, base, head):
+        def scan(checkout, fixture, output_format, env):
+            if output_format == "json":
+                return '{"risks": [], "inspection_gaps": []}'
+            return head if checkout == ROOT else base
+
+        with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as stdout:
+            fixtures = Path(directory)
+            (fixtures / "cc-auto.json").touch()
+            with patch.object(report_size, "FIXTURES", fixtures), patch.object(report_size, "scan", scan):
+                with patch.object(sys, "argv", ["report_size.py", "--base", "HEAD"]):
+                    report_size.main()
+            return stdout.getvalue()
+
+    # Why: #1284
+    def test_comparison_prints_sentences_whose_repeat_count_increased(self):
+        sentence = "This repeated sentence mentions `allow.tool` as a concrete example."
+        unchanged = "This already repeated sentence stays at the same count."
+        singleton = "This newly added sentence appears just once in the report."
+        base = "\n".join([sentence, sentence, unchanged, unchanged])
+        head = "\n".join([base, sentence, singleton])
+        output = self.compare_reports(base, head)
+        self.assertIn(f"### cc-auto.json\n\n- Repeated 3 times: {sentence}", output)
+        self.assertNotIn(unchanged, output)
+        self.assertNotIn(singleton, output)
+
+        base = "Bash can run `rm` in your project without asking you first."
+        head = base + "\nBash can run `curl` in your project without asking you first."
+        output = self.compare_reports(base, head)
+        self.assertIn(f"### cc-auto.json\n\n- Repeated 2 times: {base}", output)
+
+    # Why: #1284
+    def test_comparison_names_changed_added_and_removed_findings_under_the_fixture(self):
+        def finding(number, title, rule, entry):
+            return (f"{number}. [{title}](#claude-code-finding-{number})\n\n"
+                    f"### Claude Code finding {number}\n\nReview this setting.\n\n"
+                    f"*Rule `{rule}` · setting `{entry}` = `auto`*\n\n")
+
+        def report(changed_title, other_rule, other_entry):
+            return (finding(1, changed_title, "saved_approval", "settings-1:permissions.allow.1")
+                    + finding(2, "Review permissions", other_rule, other_entry))
+
+        base = report("Bash can skip prompts", "old_rule", "settings-1:old")
+        head = report("Bash can skip matching prompts", "new_rule", "settings-1:new")
+        output = self.compare_reports(base, head)
+        self.assertIn("### cc-auto.json\n\n", output)
+        details = output.split("### cc-auto.json\n\n", 1)[1]
+        self.assertIn("- Changed `saved_approval` · `settings-1:permissions.allow.1`", details)
+        self.assertIn("- Added `new_rule` · `settings-1:new`", details)
+        self.assertIn("- Removed `old_rule` · `settings-1:old`", details)
+        self.assertNotIn("No report text changed", output)
+
+    # Why: #1284
+    def test_real_fixture_findings_match_json_and_report_an_edited_title(self):
+        cases = (
+            ("cc-auto.json", "Unsandboxed Bash commands can read your credentials and change or delete your files.",
+             "unsandboxed_reads", "settings-1:permissions.defaultMode"),
+            ("codex-ww.toml", "Your configured sandbox mode allows reads of credential files.",
+             "legacy_sandbox_credential_reads", "config-1:sandbox_mode"),
+        )
+        for fixture_name, title, rule, entry in cases:
+            with self.subTest(fixture=fixture_name), TemporaryDirectory() as home:
+                env = os.environ.copy()
+                for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+                             "CODEX_HOME", "PYTHONPATH"):
+                    env.pop(name, None)
+                env.update(HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
+                fixture = report_size.FIXTURES / fixture_name
+                markdown = report_size.scan(ROOT, fixture, "markdown", env)
+                report = json.loads(report_size.scan(ROOT, fixture, "json", env))
+                expected = Counter((risk["rule"], risk["entry"]) for risk in report["risks"])
+                self.assertIn((rule, entry), expected)
+                found = Counter({key: sum(texts.values()) for key, texts in report_size.findings(markdown).items()})
+                self.assertEqual(found, expected)
+                title_line = f"\n1. [{title}](#"
+                self.assertIn(title_line, markdown)
+                edited = markdown.replace(title_line, f"\n1. [{title} Review this setting.](#", 1)
+                changes = list(report_size.report_changes(markdown, edited))
+                self.assertIn(f"- Changed `{rule}` · `{entry}`", changes)
+
+    # Why: #1284
+    def test_comparison_counts_a_sentence_repeated_in_real_finding_titles(self):
+        _, markdown = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
+        sentence = "This is a classifier, not you, deciding what to stop."
+        edited, count = re.subn(r"^([12]\. \[.+)(\]\(#claude-code-finding-[12]\))$",
+                                rf"\1 {sentence}\2", markdown, flags=re.MULTILINE)
+        self.assertEqual(count, 2)
+        output = self.compare_reports(markdown, edited)
+        row = next(line for line in output.splitlines() if line.startswith("| cc-auto.json |"))
+        with self.subTest(result="table"):
+            self.assertEqual(row.strip("|").split("|")[8].strip(), "+1")
+        with self.subTest(result="details"):
+            self.assertIn(f"### cc-auto.json\n\n- Repeated 2 times: {sentence}", output)
+
+    # Why: #1284
+    def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "report_size.py"), "--base", "HEAD"],
+            cwd=ROOT, capture_output=True, encoding="utf-8", timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], "No report text changed on the fixtures.")
+
+    # Why: #1284
+    def test_report_footer_revision_alone_does_not_count_as_changed_text(self):
+        base = "Made by stay-safe `123abcd` · report format 3"
+        head = "Made by stay-safe `456defa` · report format 3"
+        output = self.compare_reports(base, head)
+        self.assertEqual(output.splitlines()[-1], "No report text changed on the fixtures.")

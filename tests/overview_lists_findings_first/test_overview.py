@@ -51,7 +51,7 @@ def details(report):
     body = section(without_rule_links(report), "Findings")
     found = []
     for item in body.split("\n\n---\n\n"):
-        number = re.search(r"^### Finding (\d+)\n\n\*\*(.+?)\*\* ", item, re.MULTILINE)
+        number = re.search(r"^### Finding (\d+)\n\n\*\*(.+?)\*\*(?: |$)", item, re.MULTILINE)
         trace = re.search(r"\n\n\*Rule `([a-z_]+)` · (?:setting|rules entry) `(.+?)` = ", item)
         found.append((int(number[1]) if number else None, number[2] if number else None,
                       trace[1] if trace else None, trace[2] if trace else None))
@@ -162,6 +162,8 @@ class OverviewTests(OverviewCase):
             ("unrestricted_filesystem", "config-1:sandbox_mode"),
             ("legacy_sandbox_credential_reads", "config-2:sandbox_mode"),
             ("legacy_sandbox_credential_reads", "config-3:sandbox_mode"),
+            ("workspace_write_without_prompts", "config-2:sandbox_mode"),
+            ("workspace_write_without_prompts", "config-3:sandbox_mode"),
             ("commands_without_prompts", "config-1:approval_policy"),
             ("saved_approval", "rules-1:prefix_rule.2"),
             ("saved_approval", "rules-1:prefix_rule.10"),
@@ -178,8 +180,8 @@ class OverviewTests(OverviewCase):
             ("self_described_tools", "config-1:mcp_servers.github")]
         found = details(markdown)
         self.assertEqual([(rule, entry) for _, _, rule, entry in found], expected)
-        self.assertEqual([number for number, *_ in found], list(range(1, 18)))
-        headings = [GROUP_1] * 6 + [GROUP_2] * 9 + [GROUP_3, NOT_RANKED]
+        self.assertEqual([number for number, *_ in found], list(range(1, 20)))
+        headings = [GROUP_1] * 8 + [GROUP_2] * 9 + [GROUP_3, NOT_RANKED]
         self.assertEqual(listed(markdown), [
             (heading, number, f"[{headline}](#finding-{number}) (`{entry.split(':')[0]}`)")
             for heading, (number, headline, _, entry) in zip(headings, found)])
@@ -188,7 +190,7 @@ class OverviewTests(OverviewCase):
             line = f"{number}. {headline.replace('`', '')} ({entry.split(':')[0]})"
             self.assertEqual(plain.count("\n" + line + "\n"), 1)
             self.assertEqual(plain.count(f"\nFinding {number}\n"), 1)
-        self.assertLess(plain.index("\n14. "), plain.index("\nFinding 1\n"))
+        self.assertLess(plain.index("\n16. "), plain.index("\nFinding 1\n"))
         self.assertNotIn("#finding", plain)
 
     def test_two_files_with_the_same_title_keep_their_labels_and_each_link_reaches_its_own_finding(self):

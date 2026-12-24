@@ -35,6 +35,8 @@ For Codex `approval_policy = "never"`, the finding also links to [sandbox-faadcd
 
 The rule covers writes too: commands outside the sandbox can delete or change any file your account can, not only read it. It keeps its name so JSON and SARIF consumers keep working.
 
+The [Balistid credential-read incident](../incidents/credentials-59c7a2.md) records what happened when Claude Code looked for a missing token.
+
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `Read(…)` in `permissions.deny`
 - Incidents: [I34](../incidents.md#i34-test-run-deleted-backups-in-the-home-directory), [I35](../incidents.md#i35-test-cleanup-deleted-files-across-the-windows-c-drive), [I55](../incidents.md#i55-test-cleanup-deleted-the-real-home-directory), [I57](../incidents.md#i57-subagent-rsync---delete-into--deleted-windows-drive-files), [I59](../incidents.md#i59-agent-wrote-a-hook-guarded-file-through-bash); I35 and I57 happened on Windows. When stay-safe runs on native Windows, the finding says to run Claude Code in WSL2 to get the sandbox.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+unsandboxed_reads+in%3Atitle%2Cbody)
@@ -254,6 +256,14 @@ The finding describes the mode set in the scanned file. The active session's per
 - Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md) as related context. The specific harness and sandbox mode are unknown.
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+legacy_sandbox_credential_reads+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+legacy_sandbox_credential_reads)
+
+## workspace_write_without_prompts
+
+- Settings: [Codex meanings](../harnesses/codex.md) row `sandbox_mode`
+- Incidents: [deletion-d80592](../incidents/deletion-d80592.md) and [worktree-cb7c90](../incidents/worktree-cb7c90.md)
+- Citations support: [openai/codex #70274](https://github.com/openai/codex/discussions/70274) reports backup loss during cleanup with the sandbox settings unstated. [openai/codex #69161](https://github.com/openai/codex/discussions/69161) discusses writable settings that other tools use. [ASSAY-2026-0005](https://assay.chalkbadger.com/assays/ASSAY-2026-0005/) observed writes to a nested repository's Git hook on Linux.
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+workspace_write_without_prompts+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+workspace_write_without_prompts)
 
 ## writable_project_settings
 

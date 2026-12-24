@@ -26,6 +26,15 @@ LEGACY_CREDENTIAL_READS = Rule(
     "for your credential directories.",
 )
 
+WORKSPACE_WRITES = Rule(
+    "workspace_write_without_prompts",
+    "Commands Codex runs without asking can delete or change files in your workspace and its writable folders, "
+    "including files other programs run later.",
+    ("deletion-d80592", "worktree-cb7c90"),
+    "Keep backups and anything you can't lose outside the workspace and `writable_roots`. "
+    "Start Codex with `--sandbox read-only` to limit writes while planning a cleanup.",
+)
+
 
 PROCESSES = Rule("unsandboxed_processes",
                  "In auto mode, Claude could run a command outside the Bash sandbox without asking and stop other "
@@ -287,6 +296,7 @@ RULES = (
     FALLBACK,
     Rule("unrestricted_filesystem", SANDBOX_OFF_EXPLANATION, ("I1", "I3", "I32", "I20", "I33")),
     LEGACY_CREDENTIAL_READS,
+    WORKSPACE_WRITES,
     Rule("writable_project_settings",
          "This file explicitly grants sandboxed commands write access to the selected workspace's .codex directory. "
          "A command could change project settings that a later trusted Codex run uses.",
