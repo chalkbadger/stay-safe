@@ -478,7 +478,10 @@ class Reader:
             self.add(["sandbox_mode"], "permission", observations,
                      {"unrestricted_filesystem": not profile and mode == "danger-full-access",
                       "legacy_sandbox_credential_reads": not profile and mode in ("read-only", "workspace-write"),
-                      "workspace_write_without_prompts": not profile and mode == "workspace-write"},
+                      "workspace_write_without_prompts": (
+                          not profile and mode == "workspace-write"
+                          and data.get("approval_policy") in (None, "on-request", "never")
+                      )},
                      **details)
         elif "sandbox_mode" in data:
             self.gap("sandbox_mode is unsupported or invalid; its value was withheld.")

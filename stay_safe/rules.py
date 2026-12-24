@@ -30,9 +30,8 @@ WORKSPACE_WRITES = Rule(
     "workspace_write_without_prompts",
     "Commands Codex runs without asking can delete or change files in your workspace and its writable folders, "
     "including files other programs run later.",
-    ("deletion-d80592", "worktree-cb7c90"),
-    "Keep backups and anything you can't lose outside the workspace and `writable_roots`. "
-    "Start Codex with `--sandbox read-only` to limit writes while planning a cleanup.",
+    ("deletion-d80592",),
+    "Keep backups and anything you can't lose outside the workspace and `writable_roots`.",
 )
 
 
@@ -58,7 +57,7 @@ AUTO_BASH_APPROVAL = f"{AUTO_BASH_CLASSIFIER}, approves Bash commands"
 DELETES = Rule("auto_mode_deletes",
                f"In auto mode, {AUTO_BASH_APPROVAL}. Even with the sandbox on, they can delete files in the folder "
                "you're working in.",
-               ("deletion-523d24", "deletion-a947e9"))
+               ("deletion-523d24", "deletion-a947e9", "worktree-cb7c90"))
 
 PLUGIN_INSTALLS = Rule(
     "auto_mode_plugin_installs",

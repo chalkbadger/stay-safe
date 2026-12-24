@@ -1390,7 +1390,7 @@ Tests: [test_cloud_push_rules.py](../tests/see_what_claude_code_does_without_ask
 Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_deletes.py)
 
 - With auto mode and no covering rule, I see the warning and the `Bash(rm *)` ask rule in all five formats, with the sandbox on or off. <!-- test_deletes.py::test_auto_mode_warns_and_shows_the_ask_rule_in_each_format -->
-- The warning cites deletion-523d24 and deletion-a947e9. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
+- The warning cites `deletion-523d24`, `deletion-a947e9`, and `worktree-cb7c90`. <!-- test_deletes.py::test_discovered_auto_mode_warns_and_cites_the_incidents -->
 - Built-in auto mode and a selected file with no mode show the warning. <!-- test_deletes.py::test_omitted_modes_show_the_warning -->
 - An ask or deny rule covering `rm` clears the warning. <!-- test_deletes.py::test_covering_ask_or_deny_rules_clear_the_warning -->
 - With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->
@@ -2000,9 +2000,10 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 Tests: [test_codex_workspace_writes.py](../tests/see_what_the_sandbox_stops/test_codex_workspace_writes.py)
 
 - With `workspace-write`, no selected permission profile, and approvals set to `on-request`, `never`, or left unset, I see a finding in Markdown and JSON about commands deleting or changing writable files without asking, including files other programs run later. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
-- I see where to keep my backups and how to plan a cleanup with `--sandbox read-only` in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
-- I see `deletion-d80592` and `worktree-cb7c90` cited in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- The finding tells me where to keep my backups in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- The finding cites only `deletion-d80592` in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
 - With `read-only`, `danger-full-access`, or a selected permission profile, I see no workspace-write finding in either report. <!-- test_codex_workspace_writes.py::test_other_sandbox_modes_and_selected_permission_profiles_omit_the_finding -->
+- With `workspace-write` and an unhandled or invalid approval policy, I see no workspace-write finding in either report. <!-- test_codex_workspace_writes.py::test_unhandled_or_invalid_approval_policies_omit_the_finding -->
 
 ### Codex `default_permissions = ":danger-full-access"`
 Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)

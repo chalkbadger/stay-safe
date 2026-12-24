@@ -1,4 +1,5 @@
 import json
+import re
 
 from tests.support import ConfigCase, ReportRuns, closing_line, finding_items
 
@@ -27,9 +28,9 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 finding, = findings
                 self.assertIn(f"**{TITLE}**", finding)
                 self.assertIn(f"*What to do:* {BACKUPS}\n\n", finding)
-                self.assertIn(f"[{INCIDENT}](", finding)
+                self.assertEqual(re.findall(r"\[([\w-]+)\]\([^)]*/incidents/[^)]*\.md\)", finding),
+                                 [INCIDENT])
                 self.assertIn(f"/incidents/{INCIDENT}.md", finding)
-                self.assertNotIn("worktree-cb7c90", finding)
                 self.assertEqual(markdown.stdout.count("Start Codex with `--sandbox read-only`"), 1)
                 self.assertIn(PLAN_MODE_TIP, markdown.stdout)
                 group = markdown.stdout.partition("**Command approvals and file access**")[2].split("\n\n**", 1)[0]
