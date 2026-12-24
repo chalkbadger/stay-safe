@@ -1,5 +1,7 @@
 import json
+from pathlib import Path
 
+from stay_safe import claude_report
 from stay_safe.report import inspect, render
 from tests.support import ConfigCase, agent_home, copy_checkout, full_scope, run_checkout, run_home, section
 
@@ -15,6 +17,28 @@ class ScopeTests(ConfigCase):
                                        "`tool_revision` and `rules_revision` fingerprints identify the files that ran."]:
             with self.subTest(limit=line):
                 self.assertIn(" ".join(line.split()), full)
+
+    # Why: #1344
+    def test_claude_selected_fixture_scope_is_short_and_links_to_the_full_scope(self):
+        fixtures = Path(__file__).resolve().parents[1] / "report_size_fixtures"
+        heading = "What the Claude Code report can't see"
+        for fixture in sorted(fixtures.glob("cc-*.json")):
+            with self.subTest(fixture=fixture.name):
+                report = claude_report.inspect([fixture])
+                limits = section(render(report, "markdown"), heading).split("\n\n---", 1)[0]
+                self.assertLessEqual(len(limits), 1024)
+                self.assertIn("[Full scope of this report](https://github.com/chalkbadger/stay-safe/blob/"
+                              + report["provenance"]["source_revision"] + "/docs/report.md#full-scope)", limits)
+                self.assertNotIn("Discovery checks", limits)
+                self.assertNotIn(".claude/setup.mjs", limits)
+                self.assertNotIn("Claude Code start-up flags weren't visible", limits)
+
+    # Why: #1344
+    def test_claude_scope_points_to_the_guide_when_the_revision_is_unknown(self):
+        report = claude_report.inspect([self.config("{}")])
+        report["provenance"]["source_revision"] = None
+        self.assertIn("Full scope of this report: see the Full scope section of stay-safe's docs/report.md.",
+                      section(render(report, "markdown"), "What the Claude Code report can't see"))
 
     # Why: #272
     def test_permission_scope_distinguishes_discovery_from_explicit_files(self):
