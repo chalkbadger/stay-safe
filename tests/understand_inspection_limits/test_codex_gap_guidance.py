@@ -21,7 +21,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
             original_gap(reader, message, *settings)
 
         with TemporaryDirectory() as temp, patch.object(codex.Reader, "gap", capture):
-            root = Path(temp)
+            root = Path(temp).resolve()
             demo_url = "https://example.invalid"
             mcp = {
                 "malformed": {"enabled": "false", "command": "example", "url": demo_url},

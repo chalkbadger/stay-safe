@@ -81,6 +81,7 @@ jobs:
           mkdir -p .claude
           printf '%s\n' '{"permissions":{"deny":["Read"]}}' > .claude/settings.json
       - id: pytest
+        timeout-minutes: 45
         run: python -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml="$RUNNER_TEMP/junit-${{ matrix.os }}-${{ matrix.python }}.xml"
         env:
           CLAUDE_CODE_REMOTE: ${{ runner.os == 'Linux' && matrix.python == '3.9' && 'true' || '' }}
