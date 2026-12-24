@@ -2816,6 +2816,7 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - For MySQL MCP version 1.1.6, Markdown and JSON say the incomplete CBW-2026-0009 list leaves its status unknown. <!-- test_chalkbadger_data.py::test_pin_outside_partial_list_stays_unknown_in_both_formats -->
 - In Claude Code Markdown and JSON, my MySQL MCP pin at or after the first fixed release is Not affected. <!-- test_chalkbadger_data.py::test_mysql_pins_at_or_after_the_fix_are_not_affected_in_both_formats -->
 - When my MySQL MCP pin matches a selected warning by range, Claude Code Markdown shows the range after Affected, and JSON includes the range. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
+- When I configure a MySQL MCP version range, Claude Code Markdown and JSON report an unknown warning status. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
 - When my MySQL MCP pin matches the range, the startup notice leads with the warning. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
 - When the selected data has an invalid affected range, Claude Code Markdown and JSON show an invalid-structure gap with no matches, and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_invalid_affected_range_rejects_the_selected_data_in_both_formats -->
 - When the selected data file is missing, unreadable, invalid or newer-format, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_unusable_data_is_an_inspection_gap_in_both_formats -->
@@ -2823,7 +2824,7 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 
 - In Codex Markdown and JSON, I see CBW-2026-0007 marked Affected for MCP Toolbox 1.19.0 and Not affected for 1.20.0, with the data's publication date. <!-- test_codex_chalkbadger_data.py::test_selected_and_bundled_data_show_affected_and_fixed_pins -->
 - In Codex Markdown and JSON, I see the Toolbox warning's range when my pin matches by range, including for a prerelease of the fixed version. <!-- test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
-- A configured range or tag still has unknown status in Claude Code and Codex Markdown and JSON. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice, test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
+- When I configure MCP Toolbox by tag, Codex Markdown and JSON report an unknown warning status. <!-- test_codex_chalkbadger_data.py::test_toolbox_range_matches_older_pins_and_prereleases_in_both_formats -->
 - When the selected Codex data file is missing or invalid, Markdown and JSON show an inspection gap and the scan exits with status 2. <!-- test_codex_chalkbadger_data.py::test_missing_or_unusable_local_data_adds_a_gap -->
 - A single download serves the Codex and Claude Code reports in the same run. When the download fails, both reports show an inspection gap. <!-- test_codex_chalkbadger_data.py::test_one_download_supplies_both_reports_and_marks_a_failed_download_unchecked -->
 
