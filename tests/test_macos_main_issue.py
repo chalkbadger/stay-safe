@@ -29,19 +29,20 @@ def recorded_job(name, conclusion, label="macos-26-intel"):
 
 
 class MacosMainIssueTests(unittest.TestCase):
-    def updates(self, jobs, issues, later_jobs=(), *, run_id=RUN, sha=SHA):
-        endpoint = f"https://api.github.com/{API}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+    def updates(self, jobs, issues, *, later_jobs=None, run_id=RUN, sha=SHA):
+        endpoint = f"{API}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+        pages = [{"jobs": jobs}]
+        if later_jobs is not None:
+            pages.append({"jobs": later_jobs})
         responses = {
-            endpoint + "&page=1": {"jobs": jobs},
-            endpoint + "&page=2": {"jobs": list(later_jobs)},
+            endpoint: pages,
             ISSUES + "?state=open&per_page=100": issues,
         }
         writes = []
 
         def run(args, **kwargs):
-            if args[0] == "curl":
-                data = responses[args[-1]]
-            elif args[:4] == ["gh", "api", "--paginate", "--slurp"]:
+            if args[:4] == ["gh", "api", "--paginate", "--slurp"]:
+                self.assertEqual(os.environ["GH_TOKEN"], "offline-test-token")
                 data = responses[args[4]]
             elif args[:3] == ["gh", "api", "--method"]:
                 method, endpoint = args[3:5]
@@ -54,7 +55,7 @@ class MacosMainIssueTests(unittest.TestCase):
 
         self.assertTrue(SCRIPT.is_file(), "The workflow has no macOS tracking issue command")
         env = {
-            "GITHUB_API_URL": "https://api.github.com",
+            "GH_TOKEN": "offline-test-token",
             "GITHUB_REPOSITORY": REPO,
             "GITHUB_RUN_ID": str(run_id),
             "GITHUB_SERVER_URL": "https://github.com",
@@ -120,7 +121,7 @@ class MacosMainIssueTests(unittest.TestCase):
     def test_later_pages_can_contain_failed_macos_jobs(self):
         jobs = [recorded_job(f"Other job {index}", "success", "ubuntu-24.04") for index in range(100)]
         later_jobs = [recorded_job(MATRIX, "failure")]
-        [(method, endpoint, fields)] = self.updates(jobs, [[]], later_jobs)
+        [(method, endpoint, fields)] = self.updates(jobs, [[]], later_jobs=later_jobs)
         self.assertEqual((method, endpoint), ("POST", ISSUES))
         self.assert_failure_body(fields["body"], MATRIX)
 

@@ -1,4 +1,3 @@
-from itertools import count
 import json
 import os
 import subprocess
@@ -12,13 +11,10 @@ def run_json(*args):
     return json.loads(result.stdout)
 
 
-def run_jobs(api, repo, run_id):
-    endpoint = f"{api}/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
-    for page in count(1):
-        jobs = run_json("curl", "--fail", "--silent", "--show-error", f"{endpoint}&page={page}")["jobs"]
-        yield from jobs
-        if len(jobs) < 100:
-            return
+def run_jobs(repo, run_id):
+    endpoint = f"{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+    for page in run_json("gh", "api", "--paginate", "--slurp", endpoint):
+        yield from page["jobs"]
 
 
 def write_issue(method, endpoint, **fields):
@@ -36,7 +32,7 @@ def main():
     run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repository}/actions/runs/{run_id}"
 
     macos = [
-        job for job in run_jobs(os.environ["GITHUB_API_URL"], repo, run_id)
+        job for job in run_jobs(repo, run_id)
         if any(label.startswith("macos-") for label in job["labels"])
     ]
     failed = [job["name"] for job in macos if job["conclusion"] in ("failure", "timed_out")]
