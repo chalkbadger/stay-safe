@@ -81,6 +81,7 @@ class CatalogTests(ConfigCase):
         self.assertIn("`sandbox_mode` isn't in your config file", populated)
         self.assertNotIn("found no settings to list", populated)
 
+    # Why: #1300
     def test_known_configuration_has_exact_named_catalog_and_risks(self):
         report = inspect([FIXTURE])
         catalog = [(e["name"], e["kind"], e["observations"]) for e in report["catalog"]]
@@ -111,7 +112,7 @@ class CatalogTests(ConfigCase):
             ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19", "I33"]),
             ("configured_program", "config-1:notify", ["I13", "I14", "I19", "I33"]),
             ("legacy_sandbox_credential_reads", "config-1:sandbox_mode", ["credentials-bf682e"]),
-            ("workspace_write_without_prompts", "config-1:sandbox_mode", ["deletion-d80592", "worktree-cb7c90"]),
+            ("workspace_write_without_prompts", "config-1:sandbox_mode", ["deletion-d80592"]),
             ("environment_inheritance", "config-1:shell_environment_policy", ["I23"]),
         ])
         self.assertEqual(report["inspection_gaps"], [

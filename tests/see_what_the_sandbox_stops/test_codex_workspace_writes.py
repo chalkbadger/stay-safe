@@ -7,12 +7,12 @@ RULE = "workspace_write_without_prompts"
 TITLE = ("Commands Codex runs without asking can delete or change files in your workspace and its writable "
          "folders, including files other programs run later.")
 BACKUPS = "Keep backups and anything you can't lose outside the workspace and `writable_roots`."
-CLEANUP = "Start Codex with `--sandbox read-only` to limit writes while planning a cleanup."
-INCIDENTS = ["deletion-d80592", "worktree-cb7c90"]
+PLAN_MODE_TIP = "Start Codex with `--sandbox read-only` to limit writes during planning."
+INCIDENT = "deletion-d80592"
 
 
 class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
-    # Why: #1237
+    # Why: #1237, #1300
     def test_workspace_write_finding_names_the_risk_advice_and_incidents(self):
         for approval in ('approval_policy = "on-request"', 'approval_policy = "never"', ""):
             path = self.config(f'{approval}\nsandbox_mode = "workspace-write"\n')
@@ -26,10 +26,12 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 self.assertEqual(len(findings), 1, f"Expected one {RULE} finding")
                 finding, = findings
                 self.assertIn(f"**{TITLE}**", finding)
-                self.assertIn(f"*What to do:* {BACKUPS} {CLEANUP}", finding)
-                for incident in INCIDENTS:
-                    self.assertIn(f"[{incident}](", finding)
-                    self.assertIn(f"/incidents/{incident}.md", finding)
+                self.assertIn(f"*What to do:* {BACKUPS}\n\n", finding)
+                self.assertIn(f"[{INCIDENT}](", finding)
+                self.assertIn(f"/incidents/{INCIDENT}.md", finding)
+                self.assertNotIn("worktree-cb7c90", finding)
+                self.assertEqual(markdown.stdout.count("Start Codex with `--sandbox read-only`"), 1)
+                self.assertIn(PLAN_MODE_TIP, markdown.stdout)
                 group = markdown.stdout.partition("**Command approvals and file access**")[2].split("\n\n**", 1)[0]
                 self.assertIn(f"[{TITLE}](#finding-", group)
             with self.subTest(approval=approval, output="json"):
@@ -41,8 +43,23 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 risk, = risks
                 self.assertEqual(risk["entry"], "config-1:sandbox_mode")
                 self.assertEqual(risk["explanation"], TITLE)
-                self.assertEqual(risk["advice"], f"{BACKUPS} {CLEANUP}")
-                self.assertEqual(risk["incidents"], INCIDENTS)
+                self.assertEqual(risk["advice"], BACKUPS)
+                self.assertEqual(risk["incidents"], [INCIDENT])
+
+    # Why: #1300
+    def test_unhandled_or_invalid_approval_policies_omit_the_finding(self):
+        for approval in ('approval_policy = "untrusted"', 'approval_policy = "on-failure"',
+                         '[approval_policy.granular]\nrules = false', 'approval_policy = "invalid"'):
+            with self.subTest(approval=approval):
+                path = self.config(f'sandbox_mode = "workspace-write"\n{approval}\n')
+                args = ("--agent", "codex", "--config", str(path))
+                markdown = self.run_cli(*args, "--format", "markdown")
+                result = self.run_cli(*args, "--format", "json")
+                self.assertEqual((markdown.returncode, markdown.stderr),
+                                 (2, closing_line(markdown.stdout)))
+                self.assertEqual((result.returncode, result.stderr), (2, closing_line(result.stdout)))
+                self.assertNotIn(RULE, markdown.stdout)
+                self.assertNotIn(RULE, [risk["rule"] for risk in json.loads(result.stdout)["risks"]])
 
     # Why: #1237
     def test_other_sandbox_modes_and_selected_permission_profiles_omit_the_finding(self):
