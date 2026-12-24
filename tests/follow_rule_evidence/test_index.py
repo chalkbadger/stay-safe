@@ -37,6 +37,8 @@ NOTES = {
         'https://code.claude.com/docs/en/hooks.md#match-monitor-commands',
         'https://code.claude.com/docs/en/tools-reference.md#monitor-tool',
         'https://code.claude.com/docs/en/permissions.md']},
+    'auto_mode_plugin_installs': {'rules': [], 'incidents': [], 'external': [
+        ('/anthropics/claude-code/issues/119949', '')]},
     'global_instructions_writable': {'rules': [], 'incidents': [], 'external': [
         ('/anthropics/claude-code/issues/118336', '')]},
 }
