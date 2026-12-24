@@ -133,7 +133,7 @@ class Pushes(ConfigCase):
                       section(run.stdout, "What the Claude Code report can't see"))
         self.assertNotIn("Cloud sessions, including cloud threads", notes)
 
-    # Why: #678, #1266
+    # Why: #678, #1266, #1280
     def test_selected_auto_mode_warns_in_all_five_formats(self):
         report = self.selected({"permissions": {"defaultMode": "auto", "deny": ["Bash(pkill *)", "Bash(killall *)"]}})
         self.assertNotIn("unsandboxed_processes", [risk["rule"] for risk in report["risks"]])
@@ -149,7 +149,7 @@ class Pushes(ConfigCase):
                 else:
                     self.assertIn("Bash(git push *)", text)
                     self.assertIn("Bash(gh pr create *)", text)
-                    if output in ("markdown", "html"):
+                    if output in ("markdown", "html", "plain"):
                         self.assertIn("Bash rules match the command as written.", text)
                         self.assertIn("A push written another way", text)
                         self.assertEqual(text.count("Bash rules match the command as written"), 1)
