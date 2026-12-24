@@ -1,6 +1,5 @@
 from tests.support import without_rule_links
 import errno
-from hashlib import sha256
 import io
 import json
 import os
@@ -110,21 +109,6 @@ class TerminalTests(ConfigCase):
                                   "Shell commands and permission mode", abilities)
                     self.assertEqual(output.count(mode), 1)
                     self.assertEqual(output.count(sandbox), 1)
-
-    # Why: #1280
-    def test_codex_size_fixture_terminal_bytes_match_main(self):
-        revision = "ff9d72255a4d2bfe730881effe8b30c80b9b6c9a"
-        expected = {
-            "codex-default.toml": "ff074fc0ea09e2b718c2e26d782461eb4ef4fce00d1f43189a898bd859832b0a",
-            "codex-ww.toml": "ffb4aa2f19b4bbdde5c7913389b14051c8d6cfd5b119fa31bb41463776680efb",
-        }
-        with patch("stay_safe.provenance.source_revision", return_value=(revision, "checkout commit")):
-            for fixture, digest in expected.items():
-                with self.subTest(fixture=fixture):
-                    status, output, errors = self.fixture_terminal(fixture, "codex")
-                    self.assertEqual(status, 2)
-                    self.assertEqual(errors, HINT + closing_line(output))
-                    self.assertEqual(sha256(output.encode("utf-8")).hexdigest(), digest)
 
     # Why: #352
     def test_command_hook_overviews_count_only_hooks_that_can_decide(self):

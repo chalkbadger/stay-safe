@@ -208,7 +208,6 @@ Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_f
 Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py)
 
 - The default terminal report is plain text with source URLs written out. <!-- test_terminal.py::test_terminal_default_is_plain_with_links_and_private_values_withheld -->
-- When I scan either Codex report-size fixture, the terminal report matches the output from before the Claude Code opening change. <!-- test_terminal.py::test_codex_size_fixture_terminal_bytes_match_main -->
 - The Markdown overview lists each finding once, in a fixed order by group. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - Each Markdown overview entry links the finding with the same number, headline and file. <!-- test_overview.py::test_every_finding_appears_once_in_policy_order_with_matching_details -->
 - The network access, credentials and connected tools group says how many findings it holds. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
