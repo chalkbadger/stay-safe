@@ -106,6 +106,17 @@ def section(report, heading):
     return report[found.end():].split("\n\n## ", 1)[0].strip("\n")
 
 
+def auto_mode_scope(text, sentence, suffix=""):
+    match = re.search(rf"{re.escape(sentence)} Findings (\d+(?:–\d+|(?:, \d+)* and \d+)) "
+                      rf"depend on that mode\.{re.escape(suffix)}", text)
+    if not match:
+        raise AssertionError(f"Missing auto-mode condition in:\n{text}")
+    numbers = [int(number) for number in re.findall(r"\d+", match[1])]
+    if "–" in match[1]:
+        return list(range(numbers[0], numbers[1] + 1))
+    return numbers
+
+
 def with_claude_finding_titles(report):
     before, separator, findings = report.partition("\n## Claude Code findings\n")
     opening = before.partition("\n## What Claude can do without asking you\n")[2]
