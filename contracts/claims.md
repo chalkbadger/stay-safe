@@ -2830,7 +2830,7 @@ Tests: [test_chalkbadger_data.py](../tests/see_what_plugins_and_mcp_servers_add/
 - When my MySQL MCP pin equals a post-release fix, Claude Code Markdown and JSON report Not affected. <!-- test_chalkbadger_data.py::test_mysql_pin_equal_to_a_post_release_fix_is_not_affected_in_both_formats -->
 - When my Docker image digest is listed in a warning, Claude Code Markdown and JSON report Affected. <!-- test_chalkbadger_data.py::test_listed_docker_digest_stays_affected_in_both_formats -->
 - When my MySQL MCP pin matches a selected warning by range, Claude Code Markdown shows the range after Affected, and JSON includes the range. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
-- When I configure a MySQL MCP version range, Claude Code Markdown and JSON report an unknown warning status. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
+- When I configure a MySQL MCP version range that overlaps the affected releases, Claude Code Markdown and JSON report an unknown warning status. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
 - When my MySQL MCP pin matches the range, the startup notice leads with the warning. <!-- test_chalkbadger_data.py::test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice -->
 - When the selected data has an invalid affected range, Claude Code Markdown and JSON show an invalid-structure gap with no matches, and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_invalid_affected_range_rejects_the_selected_data_in_both_formats -->
 - When the selected data file is missing, unreadable, invalid or newer-format, Markdown and JSON show the reason as a gap and the scan exits with status 2. <!-- test_chalkbadger_data.py::test_unusable_data_is_an_inspection_gap_in_both_formats -->
@@ -2907,8 +2907,18 @@ Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_ad
 - When my Codex or Claude Code Docker command uses `--read_only` on its own or ends repeated read-only flags with `--read_only=false`, Markdown and JSON say stay-safe can't determine whether read-only mode is on. <!-- test_codex_mcp_packages.py::test_github_docker_read_only_values_are_reported_in_both_agents_and_formats -->
 - When I pin an affected DocumentDB server in Codex, Markdown and JSON show the advisory and fixed version, while a fixed pin or a server I turn off gets no advisory. <!-- test_codex_mcp_packages.py::test_public_read_only_warning_shows_the_advisory_and_fixed_version -->
 - When I scan servers pinned to the same affected version, each read-only report headline names its server in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_read_only_report_headlines_name_each_server_with_the_same_pin -->
-- When I configure MCP Git without an exact pin or pin 2026.11.4, 2026.12.11 or 2026.12.18, my Claude Code and Codex reports show the trust guidance and the relevant advisory details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_git_warnings_show_the_advisory_and_trust_guidance_by_pin -->
+- When I configure MCP Git without a version, with a range that overlaps affected releases or with a pin, my Claude Code and Codex reports show the relevant trust guidance and advisory details in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_git_warnings_show_the_advisory_and_trust_guidance_by_pin -->
 - When I pin the first patched MCP Git version or turn the server off, my Claude Code and Codex reports still show the configured package in Markdown and JSON. <!-- test_codex_mcp_packages.py::test_fixed_and_disabled_git_servers_keep_their_usual_reports -->
+
+### MCP package lower bounds in Claude Code and Codex
+Tests: [test_codex_mcp_packages.py](../tests/see_what_plugins_and_mcp_servers_add/test_codex_mcp_packages.py)
+
+- When my MCP Git lower bound excludes affected releases, Markdown and JSON show the upstream trust guidance in place of the historical advisory. <!-- test_codex_mcp_packages.py::test_git_lower_bounds_keep_guidance_and_filter_the_advisory_in_both_reports -->
+- When my MCP Git range overlaps affected releases or uses unsupported constraints, Markdown and JSON show the historical advisory. <!-- test_codex_mcp_packages.py::test_git_lower_bounds_keep_guidance_and_filter_the_advisory_in_both_reports -->
+- When my MCP Git lower bound excludes affected releases, Markdown and JSON keep the configured program finding. <!-- test_codex_mcp_packages.py::test_git_lower_bounds_keep_guidance_and_filter_the_advisory_in_both_reports -->
+- When my supported lower bound starts at the first fixed release and excludes the listed releases, Markdown and JSON show the chalkbadger warning as Not affected. <!-- test_codex_mcp_packages.py::test_chalkbadger_lower_bounds_and_exact_pins_report_warning_states_in_both_reports -->
+- When my configured range overlaps the warning or uses unsupported constraints, Markdown and JSON report an unknown chalkbadger warning status. <!-- test_codex_mcp_packages.py::test_chalkbadger_lower_bounds_and_exact_pins_report_warning_states_in_both_reports -->
+- When my lower bound excludes the published affected range, Markdown and JSON show the chalkbadger warning as Not affected only if it also excludes every listed release. <!-- test_codex_mcp_packages.py::test_chalkbadger_lower_bounds_exclude_the_range_and_each_listed_release -->
 
 ### Hosted MCP servers in Claude Code and Codex
 Tests: [test_remote_mcp.py](../tests/see_what_plugins_and_mcp_servers_add/test_remote_mcp.py)

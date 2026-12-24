@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from tests.support import ConfigCase, agent_home, closing_line, fixture_pythonpath, section, with_claude_finding_titles
+from tests.support import ROOT, ConfigCase, agent_home, closing_line, fixture_pythonpath, section, with_claude_finding_titles
 from tests.see_what_plugins_and_mcp_servers_add.test_mcp_packages import DIGEST
 
 CODEX = "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/"
@@ -45,7 +45,7 @@ def command_server(command, *args):
 
 
 class CodexMcpPackageTests(ConfigCase):
-    def reports(self, servers, *, exit_status=0, claude_servers=None, claude_disabled=()):
+    def reports(self, servers, *, exit_status=0, claude_servers=None, claude_disabled=(), options=()):
         config = BASE + "".join(f"\n[mcp_servers.{name}]\n{server}" for name, server in servers.items())
         settings = {"permissions": {"defaultMode": "default"}}
         if claude_disabled:
@@ -57,7 +57,7 @@ class CodexMcpPackageTests(ConfigCase):
         for agent in ("codex", "claude") if claude_servers is not None else ("codex",):
             for fmt in ("markdown", "json"):
                 run = subprocess.run(
-                    [sys.executable, "-B", "-c", OFFLINE_SCAN, "--agent", agent, "--format", fmt],
+                    [sys.executable, "-B", "-c", OFFLINE_SCAN, "--agent", agent, "--format", fmt, *options],
                     cwd=self.root, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(),
                                         "MDB_MCP_READ_ONLY": "true"},
                     text=True, capture_output=True, timeout=10,
@@ -589,3 +589,101 @@ class CodexMcpPackageTests(ConfigCase):
                 self.assertNotIn(GIT_ADVISORY, markdown)
                 self.assertNotIn(GIT_SECURITY_MODEL, markdown)
                 self.assertFalse(any(risk["rule"] == "mcp_read_only_warning" for risk in report["risks"]))
+
+    # Why: #1155
+    def test_git_lower_bounds_keep_guidance_and_filter_the_advisory_in_both_reports(self):
+        cases = {
+            "fixed": (">=2026.11.11", "guidance"),
+            "exclusive": (">2026.11.11", "guidance"),
+            "overlap": (">=2026.11.1", "advisory"),
+            "compound": (">=2026.11.11,<2027", "advisory"),
+            "compatible": ("~=2026.11.11", "advisory"),
+            "exact": ("==2026.11.11", None),
+        }
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {name: command_server("uvx", GIT_PACKAGE + spec) for name, (spec, _) in cases.items()},
+            claude_servers={name: {"command": "uvx", "args": [GIT_PACKAGE + spec]}
+                            for name, (spec, _) in cases.items()},
+        )
+        for prefix, markdown, report in (("mcp_servers", codex_md, codex_json),
+                                         ("mcpServers", claude_md, claude_json)):
+            blocks = with_claude_finding_titles(markdown).split("\n\n---\n\n")
+            for name, (spec, expected) in cases.items():
+                with self.subTest(agent=prefix, server=name):
+                    entry = f":{prefix}.{name}"
+                    self.assertTrue(any(f"{entry}`" in block and "configured_program" in block for block in blocks))
+                    self.assertTrue(any(risk["entry"].endswith(entry) and risk["rule"] == "configured_program"
+                                        for risk in report["risks"]))
+                    markdown_warnings = [block for block in blocks
+                                         if f"{entry}`" in block and "mcp_read_only_warning" in block]
+                    json_warnings = [risk["explanation"] + " " + risk["advice"] for risk in report["risks"]
+                                     if risk["entry"].endswith(entry) and risk["rule"] == "mcp_read_only_warning"]
+                for fmt, warnings in (("Markdown", markdown_warnings), ("JSON", json_warnings)):
+                    with self.subTest(agent=prefix, server=name, format=fmt):
+                        if expected is None:
+                            self.assertEqual(warnings, [])
+                            continue
+                        warning, = warnings
+                        self.assertIn(GIT_SECURITY_MODEL, warning)
+                        self.assertIn(GIT_ADVICE, warning)
+                        if expected == "guidance":
+                            self.assertNotIn(GIT_ADVISORY, warning)
+                            self.assertIn(f"`{GIT_PACKAGE}` `{spec}` has upstream security guidance.", warning)
+                            self.assertIn("The maintainers expect the server to work with trusted repositories.", warning)
+                        else:
+                            self.assertIn(GIT_ADVISORY, warning)
+                            self.assertIn("The version that runs is the one the runner picks at start.", warning)
+
+    # Why: #1155
+    def test_chalkbadger_lower_bounds_and_exact_pins_report_warning_states_in_both_reports(self):
+        mysql = "awslabs.mysql-mcp-server"
+        toolbox = "@toolbox-sdk/server"
+        cases = {
+            "fixed": ("uvx", f"{mysql}>=1.1.8", "CBW-2026-0009", "not affected"),
+            "overlap": ("uvx", f"{mysql}>=1.1.7", "CBW-2026-0009", "unknown"),
+            "compound": ("uvx", f"{mysql}>=1.1.8,<2.0", "CBW-2026-0009", "unknown"),
+            "exact": ("uvx", f"{mysql}==1.1.8", "CBW-2026-0009", "not affected"),
+            "npm_fixed": ("npx", f"{toolbox}@>=1.20.0", "CBW-2026-0007", "not affected"),
+            "npm_exclusive": ("npx", f"{toolbox}@>1.20.0", "CBW-2026-0007", "unknown"),
+            "npm_caret": ("npx", f"{toolbox}@^1.20.0", "CBW-2026-0007", "unknown"),
+            "npm_compound": ("npx", f"{toolbox}@>=1.20.0 <2.0.0", "CBW-2026-0007", "unknown"),
+        }
+        self.check_chalkbadger_states(cases)
+
+    # Why: #1155
+    def test_chalkbadger_lower_bounds_exclude_the_range_and_each_listed_release(self):
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+        warning = next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")
+        warning.update(affected="<=1.1.7", fixed=None)
+        exact = {**warning, "id": "CBW-2026-0999", "affected": "==1.1.7", "fixed": "1.2.0",
+                 "versions": ["1.1.7", "1.1.9"], "url": "https://chalkbadger.com/#warnings/CBW-2026-0999"}
+        data["warnings"].append(exact)
+        path = self.root / "lower-bound-data.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        mysql = "awslabs.mysql-mcp-server"
+        cases = {
+            "inclusive": ("uvx", f"{mysql}>=1.1.7", "CBW-2026-0009", "unknown"),
+            "exclusive": ("uvx", f"{mysql}>1.1.7", "CBW-2026-0009", "not affected"),
+            "listed": ("uvx", f"{mysql}>=1.1.9", "CBW-2026-0999", "unknown"),
+            "beyond_list": ("uvx", f"{mysql}>1.1.9", "CBW-2026-0999", "not affected"),
+        }
+        self.check_chalkbadger_states(cases, options=("--data", str(path)))
+
+    def check_chalkbadger_states(self, cases, *, options=()):
+        codex_md, codex_json, claude_md, claude_json = self.reports(
+            {name: command_server(command, package) for name, (command, package, _, _) in cases.items()},
+            claude_servers={name: {"command": command, "args": [package]}
+                            for name, (command, package, _, _) in cases.items()},
+            options=options,
+        )
+        for agent, markdown, report in (("codex", codex_md, codex_json), ("claude", claude_md, claude_json)):
+            for name, (_, _, warning_id, state) in cases.items():
+                with self.subTest(agent=agent, server=name, format="JSON"):
+                    warning, = [warning for warning in self.entry(report, name, agent)["chalkbadger"]["warnings"]
+                                if warning["id"] == warning_id]
+                    self.assertEqual(warning["state"], state)
+                with self.subTest(agent=agent, server=name, format="Markdown"):
+                    block = markdown.split(f"- MCP server `{name}`:", 1)[1].split("\n- ", 1)[0]
+                    line, = [line for line in block.splitlines() if warning_id in line]
+                    sentence = "Not affected." if state == "not affected" else "Can't tell because the version isn't pinned."
+                    self.assertIn(sentence, line)
