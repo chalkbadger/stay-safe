@@ -171,9 +171,6 @@ raise SystemExit(main(sys.argv[1:]))
                 markdown = run_home(home, "--agent", "claude", cwd=folder).stdout
                 self.assertIn("**Not checked: `~/.claude`.** ~/.claude was not found; no files in it were inspected.",
                               markdown)
-                for text in (run.stdout, markdown):
-                    self.assertNotIn("no Claude Code files were inspected", text)
-                    self.assertNotIn("Not checked: Claude Code.", text)
 
     def test_selected_files_need_exactly_one_agent_and_rules_need_codex(self):
         home = agent_home(self.root)

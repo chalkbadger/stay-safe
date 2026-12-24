@@ -239,7 +239,7 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn("stay-safe didn't check whether your `Read` deny rules block them too.", opening)
         self.assertNotIn("**Not checked: other `sandbox` settings.**", run.stdout)
         self.assertNotIn("**Not checked: `sandbox.credentials.files`.**", run.stdout)
-        self.assertNotIn("`sandbox.credentials` block them too", opening)
+        self.assertNotIn("`sandbox.credentials.files` blocks sandboxed commands from reading", opening)
 
     # Why: #1238
     def test_credentials_denies_count_and_the_report_names_which_settings_supply_the_blocks(self):

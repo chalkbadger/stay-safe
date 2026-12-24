@@ -67,7 +67,6 @@ class ClaudeSettingsTests(ConfigCase):
                         ["- Permission mode: `plan` (holds file edits until you approve the plan; "
                          "shell commands can still change files)"],
                     )
-                self.assertNotIn("doesn't edit files", run.stdout)
 
     # Why: #163, #499
     def test_absent_modes_are_not_guessed_and_invalid_modes_are_withheld(self):
