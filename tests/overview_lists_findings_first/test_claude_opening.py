@@ -89,7 +89,8 @@ class ClaudeOpeningTests(ConfigCase):
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
         shell = opening.split("**Network access**", 1)[0]
         self.assertEqual(shell.count("auto mode"), 1)
-        self.assertIn("findings 1–4", opening.lower())
+        self.assertIn("findings 1–3", opening.lower())
+        self.assertNotIn("install plugins", opening)
         self.assertNotIn("[In auto mode", shell)
         self.assertIn("even with the sandbox on", run.stdout)
 

@@ -1391,6 +1391,7 @@ Tests: [test_plugin_installs.py](../tests/see_what_claude_code_does_without_aski
 - A covering ask or deny rule clears the plugin finding. <!-- test_plugin_installs.py::test_covering_ask_and_deny_rules_clear_the_plugin_finding -->
 - A narrower ask rule or a covering allow rule leaves the finding. <!-- test_plugin_installs.py::test_a_narrow_ask_or_covering_allow_rule_leaves_the_plugin_finding -->
 - Default mode leaves out the plugin finding. <!-- test_plugin_installs.py::test_default_mode_does_not_warn_about_plugin_installs -->
+- With the sandbox required in auto mode, I see the plugin finding when unsandboxed retries are on and it clears when retries are off. <!-- test_plugin_installs.py::test_auto_mode_plugin_finding_clears_when_unsandboxed_retries_are_off -->
 
 ### Whether Claude Code can rewrite my global instructions without asking
 Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)

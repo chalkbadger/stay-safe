@@ -63,6 +63,8 @@ The rule covers writes too: commands outside the sandbox can delete or change an
 
 ## auto_mode_plugin_installs
 
+The warning appears in auto mode when commands can run outside the sandbox, like the [process warning](#unsandboxed_processes).
+
 - Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `permissions.defaultMode`, `disableAutoMode`, and `permissions.ask` and `permissions.deny` for `claude plugin`
 - Incidents: [plugins-f66245](../incidents/plugins-f66245.md)
 - Citations support: [anthropics/claude-code#119949](https://github.com/anthropics/claude-code/issues/119949) describes the installations (reported, not verified).

@@ -3109,12 +3109,14 @@ PUSH_EXPLANATIONS = {
 RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
 
 
-def auto_mode_command_risks(entry, sources, competing_rules):
+def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandboxed):
     covered = set()
     for source in sources:
         covered.update(competing_rules.get(source, ((), (), ()))[2])
     risks = []
     for rule, commands in claude.AUTO_MODE_COMMANDS.items():
+        if rule == PLUGIN_INSTALLS and not can_run_unsandboxed:
+            continue
         missing = tuple(command for command in commands if command not in covered)
         if not missing:
             continue
@@ -3570,7 +3572,7 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
         entry = f"{source}:sandbox.enabled"
         anchor = f"{source}:permissions.defaultMode"
         state = unsandboxed((source,), entries, gaps)
-        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules)
+        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, can_run_unsandboxed=bool(state))
                       + peer_risks(anchor, (source,), entries, {}, None)
                       + host_risks(anchor, (source,), entries, gaps, {})
                       + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
@@ -3645,7 +3647,7 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
                 risks += process_risks(entry["id"], sources, competing_rules)
         if mode != "bypassPermissions":
             mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
-            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules)
+            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, can_run_unsandboxed=bool(state))
                           + peer_risks(mode_anchor, sources, entries, scopes, discovered_files))
             if mode_risks and mode_anchor not in entries:
                 entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
