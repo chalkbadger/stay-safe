@@ -123,6 +123,8 @@ The [open Codex cases claim](contracts/claims.md#check_open_cases-i-can-check-wh
 
 ### Before asking for review
 
+Read the report-size comment before marking a pull request ready, and fix any unintended sentence repeats or finding changes it shows.
+
 Keep at most six of your PRs open without a first review, and stack a PR
 on at most one unreviewed PR, so a review's findings reach your next PRs
 before you open them.
