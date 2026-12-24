@@ -25,7 +25,7 @@ class InboundMessages(ConfigCase):
         return inspect([self.config(json.dumps(data), f"settings-{i}.json") for i, data in enumerate(settings)])
 
     def setup(self, report, output):
-        result = render(report, output)
+        result = report if isinstance(report, str) else render(report, output)
         if output == "json":
             report = json.loads(result)
             notes = [note for entry in report["catalog"] if entry["name"] == "crossSessionInbound"
@@ -42,19 +42,28 @@ class InboundMessages(ConfigCase):
         return result.replace("`", "")
 
     # Why: #1030
-    def test_unset_and_accept_explain_turns_and_hold_in_four_formats(self):
-        for data in ({}, {"crossSessionInbound": "accept"}):
-            report = self.selected(data)
-            for output in FORMATS:
-                with self.subTest(data=data, output=output):
-                    setup = self.setup(report, output)
-                    self.assertIn(CAN_START, setup, f"{INCIDENT} · {UPSTREAM_REPORT} · {DELIVERY_DOCS}")
-                    self.assertIn(HOLD_ADVICE, setup, INBOUND_DOCS)
+    def test_accept_explains_turns_and_hold_in_four_formats(self):
+        report = self.selected({"crossSessionInbound": "accept"})
+        for output in FORMATS:
+            with self.subTest(output=output):
+                setup = self.setup(report, output)
+                self.assertIn(CAN_START, setup, f"{INCIDENT} · {UPSTREAM_REPORT} · {DELIVERY_DOCS}")
+                self.assertIn(HOLD_ADVICE, setup, INBOUND_DOCS)
 
-        markdown = section(render(self.selected({}), "markdown"), "Claude Code setup")
-        self.assertIn("- `crossSessionInbound`: unset. A message from another of your sessions can start a turn "
-                      "while you're away — for a notice instead, set `crossSessionInbound` to `\"hold\"` in your "
-                      "user settings.", markdown.splitlines())
+    # Why: #1347
+    def test_prompting_modes_without_peer_warning_omit_unset_note_in_four_formats(self):
+        for mode in (None, "default", "acceptEdits", "plan", "auto"):
+            data = {} if mode is None else {"permissions": {"defaultMode": mode, "allow": ["Bash(*)"]}}
+            report = self.selected(data)
+            self.assertNotIn("auto_mode_peer_messages", [risk["rule"] for risk in report["risks"]])
+            for output in FORMATS:
+                with self.subTest(mode=mode, output=output):
+                    setup = self.setup(report, output)
+                    self.assertNotIn("crossSessionInbound: unset", setup)
+                    self.assertNotIn(CAN_START, setup)
+                    self.assertNotIn(HOLD_ADVICE, setup)
+                    if output == "json":
+                        self.assertNotIn("cross_session_inbound_defaults", json.loads(render(report, output)))
 
     # Why: #1210
     def test_peer_finding_replaces_hold_advice_in_four_formats(self):
@@ -75,29 +84,41 @@ class InboundMessages(ConfigCase):
                     self.assertIn(f"{CAN_START}.", setup, DELIVERY_DOCS)
 
     # Why: #1210
-    def test_auto_without_narrow_rules_and_bypass_keep_hold_advice(self):
-        for mode in ("auto", "bypassPermissions"):
-            report = self.selected({"permissions": {"defaultMode": mode}})
-            for output in FORMATS:
-                with self.subTest(mode=mode, output=output):
-                    setup = self.setup(report, output)
-                    self.assertIn(CAN_START, setup, INBOUND_DOCS)
-                    self.assertIn(HOLD_ADVICE, setup, INBOUND_DOCS)
+    def test_bypass_without_peer_warning_keeps_hold_advice(self):
+        report = self.selected({"permissions": {"defaultMode": "bypassPermissions"}})
+        self.assertNotIn("auto_mode_peer_messages", [risk["rule"] for risk in report["risks"]])
+        for output in FORMATS:
+            with self.subTest(output=output):
+                setup = self.setup(report, output)
+                self.assertIn(CAN_START, setup, INBOUND_DOCS)
+                self.assertIn(HOLD_ADVICE, setup, INBOUND_DOCS)
+        markdown = section(render(report, "markdown"), "Claude Code setup")
+        self.assertIn("- `crossSessionInbound`: unset. A message from another of your sessions can start a turn "
+                      "while you're away — for a notice instead, set `crossSessionInbound` to `"hold"` in your "
+                      "user settings.", markdown.splitlines())
 
     # Why: #1210
-    def test_peer_finding_only_replaces_advice_in_its_own_snapshot(self):
+    def test_only_snapshot_with_peer_finding_shows_unset_note(self):
         home = agent_home(self.root)
         with_rule = self.config('{"permissions": {"defaultMode": "auto", "allow": ["Bash(npm test)"]}}', "with-rule.json")
         without_rule = self.config('{"permissions": {"defaultMode": "auto"}}', "without-rule.json")
-        run = run_home(home, "--agent", "claude", "--config", str(without_rule), "--config", str(with_rule),
-                       "--format", "json")
-        self.assertEqual(run.returncode, 2, run.stderr)
-        report = json.loads(run.stdout)
-        warned = [risk["entry"] for risk in report["risks"] if risk["rule"] == "auto_mode_peer_messages"]
-        self.assertEqual(warned, ["settings-2:permissions.defaultMode"])
-        defaults = report["cross_session_inbound_defaults"]
-        self.assertIn(HOLD_ADVICE, defaults["settings-1"].replace("`", ""))
-        self.assertEqual(defaults["settings-2"], f"{CAN_START}.")
+        for output in FORMATS:
+            with self.subTest(output=output):
+                run = run_home(home, "--agent", "claude", "--config", str(without_rule), "--config", str(with_rule),
+                               "--format", output)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                if output == "json":
+                    report = json.loads(run.stdout)
+                    warned = [risk["entry"] for risk in report["risks"] if risk["rule"] == "auto_mode_peer_messages"]
+                    self.assertEqual(warned, ["settings-2:permissions.defaultMode"])
+                    self.assertEqual(report["cross_session_inbound_defaults"], {"settings-2": f"{CAN_START}."})
+                else:
+                    setup = self.setup(run.stdout, output)
+                    without, with_finding = setup.split("settings-2", 1)
+                    self.assertIn("settings-1", without)
+                    self.assertNotIn("crossSessionInbound: unset", without)
+                    self.assertIn(f"{CAN_START}.", with_finding)
+                    self.assertNotIn(HOLD_ADVICE, with_finding)
 
     # Why: #1030
     def test_hold_and_refuse_explain_what_happens_in_four_formats(self):
@@ -110,14 +131,16 @@ class InboundMessages(ConfigCase):
                     self.assertNotIn(CAN_START, setup)
 
     # Why: #1030
-    def test_discovery_with_no_settings_files_explains_turns(self):
+    def test_discovery_with_no_settings_files_omits_unset_note(self):
         home = agent_home(self.root)
         (home / ".claude").mkdir()
         project = self.root / "project"
         project.mkdir()
         subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=10)
         run = run_home(home, "--agent", "claude", cwd=project)
-        self.assertIn(CAN_START, section(run.stdout, "Claude Code setup"), DELIVERY_DOCS)
+        self.assertNotIn(CAN_START, section(run.stdout, "Claude Code setup"), DELIVERY_DOCS)
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=project)
+        self.assertNotIn("cross_session_inbound_defaults", json.loads(run.stdout))
 
     # Why: #1210
     def test_discovery_peer_finding_replaces_hold_advice(self):
@@ -152,8 +175,7 @@ class InboundMessages(ConfigCase):
         by_source = {entry["source"]: " ".join(entry["observations"]) for entry in report["catalog"]
                      if entry["name"] == "crossSessionInbound"}
         defaults = report.get("cross_session_inbound_defaults", {})
-        self.assertIn(CAN_START, defaults.get("settings-1", ""))
-        self.assertEqual(set(defaults), {"settings-1"})
+        self.assertEqual(defaults, {})
         self.assertIn(HOLD, by_source["settings-2"])
         self.assertIn(UNRECOGNIZED, by_source["settings-3"])
         self.assertNotIn(CAN_START, by_source["settings-2"])
@@ -167,11 +189,15 @@ class InboundMessages(ConfigCase):
         args = ("--agent", "claude", "--config", str(selected), "--format", "json")
         baseline = run_home(home, *args)
         self.assertEqual(baseline.returncode, 0, baseline.stderr)
-        for data, note in (({}, CAN_START), ({"crossSessionInbound": "accept"}, CAN_START),
+        for data, note in (({}, None), ({"crossSessionInbound": "accept"}, CAN_START),
                            ({"crossSessionInbound": "hold"}, HOLD), ({"crossSessionInbound": "refuse"}, REFUSE),
                            ({"crossSessionInbound": "private"}, UNRECOGNIZED)):
             with self.subTest(data=data):
                 selected.write_text(json.dumps(data), encoding="utf-8")
                 run = run_home(home, *args)
                 self.assert_same_findings_and_status(baseline, run)
-                self.assertIn(note, self.setup(json.loads(run.stdout), "json"))
+                report = json.loads(run.stdout)
+                if note is None:
+                    self.assertNotIn("cross_session_inbound_defaults", report)
+                else:
+                    self.assertIn(note, self.setup(report, "json"))
