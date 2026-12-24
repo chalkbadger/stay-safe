@@ -26,7 +26,7 @@ class PluginInstalls(ConfigCase):
             settings["sandbox"] = sandbox
         return inspect([self.config(json.dumps(settings), "settings.json")])
 
-    # Why: #1276
+    # Why: #1276, #1346
     def test_auto_mode_shows_the_plugin_decision_and_ask_rule_in_each_format(self):
         report = self.report()
         for output in ("markdown", "plain", "html", "json", "sarif"):
@@ -54,17 +54,17 @@ class PluginInstalls(ConfigCase):
                         overview = section(opening, "What Claude can do without asking you")
                         self.assertIn(f"[{TITLE}](#claude-code-finding-{number})", overview)
                         self.assertIn(f"[{number}](#claude-code-finding-{number})", change)
-                        self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", detail)
                     elif output == "html":
                         self.assertIn(f'<a href="#claude-code-finding-{number}">{TITLE}</a>', opening)
                         self.assertIn(f'<a href="#claude-code-finding-{number}">{number}</a>', change)
                     else:
                         self.assertIn(f"{number}. {TITLE}", opening)
                         self.assertRegex(change, rf"Covers findings? [^.]*\b{number}\b")
+                        self.assertIn("\nSee What to change, step 3.\n", detail)
                     detail = unescape(re.sub(r"</?\w+[^>]*>", "", detail)) if output == "html" else detail
                     detail = detail.replace("`", "").replace("*Change it:*", "Change it:").replace("*Check:*", "Check:")
-                    self.assertIn("Change it: Edit permissions.ask in <settings-1>. Keep any existing entries.", detail)
-                    self.assertIn("Check: Review permissions.ask and permissions.deny in <settings-1>, then scan again.", detail)
+                    self.assertNotIn("Change it:", detail)
+                    self.assertNotIn("Check:", detail)
                     shown = detail
                 if output in ("json", "sarif"):
                     self.assertIn(TITLE, shown)

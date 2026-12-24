@@ -33,6 +33,48 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
+    # Why: #1346
+    def test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text(json.dumps(AUTO), encoding="utf-8")
+        for discovery in (False, True):
+            with self.subTest(discovery=discovery):
+                run = (run_home(self.home, "--agent", "claude", cwd=self.root)
+                       if discovery else self.scan(AUTO))
+                self.assertEqual(run.returncode, 2, run.stderr)
+                for rule, step in (
+                    ("unsandboxed_processes", 1),
+                    ("global_instructions_writable", 2),
+                    ("auto_mode_pushes", 3),
+                    ("auto_mode_deletes", 3),
+                    ("auto_mode_plugin_installs", 3),
+                ):
+                    with self.subTest(rule=rule):
+                        number = self.finding_number(run.stdout, rule, "settings-1:permissions.defaultMode")
+                        detail = run.stdout.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
+                        reference = f"See [What to change, step {step}](#what-to-change)."
+                        self.assertEqual(detail.count(reference), 1, detail)
+                        self.assertNotIn("*Change it:*", detail)
+                        self.assertNotIn("*Check:*", detail)
+
+    # Why: #1346
+    def test_saved_finding_links_to_the_numbered_step_after_the_bypass_step(self):
+        home = agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "bypassPermissions"}}))
+        checkout = copy_checkout(self.root / "checkout")
+        run = run_checkout(checkout, "--agent", "claude", "--save", cwd=self.root, env={"HOME": str(home)})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        page = (checkout / REPORT).read_text(encoding="utf-8")
+        heading = '<h2 id="what-to-change">What to change</h2>'
+        self.assertEqual(page.count(heading), 1)
+        summary = page.split(heading, 1)[1].split("<h2", 1)[0]
+        instruction = "<li>Add <code>Edit(~/.claude/CLAUDE.md)</code>"
+        self.assertIn(instruction, summary)
+        before, _, step = summary.partition(instruction)
+        self.assertEqual(before.count("<li>"), 2)
+        target = re.search(r'href="#(claude-code-finding-\d+)"', step.split("</li>", 1)[0])[1]
+        detail = page.split(f'<h3 id="{target}">', 1)[1].split("<h3", 1)[0]
+        self.assertIn('See <a href="#what-to-change">What to change, step 3</a>.', detail)
+
     # Why: #1249, #1266, #1273
     def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):
         markdown = self.scan(AUTO).stdout
