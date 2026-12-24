@@ -1396,6 +1396,15 @@ Tests: [test_deletes.py](../tests/see_what_claude_code_does_without_asking/test_
 - With a narrower or unrelated Bash rule, I still see the warning and my command arguments stay private. <!-- test_deletes.py::test_narrow_and_unrelated_rules_leave_the_warning_and_stay_private -->
 - With bypass, default or disabled auto mode, I see no delete warning. <!-- test_deletes.py::test_other_modes_and_disabled_auto_give_no_warning -->
 
+### Whether Claude Code in auto mode could install plugins and add marketplaces
+Tests: [test_plugin_installs.py](../tests/see_what_claude_code_does_without_asking/test_plugin_installs.py)
+
+- I see the classifier's role, the ask rule and its limits, and plugins-f66245 in all five formats. <!-- test_plugin_installs.py::test_auto_mode_shows_the_plugin_decision_and_ask_rule_in_each_format -->
+- A covering ask or deny rule clears the plugin finding. <!-- test_plugin_installs.py::test_covering_ask_and_deny_rules_clear_the_plugin_finding -->
+- A narrower ask rule or a covering allow rule leaves the finding. <!-- test_plugin_installs.py::test_a_narrow_ask_or_covering_allow_rule_leaves_the_plugin_finding -->
+- Default mode leaves out the plugin finding. <!-- test_plugin_installs.py::test_default_mode_does_not_warn_about_plugin_installs -->
+- With the sandbox required in auto mode, I see the plugin finding when unsandboxed retries are on and it clears when retries are off. <!-- test_plugin_installs.py::test_auto_mode_plugin_finding_clears_when_unsandboxed_retries_are_off -->
+
 ### Whether Claude Code can rewrite my global instructions without asking
 Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
 

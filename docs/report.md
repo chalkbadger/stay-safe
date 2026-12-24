@@ -144,6 +144,7 @@ the JSON report keeps its own order.
 | 2 | Command approvals and file access | `unsandboxed_processes` | [I76](../incidents.md#i76-stopping-a-test-run-closed-a-desktop-session) |
 | 2 | Command approvals and file access | `auto_mode_pushes` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch), [I64](../incidents.md#i64-agent-merged-a-pull-request-that-started-a-deploy) |
 | 2 | Command approvals and file access | `auto_mode_deletes` | [deletion-523d24](../incidents/deletion-523d24.md), [deletion-a947e9](../incidents/deletion-a947e9.md) |
+| 2 | Command approvals and file access | `auto_mode_plugin_installs` | [plugins-f66245](../incidents/plugins-f66245.md) |
 | 2 | Command approvals and file access | `global_instructions_writable` | [instructions-d00cc6](../incidents/instructions-d00cc6.md) |
 | 2 | Command approvals and file access | `unenforced_push_instruction` | [I67](../incidents.md#i67-force-push-from-a-stopped-rebase-replaced-pr-branch) |
 | 2 | Command approvals and file access | `unenforced_database_instruction` | [production-cfb9bd](../incidents/production-cfb9bd.md), [I22](../incidents.md#i22-database-reset-to-fix-a-schema-error) |

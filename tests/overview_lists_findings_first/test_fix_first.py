@@ -54,13 +54,13 @@ class FixFirstTests(OverviewCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         markdown = result.stdout
         html = (checkout / REPORT).read_text(encoding="utf-8")
-        self.assertRegex(markdown, r"(?m)^5 findings,")
-        self.assertRegex(html, r"<p>5 findings,")
+        self.assertRegex(markdown, r"(?m)^6 findings,")
+        self.assertRegex(html, r"<p>6 findings,")
         rules = ["unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", "auto_mode_deletes",
-                 "global_instructions_writable"]
+                 "auto_mode_plugin_installs", "global_instructions_writable"]
         opening = section(markdown, "What Claude can do without asking you")
         self.assertEqual(re.findall(r"(?m)^(\d+)\. \[.*\]\(#claude-code-finding-(\d+)\)", opening),
-                         [(str(number), str(number)) for number in range(1, 6)])
+                         [(str(number), str(number)) for number in range(1, 7)])
         blocks = without_rule_links(section(markdown, "Claude Code findings"))
         self.assertEqual(re.findall(r"(?m)^\*Rule `([a-z_]+)` · ", blocks), rules)
         targets = Targets(html)
