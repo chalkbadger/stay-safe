@@ -882,536 +882,481 @@ CONFIG_LOAD_ERROR = "Codex cannot load this configuration"
 CONFIG_FINDINGS_NOTE = "Findings for other entries describe settings written in the file."
 
 
+TABLE_GAP_TITLE = (
+    "**Not checked: your `{label}` settings.** `{label}` isn't written as a group of settings, such as a "
+    "`[section]`, so stay-safe couldn't read the settings in it.")
 GAPS = {
-    INVALID_MODEL_PROVIDER: "**Not checked: your model provider selection.** `model_provider` must be a string.",
-    INVALID_PROVIDER_BASE_URL: "**Not checked: your selected model provider's address.** `base_url` must be a string.",
-    **dict.fromkeys(CONFIG_READ_ERRORS, f"**{UNREADABLE_TITLE}** Stay-safe can't tell from this file whether "
-                    "Codex passes variables such as `GITHUB_TOKEN` to commands."),
-    APPS_LAUNCH_GAP:
+    INVALID_MODEL_PROVIDER: (
+        "**Not checked: your model provider selection.** `model_provider` must be a string.",
+        "Set `model_provider` to the quoted name of the provider you want to use."),
+    INVALID_PROVIDER_BASE_URL: (
+        "**Not checked: your selected model provider's address.** `base_url` must be a string.",
+        "Set `base_url` to a quoted address in the selected provider's table."),
+    **dict.fromkeys(CONFIG_READ_ERRORS, (
+        f"**{UNREADABLE_TITLE}** Stay-safe can't tell from this file whether "
+        "Codex passes variables such as `GITHUB_TOKEN` to commands.",
+        CONFIG_READ_ACTION + "\n\n*Check:* " + ENVIRONMENT_CHECK)),
+    APPS_LAUNCH_GAP: (
         "**Not checked: launches outside a Codex session.** A session ignores the program configured in "
         "`mcp_servers.codex_apps`. Stay-safe did not check whether other Codex operations can start it.",
-    ENV_GAP: "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
-    MCP_LAUNCH_ENVIRONMENT: ("**Not checked: where `{label}` would run.** Its command is configured to run in a named "
-                             "environment. stay-safe did not check whether the environment exists or which machine "
-                             "would run the program."),
-    INLINE_HTTP_HEADERS: "**Not checked: inline values in `{label}.http_headers`.** stay-safe did not check these entries for credentials.",
-    UNKNOWN_HEADER: "**" + HEADER_REVIEW.replace("{label}", "`{label}`") + "** " + HEADER_REASON,
-    INLINE_MCP_VALUES: "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
-    INVALID_MCP_MAP: "**Codex cannot load this configuration.** `{label}` must be a table of strings.",
-    "Unchecked section {label}; its settings were not evaluated.":
+        "Before checking MCP server status without an active session, review `command` or `http_headers_helper` "
+        "under `[mcp_servers.codex_apps]` in your config file."),
+    ENV_GAP: (
+        "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
+        "Review the other fields under `[shell_environment_policy]`, including any filters or added variables."),
+    MCP_LAUNCH_ENVIRONMENT: (
+        "**Not checked: where `{label}` would run.** Its command is configured to run in a named "
+        "environment. stay-safe did not check whether the environment exists or which machine "
+        "would run the program.",
+        "Look up `environment_id` under `[{label}]` in your config file. Check which machine "
+        "that environment uses and what the program could access there."),
+    INLINE_HTTP_HEADERS: (
+        "**Not checked: inline values in `{label}.http_headers`.** stay-safe did not check these entries for credentials.",
+        HEADER_CHECK_HINT.replace("--check-header-credentials", "`--check-header-credentials`")),
+    UNKNOWN_HEADER: (
+        "**" + HEADER_REVIEW.replace("{label}", "`{label}`") + "** " + HEADER_REASON,
+        HEADER_ACTION.replace("env_http_headers", "`env_http_headers`")),
+    INLINE_MCP_VALUES: (
+        "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
+        "Review the entries for credentials in your own configuration file."),
+    INVALID_MCP_MAP: (
+        "**Codex cannot load this configuration.** `{label}` must be a table of strings.",
+        "Give each entry in `{label}` a quoted string value, or remove the setting."),
+    "Unchecked section {label}; its settings were not evaluated.": (
         "**Not checked: `{label}`.** Its settings were not evaluated.",
-    "projects contains {label} recognized trusted declarations; project settings were not inspected.":
+        "Review the `{label}` section in your selected file yourself."),
+    "projects contains {label} recognized trusted declarations; project settings were not inspected.": (
         "**Not checked: project settings.** Projects marked as trusted in your file: {label}. "
         "Their settings were not inspected.",
-    UNTRUSTED_PROJECT_SKILLS:
+        "Review the `projects` section in your selected file and the settings for projects you trust."),
+    UNTRUSTED_PROJECT_SKILLS: (
         "**Not checked: skills in projects you marked untrusted.** Codex is reported to still load an untrusted "
         "project's `.codex/skills` and `.agents/skills` as instructions, so marking a project untrusted may not keep "
         f"out what its skills tell the agent ([openai/codex#68473]({UNTRUSTED_SKILLS_ISSUE}), reported for "
         f"{UNTRUSTED_SKILLS_VERSION}, not verified).",
-    "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
+        "Open repositories you don't trust with `--sandbox read-only`, or set `sandbox_mode = \"read-only\"`. "
+        "A read-only sandbox limits what a repository's skills can make commands do."),
+    "projects contains malformed or unsupported data; its declarations could not be fully assessed.": (
         "**Not checked: some project declarations.** The project declarations could not be fully assessed. "
         "Some data is malformed or unsupported, so a reported count covers only recognized declarations.",
-    'Selected config file is missing. Check the path supplied to --config.':
+        "Check each entry in the `projects` section of your selected file yourself."),
+    'Selected config file is missing. Check the path supplied to --config.': (
         '**Not checked: your config file.** The selected file is missing.',
-    'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
+        'Check the path supplied to --config.'),
+    'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.': (
         "**Not checked: your config file.** The selected file is a symlink, so stay-safe didn't follow it.",
-    'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
+        'Select its target file explicitly with --config.'),
+    'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.': (
         "**Not checked: your config file.** The selected file isn't valid UTF-8. Its contents are left out of this report.",
-    'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
+        'Save a copy as UTF-8 and select it with --config.'),
+    'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.': (
         "**Not checked: your config file.** The selected file isn't valid TOML. Parser details are left out of this report.",
-    HOOKS_NOT_OBJECT: "**Not checked: your `hooks` settings.** The `hooks` value in `hooks.json` isn't a JSON object.",
-    HOOK_DESCRIPTION_INVALID: "**Not checked: `description`.** The description in `hooks.json` needs text or null.",
-    HOOKS_FILE_INVALID:
+        'Fix the TOML syntax locally, then run stay-safe again.'),
+    HOOKS_NOT_OBJECT: (
+        "**Not checked: your `hooks` settings.** The `hooks` value in `hooks.json` isn't a JSON object.",
+        "Write `hooks` as a JSON object with event names as keys, then run stay-safe again."),
+    HOOK_DESCRIPTION_INVALID: (
+        "**Not checked: `description`.** The description in `hooks.json` needs text or null.",
+        "Set `description` to text, or remove it."),
+    HOOKS_FILE_INVALID: (
         "**Not checked: your hooks file.** The selected file isn't a valid JSON object. Parser details are left out of "
         "this report.",
-    "Input is not a regular file.":
+        JSON_ACTION),
+    "Input is not a regular file.": (
         "**Not checked: your config file.** It isn't a regular file, so stay-safe didn't read it.",
-    "Input exceeds the 1 MiB size limit.":
+        "Make sure the path is a regular file, then run stay-safe again."),
+    "Input exceeds the 1 MiB size limit.": (
         "**Not checked: your config file.** It's larger than 1 MiB, so stay-safe didn't read any of it.",
-    "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
+        "Check that you selected the right file and that it's under 1 MiB."),
+    "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.": (
         "**Not checked: your config file.** stay-safe couldn't read it: it's missing, unreadable, a symlink, or "
         "not valid UTF-8 TOML. Error details are left out of this report.",
-    "approval_policy is absent; the reader does not infer its effective value.":
+        "Check that the file exists, is readable and is valid TOML; for a symlink, select the file it points to."),
+    "approval_policy is absent; the reader does not infer its effective value.": (
         "**Not checked: your approval setting.** `approval_policy` isn't in your config file, so stay-safe can't "
         "tell whether Codex asks before running commands.",
-    "approval_policy has a known but unhandled value; its behavior is not evaluated.":
+        "Leave `approval_policy` unset to keep the approval behavior Codex would otherwise use. " + INHERITED_APPROVAL_EDIT),
+    "approval_policy has a known but unhandled value; its behavior is not evaluated.": (
         "**Not checked: your approval setting.** stay-safe recognizes your `approval_policy` value but doesn't "
         "assess it, so it can't tell when Codex asks before running commands.",
-    INVALID_REVIEWER:
+        "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess."),
+    INVALID_REVIEWER: (
         "**Not checked: who answers approval requests.** Your `{label}` value isn't `\"user\"`, "
         "`\"auto_review\"` or `\"guardian_subagent\"`, so Codex can't load this file and stay-safe can't tell "
         f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
-    "approval_policy is unsupported or invalid; its value was withheld.":
+        'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.'),
+    "approval_policy is unsupported or invalid; its value was withheld.": (
         "**Not checked: your approval setting.** Your `approval_policy` value isn't one stay-safe supports, so it "
         f"can't tell whether Codex asks before running commands. {WITHHELD}",
-    MISSING_SANDBOX:
+        "Set it to a supported value such as `\"on-request\"`."),
+    MISSING_SANDBOX: (
         "**Not checked: your sandbox setting.** `sandbox_mode` isn't in your config file, so stay-safe can't tell "
         "what commands Codex runs are allowed to do.",
-    ROOTS_NO_WORKSPACE: "**Not checked: extra writable folders.** Your config lists folders commands may write. "
-                        f"{EXTRA_FOLDERS} Supply `--workspace DIR` to check for a direct grant to the project's `.codex`.",
-    ROOTS_SCOPE: f"**Not checked: other effects of extra writable folders.** {EXTRA_FOLDERS} The project settings "
-                 "check covers a direct grant to `.codex`. It leaves other relative paths, aliases and the folders' "
-                 "contents unchecked.",
-    ROOTS_CONFIG_UNKNOWN: f"**Not checked: write access to project settings.** {EXTRA_FOLDERS} Stay-safe could not "
-                          "identify the selected file as the project's settings file, so it could not check the direct grant.",
-    ROOT_HOME_UNKNOWN: "**Not checked: home-relative writable folders.** The file uses `~` or `~/`, "
-                       "but `HOME` does not give an absolute path for the comparison.",
-    WORKSPACE_UNKNOWN: "**Not checked: the project settings directory.** A path component is a symlink, "
-                       "is not a directory, or could not be checked.",
-    WORKSPACE_HOME_UNKNOWN: "**Not checked: the project settings directory.** The user Codex home is unknown "
-                            "or has an unresolved path or alias.",
-    "sandbox_workspace_write.writable_roots is invalid; its value was withheld.":
+        SANDBOX_CHOICE.format(first="workspace-write", second="read-only")),
+    ROOTS_NO_WORKSPACE: (
+        "**Not checked: extra writable folders.** Your config lists folders commands may write. "
+        f"{EXTRA_FOLDERS} Supply `--workspace DIR` to check for a direct grant to the project's `.codex`.",
+        REVIEW_ROOTS),
+    ROOTS_SCOPE: (
+        f"**Not checked: other effects of extra writable folders.** {EXTRA_FOLDERS} The project settings "
+        "check covers a direct grant to `.codex`. It leaves other relative paths, aliases and the folders' "
+        "contents unchecked.",
+        REVIEW_ROOTS),
+    ROOTS_CONFIG_UNKNOWN: (
+        f"**Not checked: write access to project settings.** {EXTRA_FOLDERS} Stay-safe could not "
+        "identify the selected file as the project's settings file, so it could not check the direct grant.",
+        "Check that the selected workspace and its settings file are accessible, then rerun the check."),
+    ROOT_HOME_UNKNOWN: (
+        "**Not checked: home-relative writable folders.** The file uses `~` or `~/`, "
+        "but `HOME` does not give an absolute path for the comparison.",
+        "Check these entries locally or rerun with `HOME` set to the absolute path of the "
+        "intended user's home."),
+    WORKSPACE_UNKNOWN: (
+        "**Not checked: the project settings directory.** A path component is a symlink, "
+        "is not a directory, or could not be checked.",
+        "Use the project's direct directory path and check the listed roots locally."),
+    WORKSPACE_HOME_UNKNOWN: (
+        "**Not checked: the project settings directory.** The user Codex home is unknown "
+        "or has an unresolved path or alias.",
+        "Check the path to your Codex home and the workspace locally."),
+    "sandbox_workspace_write.writable_roots is invalid; its value was withheld.": (
         "**Not checked: extra folders commands can write to.** Your `writable_roots` isn't a list of folder "
         f"paths, so stay-safe can't tell where commands can write. {WITHHELD}",
-    "sandbox_mode is unsupported or invalid; its value was withheld.":
+        "Make `writable_roots` a list of folder paths, or remove it."),
+    "sandbox_mode is unsupported or invalid; its value was withheld.": (
         "**Not checked: your sandbox setting.** Your `sandbox_mode` value isn't one stay-safe supports, so it "
         f"can't tell what commands Codex runs are allowed to do. {WITHHELD}",
-    "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
+        "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`."),
+    "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.": (
         "**Not checked: your permission profiles.** Stay-safe doesn't check permission profiles or what commands "
         "they allow.",
-    WINDOWS_READ_LIMITS:
+        "Review your permission profiles yourself; findings about this file's sandbox may not apply."),
+    WINDOWS_READ_LIMITS: (
         "**Not checked: whether your read limits hold on Windows.** Codex's sandbox enforces the `\"deny\"` entries "
         "in your permission profiles. Users report that with the elevated Windows sandbox "
         "(`[windows] sandbox = \"elevated\"`, or the older `elevated_windows_sandbox = true` under `[features]`), "
         f"Codex can still read files outside the folders a profile allows ([openai/codex#61669]({WINDOWS_READ_LIMITS_ISSUE}), reported, "
         f"not verified; [our reply]({WINDOWS_READ_LIMITS_REPLY})).",
-    "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
+        "To check yours, put a dummy file outside your workspace and the folders your profile allows, then ask Codex "
+        "to read it. When Codex shows what's in it, don't rely on that read limit."),
+    "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.": (
         "**Not checked: which sandbox Codex uses.** Your config file sets both `default_permissions` and "
         "`sandbox_mode`, so stay-safe can't tell which one Codex uses.",
-    LEGACY_PROFILE_SELECTOR:
+        "Keep only one of `default_permissions` and `sandbox_mode`, then run stay-safe again."),
+    LEGACY_PROFILE_SELECTOR: (
         f"**This file uses an old way to select a profile.** Codex {PROFILE_LOADER_VERSION} stops if "
         "`profile` is in the configuration it uses at startup. It ignores this setting in project configuration. "
         f"{INLINE_PROFILE_OVERRIDE}",
-    LEGACY_PROFILE_TABLES:
+        "Remove the `profile` setting. To use a user profile named `work`, move the settings inside "
+        "`[profiles.work]` in your main config into `work.config.toml` in your Codex folder. Remove the old table and start Codex "
+        "with `--profile work`. Then run stay-safe with `--config` and the path to that file to check its settings."),
+    LEGACY_PROFILE_TABLES: (
         "**This file defines a profile but doesn’t select it.** If this is your main `config.toml` and you "
         f"start Codex {PROFILE_LOADER_VERSION} with `--profile` and a name defined here, the matching table stops "
         "Codex from loading. Starting with a name this file doesn’t define does not trigger that conflict. "
         f"{INLINE_PROFILE_OVERRIDE}",
-    INVALID_PROFILE_SELECTOR:
+        "If you want to use one of these profiles, move its settings into a separate file in your Codex folder "
+        "and remove the matching table from the main config. For example, use `work.config.toml` with "
+        "`--profile work`."),
+    INVALID_PROFILE_SELECTOR: (
         "**`profile` isn’t a quoted name.** Codex expects a string here. It ignores this setting in project "
         "configuration.",
-    EMPTY_PROFILES:
+        "Remove the `profile` setting. To choose a profile, use a separate profile file and select it with "
+        "`--profile`."),
+    EMPTY_PROFILES: (
         "**Not checked: profile selection.** The `profiles` table is empty. It defines no names that could "
         "conflict with a startup profile.",
-    "shell_environment_policy.inherit is unsupported or invalid; its value was withheld.":
+        "If you start Codex with `--profile`, review the separate profile file you select."),
+    "shell_environment_policy.inherit is unsupported or invalid; its value was withheld.": (
         "**Not checked: whether commands get your environment variables.** Your "
         f"`shell_environment_policy.inherit` value isn't one stay-safe supports. {WITHHELD}",
-    "shell_environment_policy.ignore_default_excludes has an invalid boolean; its behavior is unknown.":
+        "Set `inherit` to `\"all\"`, `\"core\"` or `\"none\"`."),
+    "shell_environment_policy.ignore_default_excludes has an invalid boolean; its behavior is unknown.": (
         "**Not checked: whether commands get your environment variables.** Your "
         "`shell_environment_policy.ignore_default_excludes` isn't true or false.",
-    "Configuration contains fields outside reader coverage; their values were withheld.":
+        "Set `ignore_default_excludes` to `true` or `false`."),
+    "Configuration contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: some settings in your config file.** Some settings in your config file aren't ones "
         "stay-safe reads, so it can't tell what they change. Their values are left out of this report.",
-    "{label} must be a table.":
-        "**Not checked: your `{label}` settings.** `{label}` isn't written as a group of settings, such as a "
-        "`[section]`, so stay-safe couldn't read the settings in it.",
-    "{label} contains fields outside reader coverage; their values were withheld.":
+        "Review those settings yourself; stay-safe didn't evaluate them."),
+    "profiles must be a table.": (
+        TABLE_GAP_TITLE.format(label="profiles"),
+        "Remove the malformed `profiles` value. If you want to use a profile, put its settings in a separate "
+        "profile file in your Codex folder."),
+    "{label} must be a table.": (TABLE_GAP_TITLE, "Rewrite it as a group of settings, then run stay-safe again."),
+    "{label} contains fields outside reader coverage; their values were withheld.": (
         "**Not checked: some `{label}` settings.** Some fields in `{label}` aren't ones stay-safe reads, so it "
         "can't tell what they change. Their values are left out of this report.",
-    "{label} has an invalid boolean; its behavior is unknown.":
+        "Review the other settings under `{label}` yourself; stay-safe didn't evaluate them."),
+    "{label} has an invalid boolean; its behavior is unknown.": (
         "**Not checked: an on/off setting in `{label}`.** A setting in `{label}` that should be true or false "
         "isn't, so stay-safe can't tell what it does.",
-    "{label} contains a name that cannot be included in a shareable report.":
+        "Set it to `true` or `false`."),
+    "{label} contains a name that cannot be included in a shareable report.": (
         "**Not checked: an entry in `{label}`.** Its name looks like it could be private, such as an address or "
         "a key, so stay-safe left the entry out of this report.",
-    "{label} contains an entry that is not a table.":
+        "Review that entry yourself, since it isn't in this report."),
+    "{label} contains an entry that is not a table.": (
         "**Not checked: an entry in `{label}`.** It isn't written as a group of settings, such as a `[section]`, "
         "so stay-safe couldn't read it.",
-    "A tool approval mode is unsupported or invalid; its value was withheld.":
+        "Rewrite it as a group of settings, then run stay-safe again."),
+    "A tool approval mode is unsupported or invalid; its value was withheld.": (
         "**Not checked: a tool approval setting.** A `default_tools_approval_mode` value isn't one stay-safe "
         f"supports, so it can't tell when Codex asks before using those tools. {WITHHELD}",
-    "A per-tool approval mode is unsupported or invalid; its value was withheld.":
+        f'Set it to {APPROVAL_OPTIONS}; use `"prompt"` to request approval.'),
+    "A per-tool approval mode is unsupported or invalid; its value was withheld.": (
         "**Not checked: a tool approval setting.** A tool's `approval_mode` value isn't one stay-safe supports, "
         f"so it can't tell when Codex asks before using that tool. {WITHHELD}",
-    "A tool allow/deny list contains a name that cannot be included in a shareable report.":
+        f'Set it to {APPROVAL_OPTIONS}; use `"prompt"` to request approval.'),
+    "A tool allow/deny list contains a name that cannot be included in a shareable report.": (
         "**Not shown: a tool name in an allow or deny list.** A name in `enabled_tools` or `disabled_tools` looks "
         "like it could be private, so it's left out of this report.",
-    "A tool allow/deny list is invalid; tool availability is unknown.":
+        "Review the full list in your config file yourself."),
+    "A tool allow/deny list is invalid; tool availability is unknown.": (
         "**Not checked: which tools are available.** An `enabled_tools` or `disabled_tools` list isn't a list of "
         "names, so stay-safe can't tell which tools Codex can use.",
-    "An MCP transport is missing, conflicting or invalid.":
+        "Make `enabled_tools` and `disabled_tools` lists of tool names."),
+    "An MCP transport is missing, conflicting or invalid.": (
         "**Not checked: how an MCP server connects.** An MCP server needs either a `command` or a `url`; this one "
         "has neither, both, or an invalid one, so stay-safe can't tell how it connects.",
-    "An MCP header-helper command is invalid; its value was withheld.":
+        "Give the server either a `command` or a `url`, not both."),
+    "An MCP header-helper command is invalid; its value was withheld.": (
         "**Not checked: an MCP header-helper command.** An `http_headers_helper` value isn't a valid command, so "
         f"stay-safe didn't assess it. {WITHHELD}",
-    **{f"Codex cannot load this configuration because stdio MCP server {{label}} sets {field}.":
+        "Set `http_headers_helper` to the command you mean to run, or remove it."),
+    **{f"Codex cannot load this configuration because stdio MCP server {{label}} sets {field}.": (
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
-        f"The `{field}` setting applies to HTTP servers." for field in MCP_HTTP_AUTH_FIELDS},
-    **{f"Codex cannot load this configuration because HTTP MCP server {{label}} sets {field}.":
+        f"The `{field}` setting applies to HTTP servers.",
+        f"To keep using stdio, remove `{field}` from this server's settings.") for field in MCP_HTTP_AUTH_FIELDS},
+    **{f"Codex cannot load this configuration because HTTP MCP server {{label}} sets {field}.": (
         "**Codex can't load this configuration.** The `{label}` server uses `url` (HTTP). "
-        f"The `{field}` setting applies to stdio servers." for field in MCP_STDIO_FIELDS},
-    "Codex cannot load this configuration because MCP server {label} sets bearer_token.":
+        f"The `{field}` setting applies to stdio servers.",
+        f"To keep using HTTP, remove `{field}` from this server's settings.") for field in MCP_STDIO_FIELDS},
+    "Codex cannot load this configuration because MCP server {label} sets bearer_token.": (
         "**Codex can't load this configuration.** The `{label}` server sets `bearer_token`, "
         "which Codex rejects on both stdio and HTTP servers.",
-    "Codex cannot load this configuration because stdio MCP server {label} sets http_headers_helper.":
+        "Remove `bearer_token` from this server's settings. For HTTP bearer authentication, "
+        "use `bearer_token_env_var` to name the environment variable."),
+    "Codex cannot load this configuration because stdio MCP server {label} sets http_headers_helper.": (
         "**Codex can't load this configuration.** The `{label}` server uses `command` (stdio). "
         "Codex accepts `http_headers_helper` only on HTTP servers.",
-    PROVIDER_AWS_REJECTED:
+        "To keep using stdio, remove `http_headers_helper` from this server's settings."),
+    PROVIDER_AWS_REJECTED: (
         "**Codex cannot load this configuration.** Provider {location} sets `aws`, "
         "which requires `amazon-bedrock` or `amazon-bedrock-runtime`.",
-    BEDROCK_FIELD_REJECTED:
+        "In {location}, remove `aws`."),
+    BEDROCK_FIELD_REJECTED: (
         "**Codex cannot load this configuration.** Bedrock provider {location} sets `{field}`.",
-    PROVIDER_FIELDS_CONFLICT:
+        "In {location}, remove `{field}`."),
+    PROVIDER_FIELDS_CONFLICT: (
         "**Codex cannot load this configuration.** Provider {location} sets both `{field}` and `{other}`.",
-    "Per-account app policy is not evaluated; account identifiers were withheld.":
+        "In {location}, remove either `{field}` or `{other}`."),
+    "Per-account app policy is not evaluated; account identifiers were withheld.": (
         "**Not checked: per-account app settings.** An app has per-account settings (`links`), which stay-safe "
         "doesn't assess. Account identifiers are left out of this report.",
-    "App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.":
+        "Review those per-account settings yourself."),
+    "App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.": (
         "**Not checked: an app's approval reviewer.** An app sets `approvals_reviewer` (in `[apps.<name>]` or "
         "`[apps._default]`), which can let a reviewer such as automatic review decide its tool calls instead of "
         "asking you. stay-safe doesn't assess it.",
-    APP_TOOL_REVIEWER_GAP:
+        "Check the tool and linked account first. "
+        "Check the reviewer on the App and on `apps._default`. If you remove the App's override, the App can still "
+        "inherit automatic review from `apps._default`."),
+    APP_TOOL_REVIEWER_GAP: (
         "**Not checked: `{label}`.** If this tool needs approval, your file asks Codex to have an AI reviewer "
         "approve or deny the request. Your organization can limit who may review requests. For example, if its "
         "policy allows only human review, Codex may ask you to decide. Stay-safe can’t tell from this file "
         "which policy applies to your run.",
-    INVALID_APPROVAL:
+        "Codex added this tool setting in 0.172.0. Check which reviewers your organization allows and whether "
+        "it requires AI review for your model."),
+    INVALID_APPROVAL: (
         f"**Codex cannot load this configuration file.** `{{label}}` must be {APPROVAL_OPTIONS}. "
         + CONFIG_FINDINGS_NOTE,
-    INVALID_BOOLEAN:
+        f"Set `{{label}}` to {APPROVAL_OPTIONS}."),
+    INVALID_BOOLEAN: (
         "**Codex cannot load this configuration file.** `{label}` must be `true` or `false` without quotes. "
         + CONFIG_FINDINGS_NOTE,
-    "Model-provider command-backed authentication is outside reader coverage.":
+        "Set `{label}` to `true` or `false` without quotes."),
+    "Model-provider command-backed authentication is outside reader coverage.": (
         "**Not checked: a model provider's sign-in command.** A model provider gets its credentials by running a "
         "command (`auth`), which stay-safe doesn't assess.",
-    "Model-provider setting {label} is for a credential command. Stay-safe did not check its value.":
+        "Review that command yourself; stay-safe doesn't check it."),
+    "Model-provider setting {label} is for a credential command. Stay-safe did not check its value.": (
         "**Not checked: a model provider's `{label}`.** This setting is for a credential command. Stay-safe did not check its value.",
-    "otel.headers_helper is for a command that supplies telemetry headers. Stay-safe did not check its value.":
+        "Find `{label}` under `[model_providers.<name>]` and review its value. If it specifies a command, check that you trust it."),
+    "otel.headers_helper is for a command that supplies telemetry headers. Stay-safe did not check its value.": (
         "**Not checked: `otel.headers_helper`.** This setting is for a command that supplies telemetry headers. "
         "Stay-safe did not check its value.",
-    "notify is not a command list with a nonempty program.":
+        "Review `otel.headers_helper`. If it specifies a command, check that you trust it."),
+    "notify is not a command list with a nonempty program.": (
         "**Not checked: your `notify` setting.** It isn't a list that starts with a program name, so stay-safe "
         "can't tell whether it starts a program.",
-    "hooks contains an invalid event configuration.":
+        "Write `notify` as a list that starts with the program, or remove it."),
+    "hooks contains an invalid event configuration.": (
         "**Not checked: a hook event.** A hook event in your config file isn't a list, so stay-safe couldn't read "
         "its hooks.",
-    "hooks contains an invalid handler group.":
+        "Write each hook event as a list of hook groups, or remove it."),
+    "hooks contains an invalid handler group.": (
         "**Not checked: a group of hooks.** A hook group in your config file isn't in the expected form, so "
         "stay-safe couldn't read the hooks in it.",
-    HOOKS_CONFIG_UNKNOWN:
+        "Fix or remove that hook group."),
+    HOOKS_CONFIG_UNKNOWN: (
         "**Not checked: where your hooks come from.** Stay-safe could not tell whether the selected file is the "
         "project's settings file, so it didn't say whether its hooks come from the checked-out branch.",
-    UNKNOWN_ON_FAILURE:
+        "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check."),
+    UNKNOWN_ON_FAILURE: (
         "**Not checked: a `PreToolUse` hook's `onFailure` value.** It isn't `\"continue\"` or `\"block\"`, so stay-safe "
         "didn't check what Codex does with the tool call when your `PreToolUse` hooks fail.",
-    "Hook execution policy is outside reader coverage.":
+        'Set `onFailure` to `"block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
+        "the call run (Codex 0.173.0 or later)."),
+    "Hook execution policy is outside reader coverage.": (
         "**Not checked: whether your hooks are trusted and turned on.** stay-safe doesn't read the settings that "
         "decide whether Codex runs your hooks, so it treats each hook command as able to run.",
-    CACHED_FULL_ACCESS_GAP:
+        "Check which hooks Codex trusts and has turned on, and remove any you don't use."),
+    CACHED_FULL_ACCESS_GAP: (
         "**Not checked: whether Codex can use live search.** With full access, Codex prefers live search "
         "over your cached setting if your model provider allows external web access and your search-mode "
         "requirements allow live search. Stay-safe doesn't check either condition.",
-    "web_search is unsupported or invalid; its value was withheld.":
+        'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch '
+        'to a restricted sandbox such as `sandbox_mode = "read-only"` so full access no longer promotes it to live search.'),
+    "web_search is unsupported or invalid; its value was withheld.": (
         f"**Not checked: your web search setting.** Your `web_search` value isn't one stay-safe supports. {WITHHELD}",
-    "Rules input is not a regular file.":
+        "Set it to `\"disabled\"`, `\"cached\"`, `\"indexed\"` or `\"live\"`."),
+    "Rules input is not a regular file.": (
         "**Not checked: your rules file.** It isn't a regular file, so stay-safe didn't read it.",
-    "Rules input exceeds the 1 MiB size limit.":
+        "Select the rules file itself with `--rules`."),
+    "Rules input exceeds the 1 MiB size limit.": (
         "**Not checked: your rules file.** It's larger than 1 MiB, so stay-safe didn't read any of it.",
-    "Selected rules input is missing; its path was withheld.":
+        "Check that you selected the right rules file and that it's under 1 MiB."),
+    "Selected rules input is missing; its path was withheld.": (
         "**Not checked: your rules file.** The rules file you selected doesn't exist. Its path is left out of "
         "this report.",
-    "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.":
+        "Check the path you gave with `--rules`."),
+    "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.": (
         "**Not checked: your rules file.** stay-safe couldn't read it: it's unreadable, a symlink, or not valid "
         "UTF-8. Error details are left out of this report.",
-    UNBALANCED:
+        "Check that the file is readable and valid UTF-8; for a symlink, select the file it points to."),
+    UNBALANCED: (
         "**Not checked: whether Codex uses your rules.** Your rules file `{label}` has an unbalanced bracket or "
         "quote starting on line {position}. " + PARSE_EFFECT,
-    UNBALANCED_WITHHELD:
+        "Fix the bracket or quote that starts on line {position} of `{label}`, then run stay-safe again."),
+    UNBALANCED_WITHHELD: (
         "**Not checked: whether Codex uses your rules.** A rules file has an unbalanced bracket or quote starting "
         "on line {position}. Its name is left out of this report. " + PARSE_EFFECT,
-    UNBALANCED_WITHHELD_MANY:
+        "Find the `.rules` file with an unbalanced bracket or quote on line {position}, fix it, "
+        "then run stay-safe again."),
+    UNBALANCED_WITHHELD_MANY: (
         "**Not checked: whether Codex uses your rules.** {count} rules files have an unbalanced bracket or quote "
         "starting on line {position}. Their names are left out of this report. " + PARSE_EFFECT,
-    UNCHECKED_RULE_LINES:
+        "Find the `.rules` files with an unbalanced bracket or quote on line {position}, "
+        "fix them, then run stay-safe again."),
+    UNCHECKED_RULE_LINES: (
         "**Not checked: some lines in your rules file.** stay-safe lists literal `prefix_rule` approvals, including "
         "multiline rules and rules that default to allow. Unchecked rules may ask first or forbid commands that "
         "a listed approval allows.",
-    "The rules directory cannot be listed; other rules files may exist and were not inspected.":
+        "Review the other lines in your rules file yourself, especially rules that ask first or forbid a command."),
+    "The rules directory cannot be listed; other rules files may exist and were not inspected.": (
         "**Not checked: other rules files.** stay-safe couldn't list your `rules` folder, so there may be rules "
         "files it didn't read.",
-    "A rules entry could not be checked to determine whether it is a file.":
+        "Check that `rules` in your Codex folder is a folder you can read, then run stay-safe again."),
+    "A rules entry could not be checked to determine whether it is a file.": (
         "**Not checked: other rules files.** stay-safe couldn't tell whether an entry in your `rules` folder is a file.",
-    "Other rules files exist and were not inspected.":
+        "Check that you can inspect the entries in your Codex `rules` folder, then run stay-safe again."),
+    "Other rules files exist and were not inspected.": (
         "**Not checked: other rules files.** Your `rules` folder has other `.rules` files besides "
         "`default.rules`. Codex reads them too, but stay-safe doesn't.",
+        "Review the other `.rules` files yourself, or check one with `--rules`."),
     "Codex home: CODEX_HOME is set but is missing, not a directory or cannot be checked; "
-    "Codex would not start, so no default files were inspected.":
+    "Codex would not start, so no default files were inspected.": (
         "**Not checked: your Codex folder.** `CODEX_HOME` points to something that's missing, isn't a folder or "
         "can't be checked. Codex wouldn't start, so stay-safe read no files.",
-    "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.":
+        "Point `CODEX_HOME` at your Codex folder, or unset it to use `~/.codex`."),
+    "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.": (
         "**Not checked: your Codex folder.** `CODEX_HOME` isn't set and stay-safe couldn't find your home "
         "folder, so it read no files.",
-    "Codex home: Could not check the plugin cache. Check that you can open plugins/cache in your Codex folder.":
+        "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`."),
+    "Codex home: Could not check the plugin cache. Check that you can open plugins/cache in your Codex folder.": (
         "**Not checked: your Codex plugins.** Could not check the plugin cache.",
-    "Codex home: plugins/cache holds Codex plugins that were not inspected.":
+        "Check that you can open `plugins/cache` in your Codex folder."),
+    "Codex home: plugins/cache holds Codex plugins that were not inspected.": (
         "**Not checked: your Codex plugins.** Your Codex folder has plugins in `plugins/cache`, which stay-safe "
         "doesn't read.",
-    "features.apps has an invalid boolean; its behavior is unknown.":
+        "Review the plugins in `plugins/cache` yourself."),
+    "features.apps has an invalid boolean; its behavior is unknown.": (
         "**Not checked: the ChatGPT Apps connection.** Your `features.apps` isn't true or false, so stay-safe can't "
         "tell whether Codex adds the ChatGPT Apps connection.",
-    "System config folder: /etc/codex holds Codex configuration that was not inspected.":
+        "Set `features.apps` to `true` or `false`."),
+    "System config folder: /etc/codex holds Codex configuration that was not inspected.": (
         "**Not checked: Codex's system folder.** `/etc/codex` holds Codex settings or rules that stay-safe "
         "doesn't read.",
-    HOME_HOOKS_UNREADABLE:
+        "Review the files in `/etc/codex` yourself."),
+    HOME_HOOKS_UNREADABLE: (
         "**Not checked: your `hooks.json` file.** Stay-safe couldn't read it.",
-    HOME_HOOKS_INVALID:
+        "Check that it is a readable file and not a symlink."),
+    HOME_HOOKS_INVALID: (
         "**Not checked: your `hooks.json` file.** It isn't a valid JSON object. Parser details are left out of this report.",
-    "Codex home: skills holds Codex skills that were not inspected.":
+        JSON_ACTION),
+    "Codex home: skills holds Codex skills that were not inspected.": (
         "**Not checked: your Codex skills.** Your Codex folder has skills in `skills`, which stay-safe doesn't read.",
-    "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
+        "Review the skills in `skills` yourself."),
+    "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.": (
         "**Not checked: your Codex skills.** Could not check the skills folder.",
-    "~/.agents/skills holds Codex skills that were not inspected.":
+        "Check that you can open `skills` in your Codex folder."),
+    "~/.agents/skills holds Codex skills that were not inspected.": (
         "**Not checked: your Codex skills.** Your `~/.agents/skills` folder has skills that stay-safe doesn't read.",
-    "Could not check ~/.agents/skills. Check that you can open the folder.":
+        "Review the skills in `~/.agents/skills` yourself."),
+    "Could not check ~/.agents/skills. Check that you can open the folder.": (
         "**Not checked: your Codex skills.** Could not check `~/.agents/skills`.",
-    "Could not check ~/.agents/skills because the home folder could not be determined.":
+        "Check that you can open `~/.agents/skills`."),
+    "Could not check ~/.agents/skills because the home folder could not be determined.": (
         "**Not checked: your Codex skills.** Could not find your home folder, so `~/.agents/skills` wasn't checked.",
-    "Codex home: {label} is a profile file that was not inspected.":
+        "Set `HOME` to your home folder and run stay-safe again."),
+    "Codex home: {label} is a profile file that was not inspected.": (
         "**Not checked: your `{label}` profile file.** {selection}stay-safe doesn't read it.",
-    "Codex home: A profile file whose name was withheld was not inspected.":
+        "Run stay-safe with `--config` and the path to `{label}` to check its settings."),
+    "Codex home: A profile file whose name was withheld was not inspected.": (
         "**Not checked: a profile file.** Your Codex folder has a profile file whose name stay-safe withheld. "
         "stay-safe doesn't read it.",
-    "Codex home: Could not check for profile files. Check that you can open your Codex folder.":
+        "Run stay-safe with `--config` and the path to that file to check its settings."),
+    "Codex home: Could not check for profile files. Check that you can open your Codex folder.": (
         "**Not checked: your profile files.** stay-safe couldn't list your Codex folder to look for profile files "
         "such as `work.config.toml`.",
-    "Codex home: environments.toml exists and was not inspected.":
+        "Check that you can open your Codex folder, then run stay-safe again."),
+    "Codex home: environments.toml exists and was not inspected.": (
         "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` file, which "
         "stay-safe doesn't read.",
-    "Codex home: Could not check environments.toml. Check that you can open environments.toml in your Codex folder.":
+        "Review the environments in `environments.toml` yourself."),
+    "Codex home: Could not check environments.toml. Check that you can open environments.toml in your Codex folder.": (
         "**Not checked: your `environments.toml` file.** Could not check it.",
-    "Codex home: environments.toml is not a file; Codex fails to read it.":
+        "Check that you can open `environments.toml` in your Codex folder."),
+    "Codex home: environments.toml is not a file; Codex fails to read it.": (
         "**Not checked: your `environments.toml` file.** Your Codex folder has an `environments.toml` that isn't a "
         "regular file, such as a folder. Codex reports an error when it tries to read it.",
-    "Committed incident citations are incomplete; source links are unavailable.":
+        "Replace `environments.toml` in your Codex folder with the file you meant, or remove it."),
+    "Committed incident citations are incomplete; source links are unavailable.": (
         "**Not checked: some cited incidents.** stay-safe couldn't find every cited incident in its incident list, "
         "so those incidents appear without links.",
-    "Incomplete fingerprint: {label} could not be read.":
+        "Get a fresh copy of stay-safe so its incident list is complete."),
+    "Incomplete fingerprint: {label} could not be read.": (
         "**Not checked: stay-safe's own file `{label}`.** stay-safe couldn't read it, so the fingerprint that "
         "identifies this version of stay-safe is incomplete.",
-    GAP:
+        "Restore that file, for example by cloning stay-safe again."),
+    GAP: (
         "**Not checked: which version of stay-safe made this report.** stay-safe couldn't tell which commit it's "
         "running from, so links to its rules, evidence and incidents are left out.",
+        "Run stay-safe from a git clone so the report can link to the exact version."),
 }
 ABSENT = {
-    "approval_policy is absent; the reader does not infer its effective value.":
+    "approval_policy is absent; the reader does not infer its effective value.": (
         "**Not checked: your approval setting.** stay-safe found no Codex config file, so it can't tell whether "
         "Codex asks before running commands.",
-    MISSING_SANDBOX:
+        "You can leave `approval_policy` unset without creating a config file. " + INHERITED_APPROVAL_EDIT),
+    MISSING_SANDBOX: (
         "**Not checked: your sandbox setting.** stay-safe found no Codex config file, so it can't tell what "
         "commands Codex runs are allowed to do.",
-}
-STEPS = {
-    APPS_LAUNCH_GAP:
-        "Before checking MCP server status without an active session, review `command` or `http_headers_helper` "
-        "under `[mcp_servers.codex_apps]` in your config file.",
-    ENV_GAP: "Review the other fields under `[shell_environment_policy]`, including any filters or added variables.",
-    MCP_LAUNCH_ENVIRONMENT: "Look up `environment_id` under `[{label}]` in your config file. Check which machine "
-                            "that environment uses and what the program could access there.",
-    INLINE_HTTP_HEADERS: HEADER_CHECK_HINT.replace("--check-header-credentials", "`--check-header-credentials`"),
-    UNKNOWN_HEADER: HEADER_ACTION.replace("env_http_headers", "`env_http_headers`"),
-    INLINE_MCP_VALUES: "Review the entries for credentials in your own configuration file.",
-    INVALID_MCP_MAP: "Give each entry in `{label}` a quoted string value, or remove the setting.",
-    "Unchecked section {label}; its settings were not evaluated.":
-        "Review the `{label}` section in your selected file yourself.",
-    "projects contains {label} recognized trusted declarations; project settings were not inspected.":
-        "Review the `projects` section in your selected file and the settings for projects you trust.",
-    UNTRUSTED_PROJECT_SKILLS:
-        "Open repositories you don't trust with `--sandbox read-only`, or set `sandbox_mode = \"read-only\"`. "
-        "A read-only sandbox limits what a repository's skills can make commands do.",
-    "projects contains malformed or unsupported data; its declarations could not be fully assessed.":
-        "Check each entry in the `projects` section of your selected file yourself.",
-    'Selected config file is missing. Check the path supplied to --config.':
-        'Check the path supplied to --config.',
-    'Selected config file is a symlink and was not followed. Select its target file explicitly with --config.':
-        'Select its target file explicitly with --config.',
-    **dict.fromkeys(CONFIG_READ_ERRORS, CONFIG_READ_ACTION + "\n\n*Check:* " + ENVIRONMENT_CHECK),
-    'Selected config file is not valid UTF-8. Save a copy as UTF-8 and select it with --config.':
-        'Save a copy as UTF-8 and select it with --config.',
-    'Selected config file is not valid TOML. Fix the TOML syntax locally, then run stay-safe again.':
-        'Fix the TOML syntax locally, then run stay-safe again.',
-    HOOKS_NOT_OBJECT: "Write `hooks` as a JSON object with event names as keys, then run stay-safe again.",
-    HOOK_DESCRIPTION_INVALID: "Set `description` to text, or remove it.",
-    HOOKS_FILE_INVALID: JSON_ACTION,
-    "Input is not a regular file.": "Make sure the path is a regular file, then run stay-safe again.",
-    "Input exceeds the 1 MiB size limit.": "Check that you selected the right file and that it's under 1 MiB.",
-    "Input is missing, unreadable, a symlink, or invalid UTF-8 TOML; raw errors were withheld.":
-        "Check that the file exists, is readable and is valid TOML; for a symlink, select the file it points to.",
-    "approval_policy is absent; the reader does not infer its effective value.":
-        "Leave `approval_policy` unset to keep the approval behavior Codex would otherwise use. " + INHERITED_APPROVAL_EDIT,
-    "approval_policy has a known but unhandled value; its behavior is not evaluated.":
-        "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess.",
-    "approval_policy is unsupported or invalid; its value was withheld.":
-        "Set it to a supported value such as `\"on-request\"`.",
-    INVALID_REVIEWER: 'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.',
-    MISSING_SANDBOX: SANDBOX_CHOICE.format(first="workspace-write", second="read-only"),
-    ROOTS_NO_WORKSPACE: REVIEW_ROOTS,
-    ROOTS_SCOPE: REVIEW_ROOTS,
-    ROOTS_CONFIG_UNKNOWN: "Check that the selected workspace and its settings file are accessible, then rerun the check.",
-    ROOT_HOME_UNKNOWN: "Check these entries locally or rerun with `HOME` set to the absolute path of the "
-                       "intended user's home.",
-    WORKSPACE_UNKNOWN: "Use the project's direct directory path and check the listed roots locally.",
-    WORKSPACE_HOME_UNKNOWN: "Check the path to your Codex home and the workspace locally.",
-    "sandbox_workspace_write.writable_roots is invalid; its value was withheld.": "Make `writable_roots` a list of folder paths, or remove it.",
-    "sandbox_mode is unsupported or invalid; its value was withheld.":
-        "Set it to `\"read-only\"`, `\"workspace-write\"` or `\"danger-full-access\"`.",
-    "Named permission profiles are outside reader coverage; sandbox settings are not effective-permission evidence.":
-        "Review your permission profiles yourself; findings about this file's sandbox may not apply.",
-    WINDOWS_READ_LIMITS:
-        "To check yours, put a dummy file outside your workspace and the folders your profile allows, then ask Codex "
-        "to read it. When Codex shows what's in it, don't rely on that read limit.",
-    "default_permissions and sandbox_mode conflict; effective sandbox selection is unknown.":
-        "Keep only one of `default_permissions` and `sandbox_mode`, then run stay-safe again.",
-    LEGACY_PROFILE_SELECTOR:
-        "Remove the `profile` setting. To use a user profile named `work`, move the settings inside "
-        "`[profiles.work]` in your main config into `work.config.toml` in your Codex folder. Remove the old table and start Codex "
-        "with `--profile work`. Then run stay-safe with `--config` and the path to that file to check its settings.",
-    LEGACY_PROFILE_TABLES:
-        "If you want to use one of these profiles, move its settings into a separate file in your Codex folder "
-        "and remove the matching table from the main config. For example, use `work.config.toml` with "
-        "`--profile work`.",
-    INVALID_PROFILE_SELECTOR:
-        "Remove the `profile` setting. To choose a profile, use a separate profile file and select it with "
-        "`--profile`.",
-    EMPTY_PROFILES:
-        "If you start Codex with `--profile`, review the separate profile file you select.",
-    "shell_environment_policy.inherit is unsupported or invalid; its value was withheld.":
-        "Set `inherit` to `\"all\"`, `\"core\"` or `\"none\"`.",
-    "shell_environment_policy.ignore_default_excludes has an invalid boolean; its behavior is unknown.":
-        "Set `ignore_default_excludes` to `true` or `false`.",
-    "Configuration contains fields outside reader coverage; their values were withheld.":
-        "Review those settings yourself; stay-safe didn't evaluate them.",
-    "profiles must be a table.":
-        "Remove the malformed `profiles` value. If you want to use a profile, put its settings in a separate "
-        "profile file in your Codex folder.",
-    "{label} must be a table.": "Rewrite it as a group of settings, then run stay-safe again.",
-    "{label} contains fields outside reader coverage; their values were withheld.":
-        "Review the other settings under `{label}` yourself; stay-safe didn't evaluate them.",
-    "{label} has an invalid boolean; its behavior is unknown.": "Set it to `true` or `false`.",
-    "{label} contains a name that cannot be included in a shareable report.":
-        "Review that entry yourself, since it isn't in this report.",
-    "{label} contains an entry that is not a table.": "Rewrite it as a group of settings, then run stay-safe again.",
-    "A tool approval mode is unsupported or invalid; its value was withheld.":
-        f'Set it to {APPROVAL_OPTIONS}; use `"prompt"` to request approval.',
-    "A per-tool approval mode is unsupported or invalid; its value was withheld.":
-        f'Set it to {APPROVAL_OPTIONS}; use `"prompt"` to request approval.',
-    "A tool allow/deny list contains a name that cannot be included in a shareable report.":
-        "Review the full list in your config file yourself.",
-    "A tool allow/deny list is invalid; tool availability is unknown.":
-        "Make `enabled_tools` and `disabled_tools` lists of tool names.",
-    "An MCP transport is missing, conflicting or invalid.": "Give the server either a `command` or a `url`, not both.",
-    "An MCP header-helper command is invalid; its value was withheld.":
-        "Set `http_headers_helper` to the command you mean to run, or remove it.",
-    **{f"Codex cannot load this configuration because stdio MCP server {{label}} sets {field}.":
-        f"To keep using stdio, remove `{field}` from this server's settings." for field in MCP_HTTP_AUTH_FIELDS},
-    **{f"Codex cannot load this configuration because HTTP MCP server {{label}} sets {field}.":
-        f"To keep using HTTP, remove `{field}` from this server's settings." for field in MCP_STDIO_FIELDS},
-    "Codex cannot load this configuration because MCP server {label} sets bearer_token.":
-        "Remove `bearer_token` from this server's settings. For HTTP bearer authentication, "
-        "use `bearer_token_env_var` to name the environment variable.",
-    "Codex cannot load this configuration because stdio MCP server {label} sets http_headers_helper.":
-        "To keep using stdio, remove `http_headers_helper` from this server's settings.",
-    PROVIDER_AWS_REJECTED: "In {location}, remove `aws`.",
-    BEDROCK_FIELD_REJECTED: "In {location}, remove `{field}`.",
-    PROVIDER_FIELDS_CONFLICT: "In {location}, remove either `{field}` or `{other}`.",
-    "Per-account app policy is not evaluated; account identifiers were withheld.":
-        "Review those per-account settings yourself.",
-    "App approvals_reviewer is not evaluated; Codex may let a reviewer decide an app's tool calls instead of asking you.":
-        "Check the tool and linked account first. "
-        "Check the reviewer on the App and on `apps._default`. If you remove the App's override, the App can still "
-        "inherit automatic review from `apps._default`.",
-    APP_TOOL_REVIEWER_GAP:
-        "Codex added this tool setting in 0.172.0. Check which reviewers your organization allows and whether "
-        "it requires AI review for your model.",
-    INVALID_APPROVAL: f"Set `{{label}}` to {APPROVAL_OPTIONS}.",
-    INVALID_BOOLEAN:
-        "Set `{label}` to `true` or `false` without quotes.",
-    "Model-provider command-backed authentication is outside reader coverage.":
-        "Review that command yourself; stay-safe doesn't check it.",
-    "Model-provider setting {label} is for a credential command. Stay-safe did not check its value.":
-        "Find `{label}` under `[model_providers.<name>]` and review its value. If it specifies a command, check that you trust it.",
-    "otel.headers_helper is for a command that supplies telemetry headers. Stay-safe did not check its value.":
-        "Review `otel.headers_helper`. If it specifies a command, check that you trust it.",
-    "notify is not a command list with a nonempty program.":
-        "Write `notify` as a list that starts with the program, or remove it.",
-    "hooks contains an invalid event configuration.": "Write each hook event as a list of hook groups, or remove it.",
-    "hooks contains an invalid handler group.": "Fix or remove that hook group.",
-    HOOKS_CONFIG_UNKNOWN: "Check that the selected workspace and its `.codex` folder are accessible, then rerun the check.",
-    UNKNOWN_ON_FAILURE:
-        'Set `onFailure` to `"block"` on the hook if a failed check should stop the tool call, or `"continue"` to let '
-        "the call run (Codex 0.173.0 or later).",
-    "Hook execution policy is outside reader coverage.":
-        "Check which hooks Codex trusts and has turned on, and remove any you don't use.",
-    CACHED_FULL_ACCESS_GAP:
-        'Set `web_search = "disabled"` to turn off the built-in search tool, or keep `"cached"` and switch '
-        'to a restricted sandbox such as `sandbox_mode = "read-only"` so full access no longer promotes it to live search.',
-    "web_search is unsupported or invalid; its value was withheld.":
-        "Set it to `\"disabled\"`, `\"cached\"`, `\"indexed\"` or `\"live\"`.",
-    INVALID_MODEL_PROVIDER: "Set `model_provider` to the quoted name of the provider you want to use.",
-    INVALID_PROVIDER_BASE_URL: "Set `base_url` to a quoted address in the selected provider's table.",
-    "Rules input is not a regular file.": "Select the rules file itself with `--rules`.",
-    "Rules input exceeds the 1 MiB size limit.": "Check that you selected the right rules file and that it's under 1 MiB.",
-    "Selected rules input is missing; its path was withheld.": "Check the path you gave with `--rules`.",
-    "Rules input is unreadable, a symlink or invalid UTF-8; raw errors were withheld.":
-        "Check that the file is readable and valid UTF-8; for a symlink, select the file it points to.",
-    UNBALANCED: "Fix the bracket or quote that starts on line {position} of `{label}`, then run stay-safe again.",
-    UNBALANCED_WITHHELD: "Find the `.rules` file with an unbalanced bracket or quote on line {position}, fix it, "
-                         "then run stay-safe again.",
-    UNBALANCED_WITHHELD_MANY: "Find the `.rules` files with an unbalanced bracket or quote on line {position}, "
-                              "fix them, then run stay-safe again.",
-    UNCHECKED_RULE_LINES:
-        "Review the other lines in your rules file yourself, especially rules that ask first or forbid a command.",
-    "The rules directory cannot be listed; other rules files may exist and were not inspected.":
-        "Check that `rules` in your Codex folder is a folder you can read, then run stay-safe again.",
-    "A rules entry could not be checked to determine whether it is a file.":
-        "Check that you can inspect the entries in your Codex `rules` folder, then run stay-safe again.",
-    "Other rules files exist and were not inspected.":
-        "Review the other `.rules` files yourself, or check one with `--rules`.",
-    "Codex home: CODEX_HOME is set but is missing, not a directory or cannot be checked; "
-    "Codex would not start, so no default files were inspected.":
-        "Point `CODEX_HOME` at your Codex folder, or unset it to use `~/.codex`.",
-    "Codex home: CODEX_HOME is unset and the home directory cannot be determined; no default files were inspected.":
-        "Set `HOME` or `CODEX_HOME`, or select files with `--config` and `--rules`.",
-    HOME_HOOKS_UNREADABLE: "Check that it is a readable file and not a symlink.",
-    HOME_HOOKS_INVALID: JSON_ACTION,
-    "Codex home: skills holds Codex skills that were not inspected.": "Review the skills in `skills` yourself.",
-    "~/.agents/skills holds Codex skills that were not inspected.": "Review the skills in `~/.agents/skills` yourself.",
-    "Could not check ~/.agents/skills. Check that you can open the folder.": "Check that you can open `~/.agents/skills`.",
-    "Could not check ~/.agents/skills because the home folder could not be determined.":
-        "Set `HOME` to your home folder and run stay-safe again.",
-    "Codex home: Could not check the skills folder. Check that you can open skills in your Codex folder.":
-        "Check that you can open `skills` in your Codex folder.",
-    "Codex home: {label} is a profile file that was not inspected.":
-        "Run stay-safe with `--config` and the path to `{label}` to check its settings.",
-    "Codex home: A profile file whose name was withheld was not inspected.":
-        "Run stay-safe with `--config` and the path to that file to check its settings.",
-    "Codex home: Could not check for profile files. Check that you can open your Codex folder.":
-        "Check that you can open your Codex folder, then run stay-safe again.",
-    "Codex home: environments.toml exists and was not inspected.":
-        "Review the environments in `environments.toml` yourself.",
-    "Codex home: Could not check environments.toml. Check that you can open environments.toml in your Codex folder.":
-        "Check that you can open `environments.toml` in your Codex folder.",
-    "Codex home: environments.toml is not a file; Codex fails to read it.":
-        "Replace `environments.toml` in your Codex folder with the file you meant, or remove it.",
-    "System config folder: /etc/codex holds Codex configuration that was not inspected.":
-        "Review the files in `/etc/codex` yourself.",
-    "Codex home: Could not check the plugin cache. Check that you can open plugins/cache in your Codex folder.":
-        "Check that you can open `plugins/cache` in your Codex folder.",
-    "Codex home: plugins/cache holds Codex plugins that were not inspected.":
-        "Review the plugins in `plugins/cache` yourself.",
-    "features.apps has an invalid boolean; its behavior is unknown.": "Set `features.apps` to `true` or `false`.",
-    "Committed incident citations are incomplete; source links are unavailable.":
-        "Get a fresh copy of stay-safe so its incident list is complete.",
-    "Incomplete fingerprint: {label} could not be read.": "Restore that file, for example by cloning stay-safe again.",
-    GAP: "Run stay-safe from a git clone so the report can link to the exact version.",
-}
-ABSENT_STEPS = {
-    "approval_policy is absent; the reader does not infer its effective value.":
-        "You can leave `approval_policy` unset without creating a config file. " + INHERITED_APPROVAL_EDIT,
-    MISSING_SANDBOX:
         "You can leave `sandbox_mode` unset without creating a config file. "
         'To choose a mode, set `sandbox_mode = "read-only"` to prevent workspace writes or '
-        '`"workspace-write"` to allow commands to write in the workspace.',
+        '`"workspace-write"` to allow commands to write in the workspace.'),
 }
 UNKNOWN_GAP = ("**Not checked:** {}", "Review this part of your setup yourself.")
 
@@ -1419,7 +1364,7 @@ UNKNOWN_GAP = ("**Not checked:** {}", "Review this part of your setup yourself."
 def lookup(table, message):
     if message in table:
         return table[message]
-    for key, text in table.items():
+    for key, pair in table.items():
         if "{label}" in key or "{position}" in key:
             pattern = re.escape(key).replace(
                 r"\{label\}", r'(?P<label>[\w./"*-]+|table [0-9]+ \(name withheld\)(?:\.[a-z_]+)?)')
@@ -1432,7 +1377,9 @@ def lookup(table, message):
                 selection = (f"Codex applies it on top of `config.toml` when you start Codex with "
                              f"`--profile {label[:-len('.config.toml')]}`. " if label.endswith(".config.toml") else "")
                 location = label if label.endswith(" (name withheld)") else f"`{label}`"
-                return text.format(**values, selection=selection, location=location)
+                substitutions = dict(values, selection=selection, location=location)
+                lead, step = pair
+                return lead.format(**substitutions), step.format(**substitutions)
     return None
 
 
@@ -1609,7 +1556,7 @@ def gap(text, absent, files, contexts=None):
     if not (separator and re.fullmatch(r"(config|rules)-\d+", source)):
         source, message = None, text
     if source in absent and message in ABSENT:
-        lead, step = ABSENT[message], ABSENT_STEPS[message]
+        lead, step = ABSENT[message]
     elif message.startswith(WORKSPACE_HOME):
         positions = message[len(WORKSPACE_HOME):]
         noun, verb = ("entries", "list") if "," in positions else ("entry", "lists")
@@ -1620,9 +1567,9 @@ def gap(text, absent, files, contexts=None):
         step = (f"If your commands don't need to change those settings or approvals, remove {entries} "
                 "under `[sandbox_workspace_write]` and rerun stay-safe.")
     elif message == UNKNOWN_BACKGROUND_ON_FAILURE:
-        lead, step = GAPS[UNKNOWN_ON_FAILURE], HOOK_BACKGROUND + ' Set `onFailure` to `"continue"` or remove it.'
+        lead, step = GAPS[UNKNOWN_ON_FAILURE][0], HOOK_BACKGROUND + ' Set `onFailure` to `"continue"` or remove it.'
     else:
-        lead, step = lookup(GAPS, message), lookup(STEPS, message)
+        lead, step = lookup(GAPS, message) or (None, None)
     if message == UNTRUSTED_PROJECT_SKILLS and contexts:
         context = contexts.get(source, {})
         sandbox = context.get("sandbox")
@@ -1996,10 +1943,10 @@ def config_problem(message):
     server_edit = server_problem(message)
     if server_edit:
         return server_edit
-    lead = lookup(GAPS, message)
-    step = lookup(STEPS, message)
-    if not lead or not step:
+    pair = lookup(GAPS, message)
+    if pair is None:
         return cell(message)
+    lead, step = pair
     body = re.sub(r"^\*\*.*?\*\*(?: |$)", "", lead, count=1)
     return f"{body} {step}".lstrip()
 
