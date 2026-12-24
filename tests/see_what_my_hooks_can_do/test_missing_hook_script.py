@@ -24,7 +24,101 @@ def first_title(run):
     return title
 
 
+def hook_report(test, home):
+    env = {"USERPROFILE": str(home), "STAY_SAFE_TEST_NO_NETWORK": "1"}
+    markdown = run_home(home, "--agent", "claude", **env)
+    report = run_home(home, "--agent", "claude", "--format", "json", **env)
+    test.assertEqual(markdown.returncode, 0, markdown.stderr)
+    test.assertEqual(report.returncode, 0, report.stderr)
+    risk, = json.loads(report.stdout)["risks"]
+    return markdown, risk
+
+
 class MissingHookScriptTests(ConfigCase):
+    # Why: #1260
+    def test_missing_scripts_list_their_location_without_capability_in_both_reports(self):
+        home = agent_home(self.root, claude="{}")
+        path = home / ".claude/settings.json"
+        for event, capability in (
+            ("Stop", "can block stopping and keep Claude working"),
+            ("PreToolUse", "can block, change or approve tool calls"),
+        ):
+            script = home / f"{event}.sh"
+            path.write_text(json.dumps(settings([{"command": f"~/{script.name}"}], event=event)), encoding="utf-8")
+            for present in (False, True):
+                with self.subTest(event=event, present=present):
+                    if present:
+                        script.touch()
+                    markdown, risk = hook_report(self, home)
+                    location = f"{event}: matcher group 1, hook 1"
+                    note = f"{location}; {capability}" if present else location
+                    rule, = [line for line in findings(markdown).splitlines() if line.startswith("*Rule ")]
+                    setup, = [line for line in section(markdown.stdout, "Claude Code setup").splitlines()
+                              if line.startswith("- `hooks`:")]
+                    for surface, expected, actual in (
+                        ("Rule", f"`command withheld; {note}`*", rule.split(" = ", 1)[1]),
+                        ("setup", f"- `hooks`: command withheld, {note}", setup),
+                        ("JSON", ["command withheld", note], risk["configured_evidence"]),
+                    ):
+                        with self.subTest(surface=surface):
+                            self.assertEqual(actual, expected)
+
+    # Why: #1260
+    def test_missing_stop_script_has_no_goal_story_or_incident_citation(self):
+        home = agent_home(self.root, claude="{}")
+        path = home / ".claude/settings.json"
+        for fields in ({}, {"asyncRewake": True}):
+            with self.subTest(fields=fields):
+                path.write_text(json.dumps(settings([{"command": "~/stop.sh", **fields}], event="Stop")),
+                                encoding="utf-8")
+                markdown, risk = hook_report(self, home)
+                how, = [line for line in findings(markdown).splitlines() if line.startswith("*How it has gone wrong:*")]
+                with self.subTest(surface="Markdown"):
+                    self.assertNotIn("/goal", how)
+                    self.assertNotIn("I52", how)
+                with self.subTest(surface="JSON"):
+                    self.assertNotIn("I52", risk["incidents"])
+
+    # Why: #1260
+    def test_missing_stop_entry_describes_running_the_command_and_deleting_the_hook(self):
+        home = agent_home(self.root, claude="{}")
+        path = home / ".claude/settings.json"
+        for fields in ({}, {"asyncRewake": True}):
+            with self.subTest(fields=fields):
+                path.write_text(json.dumps(settings([{"command": "~/stop.sh", **fields}], event="Stop")),
+                                encoding="utf-8")
+                markdown = run_home(home, "--agent", "claude", USERPROFILE=str(home), STAY_SAFE_TEST_NO_NETWORK="1")
+                self.assertEqual(markdown.returncode, 0, markdown.stderr)
+                entry, = [line for line in findings(markdown).splitlines() if line.startswith("**Hook 1 ")]
+                self.assertEqual(entry, f"**Hook 1 runs a command on `Stop`.** {MISSING} To stop it, delete hook 1.")
+
+    # Why: #1260
+    def test_mixed_stop_scripts_preserve_only_the_working_hooks_effect(self):
+        home = agent_home(self.root, claude=json.dumps(settings([
+            {"command": "~/missing.sh"}, {"command": "~/working.sh"},
+        ], event="Stop")))
+        (home / "working.sh").touch()
+        markdown, risk = hook_report(self, home)
+        found = findings(markdown)
+        location = "Stop: matcher group 1, hook 1"
+        working = "Stop: matcher group 1, hook 2; can block stopping and keep Claude working"
+        with self.subTest(surface="JSON"):
+            self.assertEqual(risk["configured_evidence"], ["command withheld", location, working])
+            self.assertIn("I52", risk["incidents"])
+        with self.subTest(surface="Rule"):
+            rule, = [line for line in found.splitlines() if line.startswith("*Rule ")]
+            self.assertTrue(rule.endswith(f"= `command withheld; {location}; {working}`*"), rule)
+        with self.subTest(surface="setup"):
+            self.assertIn(f"\n- `hooks`: command withheld, {location}, {working}\n",
+                          section(markdown.stdout, "Claude Code setup"))
+        with self.subTest(surface="hook entry"):
+            self.assertIn(f"\n**Hook 1 runs a command on `Stop`.** {MISSING} To stop it, delete hook 1.\n", found)
+            self.assertIn("\n**Hook 2 can keep Claude working when it would otherwise stop.**", found)
+        with self.subTest(surface="incident"):
+            how, = [line for line in found.splitlines() if line.startswith("*How it has gone wrong:*")]
+            self.assertIn("/goal", how)
+            self.assertIn("[I52](", how)
+
     # Why: #645
     def test_three_missing_pretool_scripts_share_title_and_scope_but_keep_each_hook_effect(self):
         home = agent_home(self.root, claude=json.dumps(settings([
