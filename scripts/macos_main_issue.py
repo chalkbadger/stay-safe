@@ -29,7 +29,8 @@ def main():
     repo = f"repos/{repository}"
     run_id = os.environ["GITHUB_RUN_ID"]
     commit = os.environ["GITHUB_SHA"]
-    run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repository}/actions/runs/{run_id}"
+    repository_url = f"{os.environ['GITHUB_SERVER_URL']}/{repository}"
+    run_url = f"{repository_url}/actions/runs/{run_id}"
 
     macos = [
         job for job in run_jobs(repo, run_id)
@@ -38,6 +39,15 @@ def main():
     failed = [job["name"] for job in macos if job["conclusion"] in ("failure", "timed_out")]
     green = bool(macos) and all(job["conclusion"] == "success" for job in macos)
     if not failed and not green:
+        return
+
+    main_ref = subprocess.run(
+        ["git", "ls-remote", "--exit-code", f"{repository_url}.git", "refs/heads/main"],
+        check=True, capture_output=True, text=True, timeout=60,
+    )
+    head = main_ref.stdout.split()[0]
+    if head != commit:
+        print(f"Skipped macOS tracking issue update for {commit}: main is now at {head}.")
         return
 
     issues = f"{repo}/issues"
