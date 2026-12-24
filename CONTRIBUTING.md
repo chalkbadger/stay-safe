@@ -70,6 +70,12 @@ with `python3 -m pip install build "setuptools>=77" wheel fastjsonschema==2.21.2
 This checks test-folder package markers before running unittest discovery.
 Run `python3 scripts/report_size.py --base origin/main` to compare report sizes and see text changes on the fixed fixtures.
 
+- **Characters** counts the Markdown characters, including formatting, after removing commit hashes from repository link targets.
+- **Findings** counts the findings in the JSON report.
+- **Not checked items** counts the inspection gaps in the JSON report.
+- **Repeated sentences** counts extra copies of sentences or lines longer than 40 characters after replacing inline code with a placeholder and keeping only the visible text of Markdown links.
+- **Near-duplicate sentence pairs** counts pairs of different sentences or lines longer than 40 characters that are more than 85% similar after replacing inline code with a placeholder. It leaves out rule footers, hook locations and “Covers finding” references.
+
 The hosted checks run the same tests on each platform with
 `python3 -m pytest tests -n auto -p no:cacheprovider -o junit_family=xunit1 --junitxml=report.xml`,
 after `python3 -m pip install "pytest==8.4.2; python_version < '3.10'" "pytest==9.2.0; python_version >= '3.10'" pytest-xdist==3.8.0`.

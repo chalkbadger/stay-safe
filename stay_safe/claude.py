@@ -2411,8 +2411,7 @@ def parse_matcher(matcher):
 def edit_if_may_skip_write(event, matcher, handler):
     if event != "PreToolUse" or not isinstance(handler.get("if"), str):
         return False
-    parsed = parse_matcher(matcher)
-    sees_write = parsed is MATCH_ALL_TOOLS or isinstance(parsed, set) and bool({"Write", "NotebookEdit"} & parsed)
+    sees_write = bool(matcher_coverage(matcher, "Write", "NotebookEdit"))
     return sees_write and bool(EDIT_RULE.fullmatch(handler["if"].strip()))
 
 
