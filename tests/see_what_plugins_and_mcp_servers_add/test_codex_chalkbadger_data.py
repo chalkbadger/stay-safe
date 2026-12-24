@@ -60,7 +60,7 @@ class CodexChalkbadgerDataTests(ConfigCase):
             for name, version, _, _ in cases), encoding="utf-8")
         data = json.loads(DATA.read_bytes())
         warning = next(row for row in data["warnings"] if row["id"] == WARNING)
-        warning.update(affected="<1.20.0", complete=True)
+        warning["affected"] = "<1.20.0"
         path = self.root / "range.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         for fmt in ("json", "markdown"):

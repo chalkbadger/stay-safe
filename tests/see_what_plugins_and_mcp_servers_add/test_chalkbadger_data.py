@@ -102,6 +102,52 @@ class ChalkbadgerDataTests(ConfigCase):
                         self.assertIn("Not affected. First fixed release: 1.1.8.", block)
 
     # Why: #1186
+    def test_mysql_pin_equal_to_a_post_release_fix_is_not_affected_in_both_formats(self):
+        fixed = "1.1.8.post1"
+        self.config.write_text(json.dumps({"mcpServers": {
+            "mysql": {"command": "uvx", "args": [f"awslabs.mysql-mcp-server=={fixed}"]},
+        }}), encoding="utf-8")
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+        next(row for row in data["warnings"] if row["id"] == "CBW-2026-0009")["fixed"] = fixed
+        path = self.root / "post-release.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        result = self.scan("json", "--data", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entry, = [row for row in json.loads(result.stdout)["catalog"] if row["name"] == "mcpServers.mysql"]
+        warning, = entry["chalkbadger"]["warnings"]
+        self.assertEqual((warning["id"], warning["state"], warning["fixed"]), ("CBW-2026-0009", "not affected", fixed))
+        result = self.scan("markdown", "--data", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("CBW-2026-0009", result.stdout)
+        self.assertIn(f"Not affected. First fixed release: {fixed}.", result.stdout)
+
+    # Why: #1186
+    def test_listed_docker_digest_stays_affected_in_both_formats(self):
+        digest = "sha256:" + "a" * 64
+        self.config.write_text(json.dumps({"mcpServers": {
+            "image": {"command": "docker", "args": ["run", "-i", "--rm", f"mcp/example@{digest}"]},
+        }}), encoding="utf-8")
+        data = json.loads((ROOT / "stay_safe" / "stay-safe-v1.json").read_bytes())
+        data["tools"]["example"] = {"packages": ["docker:mcp/example"]}
+        warning_id = "CBW-2026-0999"
+        data["warnings"].append({
+            "id": warning_id, "package": "docker:mcp/example", "versions": [digest], "fixed": None,
+            "title": "Test image warning", "scope": "Test image", "status": "Open", "action": "Review the image",
+            "url": f"https://chalkbadger.com/#warnings/{warning_id}", "complete": False, "incidents": [],
+        })
+        path = self.root / "docker.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        result = self.scan("json", "--data", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entry, = [row for row in json.loads(result.stdout)["catalog"] if row["name"] == "mcpServers.image"]
+        warning, = entry["chalkbadger"]["warnings"]
+        self.assertEqual((warning["id"], warning["state"], warning["versions"]), (warning_id, "affected", [digest]))
+        result = self.scan("markdown", "--data", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(warning_id, result.stdout)
+        self.assertIn(f"Affected: {digest}.", result.stdout)
+
+    # Why: #1186
     def test_mysql_range_is_reported_in_both_formats_and_leads_the_startup_notice(self):
         self.config.write_text(json.dumps({"mcpServers": {
             name: {"command": "uvx", "args": [f"awslabs.mysql-mcp-server{spec}"]}

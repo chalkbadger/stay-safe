@@ -159,13 +159,16 @@ def listed_release(warning, tool):
 
 
 def warning_state(warning, tool):
-    if tool["pin"] != "exact" or not tool["version"] or tool["ecosystem"] == "docker":
+    if tool["pin"] != "exact" or not tool["version"]:
         return "unknown"
     if listed_release(warning, tool):
         return "affected"
     fixed = warning["fixed"]
-    if fixed and compare_with_release(tool["ecosystem"], tool["version"], fixed) in (0, 1):
-        return "not affected"
+    if fixed:
+        ecosystem, version = tool["ecosystem"], tool["version"]
+        if (version_key(ecosystem, version) == version_key(ecosystem, fixed)
+                or compare_with_release(ecosystem, version, fixed) in (0, 1)):
+            return "not affected"
     if matches_affected_range(tool, warning.get("affected")):
         return "affected"
     if warning["complete"]:
