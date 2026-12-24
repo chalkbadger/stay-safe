@@ -23,7 +23,7 @@ class ReportSizeTests(unittest.TestCase):
         script = ROOT / "scripts" / "report_size.py"
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
-            "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-hooks-mcp.json",
+            "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
             "cc-pretool-hooks.json", "codex-default.toml", "codex-ww.toml",
         ]
         columns = [
@@ -53,11 +53,15 @@ class ReportSizeTests(unittest.TestCase):
                     self.assertTrue(all(row[0] > 0 for row in values))
                     self.assertGreater(values[0][1], 0)
 
-    def compare_reports(self, base, head):
+    def compare_reports(self, base, head, *, format_changes=None):
+        formats = {"markdown": (base, head),
+                   "json": ('{"risks": [], "inspection_gaps": []}',) * 2,
+                   "sarif": ('{"version": "2.1.0", "runs": []}',) * 2}
+        formats.update(format_changes or {})
+
         def scan(checkout, fixture, output_format, env):
-            if output_format == "json":
-                return '{"risks": [], "inspection_gaps": []}'
-            return head if checkout == ROOT else base
+            before, after = formats[output_format]
+            return after if checkout == ROOT else before
 
         with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as stdout:
             fixtures = Path(directory)
@@ -196,3 +200,38 @@ class ReportSizeTests(unittest.TestCase):
         head = "Made by stay-safe `456defa` · report format 3"
         output = self.compare_reports(base, head)
         self.assertEqual(output.splitlines()[-1], "No report text changed on the fixtures.")
+
+
+    # Why: #1301
+    def test_discovery_fixture_measures_cloud_thread_note_and_missing_hook_script(self):
+        _, markdown = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery")
+        self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
+        self.assertIn("The script file this hook runs is missing", markdown)
+
+    # Why: #1301
+    def test_comparison_names_the_only_changed_structured_output_under_its_fixture(self):
+        markdown = "The Markdown report is unchanged."
+        cases = (
+            ("JSON", '{"risks": [], "inspection_gaps": [], "scope": "Before"}',
+             '{"risks": [], "inspection_gaps": [], "scope": "After"}'),
+            ("SARIF", '{"version": "2.1.0", "runs": [{"automationDetails": {"id": "Before"}}]}',
+             '{"version": "2.1.0", "runs": [{"automationDetails": {"id": "After"}}]}'),
+        )
+        for name, base, head in cases:
+            with self.subTest(output_format=name):
+                output = self.compare_reports(markdown, markdown, format_changes={name.lower(): (base, head)})
+                self.assertEqual(output.splitlines()[-3:], ["### cc-auto.json", "", f"- {name} output changed."])
+                self.assertNotIn("No report text changed", output)
+
+    # Why: #1301
+    def test_wrapped_titles_count_as_repeats_in_the_table_and_change_details(self):
+        title = "Review the permissions before you run commands in a shared project"
+        for detail, overview in (
+            (f"**{title}.**", f"1. [{title}](#finding-1)"),
+            (f"*{title}.*", f"- [{title}](#finding-1) — Review this setting"),
+        ):
+            with self.subTest(detail=detail, overview=overview):
+                output = self.compare_reports(title, "\n".join([title, detail, overview]))
+                row = next(line for line in output.splitlines() if line.startswith("| cc-auto.json |"))
+                self.assertEqual([cell.strip() for cell in row.strip("|").split("|")[-4:]], ["2", "+2", "0", "0"])
+                self.assertIn(f"### cc-auto.json\n\n- Repeated 3 times: {title}", output)
