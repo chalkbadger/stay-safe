@@ -238,6 +238,7 @@ class SandboxReadBlocks(ConfigCase):
                       "`.env` files in this project.", opening)
         self.assertIn("stay-safe didn't check whether your `Read` deny rules block them too.", opening)
         self.assertNotIn("**Not checked: other `sandbox` settings.**", run.stdout)
+        self.assertNotIn("**Not checked: `sandbox.credentials.files`.**", run.stdout)
         self.assertNotIn("`sandbox.credentials` block them too", opening)
 
     # Why: #1238
@@ -280,6 +281,12 @@ class SandboxReadBlocks(ConfigCase):
         self.assertIn("stay-safe couldn't confirm that it blocks `~/.ssh` or `~/.aws`.", opening)
         self.assertIn("add `~/**/.env` to `sandbox.filesystem.denyRead`.", opening)
         self.assertNotIn("blocks sandboxed commands from reading", opening)
+
+        home_mask = [{"path": "~/", "mode": "mask"}]
+        opening = self.opening(self.run_scan(sandbox(credentials={"files": home_mask})))
+        self.assertIn("stay-safe couldn't confirm that it blocks `~/.ssh`, `~/.aws` or `.env` files in your home "
+                      "folder.", opening)
+        self.assertNotIn("To block", opening)
 
     # Why: #1299
     def test_masked_env_paths_are_unconfirmed_alongside_a_credential_deny(self):
