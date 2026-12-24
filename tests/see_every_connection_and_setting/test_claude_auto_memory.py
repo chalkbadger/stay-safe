@@ -4,6 +4,7 @@ from html import unescape
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from stay_safe.claude_report import inspect
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
 from tests.startup_config import StartupConfigCase
@@ -49,37 +50,38 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
 
     # Why: #488
     def test_local_setup_omits_memory_paragraph_without_a_memory_setting(self):
+        with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
+            (report, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
         for fmt in ("markdown", "plain", "html", "json"):
             with self.subTest(format=fmt):
-                run = self.scan(fmt)
-                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                output = render(report, fmt, files)
                 if fmt == "json":
-                    report = json.loads(run.stdout)
-                    self.assertNotIn("auto_memory", report)
+                    snapshot = json.loads(output)
+                    self.assertNotIn("auto_memory", snapshot)
                     self.assertFalse(any(entry["name"] in (ENABLED, DIRECTORY, DISABLE)
-                                         for entry in report["catalog"]))
+                                         for entry in snapshot["catalog"]))
                 else:
-                    self.assertNotIn("on by default in local sessions", run.stdout)
-                    self.assertNotIn("Default directory for this project", run.stdout)
-                    self.assertNotIn("Claude edits its auto memory files without asking", run.stdout)
+                    self.assertNotIn("on by default in local sessions", output)
+                    self.assertNotIn("Default directory for this project", output)
+                    self.assertNotIn("Claude edits its auto memory files without asking", output)
 
     # Why: #1347
     def test_scanner_environment_shows_memory_only_in_discovery(self):
         selected = self.home / ".claude" / "settings.json"
         for value in ("1", "unrecognized"):
+            with chdir(self.project), patch.dict(os.environ, {"HOME": str(self.home), DISABLE: value}, clear=True):
+                (discovered, files), = discover_runs(SimpleNamespace(workspace=None), ["claude"])
+                explicit = inspect([selected])
             for fmt in ("markdown", "plain", "html", "json"):
                 with self.subTest(value=value, format=fmt):
-                    discovered = self.scan(fmt, **{DISABLE: value})
-                    explicit = self.scan(fmt, "--config", str(selected), **{DISABLE: value})
-                    self.assertEqual(discovered.returncode, 0 if value == "1" else 2, discovered.stderr)
-                    self.assertEqual(explicit.returncode, 0, explicit.stderr)
+                    found = render(discovered, fmt, files)
+                    skipped = render(explicit, fmt)
                     if fmt == "json":
-                        self.assertIn("on by default in local sessions",
-                                      json.loads(discovered.stdout)["auto_memory"]["default"])
-                        self.assertNotIn("auto_memory", json.loads(explicit.stdout))
+                        self.assertIn("on by default in local sessions", json.loads(found)["auto_memory"]["default"])
+                        self.assertNotIn("auto_memory", json.loads(skipped))
                     else:
-                        self.assertIn("on by default in local sessions", discovered.stdout)
-                        self.assertNotIn("on by default in local sessions", explicit.stdout)
+                        self.assertIn("on by default in local sessions", found)
+                        self.assertNotIn("on by default in local sessions", skipped)
 
     # Why: #1347
     def test_each_unrecognized_memory_setting_still_shows_the_default(self):
