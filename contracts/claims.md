@@ -193,7 +193,7 @@ Tests: [test_starts_no_program.py](../tests/nothing_in_my_setup_changes/test_sta
 - Scanning a rules file with `--rules` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Saving a Codex and Claude Code report with `--save` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
 - Checking environment names with `--check-env` starts no program. <!-- test_starts_no_program.py::test_codex_and_claude_code_scans_rules_save_and_check_env_start_no_program -->
-- Scanning with `--config`, `--workspace`, `--check-header-credentials`, `--format json` or `--format sarif --sarif-repo-locations` starts no program. <!-- test_starts_no_program.py::test_selected_files_workspace_header_check_json_and_sarif_start_no_program -->
+- Scanning with `--config`, `--workspace`, `--check-header-credentials`, `--format json` or `--format sarif` starts no program. <!-- test_starts_no_program.py::test_selected_files_workspace_header_check_json_and_sarif_start_no_program -->
 
 ### Claude Code plugin startup
 Tests: [test_claude_plugin_data_access.py](../tests/nothing_in_my_setup_changes/test_claude_plugin_data_access.py)
@@ -277,6 +277,9 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
 - When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in priority order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_priority_order_and_links_the_rest`
+- When I scan the auto-mode test settings by discovery or by selecting the file, the findings for rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
+- When the sandbox step covers the finding for stopping programs, the finding keeps its instructions for where to edit and check the deny rules. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
+- In my saved page, the global instructions finding links to What to change and names the step after the bypass and sandbox edits. `test_grouped_changes.py::test_saved_finding_links_to_the_numbered_step_after_the_bypass_step`
 - When I scan two auto-mode snapshots, JSON keeps the permission-rule edits for the two snapshots separate and lists the shared user-settings rule once. `test_grouped_changes.py::test_json_keeps_independent_snapshots_and_deduplicates_user_rules`
 - Each auto-mode snapshot's sandbox edit points to its own file-access and process findings by position in JSON. `test_grouped_changes.py::test_sandbox_change_covers_the_process_finding_for_its_own_file`
 - In discovery, when the project's `.claude/settings.json` sets `sandbox.enabled` to `false` and my user settings select auto or bypass mode, the sandbox step names `.claude/settings.json`. `test_grouped_changes.py::test_discovery_sandbox_step_names_the_file_that_sets_enabled`
@@ -842,6 +845,7 @@ Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
 - With gaps in both Codex and Claude Code reports, one last line counts them all. <!-- test_status.py::test_one_closing_line_counts_the_unchecked_things_of_every_report_in_the_run -->
 - Gaps in Claude Code settings point me to the "Claude Code not checked" heading. <!-- test_status.py::test_claude_code_closing_line_names_the_claude_code_not_checked_heading -->
 - An invalid argument prints no report and exits with status 1. <!-- test_status.py::test_invalid_arguments_print_no_report_and_exit_1 -->
+- When I ask for `--help`, I see `sarif` as a format choice and no `--sarif-repo-locations` option. <!-- test_status.py::test_help_omits_the_retired_sarif_location_option -->
 
 ### A Claude Code settings file without a permission mode
 Tests: [test_selected_config_failures.py](../tests/understand_inspection_limits/test_selected_config_failures.py)
@@ -3206,19 +3210,11 @@ Tests: [test_sarif.py](../tests/export_private_sarif/test_sarif.py)
 
 - A complete inspection with no findings exports SARIF with no results or warnings. <!-- test_sarif.py::test_complete_and_gaps_only_reports_distinguish_an_empty_result_from_incomplete_inspection -->
 - Saved-rule findings keep their rule ID, explanation and logical entry ID. <!-- test_sarif.py::test_each_risk_keeps_its_rule_explanation_and_logical_entry_and_each_gap_is_a_warning -->
+- When I export a committed config I select, I see logical setting locations and pinned rule links without the file path. <!-- test_sarif.py::test_committed_config_keeps_logical_locations_and_pinned_rule_links -->
 - In a Codex and Claude Code export, each agent's run holds only its own findings. <!-- test_sarif.py::test_two_agents_keep_their_own_results_and_notifications -->
 - I export Codex and Claude Code scans to SARIF, and each result lists its JSON finding's incident IDs. <!-- test_sarif.py::test_each_result_lists_the_incident_ids_its_json_finding_cites -->
 - Private paths, commands, addresses and header values stay out of the export. <!-- test_sarif.py::test_private_inputs_stay_withheld_throughout_the_document -->
 - Combining `--save` with `--format sarif` is rejected before any HTML page is written. <!-- test_sarif.py::test_save_rejects_sarif_before_writing_any_report -->
-
-### SARIF file and line locations with `--sarif-repo-locations`
-Tests: [test_repo_locations.py](../tests/export_private_sarif/test_repo_locations.py)
-
-- A selected config matching the index and HEAD shows its path and `approval_policy` line. <!-- test_repo_locations.py::test_only_an_opted_in_tracked_selected_config_shows_its_relative_uri_and_setting_line -->
-- A newly staged file or staged edit gets logical IDs only until I commit. <!-- test_repo_locations.py::test_head_verification_is_per_path_and_rejects_staged_additions_and_edits -->
-- When some findings lack lines, a warning names them by rule and logical entry ID. <!-- test_repo_locations.py::test_one_of_three_findings_without_a_line_is_identified_in_the_warning -->
-- If my file differs from its staged contents, I get a warning without its filename. <!-- test_repo_locations.py::test_dirty_content_warns_without_a_path_and_reverting_restores_the_line -->
-- Files found automatically or outside the checkout or index get no file path. <!-- test_repo_locations.py::test_discovery_and_selected_files_outside_the_index_or_checkout_keep_paths_private -->
 
 ## [anyone_can_recheck_a_report] I can identify the code that made a report and reproduce it from the same files.
 Issue: https://github.com/chalkbadger/stay-safe/issues/4

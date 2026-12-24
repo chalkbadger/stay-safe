@@ -133,7 +133,7 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertNotIn("[In auto mode", shell)
         self.assertIn("even with the sandbox on", run.stdout)
 
-    # Why: #1249, #1273
+    # Why: #1249, #1273, #1346
     def test_auto_markdown_moves_the_conditions_and_links_each_title_once(self):
         result = self.scan(AUTO)
         self.assertEqual(result.returncode, 2, result.stderr)
@@ -155,8 +155,11 @@ class ClaudeOpeningTests(ConfigCase):
             self.assertEqual(markdown.count(title), 1)
             self.assertEqual(top.count(f"](#claude-code-finding-{number})"), 1)
         for detail in details[2::2]:
-            for text in ("*How it has gone wrong:*", "*What to do:*", "*Change it:*", "*Check:*", "*Rule "):
+            for text in ("*How it has gone wrong:*", "*What to do:*", "*Rule "):
                 self.assertIn(text, detail)
+            if any(f"`{rule}`" in detail for rule in ("unsandboxed_reads", "auto_mode_peer_messages", "saved_approval")):
+                self.assertIn("*Change it:*", detail)
+                self.assertIn("*Check:*", detail)
 
     # Why: #1249
     def test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off(self):

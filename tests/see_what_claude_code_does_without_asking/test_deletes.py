@@ -25,7 +25,7 @@ class Deletes(ConfigCase):
         self.assertEqual(len(warnings), 1, "Expected one auto_mode_deletes finding")
         return warnings[0]
 
-    # Why: #954, #1280, #1300, #1344
+    # Why: #954, #1280, #1300, #1344, #1346
     def test_auto_mode_warns_and_shows_the_ask_rule_in_each_format(self):
         for enabled in (True, False):
             report = self.selected({**AUTO, "sandbox": {"enabled": enabled, "allowUnsandboxedCommands": False}})
@@ -48,7 +48,10 @@ class Deletes(ConfigCase):
                         if output == "markdown":
                             findings = section(with_claude_finding_titles(shown), "Claude Code findings").split("\n---\n")
                             warning, = [finding for finding in findings if f"`{RULE}`" in finding]
-                            self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", warning)
+                            step = 2 if enabled else 3
+                            self.assertIn(f"[What to change step {step}](#what-to-change)", warning)
+                            self.assertRegex(section(shown, "What to change"),
+                                             rf"(?m)^{step}\. Add .*`Bash\(rm \*\)`.* to `permissions\.ask` in `<settings-1>`\.")
                             self.assertIn(
                                 "**Bash can delete files in your working folder even with the sandbox on.**", warning)
                             self.assertIn("removing a worktree deleted model checkpoints.", warning)

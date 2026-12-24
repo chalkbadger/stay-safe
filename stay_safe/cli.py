@@ -12,7 +12,7 @@ from .git_objects import metadata
 from .git_local_status import status as local_git_status
 from .instructions import read_instructions
 from .report import count, inspect, render_all, report_problems
-from .repo_locations import index_entries, selected_files
+from .repo_locations import index_entries
 from .save import NAME, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
@@ -578,8 +578,6 @@ def main(argv=None):
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
     parser.add_argument("--format", choices=("markdown", "json", "sarif"),
                         help="Choose the report format.")
-    parser.add_argument("--sarif-repo-locations", action="store_true",
-                        help="Include verified HEAD paths and setting lines for explicitly selected configs in SARIF.")
     data = parser.add_mutually_exclusive_group()
     data.add_argument("--data", metavar="FILE", help="Match MCP packages against a local chalkbadger data file.")
     data.add_argument("--fetch-data", action="store_true",
@@ -607,8 +605,6 @@ def main(argv=None):
         parser.error("Only one rules file may be selected.")
     if args.save and args.format in ("json", "sarif"):
         parser.exit(1, f"--save can't be combined with --format {args.format}. Use --help.\n")
-    if args.sarif_repo_locations and args.format != "sarif":
-        parser.exit(1, "--sarif-repo-locations needs --format sarif.\n")
     agents = list(dict.fromkeys(args.agent or []))
     if startup_summary and (len(agents) != 1 or args.save or args.format):
         parser.error("A startup summary requires one agent and no other output format.")
@@ -623,12 +619,11 @@ def main(argv=None):
         parser.exit(1, "--rules reads Codex files only.\n")
     if args.config or args.rules:
         paths = [Path(p) for p in args.config or []]
-        selected = selected_files(paths) if args.sarif_repo_locations else {}
         if "claude" in agents:
             hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
-            runs = [(claude_report.inspect(paths, repo_files=selected, hosted=hosted), {})]
+            runs = [(claude_report.inspect(paths, hosted=hosted), {})]
         else:
-            runs = [codex_run(args, repo_files=selected)]
+            runs = [codex_run(args)]
     else:
         runs = discover_runs(args, agents, check_local_hooks=args.check_local_hooks)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
@@ -642,8 +637,7 @@ def main(argv=None):
         sys.stderr.write(NOT_SAVED)
         sys.stderr.flush()
     terminal = args.format is None and sys.stdout.isatty()
-    sys.stdout.write(render_all(runs, args.format or ("plain" if terminal else "markdown"),
-                                repo_locations=args.sarif_repo_locations))
+    sys.stdout.write(render_all(runs, args.format or ("plain" if terminal else "markdown")))
     if path is not None:
         sys.stdout.write(open_command(path))
     if terminal and not args.save:
@@ -685,7 +679,7 @@ def closing_line(runs, format_name):
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
-def codex_run(args, repo_files=None):
+def codex_run(args):
     paths = [Path(p) for p in args.config or []]
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
@@ -729,6 +723,6 @@ def codex_run(args, repo_files=None):
             if legacy_config or system_config(checked_requirements=requirements is not None):
                 gaps.append("System config folder: /etc/codex holds Codex configuration that was not inspected.")
     return inspect(paths, rules_path=rules, discovered=defaults, gaps=gaps, workspace=args.workspace,
-                   repo_files=repo_files, check_header_credentials=args.check_header_credentials,
+                   check_header_credentials=args.check_header_credentials,
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config), files

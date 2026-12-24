@@ -222,7 +222,7 @@ class EnvironmentCheckTests(ConfigCase):
         options = [
             ("--save",), ("--format", "json"), ("--format", "markdown"), ("--format", "sarif"),
             ("--agent", "codex"), ("--rules", "sample"), ("--config", "sample"),
-            ("--workspace", "."), ("--check-header-credentials",), ("--sarif-repo-locations",),
+            ("--workspace", "."), ("--check-header-credentials",),
         ]
         cases = [(("--check-env", *option), True, True) for option in options]
         cases.extend([(("--check-env",), False, True), (("--check-env",), True, False)])
