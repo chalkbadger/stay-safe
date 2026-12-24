@@ -13,7 +13,7 @@ def run_json(*args):
 
 
 def run_jobs(api, repo, run_id):
-    endpoint = f"{api}/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+    endpoint = f"{api}/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100"
     for page in count(1):
         jobs = run_json("curl", "--fail", "--silent", "--show-error", f"{endpoint}&page={page}")["jobs"]
         yield from jobs
@@ -35,12 +35,15 @@ def main():
     commit = os.environ["GITHUB_SHA"]
     run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repository}/actions/runs/{run_id}"
 
-    macos = [
-        job for job in run_jobs(os.environ["GITHUB_API_URL"], repo, run_id)
-        if any(label.startswith("macos-") for label in job["labels"])
-    ]
-    failed = [job["name"] for job in macos if job["conclusion"] in ("failure", "timed_out")]
-    green = bool(macos) and all(job["conclusion"] == "success" for job in macos)
+    macos = {}
+    for job in run_jobs(os.environ["GITHUB_API_URL"], repo, run_id):
+        if not any(label.startswith("macos-") for label in job["labels"]):
+            continue
+        name = job["name"]
+        if name not in macos or job["run_attempt"] > macos[name]["run_attempt"]:
+            macos[name] = job
+    failed = [name for name, job in macos.items() if job["conclusion"] in ("failure", "timed_out")]
+    green = bool(macos) and all(job["conclusion"] == "success" for job in macos.values())
     if not failed and not green:
         return
 
