@@ -1,7 +1,6 @@
 import os
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 from . import chalkbadger_data, claude, claude_startup, mcp_read_only, mcp_read_only_warnings
@@ -871,7 +870,9 @@ def markdown(report, files=None):
             f"*Rule {rule} · {kind} "
             f"`{risk['entry']}` = `{'; '.join(risk['configured_evidence'])}`*"]))
     overview = []
-    title_counts = Counter(titles)
+    title_counts = {}
+    for title in titles:
+        title_counts[title] = title_counts.get(title, 0) + 1
     invalid_program = any(risk["rule"] == "configured_program" and
                           any(record["invalid"] for record in report.get("_hooks", {}).get(risk["entry"], {}).get("handlers", []))
                           for risk in risks)
@@ -901,7 +902,7 @@ def markdown(report, files=None):
         lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_path,
-                                                                selected=not report["_discovered"]),
+                                                                selected=report.get("_discovered") is False),
                                             *overview,
                                             *change_lines]
     if gaps:
