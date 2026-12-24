@@ -2374,6 +2374,8 @@ def plain(report, files=None):
 
 
 def sarif_run(report, repo_locations=False):
+    from .claude_report import MODE_OMITTED
+
     rules, results, unlocated = {}, [], []
     for risk in report["risks"]:
         rule = risk["rule"]
@@ -2402,6 +2404,10 @@ def sarif_run(report, repo_locations=False):
                      for gap in report["inspection_gaps"]]
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
+    for entry in report["catalog"]:
+        if entry["kind"] == "setup note" and entry["name"] == MODE_OMITTED:
+            notifications.append({"level": "note", "message": {
+                "text": f"{entry['source']}: {entry['observations'][0]}"}})
     driver = {"name": "stay-safe", "rules": list(rules.values())}
     if unlocated:
         if len(unlocated) == len(results):

@@ -14,6 +14,36 @@ PRIVATE = ("sk-private-server", "ghp_private-tool", "private-marker")
 
 
 class McpAllowRules(ConfigCase):
+    # Why: #1260
+    def test_restoring_the_permission_request_script_restores_the_mcp_grant_note(self):
+        home = agent_home(self.root, claude=json.dumps({
+            "permissions": {"defaultMode": "default", "allow": ["mcp__github"],
+                            "ask": ["mcp__github__delete_repo"]},
+            "hooks": {"PermissionRequest": [{"matcher": "mcp__github__.*", "hooks": [
+                {"type": "command", "command": "~/grant.sh"},
+            ]}]},
+        }))
+        lead = ("Rule 1 in `permissions.ask` (`mcp__github__delete_repo`) makes Claude Code "
+                "ask before some of these tools")
+        grant = ", unless a `PermissionRequest` hook grants the permission first. stay-safe found such a hook."
+        env = {"USERPROFILE": str(home), "STAY_SAFE_TEST_NO_NETWORK": "1"}
+        for present in (False, True):
+            with self.subTest(present=present):
+                if present:
+                    (home / "grant.sh").touch()
+                markdown = run_home(home, "--agent", "claude", **env)
+                report = run_home(home, "--agent", "claude", "--format", "json", **env)
+                self.assertEqual(markdown.returncode, 2, markdown.stderr)
+                self.assertEqual(report.returncode, 2, report.stderr)
+                finding, = [risk for risk in json.loads(report.stdout)["risks"] if risk["rule"] == RULE]
+                expected = lead + (grant if present else ".")
+                self.assertTrue(finding["explanation"].endswith(expected), finding)
+                self.assertIn(expected + " " + WHY, section(markdown.stdout, "Claude Code findings"))
+                evidence = "ask rule 1 (`mcp__github__delete_repo`) asks before some of these tools"
+                if present:
+                    evidence += " unless a PermissionRequest hook grants it"
+                self.assertEqual(finding["configured_evidence"][2:], [evidence])
+
     def scan(self, permissions, *others):
         files = [self.config(json.dumps({"permissions": {"defaultMode": "default", **permissions}}), "settings.json")]
         files += [self.config(json.dumps({"permissions": other}), f"other-{n}.json") for n, other in enumerate(others)]
