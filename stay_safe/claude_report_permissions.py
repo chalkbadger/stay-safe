@@ -64,9 +64,12 @@ def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandbo
         if rule == PLUGIN_INSTALLS and not can_run_unsandboxed:
             continue
         missing = tuple(command for command in commands if command not in covered)
+        if rule == PLUGIN_INSTALLS and claude.PLUGIN_COMMAND_ALIAS not in covered:
+            missing = tuple(commands)
         if not missing:
             continue
-        edits = [f"Bash({command} *)" for command in missing]
+        wildcard = "*" if rule == PLUGIN_INSTALLS else " *"
+        edits = [f"Bash({command}{wildcard})" for command in missing]
         rules = series([f"`{edit}`" for edit in edits], " and ")
         asks = series([commands[command][1] for command in missing], " and ")
         limits = series([commands[command][2].removesuffix(",") for command in missing], ", or ")

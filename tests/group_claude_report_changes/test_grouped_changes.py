@@ -33,7 +33,7 @@ class GroupedChangesTests(ConfigCase):
     def json_finding_number(self, report, rule, entry):
         return report["risks"].index(self.assert_finding(report, rule, entry)) + 1
 
-    # Why: #1346, #1367
+    # Why: #1346
     def test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports(self):
         (self.home / ".claude").mkdir()
         (self.home / ".claude/settings.json").write_text(json.dumps(AUTO), encoding="utf-8")
@@ -128,7 +128,7 @@ class GroupedChangesTests(ConfigCase):
         else:
             self.assertEqual(remaining, f"[Finding {approval}]({link}{approval}) has its own fix.")
 
-    # Why: #1249, #1266, #1273
+    # Why: #1249, #1266, #1273, #1367
     def test_json_keeps_independent_snapshots_and_deduplicates_user_rules(self):
         second = {"permissions": {"defaultMode": "auto"}}
         report = json.loads(self.scan(AUTO, second, output="json").stdout)
