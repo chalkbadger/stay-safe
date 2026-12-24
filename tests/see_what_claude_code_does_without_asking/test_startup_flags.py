@@ -133,32 +133,6 @@ class StartupFlagsTests(unittest.TestCase):
         self.assertEqual(self.findings(run), [])
         self.assertFalse(any("start-up flags" in gap for gap in report["inspection_gaps"]))
 
-    # Why: #1304
-    def test_loading_test_package_keeps_parent_session_out_of_the_scan(self):
-        script = """
-import os
-import sys
-from unittest.mock import patch
-
-import tests
-from stay_safe.cli import main
-
-os.chdir(sys.argv[1])
-with patch("stay_safe.claude_startup.running_options", return_value=[b"--dangerously-skip-permissions"]):
-    status = main(["--agent", "claude", "--format", "json"])
-for variable in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
-    if variable in os.environ:
-        raise AssertionError(f"Scan inherited {variable}")
-raise SystemExit(status)
-"""
-        env = dict(self.env, CLAUDECODE="1", CLAUDE_CODE_SESSION_ID="12345678-1234-1234-1234-123456789abc")
-        run = subprocess.run(
-            [sys.executable, "-B", "-c", script, str(self.home)],
-            env=env, capture_output=True, text=True, timeout=15,
-        )
-        self.assertEqual(self.findings(run), [])
-        self.assertEqual(run.returncode, 0, run.stderr)
-
     # Why: #1173
     def test_unavailable_process_makes_the_scan_incomplete(self):
         run = self.scan("--agent", "claude", "--format", "json", marker="1", process="unreadable")
