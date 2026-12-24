@@ -41,6 +41,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
             }
             for data in (
                 {},
+                {"default_permissions": ":workspace"},
                 {"approval_policy": "untrusted", "shell_environment_policy": False, "profiles": {}},
                 {"approval_policy": False, "approvals_reviewer": False, "default_permissions": "example",
                  "sandbox_mode": False, "sandbox_workspace_write": {"writable_roots": False, "exclude_slash_tmp": "false"},
