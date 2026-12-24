@@ -66,6 +66,46 @@ class SandboxHosts(ConfigCase):
         self.assertEqual(risk["entry"], "settings-1:permissions.defaultMode")
         self.assert_note(risk)
 
+    # Why: #1231
+    def test_discovery_with_no_mode_names_the_mode_for_hosts_and_global_instructions(self):
+        home = agent_home(self.root, claude='{"sandbox":{"enabled":true}}')
+        mode = ("settings-1:permissions.defaultMode", "absent")
+        sandbox = ("settings-1:sandbox.enabled", "true")
+        expected = {RULE: mode, "global_instructions_writable": mode,
+                    "unsandboxed_reads": sandbox, "unsandboxed_processes": sandbox}
+
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        risks = json.loads(run.stdout)["risks"]
+        for rule, (anchor, _) in expected.items():
+            with self.subTest(output="json", rule=rule):
+                self.assertEqual([risk["entry"] for risk in risks if risk["rule"] == rule], [anchor])
+
+        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        for rule, (anchor, value) in expected.items():
+            with self.subTest(output="markdown", rule=rule):
+                line, = [line for line in run.stdout.splitlines() if f"`{rule}`" in line and "· setting" in line]
+                self.assertTrue(line.endswith(f"· setting `{anchor}` = `{value}`*"), line)
+
+    # Why: #1231
+    def test_hosts_as_the_only_mode_finding_names_the_absent_mode(self):
+        ask = ["Bash(git push *)", "Bash(gh pr create *)", "Bash(gh release create *)",
+               "Bash(rm *)", "Bash(claude plugin *)", "Edit(~/.claude/CLAUDE.md)"]
+        settings = {"sandbox": {"enabled": True}, "permissions": {"ask": ask}}
+        home = agent_home(self.root, claude=json.dumps(settings))
+        anchor = "settings-1:permissions.defaultMode"
+
+        run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        findings = [risk for risk in json.loads(run.stdout)["risks"] if risk["entry"] == anchor]
+        self.assertEqual([(risk["rule"], risk["configured_evidence"]) for risk in findings], [(RULE, ["absent"])])
+
+        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        line, = [line for line in run.stdout.splitlines() if f"`{RULE}`" in line and "· setting" in line]
+        self.assertTrue(line.endswith(f"· setting `{anchor}` = `absent`*"), line)
+
     # Why: #708
     def test_only_strict_allowlist_true_default_mode_or_the_sandbox_off_remove_the_note(self):
         for value in (False, None, "true", 1):

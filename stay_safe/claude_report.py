@@ -3710,22 +3710,23 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
             risks.append(risk)
             if mode != "bypassPermissions":
                 risks += process_risks(entry["id"], sources, competing_rules)
+        mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
+        mode_risks = []
         if mode != "bypassPermissions":
-            mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
             mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, can_run_unsandboxed=bool(state))
-                          + peer_risks(mode_anchor, sources, entries, scopes, discovered_files))
-            if mode_risks and mode_anchor not in entries:
-                entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
-                                        "kind": "setting", "observations": ["absent"], "facts": {}}
-            risks += mode_risks
-            risks += host_risks(entry["id"], sources, entries, gaps, scopes, user_settings_location)
+                          + peer_risks(mode_anchor, sources, entries, scopes, discovered_files)
+                          + host_risks(mode_anchor, sources, entries, gaps, scopes, user_settings_location))
         explicit = global_modes.get(entry["source"])
         if explicit:
             global_mode = explicit["observations"][0]
             if global_mode != "bypassPermissions" or not bypass_turned_off(entries, sources):
-                risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
+                mode_risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
         elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
-            risks += global_instruction_risks(entry["id"], sources, competing_rules, version_reported=bool(state))
+            mode_risks += global_instruction_risks(mode_anchor, sources, competing_rules, version_reported=bool(state))
+        if mode_risks and mode_anchor not in entries:
+            entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
+                                    "kind": "setting", "observations": ["absent"], "facts": {}}
+        risks += mode_risks
     return risks, discovered_auto
 
 

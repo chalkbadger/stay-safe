@@ -10,7 +10,7 @@ FIX_FIRST = "**Fix first**"
 
 
 class FixFirstTests(OverviewCase):
-    # Why: #1174, #1249
+    # Why: #1174, #1249, #1273
     def test_codex_markdown_and_saved_page_put_three_fixes_before_the_full_list(self):
         codex = SANDBOX_ONLY.replace('"on-request"', '"never"') + APP
         home = agent_home(self.root, codex=codex)
@@ -30,7 +30,7 @@ class FixFirstTests(OverviewCase):
         self.assertEqual(len(bullets), 3)
         opening, summary, rest = html.partition("<p><strong>Fix first</strong></p>")
         self.assertTrue(summary)
-        self.assertIn("4 findings,", opening)
+        self.assertRegex(opening, r"<p>4 findings,")
         html_list = re.match(r"\s*<ul>\n(.*?)\n</ul>", rest, flags=re.S)
         self.assertIsNotNone(html_list)
         html_bullets = html_list[1].splitlines()
