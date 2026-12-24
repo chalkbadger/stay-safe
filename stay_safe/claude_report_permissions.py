@@ -1,0 +1,765 @@
+import os
+import re
+
+from . import claude
+from .claude import (
+    ALLOW_WRITE, BYPASS_DISABLE_INVALID, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
+    PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, SCRUB_KEEPS, UNCERTAIN_BASH, UNCERTAIN_POWERSHELL,
+    WEB_TOOLS,
+)
+from .rules import (
+    AUTO_BASH_CLASSIFIER, FALLBACK, GLOBAL_INSTRUCTIONS, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
+    INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, PEERS, PLUGIN_INSTALLS,
+    PROCESSES, PUSHES,
+)
+from .claude_report_connections import bypass_turned_off, FLAG_BYPASS
+from .claude_report_context import (
+    ALLOW_READ_REPAIR, ALLOW_WRITE_REPAIR, AUTO_START, BUILT_IN_MODE, CHECK_MODE, CHOOSE_MODE,
+    DATABASE_COMMAND_SCOPE, DATABASE_MCP_SCOPE, DEFAULT_USER_SETTINGS_LOCATION, from_mcp_file, LOCAL_GAPS,
+    MISSING_FILE_AUTO, MODE_OMITTED, PEER_ACTIONS, SELECTED_START_LIMIT, series,
+)
+from .claude_report_finding_text import (
+    AUTO_START_CHECK, DATABASE_INSTRUCTION, READ_CHECKS, READ_INCIDENTS, READ_MODES, READ_SANDBOX,
+    read_what, read_why, READS, SELECTED_READ_CHECK, SELECTED_READ_TITLES, WHAT,
+)
+from .claude_report_sandbox import (
+    bash_write_fixes, FILES_ON, known_sandbox_snapshots, sandbox_setting, TURN_ON, unsandboxed,
+    whole_bash_deny,
+)
+
+
+def process_risks(entry, sources, competing_rules):
+    covered = set()
+    for source in sources:
+        if source in competing_rules:
+            covered.update(competing_rules[source][2])
+    edits = [f"Bash({name} *)" for name in PROCESS_COMMANDS if name not in covered]
+    if not edits:
+        return []
+    advice = (f"Add {series([f'`{edit}`' for edit in edits], ' and ')} to `permissions.deny`. {claude.BASH_RULE_LIMIT}. "
+              "They can't see commands inside a script or prevent a program from stopping other processes itself.")
+    return [{"rule": PROCESSES.id, "entry": entry, "incidents": list(PROCESSES.incidents),
+             "explanation": PROCESSES.explanation, "advice": advice,
+             "_permission_change": ("source", "permissions.deny", edits)}]
+
+
+PUSH_EXPLANATIONS = {
+    (PUSH_COMMAND,): "In auto mode, Claude can push to any branch of the repository you're working in, including the "
+                     "default branch, without asking you.",
+    (PR_COMMAND,): "In auto mode, Claude can open pull requests in the repository you're working in without asking you.",
+    (PUSH_COMMAND, PR_COMMAND): PUSHES.explanation,
+}
+RELEASE_EXPLANATION = f"In auto mode, {AUTO_BASH_CLASSIFIER}, decides whether Claude can publish a release."
+
+
+def auto_mode_command_risks(entry, sources, competing_rules, *, can_run_unsandboxed):
+    covered = set()
+    for source in sources:
+        covered.update(competing_rules.get(source, ((), (), ()))[2])
+    risks = []
+    for rule, commands in claude.AUTO_MODE_COMMANDS.items():
+        if rule == PLUGIN_INSTALLS and not can_run_unsandboxed:
+            continue
+        missing = tuple(command for command in commands if command not in covered)
+        if not missing:
+            continue
+        edits = [f"Bash({command} *)" for command in missing]
+        rules = series([f"`{edit}`" for edit in edits], " and ")
+        asks = series([commands[command][1] for command in missing], " and ")
+        limits = series([commands[command][2].removesuffix(",") for command in missing], ", or ")
+        advice = (f"Add {rules} to `permissions.ask` so Claude Code asks before {asks}. "
+                  f"{claude.BASH_COMMAND_SPELLING} {limits}, won't trigger the prompt.")
+        explanation = rule.explanation
+        incidents = list(rule.incidents)
+        if rule == PUSHES:
+            push_commands = tuple(command for command in missing if command != claude.RELEASE_COMMAND)
+            explanation = PUSH_EXPLANATIONS[push_commands] if push_commands else RELEASE_EXPLANATION
+            if not push_commands:
+                incidents = []
+            if push_commands and claude.RELEASE_COMMAND in missing:
+                explanation = f"{explanation.removesuffix('.')}, and it can try to publish a release. {RELEASE_EXPLANATION}"
+        risks.append({"rule": rule.id, "entry": entry, "incidents": incidents,
+                      "explanation": explanation, "advice": advice,
+                      "_permission_change": ("source", "permissions.ask", edits)})
+    return risks
+
+
+def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):
+    custom_dir = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
+    if any(competing_rules[source][2].intersection(claude.GLOBAL_INSTRUCTION_RULES)
+           for source in sources if source in competing_rules):
+        return []
+    path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if custom_dir else claude.GLOBAL_INSTRUCTION_PATH
+    ask = "Edit" if custom_dir else f"Edit({path})"
+    advice = (f"Add `{ask}` to `permissions.ask` in your user settings to ask before Claude edits this file. "
+              "Bash commands that run outside the sandbox can still change the file.")
+    explanation = GLOBAL_INSTRUCTIONS.explanation.format(mode, path) if mode else (
+        f"In built-in auto mode, Claude can rewrite `{path}` without asking you. "
+        "The change can shape what later sessions follow as your instructions.")
+    if mode is None and not version_reported:
+        explanation += f" {AUTO_START_CHECK}"
+    return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
+             "explanation": explanation, "advice": advice,
+             "_permission_change": ("user", "permissions.ask", [ask])}]
+
+
+NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
+
+
+def instruction_risks(files, entries, competing_rules):
+    covered = set()
+    for rules in competing_rules.values():
+        covered.update(rules[2])
+    if PUSH_COMMAND in covered:
+        return []
+    risks = []
+    for source, name in files.items():
+        kind = entries[f"{source}:push"]["facts"]["push_instruction"]
+        if kind:
+            limit = claude.AUTO_MODE_COMMANDS[PUSHES][PUSH_COMMAND][2]
+            ask = f"Bash({PUSH_COMMAND} *)"
+            advice = (f"Add `{ask}` to `permissions.ask` so Claude Code asks before each push, "
+                      f"including a force push, in every permission mode. "
+                      f"{claude.BASH_COMMAND_SPELLING} {limit} won't trigger the prompt.")
+            risks.append({"rule": INSTRUCTED_PUSHES.id, "entry": f"{source}:push",
+                          "incidents": list(INSTRUCTED_PUSHES.incidents),
+                          "explanation": f"`{name}` asks Claude not to {kind}, but stay-safe found no setting that enforces it.",
+                          "advice": advice, "_permission_change": ("project", "permissions.ask", [ask])})
+    return risks
+
+
+def database_instruction_risks(files, entries, competing_rules, unread, unread_action, settings_file_read):
+    if any(rules[2].intersection((*claude.DATABASE_CLIENTS, claude.DATABASE_MCP_TOOL))
+           for rules in competing_rules.values()):
+        return []
+    scope = f"{DATABASE_COMMAND_SCOPE} in Bash or {DATABASE_MCP_SCOPE}"
+    permission_lists = "`permissions.ask` and `permissions.deny`"
+    if unread:
+        names = series([f"`{name}`" for name in unread], " and ")
+        detail = (f" stay-safe couldn't confirm whether there is an ask or deny rule for {scope}, "
+                  f"because it {unread_action} {names}.")
+        advice = f"Check {permission_lists} in {names} yourself."
+    else:
+        detail = ""
+        if settings_file_read:
+            detail = (f" stay-safe recognized no `permissions.ask` or `permissions.deny` rule for {scope} "
+                      "in the settings it read.")
+        advice = ("If your project uses psql, add `Bash(psql *)` to `permissions.ask` to ask before direct psql "
+                  "commands. For mysql or sqlite3, use `Bash(mysql *)` or `Bash(sqlite3 *)` for that client. "
+                  "For an MCP tool named `execute_sql`, use its full tool name, `mcp__<server>__execute_sql`. "
+                  "Each rule covers calls that match it. The scan leaves your project's other database tools "
+                  "and connections unchecked.")
+    return [{"rule": INSTRUCTED_DATABASE.id, "entry": f"{source}:database",
+             "incidents": list(INSTRUCTED_DATABASE.incidents),
+             "explanation": f"`{name}` {DATABASE_INSTRUCTION}.{detail}", "advice": advice}
+            for source, name in files.items() if entries[f"{source}:database"]["facts"]["instruction"]]
+
+
+ENV_INSTRUCTION = "asks Claude not to read `.env` files"
+ENV_UNSURE = "couldn't confirm"
+ENV_OBSERVED = "asks Claude not to read .env files"
+NO_ENV_OBSERVED = "no instruction not to read .env files recognized"
+ENV_LINES = {ENV_OBSERVED: ENV_INSTRUCTION, NO_ENV_OBSERVED: "no instruction not to read `.env` files recognized"}
+ENV_RULE_ADVICE = (f"Add `{ENV_READ}` to `permissions.deny`, which stops Claude's file tools and the commands Claude "
+                   "Code recognizes as reading a file.")
+
+
+def env_sandbox_advice(sandbox_on, status="open"):
+    if status == "invalid_allow":
+        return ALLOW_READ_REPAIR
+    if status == "reopened":
+        return ("An entry in `sandbox.filesystem.allowRead` re-opens the `.env` files that "
+                "`sandbox.filesystem.denyRead` blocks in this project. Remove or narrow that `allowRead` entry, so the "
+                "sandbox stops sandboxed commands from reading them.")
+    if status == "allow":
+        return ("`sandbox.filesystem.allowRead` has an entry stay-safe can't place, which may re-open the `.env` files "
+                "that `sandbox.filesystem.denyRead` blocks in this project. Check it, and remove or narrow it if it "
+                "does, so the sandbox stops sandboxed commands from reading them.")
+    turn_on = "" if sandbox_on else ", and set `sandbox.enabled` to `true`"
+    return (f"Add `**/.env` to `sandbox.filesystem.denyRead` in the project's `.claude/settings.json`{turn_on}, so the "
+            "sandbox stops sandboxed commands from reading `.env` files in this project.")
+
+
+def env_instruction_risks(files, entries, competing_rules, sandbox_on, status, unread, unread_action):
+    denied = any(ENV_READ in rules[2] for rules in competing_rules.values())
+    blocked = status == "blocked"
+    if denied and blocked and not unread:
+        return []
+    risks = []
+    for source, name in files.items():
+        if not entries[f"{source}:env"]["facts"]["env_instruction"]:
+            continue
+        lead = f"`{name}` {ENV_INSTRUCTION}, but stay-safe found"
+        if unread:
+            files_named = series([f"`{file}`" for file in unread], " and ")
+            because = f"because it {unread_action} {files_named}"
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, but "
+                           f"stay-safe {ENV_UNSURE} that the sandbox blocks sandboxed commands from reading them, "
+                           f"{because}." if denied else
+                           f"`{name}` {ENV_INSTRUCTION}, but stay-safe {ENV_UNSURE} whether a setting enforces it, "
+                           f"{because}.")
+            advice = f"Check `permissions.deny` and `sandbox` in {files_named} yourself."
+        elif denied and status == "invalid_allow":
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. A `Read` deny rule covers `.env` files in this project, "
+                           "but stay-safe couldn't confirm that the sandbox blocks sandboxed commands from reading "
+                           "them.")
+            advice = env_sandbox_advice(sandbox_on, status)
+        elif denied:
+            explanation = (f"{lead} it only partly enforced: a `Read` deny rule covers `.env` files in this project, "
+                           "but a command Claude Code doesn't recognize as reading `.env` can still read it.")
+            advice = env_sandbox_advice(sandbox_on, status)
+        elif blocked:
+            explanation = (f"{lead} it only partly enforced: the sandbox blocks sandboxed commands from reading `.env` "
+                           "files in this project, but Claude's file tools can still read them.")
+            advice = ENV_RULE_ADVICE
+        elif status in ("allow", "invalid_allow"):
+            explanation = (f"`{name}` {ENV_INSTRUCTION}. The project has a `sandbox.filesystem.denyRead` rule for "
+                           "`.env` files, but stay-safe couldn't confirm that the sandbox blocks sandboxed commands "
+                           "from reading them.")
+            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
+        else:
+            explanation = f"{lead} no setting that enforces it."
+            advice = f"{ENV_RULE_ADVICE} {env_sandbox_advice(sandbox_on, status)}"
+        risk = {"rule": INSTRUCTED_ENV_READS.id, "entry": f"{source}:env",
+                "incidents": list(INSTRUCTED_ENV_READS.incidents), "explanation": explanation, "advice": advice}
+        if not unread and not denied and blocked:
+            risk["_permission_change"] = ("project", "permissions.deny", [ENV_READ])
+        risks.append(risk)
+    return risks
+
+
+EDIT_RULE_ADVICE = ("Add `Edit(./<folder>/**)` to `permissions.deny`, with `<folder>` the folder this file names, "
+                    "which stops Claude's file tools from editing it.")
+
+
+def covers(folder, path):
+    return path == "" or folder == path or folder.startswith(path + "/")
+
+
+def edit_state(folders, markers, sandbox):
+    ruled = [any(marker.startswith("Edit(") and covers(folder, marker[5:-1]) for marker in markers)
+             for folder in folders]
+    covered = [any(covers(folder, path) for path in sandbox["deny_write"]) for folder in folders]
+    blocked = [not bash_write_fixes(sandbox, has_path) for has_path in covered]
+    if all(ruled) and all(blocked):
+        return None
+    file_tools_gap = ("it only partly enforced: `sandbox.filesystem.denyWrite` stops sandboxed commands from writing to "
+                      "the folder it names, but Claude's file tools can still edit it")
+    if all(blocked):
+        return f"{file_tools_gap}.", EDIT_RULE_ADVICE
+    fixes = bash_write_fixes(sandbox, sandbox["on"] and all(covered))
+    advice = series(fixes, " and ")
+    block_advice = advice[0].upper() + advice[1:] + "."
+    sandboxed = sandbox["on"] and not sandbox["files_off"]
+    retry_gap = "Claude Code can still retry commands outside the sandbox"
+    if not any(ruled) and sandboxed and all(covered):
+        return f"{file_tools_gap} and {retry_gap}.", f"{EDIT_RULE_ADVICE} {block_advice}"
+    if not any(ruled) and not (sandboxed and any(covered)):
+        return "no setting that enforces it.", f"{EDIT_RULE_ADVICE} {block_advice}"
+    if all(ruled):
+        if not sandbox["on"]:
+            gap = "with the sandbox off, Bash commands can still write there"
+        elif sandboxed and all(covered):
+            gap = retry_gap
+        else:
+            gap = "stay-safe found no `sandbox.filesystem.denyWrite` entry that stops sandboxed commands from writing there"
+        return (f"it only partly enforced: an `Edit` deny rule covers the folder it names, but {gap}.", block_advice)
+    return ("it only partly enforced: stay-safe found settings for only some of the folders it names.",
+            f"{EDIT_RULE_ADVICE} {block_advice}")
+
+
+def delete_state(_, markers, sandbox):
+    if not sandbox["on"] or sandbox["files_off"]:
+        advice = (f"To enforce it, {TURN_ON}" if not sandbox["on"] else f"To enforce it, {FILES_ON}") + (
+            ", so sandboxed commands can write only in this project, the temporary folder and the paths "
+            "`sandbox.filesystem.allowWrite` lists.")
+        return "no setting that enforces it.", advice
+    if sandbox["allow_write"]:
+        return ("it only partly enforced: the sandbox is on, but sandboxed commands can also write to the paths "
+                "`sandbox.filesystem.allowWrite` lists.",
+                "Check the paths in `sandbox.filesystem.allowWrite` and remove those Claude doesn't need to write to.")
+    if sandbox["invalid_allow_write"]:
+        return (f"no way to confirm that the sandbox enforces it "
+                f"because `{ALLOW_WRITE}` needs a list of paths.", ALLOW_WRITE_REPAIR)
+    return None
+
+
+def network_state(_, markers, sandbox):
+    missing = [tool for tool in WEB_TOOLS if tool not in markers]
+    if not missing and sandbox["on"] and not sandbox["domains"]:
+        return None
+    rule_advice = (f"Add {series([f'`{tool}`' for tool in missing], ' and ')} to `permissions.deny`, which removes "
+                   f"{'that tool' if len(missing) == 1 else 'those tools'}." if missing else "")
+    turn_on = (f"To stop Bash commands too, {TURN_ON}, so sandboxed commands reach only the domains you allow "
+               "or approve.")
+    if len(missing) == len(WEB_TOOLS) and not sandbox["on"]:
+        return "no setting that enforces it.", f"{rule_advice} {turn_on}"
+    gaps, advice = [], []
+    if missing:
+        tools = "web tools" if len(missing) == len(WEB_TOOLS) else f"{missing[0]} tool"
+        gaps.append(f"Claude's {tools} can still reach the network")
+        advice.append(rule_advice)
+    if not sandbox["on"]:
+        gaps.append("with the sandbox off, Bash commands can still reach the network")
+        advice.append(turn_on)
+    elif sandbox["domains"]:
+        gaps.append("sandboxed commands can reach the domains `sandbox.network.allowedDomains` lists")
+        advice.append("Remove the domains in `sandbox.network.allowedDomains` that Claude doesn't need; sandboxed "
+                      "commands can reach each one.")
+    return f"it only partly enforced: {'; '.join(gaps)}.", " ".join(advice)
+
+
+LAYERED_KINDS = {
+    "edit": ("edit a folder", edit_state),
+    "delete": ("delete outside the project", delete_state),
+    "network": ("use the network", network_state),
+}
+LAYERED_RULES = {"edit": INSTRUCTED_EDITS, "delete": INSTRUCTED_DELETES, "network": INSTRUCTED_NETWORK}
+
+
+def layered_instruction_risks(files, entries, competing_rules, sandbox, unread, unread_action):
+    markers = set()
+    for rules in competing_rules.values():
+        markers.update(rules[2])
+    risks = []
+    for source, name in files.items():
+        for key, (subject, state) in LAYERED_KINDS.items():
+            found = entries[f"{source}:{key}"]["facts"]["instruction"]
+            if not found:
+                continue
+            if unread:
+                files_named = series([f"`{file}`" for file in unread], " and ")
+                result = (f"`{name}` asks Claude not to {subject}, but stay-safe {ENV_UNSURE} whether a setting "
+                          f"enforces it, because it {unread_action} {files_named}.",
+                          f"Check `permissions.deny` and `sandbox` in {files_named} yourself.")
+            else:
+                result = state(found, markers, sandbox)
+                if result is None:
+                    continue
+                result = (f"`{name}` asks Claude not to {subject}, but stay-safe found {result[0]}", result[1])
+            rule = LAYERED_RULES[key]
+            risk = {"rule": rule.id, "entry": f"{source}:{key}", "incidents": list(rule.incidents),
+                    "explanation": result[0], "advice": result[1]}
+            if key == "network" and not unread and sandbox["on"] and not sandbox["domains"]:
+                risk["_permission_change"] = ("project", "permissions.deny", [tool for tool in WEB_TOOLS
+                                                                           if tool not in markers])
+            risks.append(risk)
+    return risks
+
+
+HOSTS_MANAGED_SETTING = "Your organization can set `sandbox.network.allowManagedDomainsOnly` in managed settings"
+HOSTS_DOMAIN_LISTS = (
+    "`strictAllowlist` also changes which allowed-domain lists apply: "
+    "https://code.claude.com/docs/en/settings-reference#sandbox-network-strictallowlist")
+
+
+def host_risks(entry, sources, entries, gaps, scopes, location=DEFAULT_USER_SETTINGS_LOCATION):
+    if sandbox_setting("enabled", sources, entries, gaps)[0] != "true":
+        return []
+    for source in sources:
+        strict = entries.get(f"{source}:sandbox.network.strictAllowlist")
+        if strict and scopes.get(source) != "project" and strict["observations"][0] == "true":
+            return []
+    advice = (f"To keep sandboxed commands to your allowed domains, set `sandbox.network.strictAllowlist` to `true` "
+              f"in {location}; Claude Code doesn't read it from project settings. "
+              f"{HOSTS_MANAGED_SETTING} instead. {HOSTS_DOMAIN_LISTS}")
+    return [{"rule": HOSTS.id, "entry": entry, "incidents": list(HOSTS.incidents),
+             "explanation": HOSTS.explanation, "advice": advice}]
+
+
+def peer_inbound(sources, entries):
+    return [entry for source in sources if (entry := entries.get(f"{source}:{claude.INBOUND}"))]
+
+
+def peer_stops_delivery(inbound):
+    return any(entry["observations"][0] != "accept" for entry in inbound)
+
+
+def peer_setup(sources, by_id, note):
+    inbound = peer_inbound(sources, by_id)
+    for entry in inbound:
+        if action := PEER_ACTIONS.get(entry["observations"][0]):
+            entry["observations"].append(action)
+    if inbound and not peer_stops_delivery(inbound):
+        inbound[0]["observations"].append(note)
+    return bool(sources) and not inbound
+
+
+def peer_risks(entry, sources, entries, scopes, files):
+    if peer_stops_delivery(peer_inbound(sources, entries)):
+        return []
+    bash_blocked = whole_bash_deny(sources, entries)
+    for source in sources:
+        classify = entries.get(f"{source}:autoMode.classifyAllShell")
+        if classify and scopes.get(source) != "project" and classify["observations"][0] == "true":
+            return []
+    positions = {}
+    tools = []
+    for other in entries.values():
+        notes = other["observations"]
+        tool = notes[0].removeprefix("tool: ") if notes else None
+        if (other["kind"] == "allow rule" and other["source"] in sources
+                and (tool == "PowerShell" or (tool == "Bash" and not bash_blocked))
+                and not {"broad: every command", UNCERTAIN_BASH, UNCERTAIN_POWERSHELL} & set(notes)):
+            positions.setdefault(other["source"], []).append(other["name"].rsplit(".", 1)[1])
+            tools += [tool] if tool not in tools else []
+    if not positions:
+        return []
+    named = []
+    for source, numbers in positions.items():
+        rules = "rule" if len(numbers) == 1 else "rules"
+        place = f"`{files[source]}`" if files else "this file"
+        named.append(f"{rules} {series(numbers, ' and ')} of `permissions.allow` in {place}")
+    user = next((source for source in sources if scopes.get(source) == "user"), None)
+    location = (f"`{files[user]}`" if files and user else
+                "your user settings (usually `~/.claude/settings.json`)")
+    advice = (f"These allow rules can let matching commands skip the classifier: {series(named, ' and ')}. To send every "
+              f"shell command through the classifier, set `autoMode.classifyAllShell` to `true` in {location}; "
+              "Claude Code doesn't read it from project settings. To stop messages from your other sessions instead, "
+              "set `crossSessionInbound` to `\"refuse\"`. This applies to Claude Code v2.1.224 or later (v2.1.234 on "
+              "native Windows), which delivers messages between your sessions.")
+    shells = " and ".join(sorted(tools))
+    return [{"rule": PEERS.id, "entry": entry, "incidents": list(PEERS.incidents),
+             "explanation": PEERS.explanation.replace("your Bash allow rules", f"your {shells} allow rules"),
+             "advice": advice}]
+
+
+def env_messages(facts):
+    def listed(names):
+        return series([f"`{name}`" for name in names], " and ")
+
+    def pronoun(names):
+        return "it" if len(names) == 1 else "them"
+
+    names = facts["names"]
+    kept = [name for name in names if name in SCRUB_KEEPS]
+    removable = [name for name in names if name not in SCRUB_KEEPS]
+    them = pronoun(names)
+    move = (f"To keep commands from getting {them}, remove {them} from `env` and supply "
+            f"{'it' if len(names) == 1 else 'each'} only to the command that needs it.")
+    if facts["scrub"] and removable and kept:
+        title = (f"Every command Claude runs, and every program it starts, gets {listed(kept)} from `env` in this "
+                 f"file, and gets {listed(removable)} unless the credential scrub recognizes {pronoun(removable)}, "
+                 "so Claude can use or print them without asking.")
+    elif facts["scrub"] and removable:
+        title = (f"Claude Code passes {listed(names)} from `env` in this file to the programs it starts unless its "
+                 f"credential scrub recognizes {them}, so Claude could use or print {them} without asking.")
+    else:
+        title = (f"Every command Claude runs, and every program it starts, gets {listed(names)} from `env` in this "
+                 f"file, so Claude can use or print {them} without asking.")
+    if facts["scrub"]:
+        parts = [f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the shape "
+                 "of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens and proxy "
+                 "settings in place."]
+        if kept:
+            parts.append(f"It leaves {listed(kept)} in place, so commands still get {pronoun(kept)}.")
+        if removable:
+            parts.append(f"It removes {listed(removable)} only when it recognizes {pronoun(removable)}, and "
+                         "stay-safe doesn't read values.")
+        return title, " ".join(parts + [move])
+    advice = move
+    if removable:
+        advice += (f" Or set `{ENV_SCRUB}` to `1` in `env`, so Claude Code removes credentials it recognizes by name "
+                   "or by the shape of their value from Bash commands, hooks and stdio MCP servers")
+        advice += f"; it leaves {listed(kept)} in place." if kept else "."
+    return title, advice
+
+
+FALLBACK_ADVICE = ("Where every machine using these settings supports the sandbox, set `sandbox.failIfUnavailable` "
+                   "to `true` so Claude Code stops at startup when the sandbox can't start. Claude Code's sandbox "
+                   "runs on macOS, Linux and WSL2. On native Windows, `true` stops Claude Code from starting, so don't "
+                   "count on the sandbox on those machines.")
+
+
+def fallback_risks(entries, gaps, discovered_files, sources_read, project_unread, paths):
+    snapshots = (known_sandbox_snapshots(discovered_files, sources_read, entries, gaps, project_unread)
+                 if discovered_files else [[f"settings-{index}"] for index in range(1, len(paths) + 1)])
+    risks = []
+    for sources in snapshots:
+        enabled, source = sandbox_setting("enabled", sources, entries, gaps)
+        stops, _ = sandbox_setting("failIfUnavailable", sources, entries, gaps)
+        if enabled == "true" and stops in ("unset", "false"):
+            risks.append({"rule": FALLBACK.id, "entry": f"{source}:sandbox.enabled",
+                          "incidents": list(FALLBACK.incidents), "explanation": FALLBACK.explanation,
+                          "advice": FALLBACK_ADVICE})
+    return risks
+
+
+def mode_omission(source, discovered, explains_auto, offer_edit):
+    opening = "This file omits `permissions.defaultMode`"
+    if explains_auto:
+        explanation = f"{opening}, {AUTO_START}"
+    elif discovered:
+        explanation = f"{opening}. {BUILT_IN_MODE}"
+    else:
+        explanation = f"{opening}. {SELECTED_START_LIMIT} {BUILT_IN_MODE}"
+    observations = [explanation]
+    if discovered:
+        observations.append(CHECK_MODE)
+    if offer_edit:
+        observations.append(CHOOSE_MODE)
+    return {"id": f"{source}:{MODE_OMITTED}", "name": MODE_OMITTED, "source": source, "kind": "setup note",
+            "observations": observations, "facts": {}}
+
+
+def selected_default_risks(entries, gaps, competing_rules, built_in_auto):
+    risks = []
+    for source in built_in_auto:
+        entry = f"{source}:sandbox.enabled"
+        anchor = f"{source}:permissions.defaultMode"
+        state = unsandboxed((source,), entries, gaps)
+        mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, can_run_unsandboxed=bool(state))
+                      + peer_risks(anchor, (source,), entries, {}, None)
+                      + host_risks(anchor, (source,), entries, gaps, {})
+                      + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
+        if mode_risks and anchor not in entries:
+            entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
+                               "observations": ["absent"], "facts": {}}
+        if state:
+            risks.append({"rule": READS, "entry": entry, "incidents": list(READ_INCIDENTS),
+                          "explanation": f"{SELECTED_READ_TITLES[state]} {read_why()}", "advice": read_what(),
+                          "check": SELECTED_READ_CHECK})
+            risks += process_risks(entry, (source,), competing_rules)
+        risks += mode_risks
+    return risks
+
+
+def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, project_unread, competing_rules,
+                    mode_omissions, user_settings_location):
+    user = next((source for source in discovered_files or () if scopes.get(source) == "user"), None)
+    fresh = entries.get(f"{user}:settings", {}).get("observations") == ["absent"]
+    if discovered_files and (project_unread or any(gap in LOCAL_GAPS for gap in gaps) or any(
+            source not in sources_read and not (fresh and source == user) for source in discovered_files)):
+        return [], False
+    disabled = {gap.partition(": ")[0] for gap in gaps if gap.endswith(": " + DISABLE_AUTO_GAP)}
+    if disabled and discovered_files:
+        disabled.update(discovered_files)
+    mode_entries = [entry for entry in entries.values() if entry["name"] == "permissions.defaultMode"]
+    modes = [entry for entry in mode_entries
+             if scopes.get(entry["source"]) != "project" and
+             (entry["observations"][0] == "bypassPermissions" or
+              entry["observations"][0] == "auto" and entry["source"] not in disabled)]
+    global_modes = {entry["source"]: entry for entry in modes if len(entry["observations"]) == 1}
+    project_modes = [entry["observations"][0] for entry in mode_entries if scopes.get(entry["source"]) == "project"]
+    project = project_modes[0] if project_modes else None
+    user_mode = len(project_modes) < len(mode_entries)
+    built_in = None
+    discovered_auto = False
+    if (user and not disabled and project != "bypassPermissions" and (project == "auto" or not user_mode)
+            and not any(gap.endswith(": permissions.defaultMode is unsupported or invalid; its value was withheld.")
+                        for gap in gaps)):
+        anchor = entries.get(f"{user}:sandbox.enabled") or entries.get(f"{user}:settings")
+        modes = [anchor] if anchor else []
+        discovered_auto = anchor is not None
+        built_in = None if project in (None, "auto") else "VS Code"
+    risks = []
+    for entry in modes:
+        sources = list(discovered_files) if discovered_files else [entry["source"]]
+        state = unsandboxed(sources, entries, gaps)
+        mode = entry["observations"][0] if entry["name"] == "permissions.defaultMode" else built_in
+        if state:
+            notes = []
+            if entry["name"] != "permissions.defaultMode":
+                notes.append(READ_CHECKS["auto"] if project == "auto" else
+                             READ_CHECKS["project"].format(project) if project else "")
+                restated = False
+                if mode is None:
+                    if user in mode_omissions:
+                        mode_omissions[user] = True
+                        restated = True
+                    elif (missing := f"{user}: {MISSING_FILE_MODE}") in gaps:
+                        gaps[gaps.index(missing)] = f"{user}: {MISSING_FILE_AUTO}"
+                        restated = True
+                if not restated:
+                    notes.append(READ_CHECKS["version"])
+            notes.append(READ_CHECKS.get(state, ""))
+            risk = {"rule": READS, "entry": entry["id"], "incidents": list(READ_INCIDENTS),
+                    "explanation": f"{READ_MODES[mode]} {READ_SANDBOX[state]} {read_why()}",
+                    "advice": read_what()}
+            if any(notes):
+                risk["check"] = " ".join(filter(None, notes))
+            risks.append(risk)
+            if mode != "bypassPermissions":
+                risks += process_risks(entry["id"], sources, competing_rules)
+        mode_anchor = f"{user}:permissions.defaultMode" if discovered_auto and not user_mode else entry["id"]
+        mode_risks = []
+        if mode != "bypassPermissions":
+            mode_risks = (auto_mode_command_risks(mode_anchor, sources, competing_rules, can_run_unsandboxed=bool(state))
+                          + peer_risks(mode_anchor, sources, entries, scopes, discovered_files)
+                          + host_risks(mode_anchor, sources, entries, gaps, scopes, user_settings_location))
+        explicit = global_modes.get(entry["source"])
+        if explicit:
+            global_mode = explicit["observations"][0]
+            if global_mode != "bypassPermissions" or not bypass_turned_off(entries, sources):
+                mode_risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
+        elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
+            mode_risks += global_instruction_risks(mode_anchor, sources, competing_rules, version_reported=bool(state))
+        if mode_risks and mode_anchor not in entries:
+            entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
+                                    "kind": "setting", "observations": ["absent"], "facts": {}}
+        risks += mode_risks
+    return risks, discovered_auto
+
+
+def subagent_workflow_advice(sources, entries, usage_asks):
+    configured = set().union(*(usage_asks.get(source, ()) for source in sources))
+    disabled = any(entries.get(f"{source}:{claude.DISABLE_WORKFLOWS}", {}).get("observations") == ["true"]
+                   for source in sources)
+    advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."]
+    for tool in claude.USAGE_ASK_TOOLS:
+        if tool in configured:
+            advice.append(f"The scan found `{tool}` in `permissions.ask`.")
+        elif tool == "Agent":
+            advice.append("Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
+        elif not disabled:
+            advice.append("Add `Workflow` to `permissions.ask`.")
+    if disabled:
+        advice.append("The scan found `disableWorkflows: true`.")
+    else:
+        advice.append("Claude Code evaluates the Workflow ask rule in `claude -p` and the Agent SDK. "
+                      "The interactive workflow approval is separate. In the CLI, auto mode can skip it after "
+                      "the first approval or when ultracode is on, and bypass mode skips it.")
+        advice.append("Set `disableWorkflows` to `true` to turn off workflows, including `/deep-research`.")
+    advice.append("In Claude Code 2.1.257 or later, set `CLAUDE_CODE_SUBAGENT_MODEL` to a lower-cost model and "
+                  "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` in `env`. "
+                  "Forks and skills set to inherit the model still use the parent model. "
+                  "Live approvals depend on the session and its other controls.")
+    return " " + " ".join(advice)
+
+
+def bash_allowance_advice(source, entries, gaps, discovered_files, project_unread):
+    sources = discovered_files or (source,)
+    enabled, _ = sandbox_setting("enabled", sources, entries, gaps)
+    auto, origin = sandbox_setting("autoAllowBashIfSandboxed", sources, entries, gaps)
+    advice = WHAT["saved_approval", "broad: every command"]
+    if project_unread or enabled != "true" or auto != "true":
+        return advice
+    location = discovered_files[origin] if discovered_files else f"<{origin}>"
+    return (advice + " If these settings apply, eligible sandboxed Bash "
+            "commands can still run without asking. To use regular permission checks, keep the sandbox enabled and "
+            f"set `sandbox.autoAllowBashIfSandboxed` to `false` in `{location}`.")
+
+
+RELIES = "This project relies on "
+RELIES_ON_PROMPTS = RELIES + "permission prompts, and your user settings turn them off."
+NOTHING_LEFT = "Nothing in your user or project settings blocks or asks about a command."
+RELIES_ON_RULES = (RELIES + "the {} in your user and project settings, and your user settings turn permission "
+                   "prompts off.{} stay-safe didn't check what they cover.")
+ALLOW_UNLIMITED = "The project's allow rules don't limit Claude Code in this mode."
+SERVERS_UNASKED = "The servers in `.mcp.json` can start without asking once you trust the folder."
+SERVERS_UNREAD = object()
+SERVERS_BYPASS = object()
+RELIANCE_ADVICE = ("Before you trust this folder, choose another permission mode for this project, for example with "
+                   "`claude --permission-mode default`, or open it in a container.")
+RELIANCE_HOW = ("Repository settings could run commands on collaborators' machines, and intruders changed Claude Code "
+                "project settings to download a backdoor. A crafted command got past another agent's command "
+                "allowlist. Malware tried to start installed agents with approvals skipped.")
+MODE_INVALID = "permissions.defaultMode is unsupported or invalid; its value was withheld."
+RULES_UNREAD = ("permissions must be a table.", "permissions.deny must be a list of rule strings. Its rules were not evaluated.",
+                "permissions.ask must be a list of rule strings. Its rules were not evaluated.")
+RULE_UNREAD = re.compile(r"Rule \d+ in permissions\.(?:deny|ask) ")
+HOOKS_UNREAD = ("hooks is not an object of hook events; its hooks were not evaluated.",
+                "hooks contains an event that is not a list of matcher groups; it was not evaluated.",
+                "hooks contains a matcher group without a list of handlers; it was not evaluated.",
+                "hooks contains a handler that is not a valid hook; it was not evaluated.")
+
+
+def flag_bypass_setting(entries, gaps, scopes):
+    if bypass_turned_off(entries, scopes):
+        return None
+    user = next((source for source, scope in scopes.items() if scope == "user"), None)
+    skip = entries.get(f"{user}:skipDangerousModePermissionPrompt")
+    mode = entries.get(f"{user}:permissions.defaultMode")
+    if (skip and skip["observations"] == ["true"] and f"{user}: {MODE_INVALID}" not in gaps
+            and (mode is None or mode["observations"] != ["bypassPermissions"])):
+        return skip
+    return None
+
+
+def project_reliance(entries, gaps, scopes, competing_rules, mcp_present, project_unread, *, from_flag=False):
+    project = [source for source, scope in scopes.items() if scope == "project"]
+    if not (project or mcp_present):
+        return None
+    unread = project_unread or any(gap in LOCAL_GAPS for gap in gaps)
+    mode_set = project_bypass = False
+    for source in scopes:
+        mine = [gap.partition(": ")[2] for gap in gaps if gap.startswith(f"{source}: ")]
+        if f"{source}:permissions.disableBypassPermissionsMode" in entries:
+            return None
+        unread = unread or BYPASS_DISABLE_INVALID in mine or any(
+            gap in RULES_UNREAD + HOOKS_UNREAD or RULE_UNREAD.match(gap) for gap in mine)
+        if source in project:
+            mode = entries.get(f"{source}:permissions.defaultMode")
+            if mode and mode["observations"] == ["bypassPermissions"]:
+                project_bypass = True
+            elif mode:
+                mode_set = True
+            unread = unread or MODE_INVALID in mine
+    if not from_flag and mode_set and not (project_unread or any(gap in LOCAL_GAPS for gap in gaps)):
+        return None
+    if unread:
+        return SERVERS_UNREAD if not from_flag and servers_unasked(entries, scopes) else None
+    if project_bypass and not from_flag:
+        return SERVERS_BYPASS if servers_unasked(entries, scopes) else None
+    kinds = {kind for source in scopes for kind in competing_rules.get(source, ((), ()))[1]}
+    hooks = [record for entry in entries.values() if entry["kind"] == "hook" and entry["source"] in scopes
+             for record in entry["facts"]["handlers"] if record["event"] == "PreToolUse"
+             and not record["background"]]
+    pretool = any(record["state"] == "active" for record in hooks)
+    uncertain = any(record["state"] == "unknown" for record in hooks)
+    named = [label for label, found in (("deny rules", "deny" in kinds), ("ask rules", "ask" in kinds),
+                                        ("`PreToolUse` hooks", pretool)) if found]
+    allows = any(entry["kind"] == "allow rule" and entry["source"] in project for entry in entries.values())
+    unasked = servers_unasked(entries, scopes, active_only=from_flag)
+    if from_flag:
+        return flag_reliance(named, uncertain, allows, unasked)
+    if named:
+        only = "" if uncertain else " They are the only rules left there."
+        parts = [RELIES_ON_RULES.format(series(named, " and "), only)]
+    elif uncertain:
+        parts = ["Your user settings turn off permission prompts."]
+    else:
+        parts = [f"{RELIES_ON_PROMPTS} {NOTHING_LEFT}"]
+    if uncertain:
+        parts.append("Hook state unknown. Check the PreToolUse settings before relying on them.")
+    if allows:
+        parts.append(ALLOW_UNLIMITED)
+    if unasked:
+        parts.append(SERVERS_UNASKED)
+    return " ".join([*parts, RELIANCE_ADVICE])
+
+
+def flag_reliance(named, uncertain, allows, unasked):
+    parts = [f"If you {FLAG_BYPASS}, Claude Code skips its usual permission prompts.",
+             "Your saved setting skips the bypass warning. Starting in bypass depends on how you launch Claude Code, "
+             "which stay-safe can't see."]
+    if named:
+        parts.append(f"Your inspected settings include {series(named, ' and ')}. stay-safe didn't check what they cover.")
+    elif not uncertain:
+        parts.append("With no deny rules, ask rules or active pre-tool hooks in these settings, the project relies on "
+                     "permission prompts.")
+    if uncertain:
+        parts.append("Check the pre-tool hooks before relying on them because their hook state is unknown.")
+    if allows:
+        parts.append("The project's allow rules won't limit commands in bypass mode.")
+    if unasked:
+        parts.append("In bypass mode a project server in `.mcp.json` can start without asking once you trust the folder.")
+    parts.append("Before trusting this folder, you can leave the flag off or open the project in a container.")
+    return " ".join(parts)
+
+
+def servers_unasked(entries, scopes, *, active_only=False):
+    user = [source for source, scope in scopes.items() if scope == "user"]
+    skips = any(entries.get(f"{source}:skipDangerousModePermissionPrompt", {}).get("observations") == ["true"]
+                for source in user)
+    return skips and any(from_mcp_file(entry["source"]) and entry["kind"] == "MCP server"
+                         and not entry["observations"][-1].startswith("rejected")
+                         and (not active_only or "state_note" not in entry) for entry in entries.values())
+
+
+def flag_winner(source, entries):
+    notes = entries.get(f"{source}:disableAllHooks", {}).get("observations", [])
+    winner = next((note.removeprefix("overridden by ") for note in notes if note.startswith("overridden by ")), None)
+    if winner and entries.get(f"{winner}:disableAllHooks", {}).get("observations", [None])[0] == "true":
+        return winner
+    return None
