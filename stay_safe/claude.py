@@ -2,7 +2,6 @@ import errno
 import hashlib
 import ipaddress
 import json
-import ntpath
 import os
 import posixpath
 import re
@@ -2376,7 +2375,7 @@ def prismor_absolute_path(quoted):
         path = path.replace("'\"'\"'", "'")
     elif re.match(r"[A-Za-z]:[/\\]", path) or path.startswith("\\\\") or (os.name == "nt" and path.startswith("//")):
         path = PureWindowsPath(path)
-        if path.is_absolute() and not path.drive.startswith(("\\\\?\\", "\\\\.\\")):
+        if path.is_absolute() and not path.anchor.startswith(("\\\\?\\", "\\\\.\\")):
             return path
         return None
     if path.startswith("/"):
@@ -2392,17 +2391,18 @@ def prismor_installer_command(command, project_folder):
     if shim is None or shim.name != "hook-dispatch.py":
         return False
     try:
-        project = str(project_folder if project_folder is not None else Path.cwd())
+        project = str(project_folder if project_folder is not None else Path().absolute())
     except OSError:
         return False
     if isinstance(shim, PureWindowsPath):
         project = PureWindowsPath(project)
-        normalized = PureWindowsPath(ntpath.normpath(shim))
+        relative = posixpath.normpath("/" + "/".join(shim.parts[1:])).lstrip("/")
+        normalized = PureWindowsPath(shim.anchor) / relative
     else:
         shim = PurePosixPath(str(shim).casefold()) if sys.platform == "darwin" else shim
         project = PurePosixPath(project.casefold() if sys.platform == "darwin" else project)
         normalized = PurePosixPath(posixpath.normpath(shim))
-    return not (shim.is_relative_to(project) or normalized.is_relative_to(project))
+    return project not in (shim, *shim.parents, normalized, *normalized.parents)
 
 
 def shell_words(command):
