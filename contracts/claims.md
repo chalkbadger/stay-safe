@@ -1011,6 +1011,11 @@ Tests: [test_account_links.py](../tests/understand_inspection_limits/test_accoun
 - An app set to automatic review is listed under "Not checked", while `user` stays clean. <!-- test_status.py::test_app_auto_reviewer_is_named_as_unchecked -->
 - Removing only the App's reviewer leaves the `apps._default` reviewer under "Not checked". <!-- test_status.py::test_removing_an_app_reviewer_can_leave_the_default_reviewer_in_place -->
 
+### Guidance for Codex inspection gaps
+Tests: [test_codex_gap_guidance.py](../tests/understand_inspection_limits/test_codex_gap_guidance.py)
+
+- I see a specific action for each inspection gap from the Codex settings reader, except when a system MCP requirement uses a regex matcher. <!-- test_codex_gap_guidance.py::test_codex_reader_gaps_get_guidance_with_the_exception_in_1335 -->
+
 ### How much of a Codex file the report interpreted
 Tests: [test_counts.py](../tests/understand_inspection_limits/test_counts.py)
 
