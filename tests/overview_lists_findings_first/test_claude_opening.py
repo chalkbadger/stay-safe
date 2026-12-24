@@ -127,10 +127,8 @@ class ClaudeOpeningTests(ConfigCase):
             self.assertEqual(markdown.count(title), 1)
             self.assertEqual(top.count(f"](#claude-code-finding-{number})"), 1)
         for detail in details[2::2]:
-            self.assertIn("*What to do:*", detail)
-            self.assertIn("*Rule ", detail)
-        for text in ("*How it has gone wrong:*", "*Change it:*", "*Check:*"):
-            self.assertIn(text, details[2])
+            for text in ("*How it has gone wrong:*", "*What to do:*", "*Change it:*", "*Check:*", "*Rule "):
+                self.assertIn(text, detail)
 
     # Why: #1249
     def test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off(self):

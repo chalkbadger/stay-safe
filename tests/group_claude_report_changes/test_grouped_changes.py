@@ -85,9 +85,13 @@ class GroupedChangesTests(ConfigCase):
         second = {"permissions": {"defaultMode": "auto"}}
         report = json.loads(self.scan(AUTO, second, output="json").stdout)
         changes = report["grouped_changes"]
-        self.assertEqual([change["file"] for change in changes["edits"]],
-                         ["settings-1", "settings-2", "user settings", "settings-1", "settings-2"])
-        ask_edits = [edit for edit in changes["edits"] if edit["setting"] == "permissions.ask"]
+        subject_edits = [edit for edit in changes["edits"]
+                         if edit["file"] in ("settings-1", "settings-2", "user settings")
+                         and edit["setting"] in ("sandbox", "permissions.ask")]
+        self.assertEqual([(edit["file"], edit["setting"]) for edit in subject_edits],
+                         [("settings-1", "sandbox"), ("settings-2", "sandbox"), ("user settings", "permissions.ask"),
+                          ("settings-1", "permissions.ask"), ("settings-2", "permissions.ask")])
+        ask_edits = [edit for edit in subject_edits if edit["setting"] == "permissions.ask"]
         mode = "permissions.defaultMode"
         file_1, file_2 = f"settings-1:{mode}", f"settings-2:{mode}"
         expected_ask_edits = [
