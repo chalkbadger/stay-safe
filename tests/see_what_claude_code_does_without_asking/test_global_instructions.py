@@ -41,6 +41,12 @@ class GlobalInstructions(ConfigCase):
                 result, = [item for item in json.loads(render(report, "sarif"))["runs"][0]["results"]
                            if item["ruleId"] == RULE]
                 self.assertTrue(result["message"]["text"].startswith(title))
+                mode_summary = {
+                    "auto": "This file selects auto mode, where a classifier, not you, approves Bash commands.",
+                    "bypassPermissions": "This file selects bypassPermissions, where Bash commands run without asking you.",
+                }[mode]
+                self.assertIn(mode_summary, result["message"]["text"])
+                self.assertIn(mode_summary, risk["explanation"])
                 self.assertIn("later sessions", risk["explanation"])
                 for words in (f"Add `Edit({PATH})` to `permissions.ask`", BASH_NOTE):
                     self.assertIn(words, risk["advice"])

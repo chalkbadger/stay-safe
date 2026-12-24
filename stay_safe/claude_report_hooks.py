@@ -461,14 +461,14 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     source = plugin or "This file's `hooks` setting"
     if not remaining:
         lead = ""
-    elif decision and not plugin:
-        lead = " ".join(f"Under {hook_location(record)}" for record in remaining)
     elif invalid or facts.get("private_hooks_off") or facts.get("managed_hook_block"):
         lead = f"{plugin or 'This file'} configures {count}: {places}."
     elif cloud and not plugin:
         action = "run" if rule == "configured_program" else "send event data to a web address through"
         lead = (f"In a standalone hosted session with one repository, Claude Code can {action} {count} "
                 f"in the cloud workspace: {places}.")
+    elif decision and not plugin and len(remaining) > 1:
+        lead = " ".join(f"Under {hook_location(record)}" for record in remaining)
     elif rule == "configured_program":
         lead = f"{source} runs {count} on your computer: {places}."
     else:

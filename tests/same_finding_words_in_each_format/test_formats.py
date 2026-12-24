@@ -172,7 +172,9 @@ class FormatTests(ConfigCase):
         (_, block), = markdown[key]
         for fmt, text in (("markdown", block), ("json", json_risks[key]), ("sarif", sarif_risks[key])):
             with self.subTest(format=fmt):
-                self.assertEqual(text.count(warning), 1, text)
+                self.assertIn(warning, text)
+                for sentence in sentences(warning):
+                    self.assertEqual(text.count(sentence), 1, text)
 
     def fixture_findings(self):
         self.assertEqual({p.name for p in FIXTURES.iterdir() if p.is_dir() or p.suffix in (".json", ".toml")},
@@ -196,10 +198,15 @@ class FormatTests(ConfigCase):
             self.assertEqual(run.returncode, status, (name, fmt, run.stderr))
             outputs[fmt] = run.stdout
         markdown = findings(without_rule_links(outputs["markdown"]))
+        json_findings = json.loads(outputs["json"])["risks"]
+        sarif_results = json.loads(outputs["sarif"])["runs"][0]["results"]
         json_risks = {(risk["rule"], risk["entry"]): "\n".join(filter(None, (risk.get("title"), risk["explanation"])))
-                      for risk in json.loads(outputs["json"])["risks"]}
+                      for risk in json_findings}
         sarif_risks = {(risk["ruleId"], risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]):
-                       risk["message"]["text"] for risk in json.loads(outputs["sarif"])["runs"][0]["results"]}
+                       risk["message"]["text"] for risk in sarif_results}
+        self.assertEqual(sum(sum(blocks.values()) for blocks in markdown.values()), len(markdown), name)
+        self.assertEqual(len(json_findings), len(json_risks), name)
+        self.assertEqual(len(sarif_results), len(sarif_risks), name)
         self.assertEqual(markdown.keys(), json_risks.keys(), name)
         self.assertEqual(markdown.keys(), sarif_risks.keys(), name)
         overview = outputs["markdown"].split("\n### ", 1)[0]
