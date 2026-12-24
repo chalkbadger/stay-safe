@@ -4,8 +4,9 @@ import re
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
-from stay_safe.report import inspect, render
-from stay_safe.rules import RULES
+from stay_safe.incidents import Catalog
+from stay_safe.report import cited_links, inspect, render
+from stay_safe.rules import CONDITIONAL_INCIDENTS, RULES, cite
 from tests.support import ConfigCase, ROOT
 
 REPO = 'https://github.com/chalkbadger/stay-safe'
@@ -47,7 +48,31 @@ NOTES = {
         ('/anthropics/claude-code/issues/118336', '')]},
 }
 INCIDENT_ID = r'(?:I\d+|[a-z]+-[0-9a-f]{6})'
+INCIDENT = re.compile(rf'\[({INCIDENT_ID})\]\(')
+LINK = re.compile(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)')
+CONDITION = re.compile(rf'\[{INCIDENT_ID}\]\([^)\n]+\)(?:, \[{INCIDENT_ID}\]\([^)\n]+\))* when \S.*')
+
 FIELDS = ('- Settings:', '- Incidents:', '- Citations support:', '- Challenges:', '- [Challenge this rule](')
+
+
+def rule_sections(text):
+    parts = re.split(r'^## (.+)\n', text, flags=re.M)
+    return list(zip(parts[1::2], parts[2::2]))
+
+
+def incident_line(section):
+    return next(line.removeprefix('- Incidents: ') for line in section.splitlines()
+                if line.startswith('- Incidents: '))
+
+
+def incident_links():
+    headings = re.findall(rf'^## ({INCIDENT_ID})\. (.+)$', (ROOT / 'incidents.md').read_text(encoding='utf-8'), re.M)
+    targets = {incident: '../incidents.md#' + re.sub(r'[^\w\- ]', '', f'{incident}. {title}'.lower()).replace(' ', '-')
+               for incident, title in headings}
+    for file in (ROOT / 'incidents').glob('*.md'):
+        if re.fullmatch(INCIDENT_ID, file.stem) and file.read_text(encoding='utf-8').startswith(f'## {file.stem}. '):
+            targets[file.stem] = f'../incidents/{file.name}'
+    return targets
 
 
 class RuleIndexTests(ConfigCase):
@@ -61,10 +86,10 @@ class RuleIndexTests(ConfigCase):
         finding = [field for field in form['body'] if field.get('id') == 'finding']
         self.assertEqual(len(finding), 1, 'The index prefills the finding field')
         self.assertEqual((finding[0]['type'], finding[0]['validations']['required']), ('textarea', True))
-        parts = re.split(r'^## (.+)\n', index.read_text(), flags=re.M)
-        ids = parts[1::2]
+        entries = rule_sections(index.read_text())
+        ids = [rule for rule, _ in entries]
         self.assertCountEqual(ids, [rule.id for rule in RULES])
-        sections = dict(zip(ids, parts[2::2]))
+        sections = dict(entries)
         meanings = (ROOT / 'harnesses/codex.md').read_text().splitlines()
         claude_meanings = (ROOT / 'harnesses/claude-code.md').read_text().splitlines()
         for rule in RULES:
@@ -76,7 +101,6 @@ class RuleIndexTests(ConfigCase):
                 self.assertEqual(fields, expected, 'Bullet fields in ' + rule.id)
                 incidents = next(line for line in bullets if line.startswith('- Incidents:'))
                 cited = dict(re.findall(rf'\[({INCIDENT_ID})\]\(([^)\n]+)\)', incidents))
-                self.assertEqual(re.findall(rf'\[({INCIDENT_ID})\]\(', incidents), list(rule.incidents))
                 note_sources = []
                 note_docs = NOTES.get(rule.id, {}).get('docs', [])
                 if rule.id in NOTES:
@@ -137,6 +161,79 @@ class RuleIndexTests(ConfigCase):
                         'template': ['challenge.yml'], 'finding': ['Rule ' + rule.id]}),
                 ] + note_sources)
                 self.assertCountEqual(vendor_docs, note_docs)
+
+    # Why: #1333
+    def test_index_lists_each_rules_incidents_in_rule_order_and_links_their_own_entries(self):
+        sections = dict(rule_sections((ROOT / 'docs/rules.md').read_text(encoding='utf-8')))
+        targets = incident_links()
+        for rule in RULES:
+            with self.subTest(rule=rule.id):
+                line = incident_line(sections[rule.id])
+                always, _, _ = line.partition(';')
+                self.assertEqual(INCIDENT.findall(always), list(rule.incidents),
+                                 f'{rule.id} incidents differ from the rule')
+                links = LINK.findall(line)
+                self.assertTrue(links, f'{rule.id} links no incidents')
+                for incident, link in links:
+                    self.assertEqual(link, targets.get(incident), f'{rule.id} links {incident} elsewhere')
+
+    # Why: #1333
+    def test_index_lists_each_conditional_incident_after_a_semicolon_with_its_condition(self):
+        sections = dict(rule_sections((ROOT / 'docs/rules.md').read_text(encoding='utf-8')))
+        self.assertLessEqual(set(CONDITIONAL_INCIDENTS), {rule.id for rule in RULES})
+        for rule in RULES:
+            with self.subTest(rule=rule.id):
+                line = incident_line(sections[rule.id])
+                _, separator, conditional = line.partition(';')
+                listed = INCIDENT.findall(conditional)
+                expected = list(CONDITIONAL_INCIDENTS.get(rule.id, ()))
+                for incident in expected:
+                    self.assertIn(incident, listed, f'{rule.id} lacks {incident} after its semicolon')
+                for incident in listed:
+                    self.assertIn(incident, expected, f'{rule.id} lists {incident} after its semicolon, '
+                                                      'but stay-safe never cites it for that rule')
+                self.assertEqual(listed, expected, f'{rule.id} lists its conditional incidents out of order')
+                if separator:
+                    for part in conditional.strip().split(';'):
+                        self.assertTrue(CONDITION.fullmatch(part.strip()),
+                                        f'{rule.id} gives no condition for {part.strip()}')
+
+    # Why: #1333
+    def test_rule_index_says_the_release_only_finding_cites_no_incident(self):
+        sections = dict(rule_sections((ROOT / 'docs/rules.md').read_text(encoding='utf-8')))
+        self.assertIn('A finding that covers only `gh release create` cites no incident.',
+                      incident_line(sections['auto_mode_pushes']))
+
+    # Why: #1333
+    def test_a_conditional_citation_outside_the_map_fails_naming_the_rule_and_incident(self):
+        for rule, incident in [('network_access', 'I19'), ('configured_program', 'I18'), ('unrestricted_filesystem', 'I69')]:
+            with self.subTest(rule=rule, incident=incident):
+                risk = {'rule': rule, 'incidents': ['I1']}
+                with self.assertRaises(ValueError) as raised:
+                    cite(risk, incident)
+                self.assertIn(rule, str(raised.exception))
+                self.assertIn(incident, str(raised.exception))
+                self.assertEqual(risk['incidents'], ['I1'])
+        for rule, incidents in CONDITIONAL_INCIDENTS.items():
+            with self.subTest(rule=rule):
+                risk = {'rule': rule, 'incidents': ['I1']}
+                for incident in incidents:
+                    cite(risk, incident)
+                    cite(risk, incident)
+                self.assertEqual(risk['incidents'], ['I1', *incidents])
+
+    # Why: #1333
+    def test_a_citation_added_to_a_finding_outside_the_map_fails_naming_the_rule_and_incident(self):
+        catalog = Catalog(ROOT / 'incidents.md')
+        for rule, incidents in [('network_access', ['I15', 'I21', 'I19']), ('configured_program', ['I13', 'I69', 'I18'])]:
+            with self.subTest(rule=rule):
+                with self.assertRaises(ValueError) as raised:
+                    cited_links([{'rule': rule, 'incidents': incidents}], None, [], catalog)
+                self.assertIn(rule, str(raised.exception))
+                self.assertIn(incidents[-1], str(raised.exception))
+        allowed = [{'rule': 'configured_program', 'incidents': ['I13', 'I14', 'I19', 'I33', 'I69', 'I52']},
+                   {'incidents': ['I73']}]
+        cited_links(allowed, None, [], catalog)
 
     # Why: #133
     def test_saved_approval_links_to_both_incident_entries_in_the_report_and_index(self):
