@@ -328,7 +328,8 @@ FINDINGS = {
                "starting a deploy."},
     DELETES.id: {
         "how": "Users reported Claude Code deleting a repository after an unquoted path split at a space, "
-               "and deleting files in Downloads with `rm`, which skips the Trash."},
+               "and deleting files in Downloads with `rm`, which skips the Trash. A user reported that removing a "
+               "worktree deleted model checkpoints."},
     PLUGIN_INSTALLS.id: {
         "how": "A user reported that two plugins and their marketplaces appeared mid-session without a visible "
                "consent step."},
@@ -408,8 +409,7 @@ FINDINGS = {
         "how": "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
                "OpenAI did not identify the sandbox mode."},
     WORKSPACE_WRITES.id: {
-        "how": "A Codex user reported losing 78 backups during a cleanup, and a Claude Code user reported "
-               "that removing a worktree deleted model checkpoints."},
+        "how": "A Codex user reported losing 78 backups during a cleanup."},
     "writable_project_settings": {
         "headline": "Your config lists the project's `.codex` directory as writable.",
         "why": "A sandboxed command could change project settings that a later trusted Codex run uses.",

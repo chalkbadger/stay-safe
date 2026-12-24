@@ -11,8 +11,7 @@ AUTO = ("A read-only label can clear this check. Without it, the server must exp
 DEFAULT_AUTO = "With `default_tools_approval_mode` unset, Codex uses `auto`. " + AUTO
 HOW = {
     "workspace_write_without_prompts":
-        "A Codex user reported losing 78 backups during a cleanup, and a Claude Code user reported "
-        "that removing a worktree deleted model checkpoints.",
+        "A Codex user reported losing 78 backups during a cleanup.",
     "legacy_sandbox_credential_reads":
         "In a related incident, an OpenAI coding agent tried to use credentials after a tool sign-in failed. "
         "OpenAI did not identify the sandbox mode.",
@@ -177,6 +176,7 @@ class PlainFindingTests(ConfigCase):
         self.assertNotIn("### Finding ", run.stdout)
         self.assertNotIn("Look for a rules error", run.stdout)
 
+    # Why: #1300
     def test_each_finding_leads_with_its_meaning_then_incidents_next_step_and_trace_and_sources_close_the_report(self):
         args = ["--config", str(self.config(FIRST, "first.toml")), "--config", str(self.config(SECOND, "second.toml")),
                 "--rules", str(self.config(RULES, "selected.rules"))]

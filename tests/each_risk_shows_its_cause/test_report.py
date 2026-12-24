@@ -12,7 +12,7 @@ from tests.see_every_connection_and_setting.test_plain_gaps import gap_text
 from stay_safe.provenance import identify
 
 
-FILE_INCIDENTS = ("sandbox-faadcd", "credentials-bf682e", "deletion-d80592", "worktree-cb7c90")
+FILE_INCIDENTS = ("sandbox-faadcd", "credentials-bf682e", "deletion-d80592")
 CITATION_GAP = "Committed incident citations are incomplete; source links are unavailable."
 COMMAND_INCIDENTS = ["I2", "I3", "I24", "sandbox-faadcd"]
 RISK = ("**With these settings, Codex runs commands without asking you.** It won't ask before any command it's allowed to "
@@ -101,6 +101,7 @@ class RiskOutputTests(ConfigCase):
                         self.assertEqual(gap_items(run.stdout), [gap_text(gap) for gap in gaps])
             shutil.rmtree(checkout)
 
+    # Why: #1300
     def test_cli_risks_have_expected_entries_incidents_and_status_in_both_formats(self):
         expected = [
             ("commands_without_prompts", "config-1:approval_policy", COMMAND_INCIDENTS),
@@ -108,7 +109,7 @@ class RiskOutputTests(ConfigCase):
             ("configured_program", "config-1:mcp_servers.git", ["I13", "I14", "I19", "I33"]),
             ("configured_program", "config-1:notify", ["I13", "I14", "I19", "I33"]),
             ("legacy_sandbox_credential_reads", "config-1:sandbox_mode", ["credentials-bf682e"]),
-            ("workspace_write_without_prompts", "config-1:sandbox_mode", ["deletion-d80592", "worktree-cb7c90"]),
+            ("workspace_write_without_prompts", "config-1:sandbox_mode", ["deletion-d80592"]),
             ("environment_inheritance", "config-1:shell_environment_policy", ["I23"]),
         ]
         for format_name in ("markdown", "json"):

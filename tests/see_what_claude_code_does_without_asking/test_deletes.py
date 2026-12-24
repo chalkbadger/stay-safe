@@ -7,7 +7,7 @@ from tests.support import ConfigCase, agent_home, run_home, section, with_claude
 
 RULE = "auto_mode_deletes"
 AUTO = {"permissions": {"defaultMode": "auto"}}
-INCIDENTS = ["deletion-523d24", "deletion-a947e9"]
+INCIDENTS = ["deletion-523d24", "deletion-a947e9", "worktree-cb7c90"]
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
 
 
@@ -25,7 +25,7 @@ class Deletes(ConfigCase):
         self.assertEqual(len(warnings), 1, "Expected one auto_mode_deletes finding")
         return warnings[0]
 
-    # Why: #954, #1280
+    # Why: #954, #1280, #1300
     def test_auto_mode_warns_and_shows_the_ask_rule_in_each_format(self):
         for enabled in (True, False):
             report = self.selected({**AUTO, "sandbox": {"enabled": enabled, "allowUnsandboxedCommands": False}})
@@ -49,6 +49,7 @@ class Deletes(ConfigCase):
                             self.assertIn("*Change it:* Edit `permissions.ask` in `<settings-1>`.", warning)
                             self.assertIn(
                                 "**Bash can delete files in your working folder even with the sandbox on.**", warning)
+                            self.assertIn("removing a worktree deleted model checkpoints.", warning)
                             self.assertIn("open pull requests, publish releases or delete files with `rm`, "
                                           "stay-safe recognizes", shown)
                     classifier = "a classifier, not you, approves Bash commands"
@@ -62,7 +63,7 @@ class Deletes(ConfigCase):
                                    "git worktree remove", "find -delete", "script", "won't trigger the prompt"):
                         self.assertIn(phrase, shown)
 
-    # Why: #954
+    # Why: #954, #1300
     def test_discovered_auto_mode_warns_and_cites_the_incidents(self):
         home = agent_home(self.root, claude=json.dumps(AUTO))
         run = run_home(home, "--agent", "claude", "--format", "json", cwd=self.root)
