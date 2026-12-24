@@ -1,5 +1,4 @@
 import json
-import subprocess
 
 from tests.nothing_in_my_setup_changes.process_support import setup_with_programs, trapped_run
 from tests.support import FIRST, REPORT, ROOT, ConfigCase, agent_home
@@ -15,7 +14,6 @@ TOKEN_SERVER = '\n[mcp_servers.tracker]\nurl = "https://seed-tracker-host.exampl
 WORKSPACE = ('approval_policy = "on-request"\nsandbox_mode = "workspace-write"\nnotify = ["seed-notify-program"]\n'
              '[sandbox_workspace_write]\nwritable_roots = [%s]\n')
 PROGRAM_ENTRIES = {"config-1:hooks.PreToolUse", "config-1:mcp_servers.github", "config-1:notify"}
-NOTIFY_LINE = {"artifactLocation": {"uri": "team.toml"}, "region": {"startLine": 3}}
 
 
 def markdown(*texts):
@@ -27,10 +25,11 @@ def json_programs(output):
     return sorted(PROGRAM_ENTRIES - entries)
 
 
-def sarif_notify_line(output):
+def sarif_programs(output):
     results = json.loads(output)["runs"][0]["results"]
-    found = [item["locations"][0].get("physicalLocation") for item in results if item["ruleId"] == "configured_program"]
-    return [] if NOTIFY_LINE in found else [found]
+    entries = {logical["fullyQualifiedName"] for item in results if item["ruleId"] == "configured_program"
+               for location in item["locations"] for logical in location["logicalLocations"]}
+    return sorted(PROGRAM_ENTRIES - entries)
 
 
 class StartsNoProgramTests(ConfigCase):
@@ -103,9 +102,6 @@ class StartsNoProgramTests(ConfigCase):
         workspace = project.resolve()
         (project / "team.toml").write_text(FIRST + TOKEN_SERVER, encoding="utf-8")
         (project / "workspace.toml").write_text(WORKSPACE % json.dumps(str(workspace / ".codex")), encoding="utf-8")
-        for args in (["init", "-q"], ["add", "--", "team.toml"],
-                     ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture"]):
-            subprocess.run(["git", *args], cwd=project, check=True, capture_output=True, timeout=10)
         claude_user = home / ".claude" / "settings.json"
         cases = [
             ("Codex file", ["--config", "team.toml"], 2, markdown(*CODEX)),
@@ -118,8 +114,7 @@ class StartsNoProgramTests(ConfigCase):
             ("header check", ["--config", "team.toml", "--check-header-credentials"], 2,
              markdown("Sharing this file would also share the bearer token configured for `tracker`.", *CODEX)),
             ("JSON", ["--agent", "codex", "--format", "json"], 2, json_programs),
-            ("SARIF with repository locations",
-             ["--config", "team.toml", "--format", "sarif", "--sarif-repo-locations"], 2, sarif_notify_line),
+            ("SARIF", ["--config", "team.toml", "--format", "sarif"], 2, sarif_programs),
         ]
         for number, (name, args, status, missing) in enumerate(cases):
             with self.subTest(run=name):

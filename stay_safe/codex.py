@@ -1326,7 +1326,7 @@ def reject_json_constant(value):
 
 
 @exclude_account_files
-def read_file(path: Path, source: str, *, discovered=False, workspace=None, location=None, check_header_credentials=False,
+def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
               blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None):
     path = Path(path)
@@ -1392,8 +1392,6 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, loca
                 reader.project_only_config = outside_codex_home(path.parent)
             except (OSError, ValueError):
                 pass
-    if location:
-        location.capture(info, content, "Codex")
     if discovery_settings is not None and not hooks_file:
         discovery_settings.update(data)
     result = reader.read_hooks_file(data) if hooks_file else reader.read(data, plugins_pinned=plugins_pinned)

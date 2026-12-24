@@ -203,12 +203,14 @@ class StatusTests(ConfigCase):
                 run = run_checkout(checkout, "--config", str(config), "--format", format_name, cwd=self.root)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
 
-    # Why: #350
+    # Why: #350, #619
     def test_invalid_arguments_print_no_report_and_exit_1(self):
         checkout = copy_checkout(self.root / "checkout")
         config = str(self.config(COMPLETE))
         cases = (
             (["--unknown"], "Invalid arguments. Use --help.\n"),
+            (["--config", config, "--format", "sarif", "--sarif-repo-locations"],
+             "Invalid arguments. Use --help.\n"),
             (["--format", "yaml"], "Invalid arguments. Use --help.\n"),
             (["--format", "json", "--save"], "--save can't be combined with --format json. Use --help.\n"),
             (["--config", config, "--agent", "codex", "--agent", "claude"],
@@ -219,6 +221,14 @@ class StatusTests(ConfigCase):
             with self.subTest(args=args):
                 run = run_checkout(checkout, *args, cwd=self.root)
                 self.assertEqual((run.returncode, run.stdout, run.stderr), (1, "", message + FEEDBACK))
+
+    # Why: #619
+    def test_help_omits_the_retired_sarif_location_option(self):
+        checkout = copy_checkout(self.root / "checkout")
+        run = run_checkout(checkout, "--help", cwd=self.root)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertIn("{markdown,json,sarif}", run.stdout)
+        self.assertNotIn("--sarif-repo-locations", run.stdout)
 
     def test_report_is_flushed_before_the_explanation_is_written(self):
         config = self.config("")
