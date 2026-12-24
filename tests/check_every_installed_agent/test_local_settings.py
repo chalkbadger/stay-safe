@@ -142,13 +142,13 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.local(self.sub)
         self.check(self.sub, "could not", "was not inspected")
 
-    # Why: #602
+    # Why: #602, #1282
     def test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages(self):
         (self.home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
         self.git(self.repo, "init", "-q")
         local = self.repo / ".claude" / "settings.local.json"
         git_marker = self.repo / ".git"
-        sandbox = "leave the Bash sandbox off"
+        sandbox = "`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`"
         mode = "If you want to choose a mode in this file, set `permissions.defaultMode`"
         for case, gap in (
             ("working repo without a local copy", ""),
@@ -166,6 +166,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 status = 2 if gap else 0
                 markdown = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=self.sub)
                 self.assertEqual(markdown.returncode, status, markdown.stderr)
+                self.assertNotIn("leave the Bash sandbox off", markdown.stdout)
                 if gap:
                     self.assertIn(gap, markdown.stdout)
                 json_run = run_home(self.home, "--agent", "claude", "--format", "json", cwd=self.sub)
