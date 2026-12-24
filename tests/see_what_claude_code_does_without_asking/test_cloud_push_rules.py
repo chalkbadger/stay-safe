@@ -55,7 +55,7 @@ class CloudPushRules(InstructionCase):
     def test_discovered_project_hooks_put_the_cloud_note_only_in_the_first_hook_finding(self):
         report, files = self.scan({}, project={"hooks": PROJECT_HOOKS})
         self.assert_project_cloud_note(report, files)
-        hooks = [risk for risk in report["risks"] if risk["entry"] == "settings-2:hooks"]
+        hooks = [risk for risk in report["risks"] if risk["entry"].startswith("settings-2:hooks")]
         self.assertEqual(len(hooks), 2)
         self.assertIn(PROJECT_CLOUD, json.dumps(hooks[0]))
         self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[1]))
