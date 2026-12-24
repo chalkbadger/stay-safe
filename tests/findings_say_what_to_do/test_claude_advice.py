@@ -31,7 +31,7 @@ class ClaudeAdviceTests(ConfigCase):
                         self.assertIn(f"To stop using {command}, remove `{name}` from `{path}`.", block)
                 self.assertNotIn("private-", run.stdout)
 
-    # Why: #163, #1287
+    # Why: #163, #1287, #1346
     def test_each_claude_code_finding_says_what_to_change_where_and_how_to_check(self):
         home = agent_home(self.root, claude=SETTINGS)
         run = run_home(home, "--agent", "claude")
@@ -40,7 +40,8 @@ class ClaudeAdviceTests(ConfigCase):
         opening = section(run.stdout, "What Claude can do without asking you")
         self.assertIn("[Claude can skip permission prompts.]", opening)
         self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", section(run.stdout, "What to change"))
-        steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
+        steps = [[p for p in item.split("\n\n")
+                  if p.startswith(("*What to do:*", "*Change it:*", "*Check:*", "[What to change step "))]
                  for item in found]
         self.assertEqual(steps, [
             ["*What to do:* Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
@@ -62,8 +63,7 @@ class ClaudeAdviceTests(ConfigCase):
              "`.claude/settings.local.json`, `--settings` and managed settings can change them."],
             ["*What to do:* Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings to ask before "
              "Claude edits this file. Bash commands that run outside the sandbox can still change the file.",
-             "*Change it:* Edit `~/.claude/settings.json` and keep your existing rules.",
-             "*Check:* Scan again to see whether the warning clears."],
+             "[What to change step 3](#what-to-change)"],
             ["*What to do:* Keep this rule only if you want every Bash command eligible to run without asking. Remove "
              "this rule and allow only the commands you run often, for example `Bash(npm run test *)`. Check your "
              "other rules for overlapping allowances.",
