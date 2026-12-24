@@ -1236,8 +1236,8 @@ AUTO_MODE_COMMANDS = {
     },
     PLUGIN_INSTALLS: {
         "claude plugin": ("installing plugins and adding plugin marketplaces", "each `claude plugin` command",
-                          "an installation through edits to `~/.claude/settings.json` or plugin files, "
-                          "or through a script"),
+                          "a plugin change made another way, such as by editing `~/.claude/settings.json` "
+                          "or plugin files or by running the install from a script,"),
     },
 }
 
