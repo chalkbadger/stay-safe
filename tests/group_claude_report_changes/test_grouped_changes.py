@@ -42,9 +42,14 @@ class GroupedChangesTests(ConfigCase):
                 run = (run_home(self.home, "--agent", "claude", cwd=self.root)
                        if discovery else self.scan(AUTO))
                 self.assertEqual(run.returncode, 2, run.stderr)
+                process = self.finding_number(run.stdout, "unsandboxed_processes", "settings-1:permissions.defaultMode")
+                detail = run.stdout.split(f"### Claude Code finding {process}\n", 1)[1].split("\n### ", 1)[0]
+                path = "~/.claude/settings.json" if discovery else "<settings-1>"
+                self.assertIn(f"*Change it:* Edit `permissions.deny` in `{path}`. Keep any existing entries.", detail)
+                self.assertIn(f"*Check:* Review `permissions.ask` and `permissions.deny` in `{path}`, then scan again.", detail)
+                self.assertNotIn("#what-to-change", detail)
                 permission_step = 2 if discovery else 3
                 for rule, step in (
-                    ("unsandboxed_processes", 1),
                     ("global_instructions_writable", 2),
                     ("auto_mode_pushes", permission_step),
                     ("auto_mode_deletes", permission_step),

@@ -431,7 +431,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if rule == DELETES.id:
             title = "In auto mode, Bash commands can delete files in your working folder, even with the sandbox on."
             lead = f"**{title}**"
-        if change_reference:
+        if change_reference and rule != PROCESSES.id:
             change, check = change_reference, None
         else:
             key = "deny" if rule == PROCESSES.id else "ask"
