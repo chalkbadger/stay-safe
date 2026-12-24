@@ -2127,10 +2127,10 @@ def system_requirements_markdown(requirements):
     return [*lines, ""]
 
 
-def markdown(report, files=None, *, claude_opening=True):
+def markdown(report, files=None):
     if report.get("harness") == "Claude Code":
         from .claude_report import markdown as claude_markdown
-        return claude_markdown(report, files, opening=claude_opening)
+        return claude_markdown(report, files)
     files = files or {}
     risks = ordered(report["risks"])
     problems, gaps = report_problems(report["inspection_gaps"])
@@ -2363,7 +2363,7 @@ def plain(report, files=None):
         return "".join(pieces)
 
     lines = []
-    for line in markdown(report, files, claude_opening=False).splitlines():
+    for line in markdown(report, files).splitlines():
         if line == "---":
             continue
         line = line.removeprefix("### ").removeprefix("## ").removeprefix("# ")

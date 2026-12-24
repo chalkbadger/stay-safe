@@ -61,7 +61,8 @@ class TerminalTests(ConfigCase):
     def fixture_terminal(self, name, agent):
         out, err = io.StringIO(), io.StringIO()
         fixture = ROOT / "tests" / "report_size_fixtures" / name
-        with patch.object(out, "isatty", return_value=True), patch("sys.stdout", out), patch("sys.stderr", err):
+        with patch.object(out, "isatty", return_value=True), patch("sys.stdout", out), patch("sys.stderr", err), \
+                patch("socket.socket", side_effect=AssertionError("A fixture scan tried to access the network")):
             status = cli.main(["--agent", agent, "--config", str(fixture)])
         return status, out.getvalue(), err.getvalue()
 
@@ -98,7 +99,8 @@ class TerminalTests(ConfigCase):
                 self.assertTrue(intro)
                 self.assertTrue(changes.strip())
                 self.assertNotIn("Fix first", output.splitlines())
-                self.assertEqual(re.findall(r"(?m)^\d+\. (.+)$", abilities), list(titles))
+                self.assertEqual(re.findall(r"(?m)^\d+\. .+$", abilities),
+                                 [f"{number}. {title}" for number, title in enumerate(titles, 1)])
                 for title in titles:
                     self.assertEqual(output.count(title), 1, title)
                 if fixture == "cc-auto":
