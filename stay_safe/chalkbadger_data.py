@@ -7,8 +7,11 @@ from pathlib import Path
 import re
 import stat
 
+from .claude import NPM_EXACT, PYPI_EXACT
 from .mcp_read_only import catalog_key
-from .mcp_read_only_warnings import compare_with_release, matches_affected_range
+from .mcp_read_only_warnings import (
+    compare_with_release, configured_lower_bound, lower_bound_excludes_warning, matches_affected_range,
+)
 from .mcp_warning_versions import RELEASE, parse_boundary
 
 FILENAME = "stay-safe-v1.json"
@@ -158,7 +161,29 @@ def listed_release(warning, tool):
     return any(found == version_key(ecosystem, version) for version in warning["versions"])
 
 
+def lower_bound_warning_state(warning, ecosystem, bound):
+    release, exclusive = bound
+    fixed, versions = warning["fixed"], warning["versions"]
+    pattern = PYPI_EXACT
+    if ecosystem == "npm":
+        pattern = NPM_EXACT
+        fixed = version_key(ecosystem, fixed) if fixed else None
+        versions = [version_key(ecosystem, version) for version in versions]
+    if fixed and not pattern.fullmatch(fixed):
+        fixed = None
+    excluded_orders = (-1, 0) if exclusive else (-1,)
+    for version in versions:
+        if not pattern.fullmatch(version) or compare_with_release(ecosystem, version, release) not in excluded_orders:
+            return "unknown"
+    affected = warning.get("affected") if warning["complete"] else None
+    if lower_bound_excludes_warning(ecosystem, bound, fixed, affected):
+        return "not affected"
+    return "unknown"
+
+
 def warning_state(warning, tool):
+    if bound := configured_lower_bound(tool):
+        return lower_bound_warning_state(warning, tool["ecosystem"], bound)
     if tool["pin"] != "exact" or not tool["version"]:
         return "unknown"
     if listed_release(warning, tool):

@@ -48,7 +48,32 @@ def matches_affected_range(tool, expression):
     return order in {"==": (0,), "<": (-1,), "<=": (-1, 0)}[op]
 
 
-def applies(tool, warning):
+def configured_lower_bound(tool):
+    if tool["pin"] != "range or tag" or tool["ecosystem"] not in ("pypi", "npm"):
+        return None
+    op = ">=" if tool["version"].startswith(">=") else ">"
+    if not tool["version"].startswith(op) or (op == ">" and tool["ecosystem"] == "npm"):
+        return None
+    release = tool["version"][len(op):].lstrip(" ")
+    if parse_boundary(release):
+        return release, op == ">"
+    return None
+
+
+def lower_bound_excludes_warning(ecosystem, bound, fixed, affected):
+    release, exclusive = bound
+    if fixed and compare_with_release(ecosystem, fixed, release) in (-1, 0):
+        return True
+    if boundary := parse_boundary(affected, affected=True):
+        op, affected_release = boundary.groups()
+        order = compare_with_release(ecosystem, affected_release, release)
+        return order == -1 or (order == 0 and (exclusive or op == "<"))
+    return False
+
+
+def applies(tool, warning, bound):
+    if bound:
+        return not lower_bound_excludes_warning(tool["ecosystem"], bound, warning["fixed"], warning["affected"])
     if tool["pin"] != "exact":
         return True
     if warning["fixed"]:
@@ -66,11 +91,14 @@ def findings(entries, catalog):
     for entry, tool in servers:
         key = catalog_key(tool["ecosystem"], tool["package"])
         warnings = catalog.get(key, {}).get("warnings", [])
+        bound = configured_lower_bound(tool)
         for warning in warnings:
             guidance = warning.get("guidance")
-            if applies(tool, warning):
+            if applies(tool, warning, bound):
                 risks.append(finding(entry, tool, warning))
-            elif guidance and compare_with_release(tool["ecosystem"], tool["version"], guidance["since"]) in (0, 1):
+            elif guidance and (
+                bound or compare_with_release(tool["ecosystem"], tool["version"], guidance["since"]) in (0, 1)
+            ):
                 explanation = (f"`{tool['package']}` `{tool['version']}` has upstream security guidance. "
                                "The maintainers expect the server to work with trusted repositories. "
                                + guidance_link(guidance))
