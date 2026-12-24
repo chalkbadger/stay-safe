@@ -4821,7 +4821,7 @@ def context_markdown(conditions, files, multiple_settings, bypass_sources, sandb
         note = auto_notes.get(source)
         if note is None:
             note = (READ_MODES["auto"] if source in explicit_auto
-                    else f"In built-in auto mode, {AUTO_BASH_APPROVAL}.")
+                    else f"In auto mode, {AUTO_BASH_APPROVAL}.")
         if multiple_settings:
             name = f"`{files.get(source, source)}`"
             if note == READ_MODES["auto"]:
@@ -4829,7 +4829,7 @@ def context_markdown(conditions, files, multiple_settings, bypass_sources, sandb
             elif " sessions start " in note:
                 note = note.replace(" sessions start ", f" sessions with {name} start ", 1)
             else:
-                note = note.replace("In built-in auto mode,", f"In built-in auto mode with {name},", 1)
+                note = note.replace("In auto mode,", f"In auto mode with {name},", 1)
         if len(numbers) == 1:
             applies = f"Finding {numbers[0]} depends on that mode."
         else:
@@ -4897,15 +4897,18 @@ def shell_opening(risk, title, lead, path, multiple_settings):
         if title == RELEASE_EXPLANATION:
             return "Claude can publish a release if the classifier approves.", lead
         actions = []
+        repository_actions = []
         if "push to any branch" in title:
             actions.append("push to any branch (including the default branch)")
+            repository_actions.append("push")
         if "open pull requests" in title:
             actions.append("open pull requests")
+            repository_actions.append("open pull requests")
         if "try to publish a release" in title:
             actions.append("try publishing releases")
         action = series(actions, " and ")
         return (f"Claude can {action}.",
-                f"{lead} This can happen without asking in your working repository.")
+                f"Claude can {series(repository_actions, ' and ')} in your working repository without asking. {lead}")
     if rule == DELETES.id:
         return "Bash can delete files in your working folder even with the sandbox on.", lead
     if rule == GLOBAL_INSTRUCTIONS.id:
@@ -4914,10 +4917,12 @@ def shell_opening(risk, title, lead, path, multiple_settings):
         if "`bypassPermissions`" in title:
             setting = path if multiple_settings else "this file"
             action += f" when {setting} starts it in `bypassPermissions`"
+        elif title.startswith("In built-in auto mode,"):
+            action += " in built-in auto mode"
         return action + ".", lead
     if rule == PEERS.id:
         shells = title.partition("commands matching your ")[2].partition(" allow rules")[0]
-        return (f"Messages from your other Claude Code sessions can trigger {shells} commands without classifier checks.",
+        return (f"Your other Claude sessions can trigger commands matching your {shells} allow rules without classifier checks.",
                 f"A message from another of your Claude Code sessions can start a turn here that runs commands "
                 f"matching your {shells} allow rules. {lead}")
     if rule == "commands_without_prompts" and "selects bypassPermissions" in title:
@@ -5082,7 +5087,7 @@ def markdown(report, files=None, *, opening=True):
                 bypass_sources.add(source)
             lead = opening_lead(risk["rule"], lead)
             if (risk["rule"] in AUTO_OPENING_RULES or
-                    risk["rule"] == GLOBAL_INSTRUCTIONS.id and "`bypassPermissions`" not in title):
+                    risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
                 auto_findings.setdefault(source, []).append(number)
             if PLACE[risk["rule"]][0] == 1:
                 title, lead = shell_opening(risk, title, lead, f"`{files.get(source, source)}`", multiple_settings)

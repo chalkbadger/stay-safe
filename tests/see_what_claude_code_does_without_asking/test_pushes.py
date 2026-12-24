@@ -69,8 +69,11 @@ class Pushes(ConfigCase):
                                     r"\(#claude-code-finding-\d+\)", markdown, re.MULTILINE)
                 self.assertEqual(titles, [title])
                 self.assertEqual(markdown.count(title), 1)
-                lead = f"In auto mode, {RELEASE_DECISION}. A push or a pull request publishes commits where others can "
-                self.assertIn(f"\n{lead}pull, review, merge or deploy them before you've seen them. This can happen without asking in your working repository.\n", markdown)
+                consequence = ("open pull requests" if rules == [PUSH_COVERING[0]] else
+                               "push" if rules == [PR_COVERING[0]] else "push and open pull requests")
+                lead = f"Claude can {consequence} in your working repository without asking. In auto mode, {RELEASE_DECISION}."
+                self.assertIn(f"\n{lead} A push or a pull request publishes commits where others can "
+                              "pull, review, merge or deploy them before you've seen them.\n", markdown)
 
     # Why: #1056
     def test_push_and_pull_request_rules_leave_only_release_explanation_and_advice(self):

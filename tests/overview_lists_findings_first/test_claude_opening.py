@@ -42,9 +42,18 @@ class ClaudeOpeningTests(ConfigCase):
                 self.assertIn("delete files in your working folder", lines[3])
                 self.assertIn("rewrite", lines[4])
                 self.assertTrue(all(len(line.split()) <= 17 for line in lines), lines)
-                self.assertEqual(opening.count("auto mode"), 1)
-                self.assertIn(f"findings 2–{last}", opening.lower())
-                self.assertNotIn("auto mode", " ".join(lines))
+                if settings:
+                    self.assertIn(f"{MODE} Findings 2–6 depend on that mode.", opening)
+                    self.assertEqual(opening.count("auto mode"), 1)
+                    self.assertNotIn("auto mode", " ".join(lines))
+                    self.assertEqual(lines[5], "Your other Claude sessions can trigger commands matching your Bash "
+                                              "allow rules without classifier checks.")
+                else:
+                    self.assertIn("In auto mode, a classifier, not you, approves Bash commands. "
+                                  "Findings 2–4 depend on that mode.", opening)
+                    self.assertNotIn("auto mode", " ".join(lines[:4]))
+                    self.assertIn("in built-in auto mode", lines[4])
+                    self.assertEqual(opening.count("built-in auto mode"), 1)
                 self.assertIn("even with the sandbox on", run.stdout)
 
     # Why: #1271
@@ -53,7 +62,8 @@ class ClaudeOpeningTests(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         opening = section(run.stdout, ABILITIES.removeprefix("## "))
         self.assertRegex(opening, r"`settings-1` selects auto mode[^.]+\. Findings 3, 5, 7, 9 and 11 depend")
-        self.assertRegex(opening, r"built-in auto mode with `settings-2`[^.]+\. Findings 4, 6, 8 and 10 depend")
+        self.assertRegex(opening, r"In auto mode with `settings-2`[^.]+\. Findings 4, 6 and 8 depend")
+        self.assertRegex(opening, r"10\. \[[^\n]+in built-in auto mode\.\]\(#claude-code-finding-10\)")
         self.assertIn(f"1. [{READ_LINE}](#claude-code-finding-1)", opening)
         self.assertIn(f"2. [{READ_LINE}](#claude-code-finding-2)", opening)
         self.assertRegex(opening, r"12\. \[[^\n]*starts with `npm`[^\n]*\]\(#claude-code-finding-12\)")
