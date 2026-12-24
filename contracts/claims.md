@@ -249,7 +249,10 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 - When I scan Bash allow rules, the opening names their reported programs or the rule number for a withheld program. <!-- test_claude_opening.py::test_bash_allow_lines_use_reported_programs_or_the_withheld_rule_number -->
 - When I scan an auto-mode file alongside a default-mode file, Markdown names the auto-mode file in the mode and sandbox sentences. <!-- test_claude_opening.py::test_two_selected_files_name_the_file_that_selects_auto_and_leaves_the_sandbox_off -->
 - When I select files with explicit and built-in auto mode, I see which findings depend on each file's mode. <!-- test_claude_opening.py::test_explicit_and_built_in_auto_conditions_name_their_own_findings -->
-- When I select a bypass-mode file, the linked consequence states the mode and the details say what happens to Bash prompts. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- When I select one bypass-mode file and one auto-mode file, Markdown names each file and the findings that depend on its mode. <!-- test_claude_opening.py::test_bypass_and_auto_conditions_name_their_own_findings -->
+- When I scan the bypass-mode fixture in Markdown, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
+- When I scan the bypass-mode fixture in the terminal, the opening states the mode once above the consequences and names the findings that depend on it. <!-- test_terminal.py::test_claude_size_fixtures_open_with_abilities_and_changes_and_show_titles_once -->
+- The bypass-mode fixture's Markdown details say what happens to Bash prompts when bypass mode applies. <!-- test_claude_opening.py::test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details -->
 - When I save the auto-mode report, I can follow the opening's links to the numbered findings. <!-- test_claude_opening.py::test_saved_page_has_both_sections_and_working_links -->
 - When my selected Claude Code settings produce no findings, the Markdown leaves out both opening sections. <!-- test_claude_opening.py::test_no_findings_omit_both_sections -->
 

@@ -22,7 +22,7 @@ class NativeReaderTests(ConfigCase):
                               cwd=self.root, env=env, capture_output=True, text=True,
                               encoding="utf-8", timeout=15)
 
-    # Why: #989
+    # Why: #1287
     def test_fixture_home_reports_both_agents_in_markdown_and_json(self):
         agent_home(self.root, codex=CODEX, claude=CLAUDE)
         markdown, structured = self.scan("markdown"), self.scan("json")
@@ -36,7 +36,7 @@ class NativeReaderTests(ConfigCase):
         self.assertIn("# Claude Code configuration diagnostic", markdown.stdout)
         self.assertIn("With these settings, Codex runs commands without asking you.", markdown.stdout)
         scope = claude["risks"][0]["explanation"].partition(". ")[2]
-        expected = ("Claude can skip permission prompts when this file selects `bypassPermissions`. "
+        expected = ("Claude can skip permission prompts. "
                     + scope.replace("cannot enable this mode", "cannot enable bypassPermissions"))
         self.assertIn(expected, without_bold(with_claude_finding_titles(markdown.stdout)))
         for report in (codex, claude):
