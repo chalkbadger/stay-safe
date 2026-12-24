@@ -277,7 +277,7 @@ Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
 - When I scan the auto-mode fixture, the Markdown summary links the sandbox and permission edits in priority order, gives the peer-message setting to change and links the remaining finding separately. `test_grouped_changes.py::test_markdown_groups_fixes_in_priority_order_and_links_the_rest`
-- In selected-file and discovered auto-mode Markdown reports, findings with location-only Change it lines name and link to their numbered What to change step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
+- When I scan the auto-mode test settings by discovery or by selecting the file, the findings for stopping programs, rewriting global instructions, pushing, deleting and installing plugins link to their numbered step in place of Change it and Check. `test_grouped_changes.py::test_auto_findings_point_to_their_steps_in_selected_and_discovered_reports`
 - In my saved page, the global instructions finding links to What to change and names the step after the bypass and sandbox edits. `test_grouped_changes.py::test_saved_finding_links_to_the_numbered_step_after_the_bypass_step`
 - When I scan two auto-mode snapshots, JSON keeps the permission-rule edits for the two snapshots separate and lists the shared user-settings rule once. `test_grouped_changes.py::test_json_keeps_independent_snapshots_and_deduplicates_user_rules`
 - Each auto-mode snapshot's sandbox edit points to its own file-access and process findings by position in JSON. `test_grouped_changes.py::test_sandbox_change_covers_the_process_finding_for_its_own_file`

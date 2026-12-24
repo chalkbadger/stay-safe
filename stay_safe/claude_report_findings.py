@@ -130,7 +130,7 @@ def read_context(explanation):
 
 def finding(risk, path, number, details=None, source_scope=None, cloud=False, hosted=False, *, conditions,
             shared_project_approval, finding_number, push_settings_detail=PUSH_SETTINGS_DETAIL,
-            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None):
+            user_settings_location=DEFAULT_USER_SETTINGS_LOCATION, sandbox_edit_path=None, change_reference=None):
     from .report import FINDINGS
     rule = risk["rule"]
     if rule == CLAUDE_STARTUP.id:
@@ -185,7 +185,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     if rule in (PARENT_INSTRUCTION.id, GLOBAL_INSTRUCTIONS.id):
         title, _, detail = risk["explanation"].partition(". ")
         advice = f"*What to do:* {risk['advice']}"
-        if rule == GLOBAL_INSTRUCTIONS.id:
+        if rule == GLOBAL_INSTRUCTIONS.id and change_reference:
+            advice += f"\n\n{change_reference}"
+        elif rule == GLOBAL_INSTRUCTIONS.id:
             settings = "$CLAUDE_CONFIG_DIR/settings.json" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/settings.json"
             advice += (f"\n\n*Change it:* Edit `{settings}` and keep your existing rules."
                        "\n\n*Check:* Scan again to see whether the warning clears.")
@@ -429,9 +431,12 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         if rule == DELETES.id:
             title = "In auto mode, Bash commands can delete files in your working folder, even with the sandbox on."
             lead = f"**{title}**"
-        key = "deny" if rule == PROCESSES.id else "ask"
-        change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
-        check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
+        if change_reference:
+            change, check = change_reference, None
+        else:
+            key = "deny" if rule == PROCESSES.id else "ask"
+            change = f"*Change it:* Edit `permissions.{key}` in {path}. Keep any existing entries."
+            check = f"*Check:* Review `permissions.ask` and `permissions.deny` in {path}, then scan again."
     elif rule == READS:
         for note in read_context(title):
             if note:
@@ -482,4 +487,4 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         why += f" {reliance}"
         how += f" {RELIANCE_HOW}"
     return (title, f"{lead} {why}", how,
-            "\n\n".join([f"*What to do:* {what}", change, check]))
+            "\n\n".join(part for part in (f"*What to do:* {what}", change, check) if part is not None))

@@ -60,7 +60,7 @@ class PluginInstalls(ConfigCase):
                     else:
                         self.assertIn(f"{number}. {TITLE}", opening)
                         self.assertRegex(change, rf"Covers findings? [^.]*\b{number}\b")
-                        self.assertIn("\nSee What to change, step 3.\n", detail)
+                        self.assertIn("\nWhat to change step 3\n", detail)
                     detail = unescape(re.sub(r"</?\w+[^>]*>", "", detail)) if output == "html" else detail
                     detail = detail.replace("`", "").replace("*Change it:*", "Change it:").replace("*Check:*", "Check:")
                     self.assertNotIn("Change it:", detail)

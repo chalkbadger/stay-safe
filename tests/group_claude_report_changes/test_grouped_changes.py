@@ -42,17 +42,18 @@ class GroupedChangesTests(ConfigCase):
                 run = (run_home(self.home, "--agent", "claude", cwd=self.root)
                        if discovery else self.scan(AUTO))
                 self.assertEqual(run.returncode, 2, run.stderr)
+                permission_step = 2 if discovery else 3
                 for rule, step in (
                     ("unsandboxed_processes", 1),
                     ("global_instructions_writable", 2),
-                    ("auto_mode_pushes", 3),
-                    ("auto_mode_deletes", 3),
-                    ("auto_mode_plugin_installs", 3),
+                    ("auto_mode_pushes", permission_step),
+                    ("auto_mode_deletes", permission_step),
+                    ("auto_mode_plugin_installs", permission_step),
                 ):
                     with self.subTest(rule=rule):
                         number = self.finding_number(run.stdout, rule, "settings-1:permissions.defaultMode")
                         detail = run.stdout.split(f"### Claude Code finding {number}\n", 1)[1].split("\n### ", 1)[0]
-                        reference = f"See [What to change, step {step}](#what-to-change)."
+                        reference = f"[What to change step {step}](#what-to-change)"
                         self.assertEqual(detail.count(reference), 1, detail)
                         self.assertNotIn("*Change it:*", detail)
                         self.assertNotIn("*Check:*", detail)
@@ -73,7 +74,7 @@ class GroupedChangesTests(ConfigCase):
         self.assertEqual(before.count("<li>"), 2)
         target = re.search(r'href="#(claude-code-finding-\d+)"', step.split("</li>", 1)[0])[1]
         detail = page.split(f'<h3 id="{target}">', 1)[1].split("<h3", 1)[0]
-        self.assertIn('See <a href="#what-to-change">What to change, step 3</a>.', detail)
+        self.assertIn('<a href="#what-to-change">What to change step 3</a>', detail)
 
     # Why: #1249, #1266, #1273
     def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):

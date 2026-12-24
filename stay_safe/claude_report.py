@@ -729,7 +729,7 @@ def markdown(report, files=None):
         if risk["rule"] in ("configured_program", "network_access") and risk["entry"] in hooks:
             for condition in hook_conditions(hooks[risk["entry"]]):
                 conditions.add("hook", condition, number)
-    change_lines = changes_markdown(report, risks, files, conditions) if risks else []
+    change_lines, change_references = changes_markdown(report, risks, files, conditions) if risks else ([], {})
     sandbox_edit_source = report.get("_sandbox_edit_source")
     sandbox_edit_path = change_location(sandbox_edit_source, files) if sandbox_edit_source else None
     for number, risk in enumerate(risks, 1):
@@ -742,7 +742,8 @@ def markdown(report, files=None):
                                          shared_project_approval=shared_project_approval, finding_number=number,
                                          push_settings_detail=push_settings_detail,
                                          user_settings_location=user_settings_location,
-                                         sandbox_edit_path=sandbox_edit_path)
+                                         sandbox_edit_path=sandbox_edit_path,
+                                         change_reference=change_references.get(number))
         step = conditions.bash_advice(step, number)
         title, lead = opening_title(title, lead, path)
         if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or
