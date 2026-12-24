@@ -11,14 +11,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.open_cases.cases import LEGACY_READS
 from scripts.open_cases.check import CASES, FORMATS, main, scan, verdict
 from scripts.open_cases.inputs import INPUTS
-from tests.check_open_cases.fixtures import BOOLEAN_CASE, BOOLEAN_INPUTS
+from tests.check_open_cases.fixtures import BOOLEAN_CASE, BOOLEAN_INPUTS, WORKSPACE_FINDINGS
 
 
 CASES_WITH_BOOLEAN = {BOOLEAN_CASE.issue: BOOLEAN_CASE, 252: CASES[252]}
-LEGACY_FINDINGS = [(*finding, "Configured legacy read warning.") for finding in LEGACY_READS]
+CONFIGURED_FINDINGS = [(*finding, "Configured sandbox warning.") for finding in WORKSPACE_FINDINGS]
 
 
 def response(fmt, status, findings=(), gaps=()):
@@ -61,7 +60,7 @@ class VerdictTests(unittest.TestCase):
             key = (pair.issue, side, fmt)
             calls[key] += 1
             if pair is BOOLEAN_CASE and side == 'probe':
-                return response(fmt, 0, LEGACY_FINDINGS)
+                return response(fmt, 0, CONFIGURED_FINDINGS)
             if key not in good:
                 good[key] = scan(pair, side, fmt)
             if key == (252, 'probe', 'markdown') and calls[key] == 2:
@@ -96,11 +95,11 @@ class VerdictTests(unittest.TestCase):
         gap = 'Codex cannot load this config because aws conflicts with supports_websockets.'
         for fmt in FORMATS:
             with self.subTest(fmt=fmt):
-                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + findings, [gap]))
+                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, CONFIGURED_FINDINGS + findings, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('no longer reproduces: exit 2', msg)
                 other_setting = [(rule, 'config-2:sandbox_workspace_write.network_access', text) for rule, _, text in findings]
-                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS + other_setting, [gap]))
+                passed, msg = verdict(pair, 'probe', fmt, response(fmt, 2, CONFIGURED_FINDINGS + other_setting, [gap]))
                 self.assertFalse(passed)
                 self.assertIn('different wrong answer', msg)
 
@@ -111,11 +110,11 @@ class VerdictTests(unittest.TestCase):
         for fmt in FORMATS:
             for issue, gap in correct_gaps.items():
                 with self.subTest(issue=issue, fmt=fmt):
-                    passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [gap]))
+                    passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, CONFIGURED_FINDINGS, [gap]))
                     self.assertFalse(passed)
                     self.assertIn('no longer reproduces: exit 2', msg)
                     for changed in [gap.replace('cannot load', 'loaded'), 'unrelated configuration gap']:
-                        passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [changed]))
+                        passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, CONFIGURED_FINDINGS, [changed]))
                         self.assertFalse(passed)
                         self.assertIn('different wrong answer', msg)
 
@@ -186,7 +185,7 @@ class VerdictTests(unittest.TestCase):
                     with self.subTest(fmt=fmt, issue=issue, leak=leak):
                         setting = field + (' = ' + value if leak else '')
                         gap = f'Codex cannot load this configuration because {setting} is invalid.'
-                        passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, LEGACY_FINDINGS, [gap]))
+                        passed, msg = outcome(issue, 'probe', fmt, response(fmt, 2, CONFIGURED_FINDINGS, [gap]))
                         self.assertFalse(passed)
                         self.assertIn(expected, msg)
 

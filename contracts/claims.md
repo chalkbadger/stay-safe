@@ -811,6 +811,8 @@ Tests: [test_claude_sandbox_gaps.py](../tests/understand_inspection_limits/test_
 - When I empty the exclusion list, the warning and matching gap clear while unsupported network settings keep their gap. <!-- test_claude_sandbox_gaps.py::test_configured_exclusions_warn_and_leave_command_matching_unchecked -->
 - When I give `sandbox.filesystem` a non-object value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
 - When I give `allowWrite` a non-list value inside a filesystem object, Not checked names `sandbox.filesystem.allowWrite` and withholds its value. <!-- test_claude_sandbox_gaps.py::test_malformed_filesystem_and_malformed_write_list_name_the_field_to_fix -->
+- When I give `sandbox.credentials.files` a non-list value, Not checked names the field and withholds its value. <!-- test_claude_sandbox_gaps.py::test_non_list_credential_files_name_the_field_to_fix -->
+- When I configure `sandbox.credentials.envVars`, the report still marks other sandbox settings unchecked. <!-- test_claude_sandbox_gaps.py::test_credential_env_vars_still_leave_an_inspection_gap -->
 
 ### Exit status and the last stderr line
 Tests: [test_status.py](../tests/understand_inspection_limits/test_status.py)
@@ -1191,6 +1193,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - `bypassPermissions` mode gets this finding beside the bypass finding. <!-- test_claude_unsandboxed_reads.py::test_bypass_mode_gets_the_finding_beside_the_bypass_finding -->
 - With one `auto` file and one `bypassPermissions` file selected, each keeps its own findings. <!-- test_claude_unsandboxed_reads.py::test_selected_explicit_modes_keep_their_findings -->
 - Where the report describes the built-in auto starting mode, I see it once, including which sessions start in `default`, in setup for an omitted setting, under Not checked for a missing file, or in the finding that explains the mode. <!-- test_claude_unsandboxed_reads.py::test_the_starting_mode_is_stated_once_where_the_finding_relies_on_the_built_in_auto_mode -->
+- When discovery reads a user settings file that omits `permissions.defaultMode`, SARIF states the built-in starting mode and its exceptions once in a notification. <!-- test_claude_unsandboxed_reads.py::test_discovery_states_the_built_in_starting_mode_once_in_sarif -->
 - With or without an empty user file, I still see three conditional findings. <!-- test_claude_unsandboxed_reads.py::test_restating_the_starting_mode_keeps_counts_and_exit_status -->
 
 ### Selected Claude Code settings files without a permission mode
@@ -1199,6 +1202,7 @@ Tests: [test_claude_unsandboxed_reads.py](../tests/see_where_commands_reach_cred
 - The finding names the sandbox settings to change, such as `sandbox.enabled` to `true`. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - The finding's Check says which sessions can start in auto mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
 - A setup note says this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_its_credential_read_risk -->
+- When I select a Claude Code file without a mode, SARIF says once in a note that this file can't establish my starting mode. <!-- test_claude_unsandboxed_reads.py::test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif -->
 - Markdown, JSON and SARIF all say auto mode Bash commands can read my credential files. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 - With two files selected, the credential-read finding names the file that warrants it. <!-- test_claude_unsandboxed_reads.py::test_each_selected_file_supplies_its_own_credential_read_evidence -->
 
@@ -1903,20 +1907,30 @@ Tests: [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/
 - An `allowRead` wildcard in the first folder name re-opens the matching credential folder and leaves the other blocked. <!-- test_claude_sandbox_read_blocks.py::test_a_wildcard_first_folder_only_reopens_the_matching_credential_folder -->
 - My `denyRead` entry counts as a block only when I remove the surrounding spaces. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
 - When I pad my `denyRead` entry with spaces, the report tells me what to check without showing the entry. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
+- When I pad a credential-file deny path with spaces, the report names `sandbox.credentials.files` without showing the entry. <!-- test_claude_sandbox_read_blocks.py::test_only_the_unpadded_deny_counts_as_a_block -->
 - When I set `denyRead` to a non-list value, it contributes no block. <!-- test_claude_sandbox_read_blocks.py::test_a_non_list_deny_does_not_count_as_a_block -->
 - A bare `~` in `denyRead` isn't counted as my home folder. <!-- test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder -->
+- When I deny a bare `~` in my credential-file settings, the note names `sandbox.credentials.files`. <!-- test_claude_sandbox_read_blocks.py::test_a_bare_tilde_is_not_counted_as_the_home_folder -->
 - An `allowRead` of my whole home folder, `/` or an unrelated folder keeps the block. <!-- test_claude_sandbox_read_blocks.py::test_a_wider_or_unrelated_allow_keeps_the_block -->
 - Setting `sandbox.filesystem.disabled` in my user settings leaves nothing blocked. <!-- test_claude_sandbox_read_blocks.py::test_with_filesystem_isolation_disabled_nothing_is_covered -->
 - `sandbox.filesystem.disabled` in my project settings has no effect, and the blocks still count. <!-- test_claude_sandbox_read_blocks.py::test_a_project_filesystem_disabled_has_no_effect -->
 - `permissions.blockReadsOutsideWorkingDirectories` never counts as a block, and the report says why. <!-- test_claude_sandbox_read_blocks.py::test_the_outside_reads_block_is_never_counted_and_says_so -->
-- With `Read` deny rules and `sandbox.credentials` both set, unblocked locations note stay-safe didn't check them. <!-- test_claude_sandbox_read_blocks.py::test_read_deny_rules_and_credentials_are_named_as_unchecked -->
+- With `Read` deny rules set, I see that stay-safe didn't check them when reads remain open. <!-- test_claude_sandbox_read_blocks.py::test_read_deny_rules_are_named_as_unchecked_when_reads_remain_open -->
+- When I deny `./.env` in the Balistid settings, I still see which credential locations are open to sandboxed reads. <!-- test_claude_sandbox_read_blocks.py::test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap -->
+- With a list of credential-file entries, I no longer see an inspection gap for the checked setting. <!-- test_claude_sandbox_read_blocks.py::test_credentials_59c7a2_leaves_home_and_project_reads_open_without_a_credentials_gap -->
+- When I deny credential paths, the report names the settings that supply the reported read blocks. <!-- test_claude_sandbox_read_blocks.py::test_credentials_denies_count_and_the_report_names_which_settings_supply_the_blocks -->
+- When I scan credential-file entries with a mask or a missing mode, I see no read blocks for those entries. <!-- test_claude_sandbox_read_blocks.py::test_mask_and_other_entries_do_not_count_as_read_blocks -->
+- When I disable filesystem isolation in user settings, the report says sandboxed commands can still read the credentials I denied. <!-- test_claude_sandbox_read_blocks.py::test_disabled_filesystem_isolation_clears_credential_file_blocks -->
+- When my narrower `allowRead` overlaps a credential-file deny, I see that the read block can re-open. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
+- When my credential-file deny ends in `/`, I see which Claude Code version starts honoring it. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
 - With the sandbox off, or a settings file not read, there's no read-block line. <!-- test_claude_sandbox_read_blocks.py::test_no_line_when_the_sandbox_is_off_or_a_file_could_not_be_read -->
 - With several selected files, each one with the sandbox on gets its own line. <!-- test_claude_sandbox_read_blocks.py::test_selected_files_each_get_their_own_line -->
 
 ### `.env` files in my project and the Claude Code sandbox
-Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_project_env.py)
+Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_project_env.py), [test_claude_sandbox_read_blocks.py](../tests/see_what_the_sandbox_stops/test_claude_sandbox_read_blocks.py)
 
 - A `**/.env` deny in my project's `.claude/settings.json` blocks this project's `.env` files. <!-- test_claude_sandbox_project_env.py::test_a_project_env_deny_counts_this_projects_env_files -->
+- When I deny `**/.env` in my project's credential-file rules, I see this project's `.env` files blocked. <!-- test_claude_sandbox_read_blocks.py::test_credential_denies_share_the_project_path_and_allow_read_rules -->
 - I see the project's `.env` block when I replace a space-padded `denyRead` entry with its plain spelling. <!-- test_claude_sandbox_project_env.py::test_only_the_unpadded_project_deny_counts_as_a_block -->
 - An `allowRead` entry that could reach the project stops its `.env` files from counting. <!-- test_claude_sandbox_project_env.py::test_an_allow_entry_that_could_reach_the_project_keeps_its_env_files_uncounted -->
 - With a non-list `allowRead` in my user or project settings, the sandbox report leaves covered home and project reads unconfirmed and still names reads without a covering deny. <!-- test_claude_sandbox_project_env.py::test_a_malformed_allow_list_leaves_covered_reads_unconfirmed_across_settings_files -->
@@ -1924,6 +1938,7 @@ Tests: [test_claude_sandbox_project_env.py](../tests/see_what_the_sandbox_stops/
 - When I leave `allowRead` out, give it an empty list or list a path that re-opens a block, I see the corresponding sandbox result without a malformed-list gap. <!-- test_claude_sandbox_project_env.py::test_leaving_allow_read_out_or_using_a_list_preserves_the_read_block_report -->
 - An `allowRead` wider than the project, or outside it, keeps its `.env` files blocked. <!-- test_claude_sandbox_project_env.py::test_a_wider_or_unrelated_allow_keeps_the_project_block -->
 - A wider `allowRead` over a wildcard `.env` deny warns about macOS before Claude Code v2.1.236. <!-- test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version -->
+- When a wider `allowRead` overlaps my wildcard credential-file deny, the macOS version note names `sandbox.credentials.files`. <!-- test_claude_sandbox_project_env.py::test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version -->
 - With my home folder unknown, a `~/` `denyRead` entry doesn't block this project's `.env` files, and a `~/` `allowRead` entry can re-open them. <!-- test_claude_sandbox_project_env.py::test_with_the_home_folder_unknown_home_entries_dont_count_for_the_project -->
 - A `**/.env` deny only in my user settings doesn't count for this project. <!-- test_claude_sandbox_project_env.py::test_a_user_settings_env_pattern_does_not_count_for_the_project -->
 - Without project settings, or with `--config`, the line names only home-folder locations. <!-- test_claude_sandbox_project_env.py::test_without_project_settings_the_line_names_only_the_home_folder -->
@@ -1968,6 +1983,14 @@ Tests: [test_conditions.py](../tests/see_what_the_sandbox_stops/test_conditions.
 - With full access, I see how changed settings could bypass approval on a later run. <!-- test_conditions.py::test_sandbox_off_explains_changes_to_settings_saved_approvals_and_instructions -->
 - With `read-only` and `never` I see the command-approval warning. With `on-request` in either legacy write-restricted mode, I see neither the command-approval nor the sandbox-off warning. <!-- test_conditions.py::test_command_prompt_and_filesystem_rules_have_independent_positive_and_negative_cases -->
 - With `danger-full-access`, `on-request` lets ordinary commands run without asking, and `never` lets tool calls. <!-- test_conditions.py::test_full_access_lets_on_request_commands_and_never_tool_calls_run_without_asking -->
+
+### Codex workspace-write commands that can delete or change files
+Tests: [test_codex_workspace_writes.py](../tests/see_what_the_sandbox_stops/test_codex_workspace_writes.py)
+
+- With `workspace-write`, no selected permission profile, and approvals set to `on-request`, `never`, or left unset, I see a finding in Markdown and JSON about commands deleting or changing writable files without asking, including files other programs run later. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- I see where to keep my backups and how to plan a cleanup with `--sandbox read-only` in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- I see `deletion-d80592` and `worktree-cb7c90` cited in both reports. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents -->
+- With `read-only`, `danger-full-access`, or a selected permission profile, I see no workspace-write finding in either report. <!-- test_codex_workspace_writes.py::test_other_sandbox_modes_and_selected_permission_profiles_omit_the_finding -->
 
 ### Codex `default_permissions = ":danger-full-access"`
 Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)

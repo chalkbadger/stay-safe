@@ -62,3 +62,20 @@ class ClaudeSandboxGapTests(ConfigCase):
                 matching = [gap for gap in json.loads(raw)["inspection_gaps"] if field in gap]
                 self.assertEqual(len(matching), 1)
                 self.assertNotIn("private-filesystem-value", markdown + raw)
+
+    # Why: #1238
+    def test_non_list_credential_files_name_the_field_to_fix(self):
+        for files in ("private-credentials-value", None):
+            with self.subTest(files=files):
+                markdown = self.scan({"enabled": True, "credentials": {"files": files}}, "markdown")
+                gaps = section(markdown, "Claude Code not checked")
+                self.assertIn("**Not checked: `sandbox.credentials.files`.** It needs a list of entries.", gaps)
+                self.assertNotIn("private-credentials-value", markdown)
+
+    # Why: #1238
+    def test_credential_env_vars_still_leave_an_inspection_gap(self):
+        markdown = self.scan({"enabled": True, "credentials": {
+            "files": [], "envVars": [{"name": "PRIVATE_ENV_NAME", "mode": "deny"}],
+        }}, "markdown")
+        self.assertIn("**Not checked: other `sandbox` settings.**", section(markdown, "Claude Code not checked"))
+        self.assertNotIn("PRIVATE_ENV_NAME", markdown)

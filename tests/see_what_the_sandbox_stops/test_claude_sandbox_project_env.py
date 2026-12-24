@@ -213,7 +213,7 @@ class ProjectEnvReadBlocks(ConfigCase):
         self.assertIn("`settings-1` turns the Bash sandbox on", opening)
         self.assertNotIn(PROJECT, opening)
 
-    # Why: #633
+    # Why: #633, #1238
     def test_a_wider_allow_over_a_wildcard_env_deny_names_the_macos_version(self):
         note = ("On macOS before Claude Code v2.1.236, a wider `allowRead` entry re-opened what a wildcard `denyRead` "
                 "entry matched, so on those versions sandboxed commands can still read ")
@@ -224,6 +224,12 @@ class ProjectEnvReadBlocks(ConfigCase):
                 self.assertIn(note + PROJECT + ".", opening)
         opening = self.run_scan(sandbox({"denyRead": ["~/**/.env"], "allowRead": ["/"]}), project({}), self.outside)
         self.assertIn(note + "`.env` files in your home folder.", opening)
+        user = sandbox({"allowRead": ["/"]})
+        user["sandbox"]["credentials"] = {"files": [{"path": "~/**/.env", "mode": "deny"}]}
+        opening = self.run_scan(user, project({}), self.outside)
+        self.assertIn("On macOS before Claude Code v2.1.236, a wider `allowRead` entry re-opened what a wildcard "
+                      "entry in `sandbox.credentials.files` matched, so on those versions sandboxed commands can "
+                      "still read `.env` files in your home folder.", opening)
         for allow in ([], ["~/other"]):
             with self.subTest(allow=allow):
                 opening = self.run_scan(sandbox({"denyRead": ["~/.ssh"], "allowRead": allow}),
