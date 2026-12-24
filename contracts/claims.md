@@ -1350,6 +1350,8 @@ Tests: [test_pushes.py](../tests/see_what_claude_code_does_without_asking/test_p
 - Turning the sandbox on leaves the push warning in place. <!-- test_pushes.py::test_the_sandbox_does_not_hide_the_warning -->
 - With no mode set, the warning points to `permissions.defaultMode`, even with the sandbox on. <!-- test_pushes.py::test_a_file_with_no_mode_names_the_mode_and_the_sandbox_findings_keep_the_sandbox -->
 - The push warning cites incidents I67 and I64. <!-- test_pushes.py::test_discovered_auto_mode_shows_the_push_finding -->
+- When my ask rules cover pushes and pull requests, the release warning omits I67 and I64 in all five formats. <!-- test_pushes.py::test_release_only_finding_omits_push_and_pull_request_history -->
+- When my ask rules cover pushes and pull requests, the Markdown and terminal release warning omits “How it has gone wrong”. <!-- test_pushes.py::test_release_only_finding_omits_push_and_pull_request_history -->
 - Ask or deny rules covering Bash as a whole, or covering pushes, pull requests and releases, clear the warning. <!-- test_pushes.py::test_a_covering_ask_or_deny_rule_clears_the_warning -->
 - When releases and either pushes or pull requests are covered, I still see a warning and ask rule for the uncovered command. <!-- test_pushes.py::test_one_covered_command_leaves_advice_for_the_other -->
 - When releases are covered and I add `Bash(git push*)` or `Bash(gh pr create*)` to ask or deny, I see advice for the uncovered command. <!-- test_pushes.py::test_a_trailing_star_without_a_space_covers_commands_that_start_with_its_text -->
