@@ -119,7 +119,7 @@ class UnsandboxedReads(ConfigCase):
         block = self.finding(run)
         self.assertIn(READ_TITLE, block)
         self.assertEqual(block.count("read your credentials"), 1)
-        self.assertIn("These settings leave the Bash sandbox off.", run.stdout.split("## Claude Code findings", 1)[0])
+        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", section(run.stdout, "What to change"))
         for words in ("`~/.ssh`", "`.env` files", SHELL_PATHS,
                       "a local web server", "`sandbox.enabled` to `true`", "`sandbox.filesystem.denyRead`",
                       "`sandbox.allowUnsandboxedCommands` to `false`", "`sandbox.failIfUnavailable` to `true`", "I59"):

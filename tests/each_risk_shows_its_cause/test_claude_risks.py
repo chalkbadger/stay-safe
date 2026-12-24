@@ -13,7 +13,7 @@ PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permissio
 
 
 class ClaudeRiskTests(ConfigCase, ReportRuns):
-    # Why: #163, #1287
+    # Why: #163, #1287, #1282
     def test_each_claude_code_warning_names_its_rule_setting_and_incidents(self):
         path = self.config(json.dumps(SETTINGS), "settings.json")
         run = self.run_cli("--agent", "claude", "--config", str(path), "--format", "json")
@@ -47,7 +47,10 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
             "**This file has a WebFetch allow rule for every web address.**",
         ])
         self.assertIn("From v2.1.257, project and project-local settings cannot enable bypassPermissions.", found[0])
-        self.assertIn("`settings-1` leaves the Bash sandbox off.", text.split("## Claude Code findings", 1)[0])
+        changes = section(text, "What to change")
+        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+                      "`sandbox.allowUnsandboxedCommands` to `false` in `<settings-1>`", changes)
+        self.assertNotIn("`settings-1` leaves the Bash sandbox off.", changes)
         for rule, setting in (("commands_without_prompts", "settings-1:permissions.defaultMode"),
                               ("global_instructions_writable", "settings-1:permissions.defaultMode"),
                               ("saved_approval", "settings-1:permissions.allow.2"),

@@ -173,8 +173,8 @@ class ClaudeOpeningTests(ConfigCase):
                 self.assertNotIn(f"`settings-{3 - auto_source}`", top)
                 self.assertIn("in `settings-1` and `settings-2` without starting Claude Code.", result.stdout)
 
-    # Why: #1249
-    def test_discovery_uses_the_existing_sandbox_off_paragraph_once(self):
+    # Why: #1249, #1282
+    def test_discovery_uses_the_sandbox_step_without_repeating_the_sandbox_off_note(self):
         settings = self.home / ".claude" / "settings.json"
         settings.parent.mkdir()
         settings.write_text(json.dumps(AUTO), encoding="utf-8")
@@ -184,9 +184,10 @@ class ClaudeOpeningTests(ConfigCase):
         run = run_home(self.home, "--agent", "claude", "--format", "markdown", cwd=project)
         opening = run.stdout.split("## Claude Code findings", 1)[0]
         self.assertIn("`~/.claude/settings.json` selects auto mode", opening)
-        self.assertEqual(opening.lower().count("the bash sandbox off"), 1)
+        self.assertNotIn("leave the Bash sandbox off", opening)
         self.assertNotIn(SANDBOX, opening)
-        self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
+        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", opening)
+        self.assertNotIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", opening)
 
     # Why: #1249, #1287
     def test_bypass_mode_uses_the_linked_title_and_keeps_the_bash_consequence_in_details(self):

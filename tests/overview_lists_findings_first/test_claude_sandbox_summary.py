@@ -2,13 +2,16 @@ import json
 import subprocess
 import sys
 
-from tests.support import ConfigCase, run_home, fixture_pythonpath
+from tests.support import ConfigCase, run_home, fixture_pythonpath, section
 
 WINDOWS = ("Claude Code's sandbox runs on macOS, Linux and WSL2, not on native Windows, where "
            "`sandbox.failIfUnavailable` set to `true` stops Claude Code from starting. To get the sandbox, run "
            "Claude Code in WSL2.")
 AS_PLATFORM = "import sys; import stay_safe.cli as cli; sys.platform = sys.argv.pop(1); sys.exit(cli.main())"
 OFF = {"sandbox": {"enabled": False}, "permissions": {"defaultMode": "default"}}
+SANDBOX_STEP = "`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`"
+SANDBOX_PARAGRAPH = ("the Bash sandbox off. If a command runs, this sandbox won't limit which files it can change. "
+                     "To enable the Bash sandbox, set `sandbox.enabled` to `true`.")
 
 
 class SandboxSummary(ConfigCase):
@@ -41,18 +44,56 @@ class SandboxSummary(ConfigCase):
         self.assertIn(run.returncode, (0, 2), run.stderr)
         return run.stdout.split("stay-safe read", 1)[0]
 
-    # Why: #588
-    def test_count_is_followed_by_the_sandbox_consequence_and_edit(self):
-        for user, project in (("{}", None), ('{"sandbox":{"enabled":false}}', "{}"),
-                              ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}')):
+    # Why: #588, #1282
+    def test_opening_gives_the_sandbox_step_or_the_sandbox_off_paragraph(self):
+        for user, project, has_step, has_paragraph in (
+            ("{}", None, True, False),
+            ('{"sandbox":{"enabled":false}}', "{}", True, False),
+            ('{"sandbox":{"enabled":true}}', '{"sandbox":{"enabled":false}}', True, True),
+            ('{"permissions":{"defaultMode":"default"}}', None, False, True),
+            ('{"permissions":{"defaultMode":"acceptEdits"}}', None, False, True),
+        ):
             with self.subTest(user=user, project=project):
                 run = self.run_scan(user, project)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 opening = run.stdout.split("stay-safe read", 1)[0]
                 self.assertIn("0 things not checked.", opening)
-                self.assertIn("leave the Bash sandbox off", opening)
-                self.assertIn("which files it can change", opening)
-                self.assertIn("`sandbox.enabled` to `true`", opening)
+                self.assertEqual(SANDBOX_STEP in opening, has_step, opening)
+                self.assertEqual("leave " + SANDBOX_PARAGRAPH in opening, has_paragraph, opening)
+
+    # Why: #1282
+    def test_discovery_gives_one_sandbox_edit_in_the_opening(self):
+        for mode, status in (("bypassPermissions", 0), ("auto", 2)):
+            with self.subTest(mode=mode):
+                run = self.run_scan(json.dumps({"permissions": {"defaultMode": mode}}), None, "--format", "markdown")
+                self.assertEqual(run.returncode, status, run.stderr)
+                opening = self.opening(run)
+                self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
+                              "in `~/.claude/settings.json`", section(run.stdout, "What to change"))
+                self.assertEqual(opening.count(SANDBOX_STEP), 1)
+                self.assertEqual(opening.count("`sandbox.enabled`"), 1)
+                self.assertNotIn("leave " + SANDBOX_PARAGRAPH, opening)
+
+    # Why: #1282
+    def test_discovery_keeps_the_paragraph_when_a_different_file_turns_the_sandbox_off(self):
+        run = self.run_scan('{"permissions":{"defaultMode":"auto"}}', '{"sandbox":{"enabled":false}}',
+                            "--format", "markdown")
+        self.assertIn(f"{SANDBOX_STEP} and `sandbox.allowUnsandboxedCommands` to `false` "
+                      "in `~/.claude/settings.json`", section(run.stdout, "What to change"))
+        self.assertIn("The settings in `~/.claude/settings.json` and `.claude/settings.json` leave " + SANDBOX_PARAGRAPH,
+                      self.opening(run))
+
+    # Why: #1282
+    def test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit(self):
+        auto = self.config(json.dumps({**OFF, "permissions": {"defaultMode": "auto"}}), "auto.json")
+        quiet = self.config(json.dumps(OFF), "default.json")
+        run = self.run_scan(None, None, "--config", str(auto), "--config", str(quiet), "--format", "markdown")
+        opening = self.opening(run)
+        changes = section(run.stdout, "What to change")
+        self.assertRegex(changes, r"`sandbox\.enabled` and [^\n]+ in `<settings-1>`")
+        self.assertNotIn("in `<settings-2>`", changes.split("\n\n", 1)[0])
+        self.assertNotIn("`settings-1` leaves " + SANDBOX_PARAGRAPH, opening)
+        self.assertIn("`settings-2` leaves " + SANDBOX_PARAGRAPH, opening)
 
     # Why: #792
     def test_project_sandbox_reports_off_without_user_settings(self):
@@ -73,16 +114,19 @@ class SandboxSummary(ConfigCase):
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertNotIn("leave the Bash sandbox off", run.stdout)
 
-    # Why: #588
+    # Why: #588, #1282
     def test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off(self):
-        on = self.config(json.dumps({"sandbox": {"enabled": True}}), "first.json")
-        off = self.config(json.dumps({"sandbox": {"enabled": False}}), "second.json")
-        omitted = self.config("{}", "third.json")
-        run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
-        opening = run.stdout.split("stay-safe read", 1)[0]
-        self.assertIn("`settings-2` leaves the Bash sandbox off", opening)
-        self.assertNotIn("`settings-1` leaves", opening)
-        self.assertNotIn("`settings-3` leaves", opening)
+        for permissions, has_step in (({}, True), (OFF["permissions"], False)):
+            with self.subTest(permissions=permissions):
+                on = self.config(json.dumps({"sandbox": {"enabled": True}, "permissions": permissions}), "first.json")
+                off = self.config(json.dumps({"sandbox": {"enabled": False}, "permissions": permissions}), "second.json")
+                omitted = self.config(json.dumps({"permissions": permissions}), "third.json")
+                run = self.run_scan(None, None, "--config", str(on), "--config", str(off), "--config", str(omitted))
+                opening = self.opening(run)
+                self.assertEqual("in `<settings-2>`, and list credential paths" in opening, has_step)
+                self.assertEqual("`settings-2` leaves " + SANDBOX_PARAGRAPH in opening, not has_step)
+                self.assertNotIn("`settings-1` leaves", opening)
+                self.assertNotIn("`settings-3` leaves", opening)
 
     def test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once(self):
         for settings in ((OFF,), (OFF, OFF)):
@@ -100,9 +144,9 @@ class SandboxSummary(ConfigCase):
         run = self.on("win32", {"sandbox": {"enabled": False}})
         self.assertIn("`unsandboxed_reads`", run.stdout)
         opening = self.opening(run)
-        sandbox_note = opening.strip().split("\n\n")[-1]
-        self.assertIn("To enable the Bash sandbox, set `sandbox.enabled` to `true`.", sandbox_note)
-        self.assertNotIn("WSL2", sandbox_note)
+        self.assertIn("In WSL2, set " + SANDBOX_STEP, opening)
+        self.assertNotIn("leaves " + SANDBOX_PARAGRAPH, opening)
+        self.assertNotIn(WINDOWS, opening)
         self.assertEqual(run.stdout.count(WINDOWS), 1, run.stdout)
 
     def test_on_macos_and_linux_the_opening_leaves_out_the_windows_note(self):
