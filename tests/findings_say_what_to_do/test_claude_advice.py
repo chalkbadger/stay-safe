@@ -39,7 +39,7 @@ class ClaudeAdviceTests(ConfigCase):
         found = items(section(with_claude_finding_titles(run.stdout), "Claude Code findings").split("\n\n", 1)[1])
         opening = section(run.stdout, "What Claude can do without asking you")
         self.assertIn("[Claude can skip permission prompts.]", opening)
-        self.assertIn("These settings leave the Bash sandbox off.", run.stdout.split("## Claude Code findings", 1)[0])
+        self.assertIn("`sandbox.enabled` and `sandbox.failIfUnavailable` to `true`", section(run.stdout, "What to change"))
         steps = [[p for p in item.split("\n\n") if p.startswith(("*What to do:*", "*Change it:*", "*Check:*"))]
                  for item in found]
         self.assertEqual(steps, [

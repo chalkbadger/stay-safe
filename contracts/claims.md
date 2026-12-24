@@ -260,12 +260,14 @@ Tests: [test_overview.py](../tests/overview_lists_findings_first/test_overview.p
 ### Claude Code: sentence at the top when the Bash sandbox is off
 Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/test_claude_sandbox_summary.py)
 
-- When my settings leave the sandbox off, the opening says to set `sandbox.enabled` to `true`. <!-- test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit -->
+- When my settings leave the sandbox off and What to change has no sandbox step, the opening says to set `sandbox.enabled` to `true`. <!-- test_claude_sandbox_summary.py::test_count_is_followed_by_the_sandbox_consequence_and_edit -->
+- When my user settings select auto or bypass mode and leave the sandbox off, the opening gives the sandbox edit once. <!-- test_claude_sandbox_summary.py::test_discovery_gives_one_sandbox_edit_in_the_opening -->
+- When I select two files that turn the sandbox off and What to change gives a sandbox step for one file, I still see the sandbox-off paragraph for the other file. <!-- test_claude_sandbox_summary.py::test_selected_files_keep_the_sandbox_paragraph_for_the_file_without_an_edit -->
 - When I have no user settings file and turn the sandbox off in project settings, I see the sandbox-off sentence in the report opening. <!-- test_claude_sandbox_summary.py::test_project_sandbox_reports_off_without_user_settings -->
 - If my project turns the sandbox on, the opening has no sandbox-off sentence. <!-- test_claude_sandbox_summary.py::test_an_override_unknown_or_project_only_omission_does_not_report_sandbox_off -->
 - With several `--config` files, the sandbox-off sentence names only files setting `sandbox.enabled` to `false`. <!-- test_claude_sandbox_summary.py::test_selected_files_identify_only_the_snapshot_with_sandbox_explicitly_off -->
 - When I scan on native Windows without an `unsandboxed_reads` finding, the sandbox-off opening says once to use WSL2. <!-- test_claude_sandbox_summary.py::test_on_native_windows_without_the_reads_finding_the_opening_says_the_sandbox_needs_wsl2_once -->
-- When I scan on native Windows with an `unsandboxed_reads` finding, the opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
+- When I scan on native Windows with an `unsandboxed_reads` finding, the opening gives the sandbox step for WSL2 without the full Windows note. <!-- test_claude_sandbox_summary.py::test_on_native_windows_with_the_reads_finding_the_opening_leaves_out_the_windows_note -->
 - When I scan on macOS or Linux, the sandbox-off opening leaves out the Windows note. <!-- test_claude_sandbox_summary.py::test_on_macos_and_linux_the_opening_leaves_out_the_windows_note -->
 
 ## [group_claude_report_changes] I can see which settings to change to address Claude Code findings.
@@ -280,7 +282,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 - In the auto-mode fixture, the saved page links the Monitor edit when my Bash hook's matcher omits Monitor. `test_grouped_changes.py::test_saved_page_links_the_bash_hook_matcher_edit_only_when_monitor_is_missing`
 - With two Bash-only hook matcher groups in the auto-mode fixture, the Monitor step names both groups as needing the edit. `test_grouped_changes.py::test_auto_mode_monitor_edit_covers_each_bash_matcher_group`
 - In auto mode, a plugin hook whose Bash matcher omits Monitor keeps its finding on the closing line. `test_grouped_changes.py::test_auto_mode_keeps_the_plugin_hook_with_a_monitor_gap_on_the_closing_line`
-- When my user settings select bypass mode, What to change names the `permissions.defaultMode` edit. With `--config`, it links the finding on the closing line. `test_grouped_changes.py::test_bypass_change_names_the_default_mode_edit_only_for_a_known_settings_file`
+- When my user settings select bypass mode, I see the `permissions.defaultMode` edit first in What to change. With `--config`, I see the finding linked on the closing line. `test_grouped_changes.py::test_bypass_change_comes_first_for_a_known_settings_file`
 
 ## [see_every_connection_and_setting] I see supported settings and saved approvals from my files, with defaults identified.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
