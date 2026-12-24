@@ -81,6 +81,26 @@ class GroupedChangesTests(ConfigCase):
         detail = page.split(f'<h3 id="{target}">', 1)[1].split("<h3", 1)[0]
         self.assertIn('<a href="#what-to-change">What to change step 3</a>', detail)
 
+    # Why: #1329
+    def test_discovered_bypass_step_links_the_mode_findings_and_preserves_the_edit_step(self):
+        mode = "settings-1:permissions.defaultMode"
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"bypassPermissions"}}')
+        (home / ".claude/CLAUDE.md").write_text("Project notes\n", encoding="utf-8")
+        run = run_home(home, "--agent", "claude", "--format", "markdown", cwd=self.root)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        bypass = self.finding_number(run.stdout, "commands_without_prompts", mode)
+        edit = self.finding_number(run.stdout, "global_instructions_writable", mode)
+        opening = section(run.stdout, "What Claude can do without asking you")
+        self.assertIn(f"Findings {bypass} and {edit} depend on that mode.", opening)
+        steps = self.change_summary(run.stdout).splitlines()
+        self.assertEqual(steps[0], "1. Set `permissions.defaultMode` to `default` in `~/.claude/settings.json`. "
+                         f"Covers findings [{bypass}](#claude-code-finding-{bypass}) and "
+                         f"[{edit}](#claude-code-finding-{edit}).")
+        self.assertIn("3. Add `Edit(~/.claude/CLAUDE.md)`", steps[2])
+        self.assertTrue(steps[2].endswith(f"Covers [finding {edit}](#claude-code-finding-{edit})."), steps[2])
+        detail = run.stdout.split(f"### Claude Code finding {edit}\n", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("[What to change step 3](#what-to-change)", detail)
+
     # Why: #1249, #1266, #1273
     def test_markdown_groups_fixes_in_priority_order_and_links_the_rest(self):
         markdown = self.scan(AUTO).stdout
