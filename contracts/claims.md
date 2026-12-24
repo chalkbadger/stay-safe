@@ -651,6 +651,9 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
 
+### Finding titles and openings
+Tests: [test_formats.py](../tests/same_finding_words_in_each_format/test_formats.py)
+
 - When my Claude Code auto-mode settings allow unsandboxed cleanup commands, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_auto_mode_cleanup_has_the_same_title_and_opening_in_each_format -->
 - When Codex inherits my environment by default, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format -->
 - When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
