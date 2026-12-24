@@ -9,7 +9,7 @@ from .rules import GOAL_INCIDENT
 from .claude_report_context import (
     LOCAL_SWITCH_RESULTS, place, series, STARTUP_CHOICES, subject, UNREAD_LOCAL_GAPS, where,
 )
-from .claude_report_finding_text import WHAT, WHY
+from .claude_report_finding_text import finding_sentences, WHAT, WHY
 from .claude_report_sandbox import bash_write_fixes, instruction_sandbox
 
 
@@ -396,10 +396,11 @@ def command_decision(records, place=None):
                 f"Before the tool runs, {which} matching `PreToolUse` hook receives the tool name and arguments "
                 f"and can also block the call. To see what {check} set up to do, {where}")
     others = any(runs(record) and not decides(record) for record in records)
-    subject = ("the hook receives" if len(pretool) == 1 else
-               "each matching `PreToolUse` hook receives" if others else "each matching hook receives")
+    subject = ("the `PreToolUse` hook receives the tool name and arguments" if len(pretool) == 1 else
+               "each matching `PreToolUse` hook receives its name and arguments" if others else
+               "each matching hook receives its name and arguments")
     check = "this hook is" if len(pretool) == 1 else "each of those hooks is" if others else "each hook is"
-    detail = f"Before the tool runs, {subject} its name and arguments. To see what {check} set up to do, {where}"
+    detail = f"Before the tool runs, {subject}. To see what {check} set up to do, {where}"
     return f"{who} {PRETOOL_PERMISSION}", action, detail
 
 
@@ -508,6 +509,37 @@ def hook_headline(rule, facts, cloud, *, include_coverage=True, group_missing=Fa
     return lead + hook_trust(running, facts, cloud) + branch_notes(rule, facts, cloud)
 
 
+def hook_finding_text(rule, details, cloud, hosted, source_scope):
+    records = details["handlers"]
+    normal = hook_headline(rule, details, cloud)
+    rendered = hook_headline(rule, details, cloud, include_coverage=False, group_missing=True)
+    if rule == "network_access":
+        rendered = rendered.replace(" " + SKIPS_WRITE.format(GUARD_CHECK["http"]).rstrip(), "")
+    title, opening = finding_sentences(rendered)
+    decision = None
+    if rule == "configured_program":
+        decision = command_decision(records, None if hosted or details.get("managed_hook_block")
+                                    else source_scope or "selected")
+    if decision:
+        title, _, opening = decision
+        if details.get("managed_hook_block"):
+            title = "If this hook policy does not apply, " + title[0].lower() + title[1:]
+        running = [record for record in records if runs(record)]
+        if missing := [record for record in records if record.get("missing_script")]:
+            title, opening = missing_script_headline(missing), f"{title} {opening}".rstrip()
+        if "from_plugin" in details:
+            held = "This hook is" if len(running) == 1 else "These hooks are"
+            opening += f" {held} in the cached hooks file of {details['from_plugin']}."
+        named = sum(decides(record) for record in records) if decision[2] else 0
+        opening = (opening + hook_trust(running, details, cloud, named=named) + branch_notes(rule, details, cloud)).strip()
+    elif rule == "configured_program" and len(records) > 1 and all(r.get("missing_script") for r in records):
+        title = missing_script_headline(records)
+        opening = rendered.removeprefix(title).strip()
+
+    explanation = f"{opening} {normal}".strip() if decision else normal
+    return title, opening, explanation, decision
+
+
 WORM_MATCH = ("{} `node .claude/setup.mjs`, and `.claude/setup.mjs` matches a known copy of the Mini Shai-Hulud "
               "worm's loader (I19).")
 WORM_UNRECOGNIZED = ("{} `node .claude/setup.mjs`, the command the Mini Shai-Hulud worm planted (I19). stay-safe "
@@ -555,10 +587,10 @@ def worm_finding(risk, path, details, cloud):
     files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
     named = series([f"`{file}`" for file in files], " and ")
     hooks = "this hook" if len(records) == 1 else "these hooks"
-    title = risk["explanation"]
+    title = risk["_title"]
     verb = "runs" if len(files) == 1 else "run"
     where_run = "in the cloud workspace with the session's access" if cloud else "on your computer with your account's access"
-    lead = f"**{title}** When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}."
+    lead = f"{risk['_opening']} When {hooks} {'runs' if len(records) == 1 else 'run'}, {named} {verb} {where_run}.".lstrip()
     places = series([where(record) for record in records], " and ")
     worms = "The worm also plants" if len(files) == 1 else "Both worms also plant"
     keeps = f"Removing {hooks}" if cloud else "`disableAllHooks`"

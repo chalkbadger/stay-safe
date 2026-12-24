@@ -234,7 +234,7 @@ class EnvironmentCheckTests(ConfigCase):
                 self.assertNotIn("GH_TOKEN", err)
                 self.assertNotIn("fixture-value", err)
 
-    # Why: #58
+    # Why: #58, #1345
     def test_revealing_then_saving_and_exporting_keeps_the_inventory_private(self):
         env = {"GITHUB_TOKEN": "multiline\nfixture-value", "GH_TOKEN": "other-fixture-value",
                "UNLISTED_FIXTURE_TOKEN": "unlisted-value"}
@@ -266,8 +266,7 @@ class EnvironmentCheckTests(ConfigCase):
                     self.assertIn("environment_inheritance", output)
                     example = ("For example, a command that receives {} can read code from private repositories "
                                "the token has permission to read.")
-                    if flags in ((), ("--save",)):
-                        output = output.replace(example.format("`GITHUB_TOKEN`"), "", 1)
+                    output = output.replace(example.format("`GITHUB_TOKEN`"), "", 1)
                     if flags == ("--save",):
                         output = output.replace(example.format("<code>GITHUB_TOKEN</code>"), "", 1)
                     for private in (*env, "multiline", "fixture-value", "other-fixture-value", "unlisted-value", REVEAL, NOTICE):

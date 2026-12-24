@@ -118,6 +118,7 @@ class VerdictTests(unittest.TestCase):
                         self.assertFalse(passed)
                         self.assertIn('different wrong answer', msg)
 
+    # Why: #1345
     def test_a_changed_saved_approval_explanation_points_to_252_without_judging_the_wording(self):
         for fmt in FORMATS:
             original = scan(CASES[252], 'probe', fmt)
@@ -131,7 +132,7 @@ class VerdictTests(unittest.TestCase):
                 self.assertEqual(outcome(252, 'probe', fmt, relinked_run), (True, 'known wrong answer'))
                 anchors = [b'It covers every command that starts with its saved words.', b'Keep this shortcut']
             else:
-                anchors = [b'A saved rule declares matching commands allowed outside the sandbox without prompting.']
+                anchors = [b'It covers every command that starts with its saved words.']
             for anchor in anchors:
                 for wording in (b'It covers a program named curl elsewhere on disk, unless the file limits paths.',
                                 b'Path limits have no effect.', b'Different advice.'):
@@ -148,6 +149,7 @@ class VerdictTests(unittest.TestCase):
                         self.assertNotIn('no longer reproduces', msg)
                         self.assertNotIn('different wrong answer', msg)
 
+    # Why: #1345
     def test_identifiable_approval_wording_changes_are_reported_alongside_other_changes(self):
         key = ('saved_approval', 'rules-1:prefix_rule.1')
         extra = ('self_described_tools', 'config-1:apps.calendar', 'A separate configured finding.')
@@ -157,7 +159,8 @@ class VerdictTests(unittest.TestCase):
             if fmt == 'markdown':
                 old = raw.split('### Finding 1\n\n', 1)[1].split('\n\n*Rule ', 1)[0]
             elif fmt == 'json':
-                old = json.loads(raw)['risks'][0]['explanation']
+                risk = json.loads(raw)['risks'][0]
+                old = f"{risk['title']} {risk['explanation']}"
             else:
                 old = json.loads(raw)['runs'][0]['results'][0]['message']['text']
             kept = (*key, old)

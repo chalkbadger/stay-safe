@@ -8,7 +8,8 @@ from tests.support import closing_line, ConfigCase, ReportRuns, agent_home, item
 
 SETTINGS = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash", "Bash(git push:*)", "WebFetch"]},
             "sandbox": {"enabled": False}}
-BYPASS_SCOPE = "From v2.1.257, project and project-local settings cannot enable this mode."
+BYPASS_SCOPE = "From v2.1.257, project and project-local settings cannot enable bypassPermissions."
+BYPASS_CONDITION = " This file selects bypassPermissions, where Bash commands run without asking you."
 PROJECT_CLOUD = " Cloud threads in projects skip this file's hooks and permission rules."
 
 
@@ -57,7 +58,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
                               ("network_access", "settings-1:permissions.allow.3")):
             self.assertIn(f"*Rule `{rule}` · setting `{setting}`", text)
 
-    # Why: #163, #1287
+    # Why: #163, #1287, #1345
     def test_bypass_finding_explains_file_scope_and_version_in_json_and_markdown(self):
         project = self.root / "project/.claude"
         project.mkdir(parents=True)
@@ -71,7 +72,7 @@ class ClaudeRiskTests(ConfigCase, ReportRuns):
         markdown = self.run_cli(*args, "--format", "markdown")
         self.assertEqual((markdown.returncode, markdown.stderr), (0, ""))
         expected = ("Claude can skip permission prompts. "
-                    + risk["explanation"].partition(". ")[2].replace("cannot enable this mode", "cannot enable bypassPermissions"))
+                    + risk["explanation"].removesuffix(BYPASS_CONDITION))
         self.assertIn(expected, without_bold(section(with_claude_finding_titles(markdown.stdout), "Claude Code findings")))
 
         path.write_text('{"permissions":{"defaultMode":"default"}}')

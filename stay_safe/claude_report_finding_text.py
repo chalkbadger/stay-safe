@@ -112,7 +112,6 @@ WHY = {
     INSTRUCTED_EDITS.id: EDIT_INSTRUCTION_WHY,
     INSTRUCTED_DELETES.id: DELETE_INSTRUCTION_WHY,
     INSTRUCTED_NETWORK.id: NETWORK_INSTRUCTION_WHY,
-    PROCESSES.id: "A cleanup command can reach programs your account runs that Claude didn't start.",
     PEERS.id: "A session that read untrusted text, such as a web page or an issue, can pass instructions hidden "
               "there on to this session in its message.",
     HOSTS.id: "Instructions in a web page or an issue can have a command name their own host. If the classifier "
@@ -130,8 +129,8 @@ WHY = {
                "you've seen them.",
     DELETES.id: "A mistaken delete can remove work that exists only on this computer.",
     PLUGIN_INSTALLS.id: "",
-    "commands_without_prompts": "If this mode applies, injected or mistaken instructions could make Claude Code "
-                                "run code you didn't want.",
+    "commands_without_prompts": "When bypassPermissions applies, Bash commands that can run do so without asking you, "
+                                "so injected or mistaken instructions could make Claude Code run code you didn't want.",
     "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
                       "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.",
     "network_access": "Injected instructions could send your private data out in a request.",
@@ -169,10 +168,6 @@ READ_SANDBOX_CHECK = {
     "retry": "The Bash sandbox is on, but `sandbox.allowUnsandboxedCommands` lets Claude retry commands outside it.",
     "older retry": "The Bash sandbox is on, but `.claude/settings.json` turns retries outside the sandbox back on.",
 }
-READ_TITLE = ("Bash commands outside the sandbox can read, delete or change any file your account can, "
-              "including your credential files.")
-READ_REACH = ("That access extends to programs the commands start and covers files in your home directory as well as "
-              "credentials in `~/.ssh`, `~/.aws` and `.env` files.")
 READ_CHECKS = {
     "older retry": "From Claude Code 2.1.285, your `false` holds over the project's `true`.",
     "auto": "Claude Code ignores `auto` in `.claude/settings.json` and uses its built-in mode.",
@@ -207,6 +202,14 @@ def read_why():
 
 def read_what():
     return f"In WSL2, s{READ_WHAT[1:]}" if sys.platform == "win32" else READ_WHAT
+
+
+SENTENCE_END = re.compile(r"`[^`]*`|[.!?](?=\s)")
+
+
+def finding_sentences(text):
+    boundary = next((token.end() for token in SENTENCE_END.finditer(text) if not token[0].startswith("`")), len(text))
+    return text[:boundary], text[boundary:].strip()
 
 
 def heading_id(heading):

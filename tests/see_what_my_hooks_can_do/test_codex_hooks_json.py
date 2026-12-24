@@ -25,7 +25,7 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
         path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
         return self.root / folder, path
 
-    # Why: #858
+    # Why: #858, #1345
     def test_a_home_hook_shows_its_event_and_hides_its_command_without_branch_text(self):
         self.require_no_system_folder()
         for override in (False, True):
@@ -41,7 +41,7 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
                     self.assertEqual(self.hook_risk(data)["entry"], "config-2:hooks.PreToolUse")
                     self.hook_finding(markdown)
                     self.assertIn(f"`{label}/hooks.json`", markdown)
-                    self.assertIn("can launch a program", self.sarif_text(sarif))
+                    self.assertIn("can start a program on your computer", self.sarif_text(sarif))
                     self.assertEqual([r["locations"] for r in json.loads(sarif)["runs"][0]["results"]
                                       if r["ruleId"] == "configured_program"],
                                      [[{"logicalLocations": [{"fullyQualifiedName": "config-2:hooks.PreToolUse"}]}]])
@@ -50,7 +50,7 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
                         self.assertNotIn("private-", run.stdout + run.stderr)
                         self.assertNotIn("scripts/", run.stdout + run.stderr)
 
-    # Why: #908
+    # Why: #908, #1345
     def test_a_system_hook_shows_its_event_and_source_without_the_command_or_branch_warning(self):
         project, _ = self.hooks_file(HOOKS)
         _, path = self.hooks_file(HOOKS, "system", inside="")
@@ -64,9 +64,10 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
         self.assertIn('setting `config-2:hooks.PreToolUse` = `contents withheld;',
                       self.hook_finding(markdown))
         self.assertIn('**Config file `/etc/codex/hooks.json`** (`config-2`)', markdown)
-        self.assertIn("can launch a program", self.sarif_text(sarif))
+        self.assertIn("can start a program on your computer", self.sarif_text(sarif))
         self.assert_no_branch_text(data, markdown, sarif)
 
+    # Why: #1345
     def test_a_selected_hooks_json_lists_its_command_hook_as_a_program_without_branch_text(self):
         _, path = self.hooks_file(HOOKS)
         data, markdown, sarif = self.outputs("--config", str(path))
@@ -77,7 +78,7 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
         self.assertEqual([(risk["rule"], risk["entry"]) for risk in report["risks"]],
                          [("configured_program", "config-1:hooks.PreToolUse")])
         self.assertEqual(report["inspection_gaps"], [POLICY_GAP])
-        self.assertIn("can launch a program", self.sarif_text(sarif))
+        self.assertIn("can start a program on your computer", self.sarif_text(sarif))
         self.hook_finding(markdown)
         self.assert_no_branch_text(data, markdown, sarif)
         for output in (data, markdown, sarif):
@@ -85,11 +86,12 @@ class CodexHooksJsonTests(CodexHookOutputs, ConfigCase, ReportRuns):
             self.assertNotIn("private-", output)
             self.assertNotIn("scripts/", output)
 
+    # Why: #1345
     def test_my_project_hooks_json_says_its_script_comes_from_the_checked_out_branch(self):
         folder, path = self.hooks_file(HOOKS)
         data, markdown, sarif = self.outputs("--config", str(path), "--workspace", str(folder))
         risk = self.hook_risk(data)
-        self.assertTrue(risk["explanation"].endswith(BRANCH), risk["explanation"])
+        self.assertIn(BRANCH, risk["explanation"])
         self.assertEqual(" " + risk["branch_note"], BRANCH)
         self.assertEqual(risk["incidents"], INCIDENTS + ["I69"])
         finding = self.hook_finding(markdown)

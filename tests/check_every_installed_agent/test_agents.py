@@ -56,7 +56,7 @@ raise SystemExit(main(["--format", "json"]))
         self.assertIn(".claude/settings.local.json", gap)
         self.assertIn("was not inspected", gap)
 
-    # Why: #1287
+    # Why: #1287, #1345
     def test_default_run_reports_every_installed_agent(self):
         home = agent_home(self.root, codex=CODEX, claude=CLAUDE)
         status, report = self.json_run(home)
@@ -75,9 +75,11 @@ raise SystemExit(main(["--format", "json"]))
         self.assertEqual((run.returncode, run.stderr), (status, closing_line(run.stdout) if status else ""))
         self.assertEqual([line for line in run.stdout.splitlines() if line.startswith("# ")],
                          ["# Codex configuration diagnostic", "# Claude Code configuration diagnostic"])
-        scope = claude["risks"][0]["explanation"].partition(". ")[2]
-        expected = ("Claude can skip permission prompts. "
-                    + scope.replace("cannot enable this mode", "cannot enable bypassPermissions"))
+        finding = claude["risks"][0]
+        self.assertEqual(finding["title"], "Claude can skip permission prompts.")
+        scope = finding["explanation"].removesuffix(
+            " This file selects bypassPermissions, where Bash commands run without asking you.")
+        expected = f"{finding['title']} {scope}"
         self.assertIn(expected, without_bold(with_claude_finding_titles(run.stdout)))
 
     # Why: #909

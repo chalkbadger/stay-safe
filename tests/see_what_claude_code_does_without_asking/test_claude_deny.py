@@ -4,6 +4,9 @@ from tests.support import without_bold
 from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, section, with_claude_finding_titles
 
 BROAD = "This file has an allow rule for every Bash command."
+BYPASS_CONDITION = " This file selects bypassPermissions, where Bash commands run without asking you."
+BYPASS_WHY = (" When bypassPermissions applies, Bash commands that can run do so without asking you, "
+              "so injected or mistaken instructions could make Claude Code run code you didn't want.")
 DENY_GAP = "settings-1: Rule 1 in permissions.deny was not checked."
 PRIVATE = "private-synthetic-tool"
 
@@ -242,7 +245,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         else:
                             self.assertIn("eligible sandboxed Bash commands can still run without a prompt", output)
 
-    # Why: #387, #1287
+    # Why: #387, #1287, #1345
     def test_a_whole_bash_deny_in_one_selected_snapshot_does_not_change_another_mode_finding(self):
         paths = []
         for name, deny in (("blocked.json", ["Bash"]), ("control.json", [])):
@@ -265,8 +268,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
             finding, = [item for item in details if f"`settings-{number}:permissions.defaultMode`" in item
                         and "`commands_without_prompts`" in item]
             expected = ("Claude can skip permission prompts. "
-                        + note.partition(". ")[2])
-            expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                        + note.removesuffix(BYPASS_CONDITION))
             self.assertIn(expected, without_bold(finding))
 
     def discover(self, name, user, project, code=0):
@@ -282,7 +284,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         report = json.loads(data.stdout)
         return report, {risk["rule"]: risk for risk in report["risks"]}, markdown.stdout
 
-    # Why: #387
+    # Why: #387, #1345
     def test_a_project_bash_deny_blocks_the_mode_advice_and_leaves_the_user_allowance(self):
         user = {"permissions": {"defaultMode": "bypassPermissions", "allow": ["Bash"]},
                 "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True}}
@@ -293,7 +295,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 mode = (" If the settings checked apply after the mode change, rule 2 in permissions.deny in "
                         ".claude/settings.json keeps Bash blocked, including sandboxed commands. Check "
                         ".claude/settings.local.json, --settings and managed settings for overrides.")
-                self.assertTrue(risks["commands_without_prompts"]["explanation"].endswith(mode))
+                self.assertTrue(risks["commands_without_prompts"]["explanation"].removesuffix(BYPASS_WHY + BYPASS_CONDITION).endswith(mode))
                 self.assertIn(mode.strip(), section(md, "Claude Code findings"))
                 allowance = risks["saved_approval"]
                 self.assertTrue(allowance["explanation"].startswith(BROAD + " Your project settings"))
@@ -347,7 +349,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertNotIn("blocks Claude Code from using Bash", output)
                     self.assertNotIn("without lifting", output)
 
-    # Why: #387, #1287
+    # Why: #387, #1287, #1345
     def test_an_invalid_sandbox_keeps_the_other_files_bash_deny_visible(self):
         mode = {"defaultMode": "bypassPermissions"}
         deny = {"permissions": {"deny": ["WebFetch", "Bash"]}}
@@ -368,13 +370,12 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                     self.assertIn("`~/.claude/settings.json` selects bypassPermissions,",
                                   section(md, "What Claude can do without asking you"))
                     expected = ("Claude can skip permission prompts. "
-                                + lead.partition(". ")[2])
-                    expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                                + lead.removesuffix(BYPASS_CONDITION))
                     self.assertIn(expected, without_bold(with_claude_finding_titles(md)))
                     self.assertTrue(any(found.startswith(gap) and "sandbox" in found
                                         for found in report["inspection_gaps"]))
 
-    # Why: #387, #1287
+    # Why: #387, #1287, #1345
     def test_a_deny_in_the_file_with_the_invalid_sandbox_leaves_the_result_uncertain(self):
         permissions = {"defaultMode": "bypassPermissions", "deny": ["Bash"]}
         for name, user, project in (
@@ -390,6 +391,5 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                 self.assertIn("`~/.claude/settings.json` selects bypassPermissions,",
                               section(md, "What Claude can do without asking you"))
                 expected = ("Claude can skip permission prompts. "
-                                + lead.partition(". ")[2])
-                expected = expected.replace("cannot enable this mode", "cannot enable bypassPermissions")
+                                + lead.removesuffix(BYPASS_CONDITION))
                 self.assertIn(expected, without_bold(with_claude_finding_titles(md)))

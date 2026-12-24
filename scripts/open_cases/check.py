@@ -57,7 +57,8 @@ def structured(fmt, raw):
         require(data['harness'] == 'Codex', 'expected a Codex JSON report')
         risks = records(data['risks'])
         return ([(string(r['rule']), string(r['entry'])) for r in risks],
-                [string(g) for g in records(data['inspection_gaps'])], [string(r['explanation']) for r in risks])
+                [string(g) for g in records(data['inspection_gaps'])],
+                [" ".join(filter(None, (r.get('title'), string(r['explanation'])))) for r in risks])
     run, = records(data['runs'])
     require(data['version'] == '2.1.0' and run['automationDetails']['id'] == 'Codex'
             and run['tool']['driver']['name'] == 'stay-safe', 'expected one Codex SARIF run')
@@ -158,11 +159,14 @@ def verdict(pair, side, fmt, run):
         explanations = [text for finding, text in zip(report.findings, report.explanations) if finding == target]
         if len(explanations) == 1:
             message, = explanations
-            recorded = OLD_JSON
+            recorded = RECORDED_MARKDOWN.read_text(encoding='utf-8').strip()
             if fmt == 'markdown':
                 message = INCIDENT_REVISION.sub(r'\g<1>{revision}\2', message)
-                recorded = RECORDED_MARKDOWN.read_text(encoding='utf-8').strip()
-            if message != recorded:
+                expected_messages = (recorded,)
+            else:
+                opening = recorded.partition('\n\n')[0].replace('**', '')
+                expected_messages = (opening, OLD_JSON)
+            if message not in expected_messages:
                 return False, f'saved-approval explanation changed. See {issue_url}. Observed {observation}'
             if matches(pair.known_wrong, report, fmt):
                 return True, 'known wrong answer'

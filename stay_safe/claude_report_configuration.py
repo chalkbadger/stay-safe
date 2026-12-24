@@ -127,7 +127,7 @@ CLOUD_SCOPE = [CLOUD_CONTEXT,
                "Hosted discovery reads `.claude/settings.json` in the current cloud checkout. Laptop settings, "
                "environment network policy, setup scripts and organization policy are outside this scan.", *SCOPE[2:]]
 PROJECT_BYPASS = ("This project file requests bypassPermissions. From v2.1.257, project and project-local settings "
-                  "cannot enable this mode. Earlier versions could use this file to select bypass. Check your "
+                  "cannot enable bypassPermissions. Earlier versions could use this file to select bypass. Check your "
                   "Claude Code version, user settings, managed settings and any --settings, --permission-mode "
                   "or --dangerously-skip-permissions flags used to start the session.")
 NOT_CHECKED = ("stay-safe reads only Claude Code settings whose meaning it has checked against Claude Code's docs, and "
@@ -603,7 +603,7 @@ def managed_access_risk(folder, path, causes, is_folder):
     entry = "mode" if path == folder / claude.MANAGED_SETTINGS_FILE else label
     return {"rule": MANAGED_SETTINGS_MODE.id,
             "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:{entry}",
-            "explanation": MANAGED_SETTINGS_MODE.explanation.format(path=f"`{label}`", cause=cause, effect=effect),
+            "title": f"`{label}` {cause}.", "explanation": effect,
             "configured_evidence": causes, "advice": advice, "incidents": list(MANAGED_SETTINGS_MODE.incidents)}
 
 
@@ -623,7 +623,9 @@ def windows_managed_policy_risks(documents, resolution, legacy_path, gaps):
 
 def windows_managed_policy_risk(rule, path, evidence, advice):
     label = managed_path_label(path)
-    return {"rule": rule.id, "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:{label}",
+    title = ("Windows user registry supplies local policy" if rule == USER_MANAGED_SETTINGS
+             else "Legacy Windows policy file remains")
+    return {"rule": rule.id, "entry": f"{claude.MANAGED_SETTINGS_SOURCE}:{label}", "title": title,
             "explanation": rule.explanation.format(path=label) + " Its presence alone does not show who chose the policy.",
             "configured_evidence": [evidence], "advice": advice, "incidents": list(rule.incidents)}
 

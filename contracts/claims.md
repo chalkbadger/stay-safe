@@ -14,7 +14,7 @@
 - [Find which settings to change in a Claude Code report](#group_claude_report_changes-i-can-see-which-settings-to-change-to-address-claude-code-findings)
 - [Identify configured settings, saved approvals and defaults](#see_every_connection_and_setting-i-see-supported-settings-and-saved-approvals-from-my-files-with-defaults-identified)
 - [Find the setting that triggered a warning](#each_risk_shows_its_cause-each-warning-identifies-the-setting-and-evidence-behind-it)
-- [Read the same finding wording in Markdown, JSON and SARIF](#same_finding_words_in_each_format-i-read-the-same-claude-code-finding-words-in-markdown-json-and-sarif)
+- [Read the same finding wording in Markdown, JSON and SARIF](#same_finding_words_in_each_format-i-read-the-same-finding-words-in-markdown-json-and-sarif)
 - [Find the suggested fix for a finding](#findings_say_what_to_do-each-finding-explains-what-is-wrong-and-what-i-can-do)
 - [See what still needs checking](#understand_inspection_limits-i-can-tell-what-the-report-establishes-and-what-needs-further-checking)
 - [Follow a rule to its evidence and challenges](#follow_rule_evidence-i-can-follow-a-finding-to-its-rules-evidence-and-challenges)
@@ -647,11 +647,13 @@ Tests: [test_claude_windows_managed_settings.py](../tests/each_risk_shows_its_ca
 - When the user registry supplies local policy, the warning names it and explains who could have written it. <!-- test_claude_windows_managed_settings.py::test_hkcu_warns_only_when_it_supplies_local_policy -->
 - When the old ProgramData policy file remains, the warning names it and tells me which versions read it. <!-- test_claude_windows_managed_settings.py::test_legacy_file_warns_by_presence_and_stays_unread -->
 
-## [same_finding_words_in_each_format] I read the same Claude Code finding words in Markdown, JSON and SARIF.
+## [same_finding_words_in_each_format] I read the same finding words in Markdown, JSON and SARIF.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1345
 Tests: [tests/same_finding_words_in_each_format/](../tests/same_finding_words_in_each_format/)
 
 - When my Claude Code auto-mode settings allow unsandboxed cleanup commands, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_auto_mode_cleanup_has_the_same_title_and_opening_in_each_format -->
+- When Codex inherits my environment by default, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_codex_inherited_environment_has_the_same_title_and_opening_in_each_format -->
+- When two Claude Code hooks can decide a tool call, I read the same finding title and opening in Markdown, JSON and SARIF. <!-- test_formats.py::test_two_pretool_hooks_keep_their_title_opening_and_positions_in_exports -->
 
 ## [findings_say_what_to_do] Each finding explains what is wrong and what I can do.
 Issue: https://github.com/chalkbadger/stay-safe/issues/12

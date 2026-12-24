@@ -112,7 +112,7 @@ class UnsandboxedReads(ConfigCase):
             if mode:
                 self.assertEqual(setup.count(f"Permission mode: `{mode}`"), 1)
 
-    # Why: #621
+    # Why: #621, #1345
     def test_auto_mode_with_the_sandbox_off_says_commands_can_read_credentials_and_names_the_fix(self):
         run = self.scan(AUTO)
         self.assertEqual(run.returncode, 2, run.stderr)
@@ -129,11 +129,12 @@ class UnsandboxedReads(ConfigCase):
                     "is off, so these commands and the programs they start can read any file your account can, "
                     f"including `~/.ssh`, `~/.aws` and `.env` files. {WRITES}")
         report = json.loads(self.scan(AUTO, None, "--format", "json").stdout)
-        self.assert_finding(report, RULE, MODE_ENTRY, explanation=f"{headline} {SHELL_PATHS}")
+        self.assert_finding(report, RULE, MODE_ENTRY, title=READ_TITLE.strip("*"),
+                            explanation=f"{READ_REACH} {SHELL_PATHS} {headline}")
         self.assertEqual(len(self.findings_for_rule(report, RULE)), 1)
         results = json.loads(self.scan(AUTO, None, "--format", "sarif").stdout)["runs"][0]["results"]
         self.assertEqual([result["message"]["text"] for result in results if result["ruleId"] == RULE],
-                         [f"{headline} {SHELL_PATHS}"])
+                         [f"{READ_TITLE.strip('*')} {READ_REACH} {SHELL_PATHS} {headline}"])
 
     # Why: #621
     def test_only_a_sandbox_that_is_on_with_the_retry_off_clears_the_finding(self):
@@ -336,7 +337,7 @@ class UnsandboxedReads(ConfigCase):
                 else:
                     self.assertFalse(report["inspection_gaps"], report)
 
-    # Why: #621
+    # Why: #621, #1345
     def test_each_selected_file_supplies_its_own_credential_read_evidence(self):
         settings = {"permissions": {"deny": ["Read(**/private-test.env)"]}}
         protected = {"sandbox": FULL, "disableAutoMode": "disable"}
@@ -363,7 +364,8 @@ class UnsandboxedReads(ConfigCase):
                         continue
                     if output == "json":
                         report = json.loads(run.stdout)
-                        self.assert_finding(report, RULE, entry, explanation=f"{headline} {SHELL_PATHS}")
+                        self.assert_finding(report, RULE, entry, title=READ_TITLE.strip("*"),
+                            explanation=f"{READ_REACH} {SHELL_PATHS} {headline}")
                         self.assertEqual(len(self.findings_for_rule(report, RULE)), 1)
                         self.assertEqual([item["source"] for item in report["catalog"]
                                           if unknown_mode in " ".join(item["observations"])],
@@ -374,7 +376,7 @@ class UnsandboxedReads(ConfigCase):
                         self.assertEqual([(risk["message"]["text"],
                                            risk["locations"][0]["logicalLocations"][0]["fullyQualifiedName"])
                                           for risk in report["results"] if risk["ruleId"] == RULE],
-                                         [(f"{headline} {SHELL_PATHS}", entry)])
+                                         [(f"{READ_TITLE.strip('*')} {READ_REACH} {SHELL_PATHS} {headline}", entry)])
                         notices = report["invocations"][0]["toolExecutionNotifications"]
                         gaps = [note["message"]["text"] for note in notices if note["level"] == "warning"]
                     other = "settings-2" if source == "settings-1" else "settings-1"
@@ -547,6 +549,7 @@ class UnsandboxedReads(ConfigCase):
             label, = [line.split("]: ", 1)[0] + "]" for line in links.splitlines() if line.endswith(DOCS + page)]
             self.assertIn(label, row)
 
+    # Why: #1345
     def test_on_native_windows_the_finding_says_the_sandbox_needs_wsl2_in_every_format(self):
         for case in ("auto", "selected"):
             with self.subTest(case=case):
@@ -558,11 +561,11 @@ class UnsandboxedReads(ConfigCase):
                 self.assertNotIn(WINDOWS, block.split("*What to do:*", 1)[1])
                 self.assertTrue(block.split("*What to do:* ", 1)[1].startswith("In WSL2, set `sandbox.enabled` to `true`"))
                 risk, = [risk for risk in json.loads(runs["json"].stdout)["risks"] if risk["rule"] == RULE]
-                self.assertTrue(risk["explanation"].endswith(f"{SHELL_PATHS} {WINDOWS}"), risk["explanation"])
+                self.assertIn(f"{SHELL_PATHS} {WINDOWS}", risk["explanation"])
                 self.assertTrue(risk["advice"].startswith("In WSL2, set `sandbox.enabled` to `true`"), risk["advice"])
                 result, = [result for result in json.loads(runs["sarif"].stdout)["runs"][0]["results"]
                            if result["ruleId"] == RULE]
-                self.assertTrue(result["message"]["text"].endswith(f"{SHELL_PATHS} {WINDOWS}"), result)
+                self.assertIn(f"{SHELL_PATHS} {WINDOWS}", result["message"]["text"])
                 expected = {"markdown": 4, "json": 3, "sarif": 2}
                 for output, run in runs.items():
                     self.assertEqual(run.stdout.count("WSL2"), expected[output], output)

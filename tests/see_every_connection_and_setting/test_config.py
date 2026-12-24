@@ -159,11 +159,12 @@ class CatalogTests(ConfigCase):
                                  ['inherit: all (default)', 'ignore_default_excludes: true (default)'])
                 self.assertNotIn('private-profile', str(report))
 
+    # Why: #1345
     def test_never_is_not_sandbox_bypass(self):
         report = inspect([self.config('approval_policy="never"\nsandbox_mode="read-only"')])
         self.assertEqual([r["rule"] for r in other_risks(report)], ["commands_without_prompts", "environment_inheritance"])
         self.assertEqual(other_risks(report)[0]["explanation"],
-                         "Permitted commands run without asking; injected or mistaken instructions could execute code.")
+                         "It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want.")
 
     def test_disabled_tools_and_deny_over_allow_do_not_add_active_risks(self):
         path = self.config('''approval_policy="on-request"

@@ -90,14 +90,14 @@ class PushInstructions(ConfigCase):
         self.assertIn("`.claude/CLAUDE.md` asks Claude not to push", finding)
         self.assertIn("Instruction file `.claude/CLAUDE.md`", section(run.stdout, "Claude Code setup"))
 
-    # Why: #622
+    # Why: #622, #1345
     def test_finding_names_the_file_the_kind_and_the_ask_rule_in_every_format(self):
         self.write("AGENTS.md", "# Rules\n\n" + FORCE + "\n")
         report, files = self.scan()
         risk, = self.found(report)
         self.assertIn("`AGENTS.md`", risk["explanation"])
         self.assertIn("not to force-push", risk["explanation"])
-        self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
+        self.assertIn("Stay-safe found no setting that enforces it", risk["explanation"])
         self.assertIn(ASK, risk["advice"])
         self.assertIn("`permissions.ask`", risk["advice"])
         self.assertIn("as written", risk["advice"])
@@ -196,12 +196,12 @@ class PushInstructions(ConfigCase):
                 warning, = [risk for risk in report["risks"] if risk["rule"] == "auto_mode_pushes"]
                 self.assertIn(ASK, warning["advice"])
 
-    # Why: #622
+    # Why: #622, #1345
     def test_an_unrecognized_ask_rule_gets_the_qualified_wording(self):
         self.write("AGENTS.md", FORCE)
         report, files = self.scan(DEFAULT, {"permissions": {"ask": ["Bash(git * push *)"]}})
         risk, = self.found(report)
-        self.assertIn("stay-safe found no setting that enforces it", risk["explanation"])
+        self.assertIn("Stay-safe found no setting that enforces it", risk["explanation"])
         text = render(report, "markdown", files)
         self.assertIn("stay-safe recognized no `permissions.ask` or `permissions.deny` rule covering `git push`", text)
         for claim in ("no setting enforces it", "rule in the settings stay-safe read covers"):

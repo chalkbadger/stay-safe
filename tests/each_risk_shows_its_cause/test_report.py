@@ -152,8 +152,9 @@ class RiskOutputTests(ConfigCase):
                         actual.append((rule, entry, [identifier for identifier, _ in targets]))
                 self.assertEqual(actual, expected if format_name == "json" else [expected[i] for i in (4, 5, 0, 6, 2, 3, 1)])
 
+    # Why: #1345
     def test_the_commands_without_prompts_explanation_makes_no_claim_about_the_sandbox(self):
-        explanation = "Permitted commands run without asking; injected or mistaken instructions could execute code."
+        explanation = "It won't ask before any command it's allowed to run, so injected or mistaken instructions could make it run code you didn't want."
         for sandbox in ('sandbox_mode = "danger-full-access"\n', "", 'sandbox_mode = "read-only"\n'):
             with self.subTest(sandbox=sandbox):
                 path = self.config('approval_policy = "never"\n' + sandbox)
@@ -166,5 +167,6 @@ class RiskOutputTests(ConfigCase):
                 self.assertEqual(risk["explanation"], explanation)
                 texts = [result["message"]["text"] for result in outputs["sarif"]["runs"][0]["results"]
                          if result["ruleId"] == "commands_without_prompts"]
-                self.assertEqual(texts, [explanation])
+                self.assertEqual(risk["title"], "With these settings, Codex runs commands without asking you.")
+                self.assertEqual(texts, [f"{risk['title']} {explanation}"])
                 self.assertNotIn("still applies", json.dumps(outputs))

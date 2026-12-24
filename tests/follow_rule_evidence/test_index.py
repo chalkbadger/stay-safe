@@ -250,7 +250,7 @@ class RuleIndexTests(ConfigCase):
                 self.assertIn(f'[{incident}]({REPO}/blob/{revision}/{target})', output)
                 self.assertIn(f'[{incident}](../{target})', index)
 
-    # Why: #604
+    # Why: #604, #1345
     def test_readable_rule_links_follow_revision_and_unknown_stays_plain(self):
         config = self.config('approval_policy="never"\nsandbox_mode="danger-full-access"\n'
                              'notify=["private-command"]\n[mcp_servers.example]\nurl="https://example.invalid"\n'
@@ -268,6 +268,7 @@ class RuleIndexTests(ConfigCase):
                     'automatic_tools', 'destructive_tools', 'network_access', 'self_described_tools',
                     'environment_inheritance', 'legacy_sandbox_credential_reads', 'workspace_write_without_prompts'})
                 before = copy.deepcopy(report)
+                before_json = json.loads(render(report, 'json'))
                 for format_name in ('markdown', 'html', 'plain'):
                     output = render(report, format_name)
                     self.assertNotIn('stay_safe/rules.py', output)
@@ -285,4 +286,4 @@ class RuleIndexTests(ConfigCase):
                             self.assertNotIn('docs/rules.md#', output)
                         self.assertIn(expected, output)
                 self.assertEqual(report, before)
-                self.assertEqual(json.loads(render(report, 'json')), before)
+                self.assertEqual(json.loads(render(report, 'json')), before_json)

@@ -94,13 +94,16 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                       "`hooks.SessionStart`", markdown)
         self.assertNotIn("git log", markdown)
 
-    # Why: #562
+    # Why: #562, #1345
     def test_a_hook_that_can_approve_tool_calls_says_so_in_the_finding(self):
         home, folder = self.case("approve", {}, {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
             {"type": "command", "command": "seed-approver"}]}]}})
         run, report = self.run_json(home, folder)
-        self.assertEqual(report["risks"][0]["explanation"],
-                         TOOL_LEAD + APPROVES + TRUST.format("it") + BRANCH)
+        risk, = report["risks"]
+        self.assertIn("can block or change a matching tool call, or approve it without asking you.", risk["title"])
+        self.assertTrue(risk["explanation"].startswith(
+            "Before the tool runs, the `PreToolUse` hook receives the tool name and arguments."))
+        self.assertIn(TOOL_LEAD + APPROVES + TRUST.format("it") + BRANCH, risk["explanation"])
         self.assertNotIn("seed", run.stdout)
 
     # Why: #163
@@ -207,7 +210,7 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
         self.assertIn(on + step.replace("~/.claude/settings.json", ".claude/settings.json"), markdown)
         self.assertNotIn("treats your hooks as off", markdown)
 
-    # Why: #562
+    # Why: #562, #1345
     def test_a_background_pre_tool_use_command_cannot_decide(self):
         line = "PreToolUse: matcher group 1, hook 1"
         background = (" The `PreToolUse` hook at matcher group 1, hook 1 runs in the background, so it can't block, "
@@ -223,7 +226,12 @@ class ClaudeProgramRiskTests(ClaudeHookReportCase):
                 run, report = self.run_json(home, folder)
                 self.assertEqual(self.result(run, report),
                                  (0, "", "Claude Code", [("settings-1:hooks", "configured_program")], []))
-                self.assertEqual(report["risks"][0]["explanation"], TOOL_LEAD + sentence)
+                risk, = report["risks"]
+                if flags:
+                    self.assertEqual(risk["explanation"], TOOL_LEAD + sentence)
+                else:
+                    self.assertIn("can block or change a matching tool call", risk["title"])
+                    self.assertIn(TOOL_LEAD + sentence, risk["explanation"])
                 self.assertEqual(self.catalog(report, "hooks"), {"settings-1": ["command withheld", observation]})
                 self.assertNotIn("seed", run.stdout)
 

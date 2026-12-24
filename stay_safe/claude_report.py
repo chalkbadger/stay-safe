@@ -35,23 +35,22 @@ from .claude_report_context import (
 )
 from .claude_report_finding_text import (
     blocked_allowance, blocked_elsewhere, COLON_EDIT, competing_rule_note, DATABASE_INSTRUCTION,
-    deny_headline, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WINDOWS_SANDBOX,
+    deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READ_MODES, READS, scope, SCOPED_DENY, WHY, WINDOWS_SANDBOX,
 )
-from .claude_report_findings import finding, headline, sandbox_mode_change
+from .claude_report_findings import finding, headline, helper_words, sandbox_mode_change
 from .claude_report_hooks import (
-    effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_headline,
+    effect_entries, from_branch, goal_loop_hooks, hook_coverage, hook_conditions, hook_finding_text,
     keeps_working, local_hook_failure_context, SELECTED_WORM_GAP, SELECTED_WORM_STEP,
     worm_headline,
 )
 from .claude_report_opening import (
-    AUTO_OPENING_RULES, change_location, changes_markdown,
-    finding_target, GROUP_LABELS, grouped_changes, NOTE, opening_lead, opening_title, SharedConditions, shell_opening,
+    change_location, changes_markdown, finding_target, GROUP_LABELS, grouped_changes, NOTE, SharedConditions,
 )
 from .claude_report_permissions import (
     auto_mode_risks, bash_allowance_advice, database_instruction_risks, env_instruction_risks, env_messages,
     ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
-    selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
+    saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
 )
 from .claude_report_sandbox import (
     allowed_domain_risks, configured_sandbox_exceptions, instruction_sandbox, known_sandbox_snapshots,
@@ -344,6 +343,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             else:
                 subject = f"This project chooses a program through {setting}"
                 risk["advice"] = f"Remove {removal}"
+            risk["title"] = "A program can run outside the sandbox when Claude starts command hooks or stdio MCP servers."
+            risk["_subject"] = subject
+            risk["_opening"] = risk["explanation"]
             risk["explanation"] = f"{subject}. {risk['explanation']}"
             continue
         if risk["rule"] in (READS, PROCESSES.id, PUSHES.id, DELETES.id, PLUGIN_INSTALLS.id,
@@ -357,12 +359,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             checked = ("stay-safe didn't check what else it asks Claude to do." if entry["facts"]["read"] else
                        "stay-safe couldn't read this file. See Not checked.")
             where = "in that folder or below it" if entry["facts"]["at_start"] else "in a folder below it"
-            risk["explanation"] = (f"Found {entry['facts']['place']}. Its instructions apply to every Claude Code session "
+            risk["title"] = "Claude can load instructions from a folder above your project."
+            risk["explanation"] = (f"File: {entry['facts']['place']}. Its instructions apply to every Claude Code session "
                                    f"started {where} when Claude Code loads this file. {checked}")
             risk["advice"] = ("Move or delete the instruction file, or start Claude Code from outside that folder's "
                               "directory tree.")
         elif risk["rule"] == EXTERNAL_IMPORT.id:
-            risk["explanation"] = (f"`{instruction_files[entry['source']]}` imports from {entry['facts']['places']} "
+            risk["title"] = "Claude can load instructions from outside the scanned folder after you approve the import."
+            risk["explanation"] = (f"Import in `{instruction_files[entry['source']]}`: {entry['facts']['places']} "
                                    "outside the scanned folder. Claude Code asks once before loading external imports "
                                    "and loads them in every session after you approve them, even after they change.")
             risk["advice"] = "Review the imported files and remove references you don't want Claude Code to load."
@@ -391,15 +395,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if entry["name"] != "claudeInChromeDefaultEnabled":
                 risk["incidents"] = []
         elif entry["kind"] == "monitor":
-            risk["explanation"] = " ".join(monitor_headline(entry["facts"]))
+            risk["_title"], risk["explanation"] = monitor_headline(entry["facts"])
             risk["advice"] = entry["facts"]["plugin_advice"]
         elif entry["kind"] == BUILT_IN_MCP:
-            risk["explanation"] = " ".join(computer_use_headline(entry["facts"]))
+            risk["_title"], risk["explanation"] = computer_use_headline(entry["facts"])
             risk["advice"] = COMPUTER_USE_ADVICE
         elif risk["rule"] == KUBERNETES_MCP.id:
             risk["explanation"], risk["advice"] = kubernetes_mcp_messages(entry["facts"], mcp_denies)
         elif entry["kind"] == "MCP server":
-            risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
+            risk["_title"], risk["explanation"], risk["advice"] = mcp_finding_text(entry, plugin_home)
         elif risk["rule"] == "known_worm_hook":
             risk["explanation"] = worm_headline(entry, cloud)
         elif entry["kind"] == "hook":
@@ -412,7 +416,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     risk["state_note"] = " ".join(filter(None, (risk.get("state_note"), note)))
                     if local_hook_state is True:
                         details["private_hooks_off"] = True
-            risk["explanation"] = hook_headline(risk["rule"], details, cloud)
+            title, risk["_opening"], risk["explanation"], risk["_decision"] = hook_finding_text(
+                risk["rule"], details, cloud, cloud or hosted, source_scopes.get(entry["source"]))
+            risk["title" if risk["_decision"] else "_title"] = title
             if keeps_working(entry["facts"]):
                 cite(risk, GOAL_INCIDENT)
             if "from_plugin" in entry["facts"]:
@@ -429,10 +435,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 entry["observations"] = [granted_note(note) for note in entry["observations"]]
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
         elif cloud and risk["rule"] == "configured_program":
+            risk["title"] = f"`{entry['name']}`"
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
                                    "Its use by the cloud runtime was not checked.")
         else:
             risk["explanation"] = headline(risk, entry["facts"])
+            if risk["rule"] == "configured_program" and not cloud:
+                risk["title"] = helper_words(entry["name"], source_scopes.get(entry["source"]))[0]
         if entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]:
             elsewhere = None
             if (discovered_files and source_scopes.get(entry["source"]) == "project"
@@ -449,10 +458,31 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     and not blocked):
                 risk["explanation"] += (" If this rule allows an npm command that runs a project script, "
                                         "the project chooses the code Claude Code can run without asking.")
+        if risk["rule"] == "saved_approval":
+            title, allowance = saved_approval_title(risk)
+            risk["title"] = title.format(allowance=allowance)
+            risk["_allowance"] = allowance
+            risk["_title_template"] = title
+            subject, opening = finding_sentences(risk["explanation"])
+            if CREDENTIAL_NOTE in risk["configured_evidence"]:
+                _, remainder = finding_sentences(opening)
+                opening = f"{subject} {remainder} Anyone who can read the file could copy the stored value."
+            elif blocked := blocked_allowance(risk):
+                opening += (f" Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
+                            f"rule {blocked[1]} of `permissions.deny` stays.")
+            elif blocker := blocked_elsewhere(risk):
+                opening = (f"The Bash deny is rule {blocker[1]} in `permissions.deny` in `{blocker[2]}`. {opening} "
+                           "Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
+                           "that deny rule stays.")
+            else:
+                opening += " " + WHY["saved_approval"]
+            risk["_opening"] = opening.strip()
+            risk["explanation"] = " ".join(filter(None, (risk["_opening"], subject if CREDENTIAL_NOTE not in
+                                                         risk["configured_evidence"] else "")))
         if risk["rule"] == "commands_without_prompts":
             source = entry["source"]
             if source_scopes.get(source) == "project":
-                risk["explanation"] = PROJECT_BYPASS
+                risk["explanation"] = f"{PROJECT_BYPASS} {WHY[risk['rule']]}"
                 if not local_unread and not managed_mode:
                     user = next((key for key, scope in source_scopes.items() if scope == "user"), None)
                     mode = by_id.get(f"{user}:permissions.defaultMode")
@@ -461,7 +491,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                           "in Manual mode. Remove `permissions.defaultMode` from `.claude/settings.json` "
                                           f"to restore `{mode['observations'][0]}` from your user settings.")
             else:
-                risk["explanation"] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+                risk["title"] = "Claude can skip permission prompts."
+                risk["_mode"] = "bypassPermissions"
+                risk["_conditions"] = (READ_MODES["bypassPermissions"],)
+                risk["explanation"] = ("From v2.1.257, project and project-local settings cannot enable bypassPermissions."
+                                       + sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread)
+                                       + " " + WHY[risk["rule"]])
                 reliance = (discovered and not cloud and source_scopes.get(source) == "user"
                             and project_reliance(by_id, gaps, source_scopes, competing_rules, bool(mcp_files),
                                                  project_unread))
@@ -644,6 +679,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source)
     for risk in risks:
         risk.pop("_permission_change", None)
+        if "_title" in risk and "_opening" not in risk:
+            risk["_opening"] = risk["explanation"]
+            risk["explanation"] = f"{risk['_title']} {risk['_opening']}"
+        elif "title" not in risk and "_title" not in risk:
+            risk["_title"], risk["_opening"] = finding_sentences(risk["explanation"])
+        if risk["rule"] == ALLOWED_DOMAINS.id:
+            risk["_title"] = risk["_title"].rstrip(".")
     parent_mcp_note = parent_note(mcp_labels)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note + parent_mcp_note,
             "_discovered": discovered,
@@ -753,16 +795,10 @@ def markdown(report, files=None):
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
         step = conditions.bash_advice(step, number)
-        title, lead = opening_title(title, lead, path)
-        if (risk["rule"] == "commands_without_prompts" and title.startswith("This file selects bypassPermissions") or
-                risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `bypassPermissions`")):
-            conditions.add("bypassPermissions", source, number)
-        lead = opening_lead(risk["rule"], lead)
-        if (risk["rule"] in AUTO_OPENING_RULES or
-                risk["rule"] == GLOBAL_INSTRUCTIONS.id and title.startswith("When this setting starts Claude Code in `auto`")):
-            conditions.add("auto", source, number)
-        if PLACE[risk["rule"]][0] == 1:
-            title, lead = shell_opening(risk, title, lead, f"`{files.get(source, source)}`", multiple_settings)
+        if mode := risk.get("_mode"):
+            conditions.add(mode, source, number)
+        if multiple_settings and (allowance := risk.get("_allowance")):
+            title = risk["_title_template"].format(allowance=f"{allowance} in `{files.get(source, source)}`")
         if "workspace_trust" in risk and not from_mcp_file(risk["entry"]):
             lead += f"\n\n{risk['workspace_trust']}"
         if "state_note" in risk:
