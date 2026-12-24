@@ -8,7 +8,11 @@ from tests.support import run_home
 
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
 USER_CLOUD = "Cloud sessions, including cloud threads in projects, skip"
-PROJECT_CLOUD = "Cloud threads in projects skip this file's permission rules."
+PROJECT_CLOUD = "Cloud threads in projects skip this file's hooks and permission rules."
+PROJECT_HOOKS = {
+    "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}],
+    "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}],
+}
 LIMITS = ("The GitHub access you give Claude and your repository's branch rules "
           "limit where it can push or open pull requests there.")
 PUSH = "Bash(git push*)"
@@ -39,6 +43,39 @@ class CloudPushRules(InstructionCase):
     def assert_no_cloud_note(self, text):
         for phrase in (USER_CLOUD, PROJECT_CLOUD, LIMITS):
             self.assertNotIn(phrase, text)
+
+    def assert_project_cloud_note(self, report, files):
+        for output in FORMATS:
+            with self.subTest(output=output):
+                text = render(report, output, files)
+                self.assertEqual(text.count(PROJECT_CLOUD), 1)
+                self.assertNotIn(LIMITS, text)
+
+    # Why: #1277
+    def test_discovered_project_hooks_put_the_cloud_note_only_in_the_first_hook_finding(self):
+        report, files = self.scan({}, project={"hooks": PROJECT_HOOKS})
+        self.assert_project_cloud_note(report, files)
+        hooks = self.found(report, "configured_program")
+        self.assertEqual(len(hooks), 2)
+        self.assertIn(PROJECT_CLOUD, json.dumps(hooks[0]))
+        self.assertNotIn(PROJECT_CLOUD, json.dumps(hooks[1]))
+        self.assertNotIn(PROJECT_CLOUD, " ".join(report["inspection_gaps"]))
+
+    # Why: #1277
+    def test_discovered_project_deny_puts_the_cloud_note_under_not_checked(self):
+        report, files = self.scan({}, project=user(deny=["Bash(gh pr merge *)"]))
+        self.assert_project_cloud_note(report, files)
+        self.assertIn(PROJECT_CLOUD, next(gap for gap in report["inspection_gaps"]
+                                          if gap.startswith("settings-2: permissions.deny ")))
+
+    # Why: #1277
+    def test_discovered_project_hooks_and_rules_put_the_cloud_note_under_not_checked(self):
+        project = {**user(deny=["Bash(gh pr merge *)"], ask=["Bash(echo *)"]), "hooks": PROJECT_HOOKS}
+        report, files = self.scan({}, project=project)
+        self.assert_project_cloud_note(report, files)
+        self.assertIn(PROJECT_CLOUD, next(gap for gap in report["inspection_gaps"]
+                                          if gap.startswith("settings-2: permissions.deny ")))
+        self.assertNotIn(PROJECT_CLOUD, json.dumps(report["risks"]))
 
     # Why: #1058, #1052, #1200
     def test_discovered_user_rules_explain_cloud_limits_once_in_each_report(self):
